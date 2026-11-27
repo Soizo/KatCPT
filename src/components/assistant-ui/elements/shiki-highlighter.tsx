@@ -295,6 +295,7 @@ export const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({
 
   return (
     <div
+      data-slot="aui_shiki-base"
       className={cn(
         containerClassName,
         streaming && "aui-shiki-streaming",

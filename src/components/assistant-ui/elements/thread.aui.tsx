@@ -226,6 +226,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   autoFocus,
 }) => {
   const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const composerEmpty = useAuiState((s) => s.composer.isEmpty);
 
   return (
     <ThreadPrimitive.Root
@@ -247,6 +248,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             below 50rem of thread width there is no gutter, so hide it. */}
         <ConversationMapAui className="@max-[50rem]:hidden" />
         <div
+          data-slot="aui_thread-column"
           className={cn(
             "mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
             isEmpty && "justify-center",
@@ -271,6 +273,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           </div>
 
           <ThreadPrimitive.ViewportFooter
+            data-slot="aui_thread-viewport-footer"
             className={cn(
               "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
@@ -280,8 +283,16 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             <ThreadScrollToBottom />
             <ThreadFollowupSuggestions />
             <Composer autoFocus={autoFocus} />
-            <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
-              <ThreadSuggestions />
+            {/* Keep the suggestions slot mounted while typing (invisible, not
+                unmounted) so its flex gap stays and the centered column
+                does not jump between empty and non-empty composer. */}
+            <AuiIf condition={isNewChatView}>
+              <div
+                data-slot="aui_thread-suggestions-slot"
+                className={cn(!composerEmpty && "invisible")}
+              >
+                <ThreadSuggestions />
+              </div>
             </AuiIf>
           </ThreadPrimitive.ViewportFooter>
         </div>
@@ -466,7 +477,10 @@ const ThreadScrollToBottom: FC = () => {
 
 const ThreadWelcome: FC = () => {
   return (
-    <div className="aui-thread-welcome-root mb-6 flex flex-col px-2">
+    <div
+      data-slot="aui_thread-welcome"
+      className="aui-thread-welcome-root mb-6 flex flex-col px-2"
+    >
       <p className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-2xl font-medium tracking-tight duration-200">
         How can I help you today?
       </p>
@@ -505,6 +519,7 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
       <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><ComposerPrimitive.Input
                       placeholder="Send a message..."
+                      data-slot="aui_composer-input"
                       className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
                       rows={1}
                       autoFocus={autoFocus}
@@ -525,7 +540,10 @@ const ComposerAction: FC = () => {
   );
 
   return (
-    <div className="aui-composer-action-wrapper relative flex items-center justify-between">
+    <div
+      data-slot="aui_composer-action"
+      className="aui-composer-action-wrapper relative flex items-center justify-between"
+    >
       {ComposerExtra ? (
         <div className="aui-composer-action-start flex items-center gap-1.5">
           <ComposerAddAttachment />
