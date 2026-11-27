@@ -7,9 +7,10 @@ passes); do not wait for the user to ask. Group related files into coherent
 Conventional Commit batches and prefer whole-file commits. Keep commits local:
 never push unless explicitly asked.
 
-Project conventions live in [CONTRIBUTING.md](CONTRIBUTING.md): registry files
-stay byte-identical to upstream where possible, project behavior lives in
-`src/app/`, and the UI follows the registry's Luma style.
+Project conventions live in [CONTRIBUTING.md](CONTRIBUTING.md) (workflow, layout,
+code style) and [DESIGN.md](DESIGN.md) (visual system): registry files stay
+byte-identical to upstream where possible, project behavior lives in `src/app/`,
+and the UI follows the registry's Luma style.
 
 ## Reuse before writing
 
@@ -18,4 +19,6 @@ or primitive first; if none covers the need, fall back to the shadcn registry
 (same Luma style, e.g. `npx shadcn add switch`); then to an existing project
 component, helper, or style token (`surfaces.tsx`, `utils/`, the ui kit). Write
 new code only when nothing reusable covers the need. Never keep two copies of
-the same logic or styling — extract it once and share it.
+the same logic or styling — extract it once and share it. Extend official
+components through props, wrappers, or `src/app/overrides.css`; do not restyle
+registry copies by hand.

@@ -6,7 +6,7 @@ KatCPT is being built into a complete AI chat product. What works today is the i
 a thread list sidebar, a message thread with streaming replies, and a composer that accepts
 file attachments. Components come from the official
 [assistant-ui](https://www.assistant-ui.com/) registry in its **Luma** style; the
-convention is recorded in [CONTRIBUTING.md](CONTRIBUTING.md), and project behavior
+visual system is recorded in [DESIGN.md](DESIGN.md), and project behavior
 lives in `src/app/`.
 
 The model behind it is still a local mock that echoes your message back, so the whole
