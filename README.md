@@ -4,8 +4,10 @@ An AI chat app built on assistant-ui. Early stage: the interface is real, the mo
 
 KatCPT is being built into a complete AI chat product. What works today is the interface:
 a thread list sidebar, a message thread with streaming replies, and a composer that accepts
-file attachments. Every component comes from the official
-[assistant-ui](https://www.assistant-ui.com/) registry, unmodified.
+file attachments. Components come from the official
+[assistant-ui](https://www.assistant-ui.com/) registry in its **Luma** style; the
+convention is recorded in [CONTRIBUTING.md](CONTRIBUTING.md), and project behavior
+lives in `src/app/`.
 
 The model behind it is still a local mock that echoes your message back, so the whole
 interface can be exercised without a backend or an API key.

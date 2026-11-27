@@ -24,6 +24,21 @@ src/
   main.tsx        entry point
 ```
 
+## UI style: Luma
+
+The interface follows the assistant-ui registry's **Luma** flavor. `components.json`
+pins it with `"style": "base-luma"`, and the `@assistant-ui` registry resolves to
+`https://r.assistant-ui.com/styles/{style}/{name}.json`, so every install and update
+pulls the Luma variant of a component. Keep new components on the same style; mixing
+flavors breaks the shared tokens. The design specimens live at
+<https://www.assistant-ui.com/design/components/>.
+
+Luma's look: neutral oklch color tokens, `rounded-xl` surfaces, quiet borders, and
+mono uppercase micro-labels. The tokens live in `src/index.css`. Dark mode is
+class-based (`.dark`) and follows the OS setting through the inline script in
+`index.html`; `color-scheme` is declared per theme so Shiki's `light-dark()` code
+colors switch with it.
+
 ## Do not hand-edit registry files
 
 Everything under `src/components/`, `src/hooks/`, `src/lib/utils.ts` and `src/index.css`
