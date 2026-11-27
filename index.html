@@ -6,25 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KatCPT</title>
     <script>
-      // Follow the OS unless settings pin light or dark; the app announces
-      // preference changes through the katcpt:theme event.
+      // Follow the OS until the app announces the user's choice through the
+      // katcpt:theme event; main.tsx dispatches it before the first render.
       const mq = matchMedia("(prefers-color-scheme: dark)");
       let pref = "system";
-      try {
-        const raw = localStorage.getItem("katcpt:user");
-        if (raw) {
-          const data = JSON.parse(raw);
-          const profile =
-            data.profiles.find((p) => p.id === data.activeProfileId) ||
-            data.profiles[0];
-          pref = profile.prefs.theme || "system";
-        } else {
-          // Pre-migration first paint; the store lifts this key on load.
-          pref =
-            JSON.parse(localStorage.getItem("katcpt:prefs") ?? "{}").theme ||
-            "system";
-        }
-      } catch {}
       const apply = () =>
         document.documentElement.classList.toggle(
           "dark",

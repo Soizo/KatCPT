@@ -1,28 +1,14 @@
 /** The user's own document, hierarchical: user profiles contain agents,
  * agents contain sessions; settings live on the profile and credentials will
- * join it when they land. Software seeds live in defaults.ts, not here. The
- * app body (registry components and the shell) keeps no user state of its
- * own; every read and write goes through this module, under one key so user
- * data can be exported or cleared whole. The only other reader is the
- * pre-paint theme script in index.html, which must run before modules load. */
+ * join it when they land. The document is one user-editable YAML file; the
+ * Rust side (src-tauri) only moves bytes, this module parses, validates and
+ * caches it. Software seeds live in defaults.ts. The app body keeps no user
+ * state of its own; every read and write goes through this module. */
 
+import { invoke } from "@tauri-apps/api/core";
+import { parse, stringify } from "yaml";
 import type { Locale } from "./i18n";
 import { DEFAULT_PREFS, seed } from "./defaults";
-
-const PREFIX = "katcpt:";
-const KEY = "user";
-
-const load = <T>(key: string): T | null => {
-  try {
-    return JSON.parse(localStorage.getItem(PREFIX + key) ?? "null") as T | null;
-  } catch {
-    return null;
-  }
-};
-
-const save = (key: string, value: unknown) => {
-  localStorage.setItem(PREFIX + key, JSON.stringify(value));
-};
 
 export type Prefs = {
   /** Open the chat with the thread list hidden. */
@@ -59,23 +45,29 @@ export type UserData = {
   activeProfileId: string;
 };
 
-/** One-time lift of the flat pre-hierarchy keys into the profile tree. */
-const migrate = (): UserData | null => {
-  const prefs = load<Partial<Prefs>>("prefs");
-  const agents = load<{ catalog: Agent[]; selectedId: string }>("agents");
-  if (!prefs && !agents) return null;
-  const data = seed();
-  const profile = data.profiles[0];
-  if (prefs) profile.prefs = { ...profile.prefs, ...prefs };
-  if (agents?.catalog?.length) {
-    profile.agents = agents.catalog.map((a) => ({ ...a, sessions: [] }));
-    profile.activeAgentId = agents.selectedId;
-  }
-  localStorage.removeItem(PREFIX + "prefs");
-  localStorage.removeItem(PREFIX + "agents");
-  save(KEY, data);
-  return data;
+/** In-memory copy, loaded before the first render; writes flow through it. */
+let cache: UserData = seed();
+
+/** True when the file exists but could not be read; the UI surfaces it. */
+let loadFailed = false;
+export const userDataLoadFailed = () => loadFailed;
+
+/** Serialize writes so a burst of setting changes cannot race on disk. */
+let saving: Promise<unknown> = Promise.resolve();
+const persist = () => {
+  const contents = stringify(cache);
+  saving = saving
+    .then(() => invoke("save_user_data", { contents }))
+    .catch((e) => console.error("save_user_data failed", e));
 };
+
+const isValid = (data: UserData | null): data is UserData =>
+  !!data &&
+  Array.isArray(data.profiles) &&
+  data.profiles.length > 0 &&
+  data.profiles.every(
+    (p) => !!p && !!p.id && !!p.name && Array.isArray(p.agents),
+  );
 
 /** Stored trees predate newer pref keys; fill defaults on every read. */
 const normalize = (data: UserData): UserData => {
@@ -84,25 +76,89 @@ const normalize = (data: UserData): UserData => {
   return data;
 };
 
-export const readUserData = (): UserData =>
-  normalize(load<UserData>(KEY) ?? migrate() ?? seed());
-
-export const writeUserData = (data: UserData) => save(KEY, data);
-
-/** The whole user document as JSON, for backup or moving between browsers. */
-export const exportUserData = (): string =>
-  JSON.stringify(readUserData(), null, 2);
-
-/** Replace the user document from an exported file; throws on invalid input. */
-export const importUserData = (json: string) => {
-  const data = JSON.parse(json) as UserData;
-  const valid =
-    Array.isArray(data?.profiles) &&
-    data.profiles.length > 0 &&
-    data.profiles.every((p) => p.id && p.name && Array.isArray(p.agents));
-  if (!valid) throw new Error("not a KatCPT user-data file");
-  writeUserData(normalize(data));
+/** One-time lift of the web version's localStorage keys into the file. */
+const migrate = (): UserData | null => {
+  try {
+    const whole = JSON.parse(
+      localStorage.getItem("katcpt:user") ?? "null",
+    ) as UserData | null;
+    if (isValid(whole)) {
+      localStorage.removeItem("katcpt:user");
+      return whole;
+    }
+    const prefs = JSON.parse(
+      localStorage.getItem("katcpt:prefs") ?? "null",
+    ) as Partial<Prefs> | null;
+    const agents = JSON.parse(
+      localStorage.getItem("katcpt:agents") ?? "null",
+    ) as { catalog: Agent[]; selectedId: string } | null;
+    if (!prefs && !agents) return null;
+    const data = seed();
+    const profile = data.profiles[0];
+    if (prefs) profile.prefs = { ...profile.prefs, ...prefs };
+    if (agents?.catalog?.length) {
+      profile.agents = agents.catalog.map((a) => ({ ...a, sessions: [] }));
+      profile.activeAgentId = agents.selectedId;
+    }
+    localStorage.removeItem("katcpt:prefs");
+    localStorage.removeItem("katcpt:agents");
+    return data;
+  } catch {
+    return null;
+  }
 };
+
+/** Load the YAML file once at startup; seed (or migrate) on first run. */
+export const initUserData = async (): Promise<void> => {
+  const raw = await invoke<string | null>("load_user_data");
+  if (raw === null) {
+    cache = normalize(migrate() ?? seed());
+    persist();
+    return;
+  }
+  let parsed: UserData | null = null;
+  try {
+    parsed = parse(raw) as UserData;
+  } catch {
+    // Hand-edited into invalid YAML; fall through to the seed below.
+  }
+  if (isValid(parsed)) {
+    cache = normalize(parsed);
+    return;
+  }
+  // Leave a broken file untouched so the user can fix it; run on seeds until
+  // an explicit in-app change writes a valid document over it.
+  loadFailed = true;
+  cache = seed();
+};
+
+export const readUserData = (): UserData => cache;
+
+export const writeUserData = (data: UserData) => {
+  const next = normalize(data);
+  // Skip no-op writes (e.g. the mount-time prefs echo) so a broken file is
+  // not clobbered before the user actually changes something.
+  if (stringify(next) === stringify(cache)) return;
+  cache = next;
+  loadFailed = false;
+  persist();
+};
+
+/** Re-read the file after the user edits it externally; throws if invalid. */
+export const reloadUserData = async (): Promise<void> => {
+  const raw = await invoke<string | null>("load_user_data");
+  const parsed = raw ? (parse(raw) as UserData) : null;
+  if (!isValid(parsed)) throw new Error("not a valid KatCPT data file");
+  cache = normalize(parsed);
+  loadFailed = false;
+};
+
+export const userDataPath = () => invoke<string>("user_data_path");
+
+export const revealUserData = () => invoke<void>("reveal_user_data");
+
+/** YAML copy for the export save dialog; the live file stays the source. */
+export const exportUserData = (): string => stringify(cache);
 
 const activeProfile = (data: UserData): Profile =>
   data.profiles.find((p) => p.id === data.activeProfileId) ?? data.profiles[0];

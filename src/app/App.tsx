@@ -4,13 +4,6 @@ import {
   useAuiState,
   useLocalRuntime,
 } from "@assistant-ui/react";
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-  useNavigate,
-} from "react-router";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
@@ -52,18 +45,21 @@ const ThreadTitle = () => {
   );
 };
 
-/** Chat page: thread list on the left, chat on the right. Components come from the registry. */
-function ChatShell({ prefs }: { prefs: Prefs }) {
-  const navigate = useNavigate();
+/** The whole app is one page: the chat view and the settings view swap in
+ * place, no routes. Components come from the registry. */
+function ChatShell({
+  prefs,
+  onSettings,
+}: {
+  prefs: Prefs;
+  onSettings: () => void;
+}) {
   return (
     <SidebarProvider
       defaultOpen={!prefs.sidebarCollapsed}
       className="h-dvh overflow-hidden"
     >
-      <ThreadListSidebar
-        header={<AgentSelector />}
-        onSettings={() => navigate("/settings")}
-      />
+      <ThreadListSidebar header={<AgentSelector />} onSettings={onSettings} />
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
           data-slot="aui_app-toolbar"
@@ -85,29 +81,12 @@ function ChatShell({ prefs }: { prefs: Prefs }) {
   );
 }
 
-/** Settings page wrapper: back returns to the chat route. */
-function SettingsShell({
-  prefs,
-  onPrefsChange,
-}: {
-  prefs: Prefs;
-  onPrefsChange: (prefs: Prefs) => void;
-}) {
-  const navigate = useNavigate();
-  return (
-    <SettingsPage
-      prefs={prefs}
-      onPrefsChange={onPrefsChange}
-      onBack={() => navigate("/")}
-    />
-  );
-}
-
-/** App shell: prefs above the router so every page shares them; the runtime
- * stays mounted across navigation so threads survive route changes. */
+/** App shell: prefs above everything so both views share them; the runtime
+ * stays mounted across the view swap so threads survive it. */
 function App() {
   const runtime = useLocalRuntime(mockModel, runtimeOptions);
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const [view, setView] = useState<"chat" | "settings">("chat");
 
   useEffect(() => {
     writePrefs(prefs);
@@ -119,16 +98,15 @@ function App() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/settings"
-            element={<SettingsShell prefs={prefs} onPrefsChange={setPrefs} />}
-          />
-          <Route path="/" element={<ChatShell prefs={prefs} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      {view === "settings" ? (
+        <SettingsPage
+          prefs={prefs}
+          onPrefsChange={setPrefs}
+          onBack={() => setView("chat")}
+        />
+      ) : (
+        <ChatShell prefs={prefs} onSettings={() => setView("settings")} />
+      )}
     </AssistantRuntimeProvider>
   );
 }

@@ -1,6 +1,5 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import { readPrefs } from "./user-data";
 
 /** Available locales; names stay in their own language, never translated. */
 export const LOCALES = [{ id: "en", name: "English" }] as const;
@@ -26,10 +25,12 @@ const en = {
   "settings.language": "Language",
   "settings.data.title": "User data",
   "settings.data.description":
-    "Profiles, agents, sessions and settings in one JSON file.",
+    "Profiles, agents, sessions and settings in one YAML file you can edit.",
+  "settings.data.reveal": "Reveal",
+  "settings.data.reload": "Reload",
   "settings.data.export": "Export",
-  "settings.data.import": "Import",
-  "settings.data.invalid": "Not a valid KatCPT data file.",
+  "settings.data.invalid":
+    "Couldn't read the data file; it was left untouched.",
   "settings.demo": "demo",
   "agents.label": "Agents",
   "chat.newChat": "New Chat",
@@ -37,7 +38,8 @@ const en = {
 
 i18n.use(initReactI18next).init({
   resources: { en: { translation: en } },
-  lng: readPrefs().language,
+  // App syncs the stored locale once user data has loaded.
+  lng: "en",
   fallbackLng: "en",
   interpolation: { escapeValue: false },
 });
