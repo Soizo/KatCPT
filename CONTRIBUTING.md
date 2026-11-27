@@ -12,7 +12,7 @@ npm run dev
 ```text
 src/
   app/            our code
-    App.tsx       page shell: sidebar + Thread, view switching
+    App.tsx       app shell: routes / (chat) and /settings
     runtime.ts    mock model + attachment adapters
     user-data.ts  user-owned state: prefs, agents, future sessions
     agent-selector.tsx   sidebar agent picker

@@ -45,7 +45,8 @@ official shadcn Luma parts only: a static `Sidebar` (`collapsible="none"`) as th
 left option list, its `SidebarGroupLabel` as the small group dividers (mono
 token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
 shadcn `Switch` and the assistant-ui `Tabs` theme picker in `ItemActions`.
-Selection is local state, not a router.
+The page is a real route (`/settings`, react-router); only the left-nav
+selection is local state.
 
 ## Copy
 
