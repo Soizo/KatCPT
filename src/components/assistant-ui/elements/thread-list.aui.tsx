@@ -407,6 +407,7 @@ export const ThreadListItemRename: FC<{
       autoFocus
       data-slot="aui_thread-list-item-rename"
       aria-label="Rename thread"
+      placeholder="New Chat"
       value={value}
       className="h-7 min-w-0 flex-1 ps-2.5 pe-9 text-sm"
       onChange={(event) => setValue(event.target.value)}

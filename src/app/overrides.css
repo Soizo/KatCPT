@@ -1,0 +1,27 @@
+/* Project overrides, imported after the registry css so official files stay
+   untouched. Keep this file for looks only; behavior belongs in src/app/. */
+
+/* Selected text inverts the theme: white-on-black in light, black-on-white
+   in dark, without hardcoding either palette. */
+::selection {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* Inline rename reads as ghost text, not a field: no fill, no border, no ring,
+   and the box hugs its content like inline editing. */
+[data-slot="aui_thread-list-item-rename"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  flex: none;
+  width: auto;
+  min-width: 6ch;
+  field-sizing: content;
+  padding-inline: 0.25rem;
+}
+
+[data-slot="aui_thread-list-item-rename"]:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
