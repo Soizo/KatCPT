@@ -14,7 +14,8 @@ stay byte-identical to upstream where possible, project behavior lives in
 ## Reuse before writing
 
 Never hand-roll what already exists. Look for an official assistant-ui element
-or primitive first, then an existing project component, helper, or style token
-(`surfaces.tsx`, `utils/`, the ui kit); write new code only when nothing
-reusable covers the need. Never keep two copies of the same logic or styling —
-extract it once and share it.
+or primitive first; if none covers the need, fall back to the shadcn registry
+(same Luma style, e.g. `npx shadcn add switch`); then to an existing project
+component, helper, or style token (`surfaces.tsx`, `utils/`, the ui kit). Write
+new code only when nothing reusable covers the need. Never keep two copies of
+the same logic or styling — extract it once and share it.
