@@ -7,7 +7,7 @@ import {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 假模型：把问题原样回显，两个字一次吐出来，用来看流式效果。 */
+/** Mock model: echoes the question back two characters at a time, to show streaming. */
 export const mockModel: ChatModelAdapter = {
   async *run({ messages, abortSignal }) {
     const last = messages.at(-1);
@@ -15,11 +15,11 @@ export const mockModel: ChatModelAdapter = {
       .map((part) => (part.type === "text" ? part.text : ""))
       .join("");
 
-    const reply = `这是本地 mock 回复，没有接任何模型。
+    const reply = `Local mock reply, no model is connected.
 
-你刚才说：「${question}」
+You said: "${question}"
 
-界面上的每个零件都来自 assistant-ui 官方 registry，没有手写组件。`;
+Every piece of this UI comes from the official assistant-ui registry.`;
 
     for (let i = 0; i < reply.length; i += 2) {
       if (abortSignal.aborted) return;
@@ -31,7 +31,7 @@ export const mockModel: ChatModelAdapter = {
   },
 };
 
-/** 没有附件适配器的话，加号能选文件，但选完会被静默丢掉。 */
+/** Without an attachment adapter the composer accepts files and silently drops them. */
 export const runtimeOptions = {
   adapters: {
     attachments: new CompositeAttachmentAdapter([

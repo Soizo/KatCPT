@@ -4,7 +4,7 @@ import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { mockModel, runtimeOptions } from "./runtime";
 
-/** 页面组装：左边对话列表，右边聊天区。组件本身全部来自 registry。 */
+/** Page shell: thread list on the left, chat on the right. Components come from the registry. */
 function App() {
   const runtime = useLocalRuntime(mockModel, runtimeOptions);
 

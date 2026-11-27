@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    // @ 指向 src，和 tsconfig、components.json 里的别名保持一致
+    // "@" points at src, matching the aliases in tsconfig and components.json
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
