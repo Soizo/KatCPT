@@ -39,5 +39,7 @@
     "shadcn": "^4.23.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
-  }
+  },
+  "description": "An AI chat app built on assistant-ui. Early stage: the interface is real, the model is mocked.",
+  "license": "Apache-2.0"
 }
