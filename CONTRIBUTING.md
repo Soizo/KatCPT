@@ -14,7 +14,8 @@ src/
   app/            our code
     App.tsx       app shell: routes / (chat) and /settings
     runtime.ts    mock model + attachment adapters
-    user-data.ts  user-owned state: prefs, agents, future sessions
+    defaults.ts   software seeds: default prefs and the agent catalog
+    user-data.ts  the user's document: profiles, agents, sessions, prefs
     i18n.ts       i18next setup and locale resources (English only today)
     agent-selector.tsx   sidebar agent picker
     settings-page.tsx    standalone settings view
@@ -35,11 +36,14 @@ Everything the person owns is user data, hierarchical: user profiles contain
 agents, agents contain sessions, and settings live on the profile. Credentials
 will join the profile when they land. It is persisted only through
 `src/app/user-data.ts`, as one document under the single `katcpt:` key prefix,
-so it can be exported or cleared whole. The app body (registry components and the shell)
-holds no user state of its own and never calls localStorage directly; the one
-exception is the pre-paint theme script in `index.html`, which reads the prefs
-key before modules load. A new kind of user data gets a slot in that module,
-not a storage call somewhere else.
+so it can be exported or cleared whole; Settings → Data exports and imports
+that document as a JSON file. The software side owns only the seeds in
+`src/app/defaults.ts` (default prefs and the starting agent catalog) — once
+seeded, the stored copy is the user's. The app body (registry components and
+the shell) holds no user state of its own and never calls localStorage
+directly; the one exception is the pre-paint theme script in `index.html`,
+which reads the user key before modules load. A new kind of user data gets a
+slot in that module, not a storage call somewhere else.
 
 ## Design
 
