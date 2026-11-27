@@ -2,11 +2,11 @@ import { useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
@@ -29,6 +29,8 @@ import { cn } from "@/lib/utils";
 export type Prefs = {
   /** Open the chat with the thread list hidden. */
   sidebarCollapsed: boolean;
+  /** Theme override; "system" follows the OS. */
+  theme: "system" | "light" | "dark";
 };
 
 /** Left nav: grouped options, official sidebar group labels as dividers. */
@@ -126,14 +128,24 @@ export function SettingsPage({
               <Item variant="outline">
                 <ItemContent>
                   <ItemTitle>Theme</ItemTitle>
-                  <ItemDescription>
-                    Follows your system light / dark setting.
-                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <span className={cn(mono, "text-muted-foreground")}>
-                    system
-                  </span>
+                  <Tabs
+                    value={prefs.theme}
+                    onValueChange={(value) =>
+                      onPrefsChange({
+                        ...prefs,
+                        theme: value as Prefs["theme"],
+                      })
+                    }
+                    data-slot="aui_settings-theme"
+                  >
+                    <TabsList>
+                      <TabsTrigger value="system">System</TabsTrigger>
+                      <TabsTrigger value="light">Light</TabsTrigger>
+                      <TabsTrigger value="dark">Dark</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
                 </ItemActions>
               </Item>
             </ItemGroup>
@@ -143,9 +155,6 @@ export function SettingsPage({
               <Item variant="outline">
                 <ItemContent>
                   <ItemTitle>Start collapsed</ItemTitle>
-                  <ItemDescription>
-                    Open the chat with the thread list hidden.
-                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Switch
@@ -165,9 +174,6 @@ export function SettingsPage({
               <Item variant="outline">
                 <ItemContent>
                   <ItemTitle>KatCPT</ItemTitle>
-                  <ItemDescription>
-                    Local demo runtime — no model connected.
-                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <span className={cn(mono, "text-muted-foreground")}>

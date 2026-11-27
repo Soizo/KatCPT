@@ -23,10 +23,11 @@ const readPrefs = (): Prefs => {
   try {
     return {
       sidebarCollapsed: false,
+      theme: "system",
       ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}"),
     };
   } catch {
-    return { sidebarCollapsed: false };
+    return { sidebarCollapsed: false, theme: "system" };
   }
 };
 
@@ -62,6 +63,9 @@ function App() {
 
   useEffect(() => {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    window.dispatchEvent(
+      new CustomEvent("katcpt:theme", { detail: prefs.theme }),
+    );
   }, [prefs]);
 
   return (

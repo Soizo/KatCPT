@@ -6,12 +6,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KatCPT</title>
     <script>
-      // Follow the OS light/dark setting; no in-app toggle.
+      // Follow the OS unless settings pin light or dark; the app announces
+      // preference changes through the katcpt:theme event.
       const mq = matchMedia("(prefers-color-scheme: dark)");
+      let pref = "system";
+      try {
+        pref =
+          JSON.parse(localStorage.getItem("katcpt:prefs") ?? "{}").theme ||
+          "system";
+      } catch {}
       const apply = () =>
-        document.documentElement.classList.toggle("dark", mq.matches);
+        document.documentElement.classList.toggle(
+          "dark",
+          pref === "dark" || (pref === "system" && mq.matches),
+        );
       apply();
       mq.addEventListener("change", apply);
+      addEventListener("katcpt:theme", (e) => {
+        pref = e.detail;
+        apply();
+      });
     </script>
   </head>
   <body>
