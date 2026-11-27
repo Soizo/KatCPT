@@ -39,10 +39,10 @@ export const ThreadList: FC = () => {
 
   return (
     <ThreadListRoot>
-      <ThreadListNew />
       {hasThreads && (
         <ThreadListSearch value={search} onValueChange={setSearch} />
       )}
+      <ThreadListNew />
       <ThreadListItems searchQuery={hasThreads ? search : ""} />
     </ThreadListRoot>
   );
@@ -82,6 +82,7 @@ export const ThreadListRoot: FC<
 > = ({ className, ...props }) => {
   return (
     <ThreadListPrimitive.Root
+      render={<nav />}
       data-slot="aui_thread-list-root"
       className={cn("flex flex-col gap-0.5", className)}
       {...props}
@@ -350,6 +351,7 @@ export const ThreadListItem: FC = () => {
           <span
             data-slot="aui_thread-list-item-title"
             className="min-w-0 flex-1 truncate"
+            onDoubleClick={() => setIsRenaming(true)}
           >
             <ThreadListItemPrimitive.Title fallback="New Chat" />
           </span>
