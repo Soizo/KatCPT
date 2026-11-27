@@ -30,10 +30,11 @@ src/
 
 ## User data vs the app body
 
-Everything the person owns — settings, the agent catalog and selection, and
-later sessions and credentials — is user data. It is persisted only through
-`src/app/user-data.ts`, under the single `katcpt:` key prefix, so it can be
-exported or cleared whole. The app body (registry components and the shell)
+Everything the person owns is user data, hierarchical: user profiles contain
+agents, agents contain sessions, and settings live on the profile. Credentials
+will join the profile when they land. It is persisted only through
+`src/app/user-data.ts`, as one document under the single `katcpt:` key prefix,
+so it can be exported or cleared whole. The app body (registry components and the shell)
 holds no user state of its own and never calls localStorage directly; the one
 exception is the pre-paint theme script in `index.html`, which reads the prefs
 key before modules load. A new kind of user data gets a slot in that module,

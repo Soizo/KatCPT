@@ -14,9 +14,10 @@ and the UI follows the registry's Luma style.
 
 ## User data
 
-User-owned state (settings, agents, sessions, credentials) is persisted only
-through `src/app/user-data.ts`; never call localStorage elsewhere in app code
-(the pre-paint theme script in `index.html` is the one exception).
+User-owned state is hierarchical — user profiles contain agents, agents contain
+sessions, settings live on the profile — and is persisted only through
+`src/app/user-data.ts`; never call localStorage elsewhere in app code (the
+pre-paint theme script in `index.html` is the one exception).
 
 ## Reuse before writing
 
