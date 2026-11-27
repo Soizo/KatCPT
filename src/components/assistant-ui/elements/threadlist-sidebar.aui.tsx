@@ -13,36 +13,57 @@ import {
 import { ThreadList } from "@/components/assistant-ui/elements/thread-list.aui";
 
 export function ThreadListSidebar({
+  header,
+  onSettings,
   ...props
-}: React.ComponentProps<typeof Sidebar>) {
+}: React.ComponentProps<typeof Sidebar> & {
+  /** Replaces the default brand header, e.g. an agent picker. */
+  header?: React.ReactNode;
+  /** Opens the standalone settings page. */
+  onSettings?: () => void;
+}) {
   return (
     <Sidebar {...props}>
       <SidebarHeader className="aui-sidebar-header mb-2 border-b">
-        <div className="aui-sidebar-header-content flex items-center justify-between">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                size="lg"
-                render={
-                  <a
-                    href="https://assistant-ui.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  />
-                }
-              >
-                <div className="aui-sidebar-header-icon-wrapper bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                  <MessagesSquare className="aui-sidebar-header-icon size-4" />
-                </div>
-                <div className="aui-sidebar-header-heading me-6 flex flex-col gap-0.5 leading-none">
-                  <span className="aui-sidebar-header-title font-semibold">
-                    assistant-ui
-                  </span>
-                </div>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </div>
+        {header ?? (
+          <div
+            data-slot="aui_sidebar-header-content"
+            className="aui-sidebar-header-content flex items-center justify-between"
+          >
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  size="lg"
+                  render={
+                    <a
+                      href="https://assistant-ui.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  }
+                >
+                  <div
+                    data-slot="aui_sidebar-header-icon"
+                    className="aui-sidebar-header-icon-wrapper bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg"
+                  >
+                    <MessagesSquare className="aui-sidebar-header-icon size-4" />
+                  </div>
+                  <div
+                    data-slot="aui_sidebar-header-heading"
+                    className="aui-sidebar-header-heading me-6 flex flex-col gap-0.5 leading-none"
+                  >
+                    <span
+                      data-slot="aui_sidebar-header-title"
+                      className="aui-sidebar-header-title font-semibold"
+                    >
+                      assistant-ui
+                    </span>
+                  </div>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </div>
+        )}
       </SidebarHeader>
       <SidebarContent className="aui-sidebar-content px-2">
         <ThreadList />
@@ -53,10 +74,17 @@ export function ThreadListSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Settings"
+              data-slot="aui_sidebar-footer-settings"
               className="aui-sidebar-footer-settings"
+              onClick={onSettings}
             >
               <Settings className="aui-sidebar-footer-icon" />
-              <span className="aui-sidebar-footer-title">Settings</span>
+              <span
+                data-slot="aui_sidebar-footer-title"
+                className="aui-sidebar-footer-title"
+              >
+                Settings
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
