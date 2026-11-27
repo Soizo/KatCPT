@@ -12,6 +12,12 @@ code style) and [DESIGN.md](DESIGN.md) (visual system): registry files stay
 byte-identical to upstream where possible, project behavior lives in `src/app/`,
 and the UI follows the registry's Luma style.
 
+## User data
+
+User-owned state (settings, agents, sessions, credentials) is persisted only
+through `src/app/user-data.ts`; never call localStorage elsewhere in app code
+(the pre-paint theme script in `index.html` is the one exception).
+
 ## Reuse before writing
 
 Never hand-roll what already exists. Look for an official assistant-ui element

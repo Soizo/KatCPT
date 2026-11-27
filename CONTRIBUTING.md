@@ -14,6 +14,7 @@ src/
   app/            our code
     App.tsx       page shell: sidebar + Thread, view switching
     runtime.ts    mock model + attachment adapters
+    user-data.ts  user-owned state: prefs, agents, future sessions
     agent-selector.tsx   sidebar agent picker
     settings-page.tsx    standalone settings view
     overrides.css project looks, layered over the registry css
@@ -26,6 +27,17 @@ src/
   index.css       theme and styles
   main.tsx        entry point
 ```
+
+## User data vs the app body
+
+Everything the person owns — settings, the agent catalog and selection, and
+later sessions and credentials — is user data. It is persisted only through
+`src/app/user-data.ts`, under the single `katcpt:` key prefix, so it can be
+exported or cleared whole. The app body (registry components and the shell)
+holds no user state of its own and never calls localStorage directly; the one
+exception is the pre-paint theme script in `index.html`, which reads the prefs
+key before modules load. A new kind of user data gets a slot in that module,
+not a storage call somewhere else.
 
 ## Design
 
