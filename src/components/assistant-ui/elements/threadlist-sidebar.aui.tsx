@@ -1,6 +1,5 @@
 import type * as React from "react";
-import { MessagesSquare } from "lucide-react";
-import { GitHubIcon } from "@/components/icons/github";
+import { MessagesSquare, Settings } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -53,24 +52,11 @@ export function ThreadListSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              size="lg"
-              render={
-                <a
-                  href="https://github.com/assistant-ui/assistant-ui"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                />
-              }
+              tooltip="Settings"
+              className="aui-sidebar-footer-settings"
             >
-              <div className="aui-sidebar-footer-icon-wrapper bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                <GitHubIcon className="aui-sidebar-footer-icon size-4" />
-              </div>
-              <div className="aui-sidebar-footer-heading flex flex-col gap-0.5 leading-none">
-                <span className="aui-sidebar-footer-title font-semibold">
-                  GitHub
-                </span>
-                <span>View Source</span>
-              </div>
+              <Settings className="aui-sidebar-footer-icon" />
+              <span className="aui-sidebar-footer-title">Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
