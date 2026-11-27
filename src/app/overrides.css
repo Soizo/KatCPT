@@ -9,7 +9,9 @@
 }
 
 /* Inline rename reads as ghost text, not a field: no fill, no border, no ring,
-   and the box hugs its content like inline editing. */
+   and the box hugs its content like inline editing. The inline padding plus
+   the 1px border adds up to the trigger's px-2.5, so the text stays put when
+   the swap happens. */
 [data-slot="aui_thread-list-item-rename"] {
   background: transparent;
   border-color: transparent;
@@ -18,10 +20,21 @@
   width: auto;
   min-width: 6ch;
   field-sizing: content;
-  padding-inline: 0.25rem;
+  padding-inline: calc(0.625rem - 1px);
 }
 
 [data-slot="aui_thread-list-item-rename"]:focus-visible {
   border-color: transparent;
   box-shadow: none;
+}
+
+/* In the toolbar the rename replaces a bare text-sm font-medium span: drop
+   the field's border, padding and fixed height so the text neither shifts
+   sideways nor grows the header. */
+[data-slot="aui_app-toolbar"] [data-slot="aui_thread-list-item-rename"] {
+  height: 1.25rem; /* the span's text-sm line box */
+  border-width: 0;
+  border-radius: 0;
+  padding: 0;
+  font-weight: 500;
 }
