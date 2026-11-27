@@ -25,6 +25,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Dialog,
   DialogTitle,
   DialogContent,
@@ -232,19 +238,34 @@ export const ComposerAttachments: FC = () => {
 
 export const ComposerAddAttachment: FC = () => {
   return (
-    <ComposerPrimitive.AddAttachment
-      render={
-        <TooltipIconButton
-          tooltip="Add Attachment"
-          side="bottom"
-          variant="ghost"
-          size="icon"
-          className="aui-composer-add-attachment text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full active:scale-[0.96] motion-reduce:transition-none"
-          aria-label="Add Attachment"
-        />
-      }
-    >
-      <PlusIcon className="aui-attachment-add-icon size-4" />
-    </ComposerPrimitive.AddAttachment>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <TooltipIconButton
+            tooltip="Add Attachment"
+            side="bottom"
+            variant="ghost"
+            size="icon"
+            data-slot="aui_composer-add-attachment-trigger"
+            className="aui-composer-add-attachment text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full active:scale-[0.96] motion-reduce:transition-none"
+            aria-label="Add Attachment"
+          />
+        }
+      >
+        <PlusIcon className="aui-attachment-add-icon size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" className="w-auto">
+        <ComposerPrimitive.AddAttachment
+          render={
+            <DropdownMenuItem
+              data-slot="aui_composer-add-attachment-item"
+              className="aui-composer-add-attachment-item"
+            />
+          }
+        >
+          Add photos & files
+        </ComposerPrimitive.AddAttachment>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
