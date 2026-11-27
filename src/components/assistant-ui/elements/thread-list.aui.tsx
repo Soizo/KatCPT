@@ -363,7 +363,7 @@ export const ThreadListItem: FC = () => {
   );
 };
 
-const ThreadListItemRename: FC<{
+export const ThreadListItemRename: FC<{
   onDone: (restoreFocus: boolean) => void;
 }> = ({ onDone }) => {
   const aui = useAui();

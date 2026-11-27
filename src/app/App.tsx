@@ -5,6 +5,7 @@ import {
   useLocalRuntime,
 } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
 import {
   SidebarInset,
@@ -33,13 +34,20 @@ const readPrefs = (): Prefs => {
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
 
-/** Current thread title beside the sidebar toggle. */
+/** Current thread title beside the sidebar toggle; double-click to rename. */
 const ThreadTitle = () => {
   const title = useAuiState((s) => s.threadListItem.title);
+  const [isRenaming, setIsRenaming] = useState(false);
+
+  if (isRenaming) {
+    return <ThreadListItemRename onDone={() => setIsRenaming(false)} />;
+  }
+
   return (
     <span
       data-slot="aui_app-toolbar-title"
       className="min-w-0 truncate text-sm font-medium"
+      onDoubleClick={() => setIsRenaming(true)}
     >
       {title || "New Chat"}
     </span>
