@@ -32,9 +32,11 @@ uppercase variant of the same mono face.
 
 ## Theme
 
-Dark mode is class-based (`.dark`) and follows the OS setting through the inline
-script in `index.html`; there is no in-app toggle. `color-scheme` is declared
-per theme so Shiki's `light-dark()` code colors switch with it.
+Dark mode is class-based (`.dark`). The inline script in `index.html` owns the
+class toggle: it follows the OS by default and honors a pinned light or dark
+chosen in the settings Theme tabs, announced through a `katcpt:theme` event so
+the toggle logic lives in one place. `color-scheme` is declared per theme so
+Shiki's `light-dark()` code colors switch with it.
 
 ## Page composition
 
@@ -42,7 +44,14 @@ The chat shell is the registry sidebar plus `Thread`. The settings view composes
 official shadcn Luma parts only: a static `Sidebar` (`collapsible="none"`) as the
 left option list, its `SidebarGroupLabel` as the small group dividers (mono
 token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
-shadcn `Switch` in `ItemActions`. Selection is local state, not a router.
+shadcn `Switch` and the assistant-ui `Tabs` theme picker in `ItemActions`.
+Selection is local state, not a router.
+
+## Copy
+
+A title plus its control is usually the whole row. Description lines are
+omitted unless they carry information the title cannot; most of the time they
+are unnecessary.
 
 ## Project overrides
 
