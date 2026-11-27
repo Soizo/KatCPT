@@ -1,6 +1,28 @@
+import { useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from "@/components/ui/sidebar";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 
@@ -9,45 +31,27 @@ export type Prefs = {
   sidebarCollapsed: boolean;
 };
 
-function Row({
-  title,
-  detail,
-  children,
-}: {
-  title: string;
-  detail?: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      data-slot="aui_settings-row"
-      className="flex items-center justify-between gap-4 py-3"
-    >
-      <div className="min-w-0">
-        <p className="text-[13px]">{title}</p>
-        {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
+/** Left nav: grouped options, official sidebar group labels as dividers. */
+const NAV = [
+  {
+    group: "preferences",
+    items: [
+      { id: "appearance", label: "Appearance" },
+      { id: "sidebar", label: "Sidebar" },
+    ],
+  },
+  { group: "about", items: [{ id: "about", label: "About" }] },
+] as const;
 
-function Section({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section data-slot="aui_settings-section" className="flex flex-col gap-1">
-      <h2 className={cn(mono, "text-muted-foreground")}>{label}</h2>
-      <div className="divide-border/60 divide-y">{children}</div>
-    </section>
-  );
-}
+type SectionId = (typeof NAV)[number]["items"][number]["id"];
 
-/** Standalone settings view: minimal rows on the shared theme tokens. */
+const SECTION_TITLES: Record<SectionId, string> = {
+  appearance: "Appearance",
+  sidebar: "Sidebar",
+  about: "About",
+};
+
+/** Standalone settings view: official sidebar nav left, item rows right. */
 export function SettingsPage({
   prefs,
   onPrefsChange,
@@ -57,56 +61,124 @@ export function SettingsPage({
   onPrefsChange: (prefs: Prefs) => void;
   onBack: () => void;
 }) {
+  const [section, setSection] = useState<SectionId>("appearance");
+
   return (
-    <div
+    <SidebarProvider
       data-slot="aui_settings-page"
-      className="bg-background text-foreground h-dvh overflow-y-auto"
+      className="h-dvh min-h-0"
+      style={{ "--sidebar-width": "14rem" } as CSSProperties}
     >
-      <header
-        data-slot="aui_settings-header"
-        className="flex items-center gap-2 px-2 pt-2"
+      <Sidebar
+        collapsible="none"
+        className="border-r"
+        data-slot="aui_settings-nav"
       >
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label="Back to chat"
-          data-slot="aui_settings-back"
-          className="text-muted-foreground"
+        <SidebarHeader
+          data-slot="aui_settings-header"
+          className="flex-row items-center gap-2"
         >
-          <ArrowLeft />
-        </Button>
-        <span className="text-sm font-medium">Settings</span>
-      </header>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-8 px-6 py-8">
-        <Section label="appearance">
-          <Row
-            title="Theme"
-            detail="Follows your system light / dark setting."
-          />
-        </Section>
-        <Section label="sidebar">
-          <Row
-            title="Start collapsed"
-            detail="Open the chat with the thread list hidden."
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onBack}
+            aria-label="Back to chat"
+            data-slot="aui_settings-back"
+            className="text-muted-foreground"
           >
-            <Switch
-              checked={prefs.sidebarCollapsed}
-              onCheckedChange={(value) =>
-                onPrefsChange({ ...prefs, sidebarCollapsed: value })
-              }
-              aria-label="Start collapsed"
-              data-slot="aui_settings-switch"
-            />
-          </Row>
-        </Section>
-        <Section label="about">
-          <Row
-            title="KatCPT"
-            detail="Local demo runtime — no model connected."
-          />
-        </Section>
-      </div>
-    </div>
+            <ArrowLeft />
+          </Button>
+          <span className="text-sm font-medium">Settings</span>
+        </SidebarHeader>
+        <SidebarContent>
+          {NAV.map((group) => (
+            <SidebarGroup key={group.group}>
+              <SidebarGroupLabel className={mono}>
+                {group.group}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {group.items.map((item) => (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton
+                        isActive={section === item.id}
+                        onClick={() => setSection(item.id)}
+                        data-slot={`aui_settings-nav-${item.id}`}
+                      >
+                        {item.label}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </SidebarContent>
+      </Sidebar>
+      <SidebarInset data-slot="aui_settings-detail" className="overflow-y-auto">
+        <div
+          data-slot="aui_settings-section"
+          className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 py-8"
+        >
+          <h2 className="text-sm font-medium">{SECTION_TITLES[section]}</h2>
+          {section === "appearance" && (
+            <ItemGroup>
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>Theme</ItemTitle>
+                  <ItemDescription>
+                    Follows your system light / dark setting.
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <span className={cn(mono, "text-muted-foreground")}>
+                    system
+                  </span>
+                </ItemActions>
+              </Item>
+            </ItemGroup>
+          )}
+          {section === "sidebar" && (
+            <ItemGroup>
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>Start collapsed</ItemTitle>
+                  <ItemDescription>
+                    Open the chat with the thread list hidden.
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Switch
+                    checked={prefs.sidebarCollapsed}
+                    onCheckedChange={(value) =>
+                      onPrefsChange({ ...prefs, sidebarCollapsed: value })
+                    }
+                    aria-label="Start collapsed"
+                    data-slot="aui_settings-switch"
+                  />
+                </ItemActions>
+              </Item>
+            </ItemGroup>
+          )}
+          {section === "about" && (
+            <ItemGroup>
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>KatCPT</ItemTitle>
+                  <ItemDescription>
+                    Local demo runtime — no model connected.
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <span className={cn(mono, "text-muted-foreground")}>
+                    demo
+                  </span>
+                </ItemActions>
+              </Item>
+            </ItemGroup>
+          )}
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
