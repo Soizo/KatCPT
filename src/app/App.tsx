@@ -2,7 +2,12 @@ import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
+
+/** Suppress the registry's pulsing dot entirely; the streaming text's own
+ * caret carries the "generating" cue once words start arriving. */
+const NoIndicator = () => null;
 
 /** Page shell: thread list on the left, chat on the right. Components come from the registry. */
 function App() {
@@ -13,7 +18,12 @@ function App() {
       <SidebarProvider className="h-dvh overflow-hidden">
         <ThreadListSidebar />
         <SidebarInset className="h-full min-h-0 overflow-hidden">
-          <Thread />
+          <Thread
+            components={{
+              ComposerExtra: ComposerModelSelector,
+              Indicator: NoIndicator,
+            }}
+          />
         </SidebarInset>
       </SidebarProvider>
     </AssistantRuntimeProvider>
