@@ -1,0 +1,11 @@
+# registry 生成的文件不格式化，保持和官方一致，方便以后更新
+src/components
+src/hooks
+src/lib
+src/index.css
+components.json
+
+# 产物与依赖
+node_modules
+dist
+package-lock.json

@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-其他命令：`npm run build` 构建，`npm run preview` 预览构建结果，`npm run lint` 检查。
+其他命令：`npm run build` 构建，`npm run preview` 预览构建结果，`npm run lint` 检查，`npm run format` 格式化。
 
 ## 目录
 
@@ -38,3 +38,12 @@ npx shadcn@latest add "@assistant-ui/thread"
 ```
 
 要改外观或行为，改 `src/app/` 里的东西，或者在 `src/index.css` 里调主题变量。
+
+## 代码风格
+
+只对我们自己写的文件生效，registry 生成的文件在 `.prettierignore` 里排除，保持官方原样。
+
+双引号，加分号，两空格缩进，尾逗号，一行最多 80 字。组件文件用大写开头（`App.tsx`），
+其他文件用小写（`runtime.ts`）。注释写中文，一句话讲清楚"为什么"，不重复代码本身。
+
+改完跑一次 `npm run format`，格式就统一了。
