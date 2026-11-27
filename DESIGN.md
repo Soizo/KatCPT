@@ -36,6 +36,14 @@ Dark mode is class-based (`.dark`) and follows the OS setting through the inline
 script in `index.html`; there is no in-app toggle. `color-scheme` is declared
 per theme so Shiki's `light-dark()` code colors switch with it.
 
+## Page composition
+
+The chat shell is the registry sidebar plus `Thread`. The settings view composes
+official shadcn Luma parts only: a static `Sidebar` (`collapsible="none"`) as the
+left option list, its `SidebarGroupLabel` as the small group dividers (mono
+token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
+shadcn `Switch` in `ItemActions`. Selection is local state, not a router.
+
 ## Project overrides
 
 Registry files are never restyled by hand. Project looks live in
