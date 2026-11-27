@@ -1,7 +1,11 @@
 import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
 
@@ -18,12 +22,17 @@ function App() {
       <SidebarProvider className="h-dvh overflow-hidden">
         <ThreadListSidebar />
         <SidebarInset className="h-full min-h-0 overflow-hidden">
-          <Thread
-            components={{
-              ComposerExtra: ComposerModelSelector,
-              Indicator: NoIndicator,
-            }}
-          />
+          <div className="flex items-center px-2 pt-2">
+            <SidebarTrigger className="text-muted-foreground" />
+          </div>
+          <div className="min-h-0 flex-1">
+            <Thread
+              components={{
+                ComposerExtra: ComposerModelSelector,
+                Indicator: NoIndicator,
+              }}
+            />
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </AssistantRuntimeProvider>
