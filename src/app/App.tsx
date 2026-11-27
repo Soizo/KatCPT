@@ -19,6 +19,8 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { useTranslation } from "react-i18next";
+import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
@@ -31,6 +33,7 @@ const NoIndicator = () => null;
 
 /** Current thread title beside the sidebar toggle; double-click to rename. */
 const ThreadTitle = () => {
+  const { t } = useTranslation();
   const title = useAuiState((s) => s.threadListItem.title);
   const [isRenaming, setIsRenaming] = useState(false);
 
@@ -44,7 +47,7 @@ const ThreadTitle = () => {
       className="min-w-0 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
-      {title || "New Chat"}
+      {title || t("chat.newChat")}
     </span>
   );
 };
@@ -108,6 +111,7 @@ function App() {
 
   useEffect(() => {
     writePrefs(prefs);
+    i18n.changeLanguage(prefs.language);
     window.dispatchEvent(
       new CustomEvent("katcpt:theme", { detail: prefs.theme }),
     );

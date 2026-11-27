@@ -5,6 +5,8 @@
  * or cleared whole. The only other reader is the pre-paint theme script in
  * index.html, which must run before modules load. */
 
+import type { Locale } from "./i18n";
+
 const PREFIX = "katcpt:";
 const KEY = "user";
 
@@ -25,6 +27,8 @@ export type Prefs = {
   sidebarCollapsed: boolean;
   /** Theme override; "system" follows the OS. */
   theme: "system" | "light" | "dark";
+  /** UI locale; only English ships today. */
+  language: Locale;
 };
 
 /** A conversation; messages join when thread persistence lands. */
@@ -53,7 +57,11 @@ export type UserData = {
   activeProfileId: string;
 };
 
-const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, theme: "system" };
+const DEFAULT_PREFS: Prefs = {
+  sidebarCollapsed: false,
+  theme: "system",
+  language: "en",
+};
 
 /** Software-seeded catalog; the stored copy is the user's own from then on. */
 const DEFAULT_AGENTS = [
@@ -93,8 +101,15 @@ const migrate = (): UserData | null => {
   return data;
 };
 
+/** Stored trees predate newer pref keys; fill defaults on every read. */
+const normalize = (data: UserData): UserData => {
+  for (const profile of data.profiles)
+    profile.prefs = { ...DEFAULT_PREFS, ...profile.prefs };
+  return data;
+};
+
 export const readUserData = (): UserData =>
-  load<UserData>(KEY) ?? migrate() ?? seed();
+  normalize(load<UserData>(KEY) ?? migrate() ?? seed());
 
 export const writeUserData = (data: UserData) => save(KEY, data);
 

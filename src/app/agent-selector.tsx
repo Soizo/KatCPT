@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +18,7 @@ import { readAgents, writeAgents } from "./user-data";
 
 /** Sidebar header agent picker: plain-text trigger and menu, stock dropdown-menu. */
 export function AgentSelector() {
+  const { t } = useTranslation();
   const [agents, setAgents] = useState(readAgents);
   const agent =
     agents.catalog.find((a) => a.id === agents.selectedId) ?? agents.catalog[0];
@@ -56,7 +58,7 @@ export function AgentSelector() {
                 writeAgents(next);
               }}
             >
-              <DropdownMenuLabel>Agents</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
               {agents.catalog.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
                   {a.name}
