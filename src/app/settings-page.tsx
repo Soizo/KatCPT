@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
@@ -34,9 +35,14 @@ import {
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { LOCALES } from "./i18n";
-import type { Prefs } from "./user-data";
+import {
+  exportUserData,
+  importUserData,
+  readPrefs,
+  type Prefs,
+} from "./user-data";
 
-type SectionId = "appearance" | "sidebar" | "language" | "about";
+type SectionId = "appearance" | "sidebar" | "language" | "data" | "about";
 
 /** Left nav: grouped options, official sidebar group labels as dividers. */
 const NAV: {
@@ -49,6 +55,7 @@ const NAV: {
       { id: "appearance", labelKey: "settings.item.appearance" },
       { id: "sidebar", labelKey: "settings.item.sidebar" },
       { id: "language", labelKey: "settings.item.language" },
+      { id: "data", labelKey: "settings.item.data" },
     ],
   },
   {
@@ -72,6 +79,30 @@ export function SettingsPage({
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("appearance");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState(false);
+
+  /** Download the whole user document; the software keeps no copy of it. */
+  const handleExport = () => {
+    const blob = new Blob([exportUserData()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "katcpt-user-data.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  /** Import replaces the document; re-emit prefs so theme/language follow. */
+  const handleImport = async (file: File) => {
+    try {
+      importUserData(await file.text());
+      setImportError(false);
+      onPrefsChange(readPrefs());
+    } catch {
+      setImportError(true);
+    }
+  };
 
   return (
     <SidebarProvider
@@ -224,6 +255,53 @@ export function SettingsPage({
                       </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
                   </DropdownMenu>
+                </ItemActions>
+              </Item>
+            </ItemGroup>
+          )}
+          {section === "data" && (
+            <ItemGroup>
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>{t("settings.data.title")}</ItemTitle>
+                  <ItemDescription
+                    className={importError ? "text-destructive" : undefined}
+                  >
+                    {importError
+                      ? t("settings.data.invalid")
+                      : t("settings.data.description")}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleExport}
+                    data-slot="aui_settings-export"
+                  >
+                    {t("settings.data.export")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => fileInput.current?.click()}
+                    data-slot="aui_settings-import"
+                  >
+                    {t("settings.data.import")}
+                  </Button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    data-slot="aui_settings-import-input"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      // Reset so picking the same file again still fires change.
+                      event.target.value = "";
+                      if (file) void handleImport(file);
+                    }}
+                  />
                 </ItemActions>
               </Item>
             </ItemGroup>

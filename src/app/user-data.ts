@@ -1,11 +1,13 @@
-/** User-owned state, hierarchical: user profiles contain agents, agents
- * contain sessions; settings live on the profile. The app body (registry
- * components and the shell) keeps no user state of its own; every read and
- * write goes through this module, under one key so user data can be exported
- * or cleared whole. The only other reader is the pre-paint theme script in
- * index.html, which must run before modules load. */
+/** The user's own document, hierarchical: user profiles contain agents,
+ * agents contain sessions; settings live on the profile and credentials will
+ * join it when they land. Software seeds live in defaults.ts, not here. The
+ * app body (registry components and the shell) keeps no user state of its
+ * own; every read and write goes through this module, under one key so user
+ * data can be exported or cleared whole. The only other reader is the
+ * pre-paint theme script in index.html, which must run before modules load. */
 
 import type { Locale } from "./i18n";
+import { DEFAULT_PREFS, seed } from "./defaults";
 
 const PREFIX = "katcpt:";
 const KEY = "user";
@@ -57,32 +59,6 @@ export type UserData = {
   activeProfileId: string;
 };
 
-const DEFAULT_PREFS: Prefs = {
-  sidebarCollapsed: false,
-  theme: "system",
-  language: "en",
-};
-
-/** Software-seeded catalog; the stored copy is the user's own from then on. */
-const DEFAULT_AGENTS = [
-  { id: "kat", name: "Kat" },
-  { id: "scholar", name: "Scholar" },
-  { id: "coder", name: "Coder" },
-];
-
-const seed = (): UserData => ({
-  profiles: [
-    {
-      id: "default",
-      name: "Default",
-      prefs: { ...DEFAULT_PREFS },
-      agents: DEFAULT_AGENTS.map((a) => ({ ...a, sessions: [] })),
-      activeAgentId: DEFAULT_AGENTS[0].id,
-    },
-  ],
-  activeProfileId: "default",
-});
-
 /** One-time lift of the flat pre-hierarchy keys into the profile tree. */
 const migrate = (): UserData | null => {
   const prefs = load<Partial<Prefs>>("prefs");
@@ -112,6 +88,21 @@ export const readUserData = (): UserData =>
   normalize(load<UserData>(KEY) ?? migrate() ?? seed());
 
 export const writeUserData = (data: UserData) => save(KEY, data);
+
+/** The whole user document as JSON, for backup or moving between browsers. */
+export const exportUserData = (): string =>
+  JSON.stringify(readUserData(), null, 2);
+
+/** Replace the user document from an exported file; throws on invalid input. */
+export const importUserData = (json: string) => {
+  const data = JSON.parse(json) as UserData;
+  const valid =
+    Array.isArray(data?.profiles) &&
+    data.profiles.length > 0 &&
+    data.profiles.every((p) => p.id && p.name && Array.isArray(p.agents));
+  if (!valid) throw new Error("not a KatCPT user-data file");
+  writeUserData(normalize(data));
+};
 
 const activeProfile = (data: UserData): Profile =>
   data.profiles.find((p) => p.id === data.activeProfileId) ?? data.profiles[0];
