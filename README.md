@@ -1,6 +1,7 @@
 # KatCPT _(katcpt)_
 
-An AI chat app built on assistant-ui. Early stage: the interface is real, the model is mocked.
+A desktop AI chat app built on assistant-ui and Tauri. Early stage: the
+interface is real, the model is mocked.
 
 KatCPT is being built into a complete AI chat product. What works today is the interface:
 a thread list sidebar, a message thread with streaming replies, and a composer that accepts
@@ -12,12 +13,18 @@ lives in `src/app/`.
 The model behind it is still a local mock that echoes your message back, so the whole
 interface can be exercised without a backend or an API key.
 
+User data — profiles, agents, sessions and settings — lives in one editable
+YAML file under the app data directory (`~/Library/Application Support/com.katcpt.app/user-data.yaml`
+on macOS). Settings → Data shows the path, reveals the file, and reloads it
+after you edit it.
+
 The folder is named `KatCPT` and the npm package is `katcpt`, because npm package names
 must be lowercase.
 
 ## Install
 
-Requires Node.js 20.19+ or 22.12+.
+Requires Node.js 20.19+ or 22.12+, and a Rust toolchain (see
+[tauri.app](https://tauri.app/start/prerequisites/) for platform setup).
 
 ```bash
 git clone <repository-url>
@@ -27,13 +34,13 @@ npm install
 
 ## Usage
 
-Start the dev server:
+Run the desktop app in development:
 
 ```bash
-npm run dev
+npm run tauri dev
 ```
 
-Open the URL it prints (usually `http://localhost:5173`), then:
+Then, in the app window:
 
 ```text
 1. Type a message and press Enter — the mock model streams a reply.
@@ -45,10 +52,10 @@ Open the URL it prints (usually `http://localhost:5173`), then:
 Other commands:
 
 ```bash
-npm run build     # type-check and build to dist/
-npm run preview   # serve the production build
-npm run lint      # oxlint
-npm run format    # prettier, project files only
+npm run tauri build  # bundle the desktop app (src-tauri/target/release/bundle)
+npm run build        # type-check and build the frontend to dist/
+npm run lint         # oxlint
+npm run format       # prettier, project files only
 ```
 
 ## Status
@@ -56,7 +63,7 @@ npm run format    # prettier, project files only
 Early. The chat interface is in place and works end to end against the mock model.
 
 Not there yet: a real model behind the runtime, and thread persistence — conversations
-live in memory, so reloading the page clears them.
+live in memory, so restarting the app clears them.
 
 ## Contributing
 

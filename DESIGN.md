@@ -33,10 +33,12 @@ uppercase variant of the same mono face.
 ## Theme
 
 Dark mode is class-based (`.dark`). The inline script in `index.html` owns the
-class toggle: it follows the OS by default and honors a pinned light or dark
-chosen in the settings Theme tabs, announced through a `katcpt:theme` event so
-the toggle logic lives in one place. `color-scheme` is declared per theme so
-Shiki's `light-dark()` code colors switch with it.
+class toggle: it follows the OS until the app announces a pinned light or dark
+chosen in the settings Theme tabs through a `katcpt:theme` event, so the toggle
+logic lives in one place. `main.tsx` dispatches that event with the stored
+theme before the first render; the script itself reads no storage.
+`color-scheme` is declared per theme so Shiki's `light-dark()` code colors
+switch with it.
 
 ## Page composition
 
@@ -45,8 +47,8 @@ official shadcn Luma parts only: a static `Sidebar` (`collapsible="none"`) as th
 left option list, its `SidebarGroupLabel` as the small group dividers (mono
 token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
 shadcn `Switch` and the assistant-ui `Tabs` theme picker in `ItemActions`.
-The page is a real route (`/settings`, react-router); only the left-nav
-selection is local state.
+The app is a single page: the settings view swaps in over the chat in place
+(no routes); only the left-nav selection is local state.
 
 ## Copy
 

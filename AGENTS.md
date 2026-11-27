@@ -15,9 +15,11 @@ and the UI follows the registry's Luma style.
 ## User data
 
 User-owned state is hierarchical — user profiles contain agents, agents contain
-sessions, settings live on the profile — and is persisted only through
-`src/app/user-data.ts`; never call localStorage elsewhere in app code (the
-pre-paint theme script in `index.html` is the one exception).
+sessions, settings live on the profile — and lives in one user-editable YAML
+file under the app data directory, read and written only through
+`src/app/user-data.ts` (the Rust commands in `src-tauri` only move bytes).
+Never touch localStorage elsewhere; `user-data.ts` reads it once to migrate the
+old web version's keys into the file.
 
 ## Reuse before writing
 

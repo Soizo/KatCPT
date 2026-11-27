@@ -4,21 +4,23 @@
 
 ```bash
 npm install
-npm run dev
+npm run tauri dev
 ```
+
+Requires a Rust toolchain; see the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ## Project layout
 
 ```text
 src/
   app/            our code
-    App.tsx       app shell: routes / (chat) and /settings
+    App.tsx       app shell: chat and settings views swap in place
     runtime.ts    mock model + attachment adapters
     defaults.ts   software seeds: default prefs and the agent catalog
     user-data.ts  the user's document: profiles, agents, sessions, prefs
     i18n.ts       i18next setup and locale resources (English only today)
     agent-selector.tsx   sidebar agent picker
-    settings-page.tsx    standalone settings view
+    settings-page.tsx    settings view, swaps in over the chat
     overrides.css project looks, layered over the registry css
   components/
     assistant-ui/ assistant-ui registry components
@@ -27,23 +29,28 @@ src/
   hooks/          registry hooks
   lib/utils.ts    cn helper
   index.css       theme and styles
-  main.tsx        entry point
+  main.tsx        entry point: loads user data before the first render
+src-tauri/        desktop shell (Rust)
+  src/lib.rs      thin file I/O commands for the user-data YAML file
+  tauri.conf.json window, bundle and dev-server config
+  capabilities/   plugin permissions
 ```
 
 ## User data vs the app body
 
 Everything the person owns is user data, hierarchical: user profiles contain
 agents, agents contain sessions, and settings live on the profile. Credentials
-will join the profile when they land. It is persisted only through
-`src/app/user-data.ts`, as one document under the single `katcpt:` key prefix,
-so it can be exported or cleared whole; Settings → Data exports and imports
-that document as a JSON file. The software side owns only the seeds in
-`src/app/defaults.ts` (default prefs and the starting agent catalog) — once
-seeded, the stored copy is the user's. The app body (registry components and
-the shell) holds no user state of its own and never calls localStorage
-directly; the one exception is the pre-paint theme script in `index.html`,
-which reads the user key before modules load. A new kind of user data gets a
-slot in that module, not a storage call somewhere else.
+will join the profile when they land. The document is one user-editable YAML
+file under the app data directory; the Rust commands in `src-tauri/src/lib.rs`
+only move bytes, while `src/app/user-data.ts` parses (with the `yaml` package),
+validates, caches and writes it. Settings → Data shows the file path, reveals
+it in the file manager, reloads it after external edits, and exports a backup
+copy. The software side owns only the seeds in `src/app/defaults.ts` (default
+prefs and the starting agent catalog) — once seeded, the stored copy is the
+user's. The app body (registry components and the shell) holds no user state
+of its own; localStorage is touched only inside `user-data.ts`, once, to lift
+the old web version's keys into the file. A new kind of user data gets a slot
+in that module, not a storage call somewhere else.
 
 ## Design
 
@@ -77,7 +84,8 @@ why, in one line, rather than restating the code. UI copy goes through the i18n 
 (`src/app/i18n.ts`, i18next); only the English locale ships today, and locale names
 stay in their own language. Registry components own their strings and stay as shipped.
 
-Run `npm run format` before committing. `npm run build` must pass; `npm run lint` reports
+Run `npm run format` before committing. `npm run build` must pass, and
+`cargo check` in `src-tauri` must pass for Rust changes; `npm run lint` reports
 only the fast-refresh warnings that ship with the registry components.
 
 ## License
