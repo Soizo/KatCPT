@@ -15,6 +15,7 @@ src/
     App.tsx       app shell: routes / (chat) and /settings
     runtime.ts    mock model + attachment adapters
     user-data.ts  user-owned state: prefs, agents, future sessions
+    i18n.ts       i18next setup and locale resources (English only today)
     agent-selector.tsx   sidebar agent picker
     settings-page.tsx    standalone settings view
     overrides.css project looks, layered over the registry css
@@ -68,7 +69,9 @@ Double quotes, semicolons, two-space indent, trailing commas, 80 columns. Compon
 start with a capital letter (`App.tsx`), other files are lowercase (`runtime.ts`).
 
 Everything in code is English: comments, error messages, identifiers. Comments explain
-why, in one line, rather than restating the code. UI copy is English too.
+why, in one line, rather than restating the code. UI copy goes through the i18n layer
+(`src/app/i18n.ts`, i18next); only the English locale ships today, and locale names
+stay in their own language. Registry components own their strings and stay as shipped.
 
 Run `npm run format` before committing. `npm run build` must pass; `npm run lint` reports
 only the fast-refresh warnings that ship with the registry components.

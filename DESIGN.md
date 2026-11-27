@@ -52,7 +52,8 @@ selection is local state.
 
 A title plus its control is usually the whole row. Description lines are
 omitted unless they carry information the title cannot; most of the time they
-are unnecessary.
+are unnecessary. App copy resolves through the i18n layer (English only today);
+locale names in the picker stay in their own language.
 
 ## Project overrides
 
