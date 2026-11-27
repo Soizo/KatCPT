@@ -1,4 +1,9 @@
-import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
+import { useEffect, useState } from "react";
+import {
+  AssistantRuntimeProvider,
+  useAuiState,
+  useLocalRuntime,
+} from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
 import {
@@ -6,35 +11,87 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
+import { SettingsPage, type Prefs } from "./settings-page";
+
+const PREFS_KEY = "katcpt:prefs";
+
+const readPrefs = (): Prefs => {
+  try {
+    return {
+      sidebarCollapsed: false,
+      ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}"),
+    };
+  } catch {
+    return { sidebarCollapsed: false };
+  }
+};
 
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
 
+/** Current thread title beside the sidebar toggle. */
+const ThreadTitle = () => {
+  const title = useAuiState((s) => s.threadListItem.title);
+  return (
+    <span
+      data-slot="aui_app-toolbar-title"
+      className="min-w-0 truncate text-sm font-medium"
+    >
+      {title || "New Chat"}
+    </span>
+  );
+};
+
 /** Page shell: thread list on the left, chat on the right. Components come from the registry. */
 function App() {
   const runtime = useLocalRuntime(mockModel, runtimeOptions);
+  const [view, setView] = useState<"chat" | "settings">("chat");
+  const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+
+  useEffect(() => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  }, [prefs]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <SidebarProvider className="h-dvh overflow-hidden">
-        <ThreadListSidebar />
-        <SidebarInset className="h-full min-h-0 overflow-hidden">
-          <div className="flex items-center px-2 pt-2">
-            <SidebarTrigger className="text-muted-foreground" />
-          </div>
-          <div className="min-h-0 flex-1">
-            <Thread
-              components={{
-                ComposerExtra: ComposerModelSelector,
-                Indicator: NoIndicator,
-              }}
-            />
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
+      {view === "settings" ? (
+        <SettingsPage
+          prefs={prefs}
+          onPrefsChange={setPrefs}
+          onBack={() => setView("chat")}
+        />
+      ) : (
+        <SidebarProvider
+          defaultOpen={!prefs.sidebarCollapsed}
+          className="h-dvh overflow-hidden"
+        >
+          <ThreadListSidebar
+            header={<AgentSelector />}
+            onSettings={() => setView("settings")}
+          />
+          <SidebarInset className="h-full min-h-0 overflow-hidden">
+            <header
+              data-slot="aui_app-toolbar"
+              className="flex items-center gap-2 px-2 pt-2"
+            >
+              <SidebarTrigger className="text-muted-foreground shrink-0" />
+              <ThreadTitle />
+            </header>
+            <div data-slot="aui_app-thread" className="min-h-0 flex-1">
+              <Thread
+                components={{
+                  ComposerExtra: ComposerModelSelector,
+                  Indicator: NoIndicator,
+                }}
+              />
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+      )}
     </AssistantRuntimeProvider>
   );
 }
