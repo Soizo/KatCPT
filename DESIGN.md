@@ -66,8 +66,9 @@ Registry files are never restyled by hand. Project looks live in
   background and `background` as text): black-on-white in light mode,
   white-on-black in dark mode.
 - The inline thread rename input reads as ghost text — transparent fill,
-  border, and ring, with the box hugging its content (`field-sizing: content`)
-  like inline editing; a placeholder carries the fallback name.
+  border, and ring — and fills the width of the title or list row it replaces,
+  so the text keeps the same room and position; a placeholder carries the
+  fallback name.
 
 Behavior overrides belong in `src/app/` wrappers and props, not in registry
 copies.

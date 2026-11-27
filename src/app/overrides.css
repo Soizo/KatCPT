@@ -8,19 +8,21 @@
   color: var(--background);
 }
 
-/* Inline rename reads as ghost text, not a field: no fill, no border, no ring,
-   and the box hugs its content like inline editing. The inline padding plus
-   the 1px border adds up to the trigger's px-2.5, so the text stays put when
-   the swap happens. */
+/* Inline rename reads as ghost text, not a field: no fill, no border, no ring.
+   The field fills the slot it replaces (the trigger and toolbar title both
+   flex to fill), so the text keeps the room it had as a title instead of
+   scrolling inside a content-hugging box. The start padding plus the 1px
+   border adds up to the trigger's px-2.5, so the text stays put when the swap
+   happens; the end padding reserves the more button's corner. */
 [data-slot="aui_thread-list-item-rename"] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  flex: none;
+  flex: 1 1 auto;
   width: auto;
-  min-width: 6ch;
-  field-sizing: content;
-  padding-inline: calc(0.625rem - 1px);
+  min-width: 0;
+  padding-inline-start: calc(0.625rem - 1px);
+  padding-inline-end: 2.25rem;
 }
 
 [data-slot="aui_thread-list-item-rename"]:focus-visible {
@@ -37,4 +39,10 @@
   border-radius: 0;
   padding: 0;
   font-weight: 500;
+}
+
+[data-slot="aui_app-toolbar-title"] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: text;
 }
