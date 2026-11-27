@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 
@@ -7,39 +8,6 @@ export type Prefs = {
   /** Open the chat with the thread list hidden. */
   sidebarCollapsed: boolean;
 };
-
-/** Quiet theme-token switch, role="switch" for accessibility. */
-function Switch({
-  on,
-  onChange,
-  label,
-}: {
-  on: boolean;
-  onChange: (value: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      data-slot="aui_settings-switch"
-      onClick={() => onChange(!on)}
-      className={cn(
-        "flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200",
-        on ? "bg-foreground/80" : "bg-foreground/15",
-      )}
-    >
-      <span
-        className={cn(
-          "bg-background size-4 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-          on && "translate-x-4",
-        )}
-      />
-    </button>
-  );
-}
 
 function Row({
   title,
@@ -123,11 +91,12 @@ export function SettingsPage({
             detail="Open the chat with the thread list hidden."
           >
             <Switch
-              on={prefs.sidebarCollapsed}
-              onChange={(value) =>
+              checked={prefs.sidebarCollapsed}
+              onCheckedChange={(value) =>
                 onPrefsChange({ ...prefs, sidebarCollapsed: value })
               }
-              label="Start collapsed"
+              aria-label="Start collapsed"
+              data-slot="aui_settings-switch"
             />
           </Row>
         </Section>
