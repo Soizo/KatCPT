@@ -10,3 +10,11 @@ never push unless explicitly asked.
 Project conventions live in [CONTRIBUTING.md](CONTRIBUTING.md): registry files
 stay byte-identical to upstream where possible, project behavior lives in
 `src/app/`, and the UI follows the registry's Luma style.
+
+## Reuse before writing
+
+Never hand-roll what already exists. Look for an official assistant-ui element
+or primitive first, then an existing project component, helper, or style token
+(`surfaces.tsx`, `utils/`, the ui kit); write new code only when nothing
+reusable covers the need. Never keep two copies of the same logic or styling —
+extract it once and share it.
