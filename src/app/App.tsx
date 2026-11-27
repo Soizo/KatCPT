@@ -4,6 +4,13 @@ import {
   useAuiState,
   useLocalRuntime,
 } from "@assistant-ui/react";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+} from "react-router";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
@@ -42,10 +49,61 @@ const ThreadTitle = () => {
   );
 };
 
-/** Page shell: thread list on the left, chat on the right. Components come from the registry. */
+/** Chat page: thread list on the left, chat on the right. Components come from the registry. */
+function ChatShell({ prefs }: { prefs: Prefs }) {
+  const navigate = useNavigate();
+  return (
+    <SidebarProvider
+      defaultOpen={!prefs.sidebarCollapsed}
+      className="h-dvh overflow-hidden"
+    >
+      <ThreadListSidebar
+        header={<AgentSelector />}
+        onSettings={() => navigate("/settings")}
+      />
+      <SidebarInset className="h-full min-h-0 overflow-hidden">
+        <header
+          data-slot="aui_app-toolbar"
+          className="flex items-center gap-2 px-2 pt-2"
+        >
+          <SidebarTrigger className="text-muted-foreground shrink-0" />
+          <ThreadTitle />
+        </header>
+        <div data-slot="aui_app-thread" className="min-h-0 flex-1">
+          <Thread
+            components={{
+              ComposerExtra: ComposerModelSelector,
+              Indicator: NoIndicator,
+            }}
+          />
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+/** Settings page wrapper: back returns to the chat route. */
+function SettingsShell({
+  prefs,
+  onPrefsChange,
+}: {
+  prefs: Prefs;
+  onPrefsChange: (prefs: Prefs) => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <SettingsPage
+      prefs={prefs}
+      onPrefsChange={onPrefsChange}
+      onBack={() => navigate("/")}
+    />
+  );
+}
+
+/** App shell: prefs above the router so every page shares them; the runtime
+ * stays mounted across navigation so threads survive route changes. */
 function App() {
   const runtime = useLocalRuntime(mockModel, runtimeOptions);
-  const [view, setView] = useState<"chat" | "settings">("chat");
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
 
   useEffect(() => {
@@ -57,40 +115,16 @@ function App() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      {view === "settings" ? (
-        <SettingsPage
-          prefs={prefs}
-          onPrefsChange={setPrefs}
-          onBack={() => setView("chat")}
-        />
-      ) : (
-        <SidebarProvider
-          defaultOpen={!prefs.sidebarCollapsed}
-          className="h-dvh overflow-hidden"
-        >
-          <ThreadListSidebar
-            header={<AgentSelector />}
-            onSettings={() => setView("settings")}
+      <BrowserRouter>
+        <Routes>
+          <Route
+            path="/settings"
+            element={<SettingsShell prefs={prefs} onPrefsChange={setPrefs} />}
           />
-          <SidebarInset className="h-full min-h-0 overflow-hidden">
-            <header
-              data-slot="aui_app-toolbar"
-              className="flex items-center gap-2 px-2 pt-2"
-            >
-              <SidebarTrigger className="text-muted-foreground shrink-0" />
-              <ThreadTitle />
-            </header>
-            <div data-slot="aui_app-thread" className="min-h-0 flex-1">
-              <Thread
-                components={{
-                  ComposerExtra: ComposerModelSelector,
-                  Indicator: NoIndicator,
-                }}
-              />
-            </div>
-          </SidebarInset>
-        </SidebarProvider>
-      )}
+          <Route path="/" element={<ChatShell prefs={prefs} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
     </AssistantRuntimeProvider>
   );
 }

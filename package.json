@@ -25,6 +25,7 @@
     "mermaid": "^12.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
     "react-shiki": "^0.11.3",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
