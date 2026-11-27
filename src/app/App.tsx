@@ -15,21 +15,8 @@ import {
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
-import { SettingsPage, type Prefs } from "./settings-page";
-
-const PREFS_KEY = "katcpt:prefs";
-
-const readPrefs = (): Prefs => {
-  try {
-    return {
-      sidebarCollapsed: false,
-      theme: "system",
-      ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}"),
-    };
-  } catch {
-    return { sidebarCollapsed: false, theme: "system" };
-  }
-};
+import { SettingsPage } from "./settings-page";
+import { readPrefs, writePrefs, type Prefs } from "./user-data";
 
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
  * caret carries the "generating" cue once words start arriving. */
@@ -62,7 +49,7 @@ function App() {
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
 
   useEffect(() => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    writePrefs(prefs);
     window.dispatchEvent(
       new CustomEvent("katcpt:theme", { detail: prefs.theme }),
     );

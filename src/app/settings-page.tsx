@@ -25,13 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-
-export type Prefs = {
-  /** Open the chat with the thread list hidden. */
-  sidebarCollapsed: boolean;
-  /** Theme override; "system" follows the OS. */
-  theme: "system" | "light" | "dark";
-};
+import type { Prefs } from "./user-data";
 
 /** Left nav: grouped options, official sidebar group labels as dividers. */
 const NAV = [

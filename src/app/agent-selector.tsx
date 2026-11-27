@@ -13,17 +13,13 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
-/** Demo agent catalog. */
-const AGENTS = [
-  { id: "kat", name: "Kat" },
-  { id: "scholar", name: "Scholar" },
-  { id: "coder", name: "Coder" },
-];
+import { readAgents, writeAgents } from "./user-data";
 
 /** Sidebar header agent picker: plain-text trigger and menu, stock dropdown-menu. */
 export function AgentSelector() {
-  const [agentId, setAgentId] = useState(AGENTS[0].id);
-  const agent = AGENTS.find((a) => a.id === agentId) ?? AGENTS[0];
+  const [agents, setAgents] = useState(readAgents);
+  const agent =
+    agents.catalog.find((a) => a.id === agents.selectedId) ?? agents.catalog[0];
 
   return (
     <SidebarMenu>
@@ -53,11 +49,15 @@ export function AgentSelector() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup
-              value={agentId}
-              onValueChange={(value) => setAgentId(value as string)}
+              value={agents.selectedId}
+              onValueChange={(value) => {
+                const next = { ...agents, selectedId: value as string };
+                setAgents(next);
+                writeAgents(next);
+              }}
             >
               <DropdownMenuLabel>Agents</DropdownMenuLabel>
-              {AGENTS.map((a) => (
+              {agents.catalog.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
                   {a.name}
                 </DropdownMenuRadioItem>
