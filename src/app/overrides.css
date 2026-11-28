@@ -9,6 +9,20 @@ body {
   -webkit-overflow: hidden;
 }
 
+/* Every top strip — session list header, app toolbar, preferences header —
+   shares one height so the chrome reads as a single band and the native
+   traffic lights stay centered (tauri.conf trafficLightPosition y=27).
+   Single source of truth: change the token, not the components. */
+:root {
+  --aui-header-height: 3.25rem;
+}
+
+[data-slot="sidebar-header"],
+[data-slot="aui_app-toolbar"],
+[data-slot="aui_preferences-header"] {
+  height: var(--aui-header-height);
+}
+
 /* Selected text inverts the theme: white-on-black in light, black-on-white
    in dark, without hardcoding either palette. */
 ::selection {

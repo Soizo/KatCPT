@@ -48,7 +48,31 @@ left option list, its `SidebarGroupLabel` as the small group dividers (mono
 token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
 shadcn `Switch` and the assistant-ui `Tabs` theme picker in `ItemActions`.
 The app is a single page: the preferences view swaps in over the chat in place
-(no routes); only the left-nav selection is local state.
+(no routes); only the left-nav selection is local state. The preferences view
+keeps its original look — left option nav plus item rows — and is never a
+dialog. KatCPT is Tauri-only: there is no browser target and no browser
+fallback message.
+
+## Window chrome
+
+The window is one clipped surface: `html, body` never scroll or rubber-band.
+The macOS traffic lights are the real native buttons (`titleBarStyle:
+"Overlay"`, `hiddenTitle`, `trafficLightPosition` in `tauri.conf.json`), never
+redrawn in DOM. An empty reserved slot (`TrafficLightRegion`) makes room for
+them before the first control of whichever header owns the top-left: the agent
+selector with the sidebar shown, the sidebar trigger with it hidden, the back
+button in preferences. The slot width and the header row gaps are user-tunable
+knobs, not layout constants to re-derive.
+
+Every top strip drags the window (`data-tauri-drag-region="deep"`); buttons,
+inputs and links are skipped automatically, and the rename title is exempted
+explicitly so double-click rename keeps working.
+
+All top strips — `sidebar-header`, `aui_app-toolbar`, `aui_preferences-header`
+— share one height, `--aui-header-height` (3.25rem) in `overrides.css`, with
+controls vertically centered. The traffic-light position is tuned to that
+band. Height lives in the token only: never set per-component header heights,
+and never let one strip drift from the others.
 
 ## Copy
 
@@ -56,6 +80,23 @@ A title plus its control is usually the whole row. Description lines are
 omitted unless they carry information the title cannot; most of the time they
 are unnecessary. App copy resolves through the i18n layer (English only today);
 locale names in the picker stay in their own language.
+
+Every visible word goes through i18n, including the maintained registry copies
+(listed in CONTRIBUTING.md). Fixed product names (models, providers), keys and
+file paths are not translatable and stay literal. The domain vocabulary is
+session (a conversation) and preferences (the settings view); "thread" survives
+only at the assistant-ui boundary — library APIs, registry component names and
+their data-slots — and is translated in `session-storage.ts`.
+
+## Markdown
+
+Rendered markdown obeys Luma like everything else: shared tokens for fills,
+borders and text, never browser-default controls. GFM task boxes use the
+official Luma `Checkbox` and task rows drop their list marker; images get
+`rounded-xl` plus a `border-border/60` edge and a max width; strikethrough is
+muted. Mermaid renders through the registry `beautiful-mermaid` element, which
+colors from theme variables so diagrams follow light/dark automatically, with
+a zoom overlay and a streaming skeleton.
 
 ## Project overrides
 
@@ -68,7 +109,9 @@ Registry files are never restyled by hand. Project looks live in
 - The inline session rename input reads as ghost text — transparent fill,
   border, and ring — and fills the width of the title or list row it replaces,
   so the text keeps the same room and position; a placeholder carries the
-  fallback name.
+  fallback name. Double-click on the toolbar title or a list row starts it.
+- The shared header height token and the clipped document surface (see Window
+  chrome).
 
 Behavior overrides belong in `src/app/` wrappers and props, not in registry
 copies.
@@ -85,3 +128,17 @@ Every structural node carries `data-slot="aui_<component>-<part>"` (app layer:
 `aui_app-*`), so any element can be named and found in DevTools. Semantic tags
 where natural: the toolbar and preferences header are `<header>`, the session list
 is `<nav>`, the chat pane is `<main>`.
+
+## Product rules
+
+Design decisions that shape behavior, recorded so they are not re-litigated:
+sessions are not settings — preferences live in one hand-editable YAML file,
+while each session owns a folder with a globally unique id and an append-only
+JSONL transcript (the format agent CLIs use); a settled message appends, never
+rewrites. Mode belongs to a run, not to a session: one conversation can mix
+chat and work turns. Credentials and other sensitive values are never
+plaintext on disk — the document holds references, the secrets belong to the
+OS keychain. Renaming a session materializes it even before its first message.
+The last active session of an agent reopens on launch, and switching agents
+swaps the session set. Storage mechanics live in CONTRIBUTING.md, sequencing
+in ROADMAP.md.
