@@ -10,6 +10,7 @@ import {
   initUserData,
   readAgents,
   readPrefs,
+  readProviders,
   readSessionMessages,
   readUserData,
   subscribeUserData,
@@ -17,7 +18,9 @@ import {
   userDataSaveFailed,
   writeActiveSessionId,
   writePrefs,
+  writeProviders,
   writeSessionMessages,
+  type Provider,
   type SessionRepository,
 } from "./user-data";
 
@@ -150,6 +153,121 @@ describe("user-data write path", () => {
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(true);
+  });
+});
+
+describe("provider entries", () => {
+  const provider: Provider = {
+    id: "deepseek",
+    name: "DeepSeek",
+    format: "openai-compatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    keyRef: "provider:deepseek",
+    enabled: true,
+    models: [
+      { id: "deepseek-chat", enabled: true },
+      { id: "deepseek-reasoner", enabled: false },
+    ],
+  };
+
+  it("round-trips providers through the YAML and emits", async () => {
+    expect(readProviders()).toEqual([]);
+    const baseline = saves().length;
+    let emitted = 0;
+    const unsubscribe = subscribeUserData(() => emitted++);
+    writeProviders([provider]);
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(emitted).toBeGreaterThan(0);
+    expect(readProviders()).toEqual([provider]);
+    expect(yamlDoc).toContain("deepseek-reasoner");
+    // A reload from the written document keeps every field.
+    await initUserData();
+    expect(readProviders()).toEqual([provider]);
+    unsubscribe();
+  });
+
+  it("fills the slot for files written before providers existed", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readProviders()).toEqual([]);
+  });
+
+  it("repairs unknown dialects and flags, drops non-string fields", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "    activeAgentId: kat",
+      "    providers:",
+      "      - id: custom",
+      "        name: Custom",
+      "        format: banana",
+      "        enabled: yes-please",
+      "        baseUrl: 42",
+      "        keyRef: [not, a, string]",
+      "        models:",
+      "          - id: m1",
+      "            enabled: maybe",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    const [repaired] = readProviders();
+    expect(repaired.format).toBe("openai-compatible");
+    expect(repaired.enabled).toBe(true);
+    expect(repaired.baseUrl).toBeUndefined();
+    expect(repaired.keyRef).toBeUndefined();
+    expect(repaired.models).toEqual([{ id: "m1", enabled: true }]);
+  });
+
+  it("flags duplicate provider ids and malformed model entries", async () => {
+    const broken = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "    activeAgentId: kat",
+      "    providers:",
+      "      - id: dup",
+      "        name: One",
+      "        models: []",
+      "      - id: dup",
+      "        name: Two",
+      "        models: []",
+      "activeProfileId: default",
+    ].join("\n");
+    yamlDoc = broken;
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(true);
+
+    yamlDoc = broken.replace(
+      /    providers:[\s\S]*?activeProfileId/,
+      [
+        "    providers:",
+        "      - id: ok",
+        "        name: Ok",
+        "        models:",
+        '          - id: ""',
+        "activeProfileId",
+      ].join("\n"),
+    );
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
   });

@@ -24,6 +24,7 @@ export const seed = (): UserData => ({
       prefs: { ...DEFAULT_PREFS },
       agents: DEFAULT_AGENTS.map((a) => ({ ...a })),
       activeAgentId: DEFAULT_AGENTS[0].id,
+      providers: [],
     },
   ],
   activeProfileId: "default",

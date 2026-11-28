@@ -1,6 +1,7 @@
 /** The user's own store, hierarchical: user profiles contain agents, agents
- * own sessions, preferences live on the profile and credentials will join it
- * when they land. Preferences are user-editable YAML (`user-data.yaml`);
+ * own sessions, preferences and provider entries live on the profile; the
+ * keys themselves stay in the OS keychain, the YAML holds references only.
+ * Preferences are user-editable YAML (`user-data.yaml`);
  * session history is not preferences, so each session owns a machine-written
  * folder
  * (`sessions/<id>/session.json` + `messages.jsonl`), ids globally unique. The
@@ -53,12 +54,45 @@ export type Agent = {
   activeSessionId?: string;
 };
 
+/** Request dialects the runtime can speak; most catalog providers ride
+ * openai-compatible with a base-URL override. */
+export const PROVIDER_FORMATS = [
+  "openai",
+  "openai-compatible",
+  "anthropic",
+  "google",
+  "azure",
+  "bedrock",
+] as const;
+export type ProviderFormat = (typeof PROVIDER_FORMATS)[number];
+
+/** One model entry on a provider; the catalog supplies names and
+ * capabilities, the store keeps only the user's own choices. */
+export type ProviderModel = {
+  id: string;
+  enabled: boolean;
+};
+
+/** One configured provider on the profile. The key itself lives in the OS
+ * keychain; keyRef is the reference the thin commands resolve. */
+export type Provider = {
+  /** Catalog id (models.dev), or a user-chosen id for custom entries. */
+  id: string;
+  name: string;
+  format: ProviderFormat;
+  baseUrl?: string;
+  keyRef?: string;
+  enabled: boolean;
+  models: ProviderModel[];
+};
+
 export type Profile = {
   id: string;
   name: string;
   prefs: Prefs;
   agents: Agent[];
   activeAgentId: string;
+  providers: Provider[];
 };
 
 export type UserData = {
@@ -151,6 +185,17 @@ const persist = () => {
 
 const THEMES = ["system", "light", "dark"] as const;
 
+/** Providers predate nothing yet, but hand edits happen: malformed entries
+ * break the file, unknown dialects and flags are repaired in normalize. */
+const isValidProvider = (p: Provider): boolean =>
+  !!p &&
+  typeof p.id === "string" &&
+  p.id.length > 0 &&
+  typeof p.name === "string" &&
+  Array.isArray(p.models) &&
+  p.models.every((m) => !!m && typeof m.id === "string" && m.id.length > 0) &&
+  new Set(p.models.map((m) => m.id)).size === p.models.length;
+
 /** Structural gate: anything malformed is a broken file, left untouched.
  * Semantic repairs (unknown pref values, dangling ids) happen in normalize. */
 const isValid = (data: UserData | null): data is UserData =>
@@ -174,12 +219,34 @@ const isValid = (data: UserData | null): data is UserData =>
           a.id.length > 0 &&
           typeof a.name === "string",
       ) &&
-      new Set(p.agents.map((a) => a.id)).size === p.agents.length,
+      new Set(p.agents.map((a) => a.id)).size === p.agents.length &&
+      (p.providers === undefined ||
+        (Array.isArray(p.providers) &&
+          p.providers.every(isValidProvider) &&
+          new Set(p.providers.map((x) => x.id)).size === p.providers.length)),
   );
 
-/** Stored trees predate newer pref keys and may carry hand-edited values;
- * fill defaults and repair dangling references on every read. Pure: never
- * mutate the input, so writeUserData can diff it against cache. */
+/** Stored trees predate newer slots and may carry hand-edited values; fill
+ * defaults and repair dangling references on every read. Pure: never mutate
+ * the input, so writeUserData can diff it against cache. */
+const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
+  (providers ?? []).map((provider) => {
+    const next: Provider = {
+      ...provider,
+      format: PROVIDER_FORMATS.includes(provider.format)
+        ? provider.format
+        : "openai-compatible",
+      enabled: typeof provider.enabled === "boolean" ? provider.enabled : true,
+      models: provider.models.map((m) => ({
+        ...m,
+        enabled: typeof m.enabled === "boolean" ? m.enabled : true,
+      })),
+    };
+    if (typeof next.baseUrl !== "string") delete next.baseUrl;
+    if (typeof next.keyRef !== "string") delete next.keyRef;
+    return next;
+  });
+
 const normalize = (data: UserData): UserData => {
   const profiles = data.profiles.map((profile) => {
     const prefs = { ...DEFAULT_PREFS, ...profile.prefs };
@@ -193,7 +260,12 @@ const normalize = (data: UserData): UserData => {
     )
       ? profile.activeAgentId
       : profile.agents[0].id;
-    return { ...profile, prefs, activeAgentId };
+    return {
+      ...profile,
+      prefs,
+      activeAgentId,
+      providers: normalizeProviders(profile.providers),
+    };
   });
   const activeProfileId = profiles.some((p) => p.id === data.activeProfileId)
     ? data.activeProfileId
@@ -433,6 +505,16 @@ export const writeAgents = (state: AgentState) => {
       agents: state.agents,
       activeAgentId: state.activeAgentId,
     })),
+  );
+};
+
+/** The active profile's configured providers; keys stay in the keychain. */
+export const readProviders = (): Provider[] =>
+  activeProfile(readUserData()).providers;
+
+export const writeProviders = (providers: Provider[]) => {
+  writeUserData(
+    updateActiveProfile(readUserData(), (p) => ({ ...p, providers })),
   );
 };
 
