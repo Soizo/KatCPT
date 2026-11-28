@@ -18,6 +18,7 @@ import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
 import { SettingsPage } from "./settings-page";
+import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import { readPrefs, writePrefs, type Prefs } from "./user-data";
 
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
@@ -59,12 +60,23 @@ function ChatShell({
       defaultOpen={!prefs.sidebarCollapsed}
       className="h-dvh overflow-hidden"
     >
-      <ThreadListSidebar header={<AgentSelector />} onSettings={onSettings} />
+      <ThreadListSidebar
+        header={
+          <div className="flex items-center gap-2">
+            <TrafficLightRegion />
+            <div className="min-w-0 flex-1">
+              <AgentSelector />
+            </div>
+          </div>
+        }
+        onSettings={onSettings}
+      />
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
           data-slot="aui_app-toolbar"
           className="flex items-center gap-2 px-2 pt-2"
         >
+          <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
           <ThreadTitle />
         </header>

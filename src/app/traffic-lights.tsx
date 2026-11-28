@@ -1,0 +1,27 @@
+import { useSidebar } from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
+
+/** The native macOS traffic lights are overlaid at the window's top-left by
+ * Tauri (titleBarStyle "Overlay" + trafficLightPosition in tauri.conf.json).
+ * This empty slot reserves room for them and doubles as the window's drag
+ * region. The light group spans x=16..68, so a 60px slot starting at the
+ * container's 8px padding clears it, leaving an 8px gap (the row's gap-2)
+ * before the control that follows. */
+export function TrafficLightRegion({ className }: { className?: string }) {
+  return (
+    <div
+      data-tauri-drag-region
+      aria-hidden
+      className={cn("w-[60px] shrink-0 self-stretch", className)}
+    />
+  );
+}
+
+/** In the toolbar the lights only overlap the top-left when the sidebar is
+ * out of the way — collapsed on desktop, or the mobile sheet — so the slot
+ * appears only then; with the sidebar open the lights sit over its header. */
+export function ToolbarTrafficLights() {
+  const { state, isMobile } = useSidebar();
+  if (!isMobile && state === "expanded") return null;
+  return <TrafficLightRegion />;
+}

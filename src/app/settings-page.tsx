@@ -37,6 +37,7 @@ import {
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { LOCALES } from "./i18n";
+import { TrafficLightRegion } from "./traffic-lights";
 import {
   exportUserData,
   readPrefs,
@@ -133,6 +134,7 @@ export function SettingsPage({
           data-slot="aui_settings-header"
           className="flex-row items-center gap-2"
         >
+          <TrafficLightRegion />
           <Button
             variant="ghost"
             size="icon-sm"
