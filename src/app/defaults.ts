@@ -1,6 +1,7 @@
 /** Software-owned seeds: what a fresh install starts with. Once seeded, the
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
+import type { CatalogProvider } from "./model-catalog";
 import type { Prefs, UserData } from "./user-data";
 
 export const DEFAULT_PREFS: Prefs = {
@@ -29,3 +30,215 @@ export const seed = (): UserData => ({
   ],
   activeProfileId: "default",
 });
+
+/** Offline fallback for the models.dev catalog: a few known providers and
+ * flagship models, hand-curated. The live fetch replaces this when online. */
+export const DEFAULT_CATALOG: CatalogProvider[] = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    format: "openai",
+    env: ["OPENAI_API_KEY"],
+    doc: "https://platform.openai.com/docs/models",
+    models: [
+      {
+        id: "gpt-5.4",
+        name: "GPT-5.4",
+        reasoning: true,
+        efforts: ["none", "low", "medium", "high", "xhigh"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "gpt-5.1",
+        name: "GPT-5.1",
+        reasoning: true,
+        efforts: ["none", "low", "medium", "high"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "gpt-4o-mini",
+        name: "GPT-4o mini",
+        reasoning: false,
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    format: "anthropic",
+    env: ["ANTHROPIC_API_KEY"],
+    doc: "https://docs.anthropic.com/en/docs/about-claude/models",
+    models: [
+      {
+        id: "claude-opus-5",
+        name: "Claude Opus 5",
+        reasoning: true,
+        efforts: ["low", "medium", "high", "xhigh", "max"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "claude-sonnet-5-5",
+        name: "Claude Sonnet 5.5",
+        reasoning: true,
+        efforts: ["low", "medium", "high", "xhigh", "max"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "claude-haiku-4-5",
+        name: "Claude Haiku 4.5",
+        reasoning: true,
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "google",
+    name: "Google",
+    format: "google",
+    env: ["GEMINI_API_KEY"],
+    doc: "https://ai.google.dev/gemini-api/docs/models",
+    models: [
+      {
+        id: "gemini-3.7-flash",
+        name: "Gemini 3.7 Flash",
+        reasoning: true,
+        efforts: ["low", "medium", "high"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "gemini-flash-latest",
+        name: "Gemini Flash Latest",
+        reasoning: true,
+        efforts: ["low", "medium", "high"],
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    format: "openai-compatible",
+    baseUrl: "https://api.deepseek.com",
+    env: ["DEEPSEEK_API_KEY"],
+    doc: "https://api-docs.deepseek.com/",
+    models: [
+      {
+        id: "deepseek-v4-pro",
+        name: "DeepSeek V4 Pro",
+        reasoning: true,
+        efforts: ["low", "high", "max"],
+        toolCall: true,
+        attachment: false,
+      },
+      {
+        id: "deepseek-v4-flash",
+        name: "DeepSeek V4 Flash",
+        reasoning: true,
+        efforts: ["low", "high", "max"],
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    format: "openai-compatible",
+    baseUrl: "https://api.groq.com/openai/v1",
+    env: ["GROQ_API_KEY"],
+    doc: "https://console.groq.com/docs/models",
+    models: [
+      {
+        id: "llama-3.3-70b-versatile",
+        name: "Llama 3.3 70B",
+        reasoning: false,
+        toolCall: true,
+        attachment: false,
+      },
+      {
+        id: "llama-3.1-8b-instant",
+        name: "Llama 3.1 8B",
+        reasoning: false,
+        toolCall: true,
+        attachment: false,
+      },
+    ],
+  },
+  {
+    id: "mistral",
+    name: "Mistral",
+    format: "openai-compatible",
+    baseUrl: "https://api.mistral.ai/v1",
+    env: ["MISTRAL_API_KEY"],
+    doc: "https://docs.mistral.ai/getting-started/models/",
+    models: [
+      {
+        id: "ministral-14b-latest",
+        name: "Ministral 3 14B",
+        reasoning: false,
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "ministral-8b-latest",
+        name: "Ministral 3 8B",
+        reasoning: false,
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "xai",
+    name: "xAI",
+    format: "openai-compatible",
+    baseUrl: "https://api.x.ai/v1",
+    env: ["XAI_API_KEY"],
+    doc: "https://docs.x.ai/docs/models",
+    models: [
+      {
+        id: "grok-4.6",
+        name: "Grok 4.6",
+        reasoning: true,
+        efforts: ["low", "medium", "high", "xhigh"],
+        toolCall: true,
+        attachment: true,
+      },
+      {
+        id: "grok-4.3",
+        name: "Grok 4.3",
+        reasoning: true,
+        efforts: ["none", "low", "medium", "high", "xhigh"],
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    format: "openai-compatible",
+    baseUrl: "https://openrouter.ai/api/v1",
+    env: ["OPENROUTER_API_KEY"],
+    doc: "https://openrouter.ai/models",
+    models: [
+      {
+        id: "thinkingmachines/inkling",
+        name: "Inkling",
+        reasoning: true,
+        efforts: ["none", "minimal", "low", "medium", "high", "max"],
+        toolCall: true,
+        attachment: true,
+      },
+    ],
+  },
+];
