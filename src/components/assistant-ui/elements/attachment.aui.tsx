@@ -6,6 +6,7 @@ import {
   type FC,
   isValidElement,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   XIcon,
   PlusIcon,
@@ -47,6 +48,7 @@ type AttachmentPreviewProps = {
 };
 
 const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src, name }) => {
+  const { t } = useTranslation();
   const [isLoaded, setIsLoaded] = useState(false);
   return (
     // A picture wrapper marks a deliberate native img for the Next.js lint, because
@@ -54,7 +56,7 @@ const AttachmentPreview: FC<AttachmentPreviewProps> = ({ src, name }) => {
     <picture className="contents">
       <img
         src={src}
-        alt={`Preview of ${name}`}
+        alt={t("attachment.previewOf", { name })}
         className={cn(
           "block h-auto max-h-[80vh] w-auto max-w-full rounded-sm object-contain transition-opacity duration-300 motion-reduce:transition-none",
           isLoaded
@@ -77,6 +79,7 @@ const AttachmentPreviewDialog: FC<AttachmentPreviewDialogProps> = ({
   src,
   name,
 }) => {
+  const { t } = useTranslation();
   if (!src) return children;
 
   return (
@@ -94,7 +97,7 @@ const AttachmentPreviewDialog: FC<AttachmentPreviewDialogProps> = ({
       />
       <DialogContent className="aui-attachment-preview-dialog-content [&>button]:bg-foreground/60 [&>button]:hover:bg-foreground/80 [&_svg]:text-background p-2 sm:max-w-3xl [&>button]:rounded-full [&>button]:p-1 [&>button]:opacity-100 [&>button]:ring-0!">
         <DialogTitle className="aui-sr-only sr-only">
-          Preview {name}
+          {t("attachment.preview", { name })}
         </DialogTitle>
         <div className="aui-attachment-preview bg-background relative mx-auto flex max-h-[80dvh] w-full items-center justify-center overflow-hidden rounded-sm">
           <AttachmentPreview src={src} name={name} />
@@ -130,6 +133,7 @@ const AttachmentUI: FC = () => {
     isError,
     errorMessage,
   } = useAttachmentState();
+  const { t } = useTranslation();
 
   return (
     <TooltipProvider>
@@ -158,11 +162,11 @@ const AttachmentUI: FC = () => {
                   )}
                   role={src ? "button" : "group"}
                   tabIndex={0}
-                  aria-label={`${src ? `Preview ${name}` : `${typeLabel} attachment ${name}`}${
+                  aria-label={`${src ? t("attachment.preview", { name }) : t("attachment.label", { type: typeLabel, name })}${
                     isError
-                      ? ", upload failed"
+                      ? t("attachment.failedSuffix")
                       : isUploading
-                        ? ", uploading"
+                        ? t("attachment.uploadingSuffix")
                         : ""
                   }`}
                 />
@@ -201,11 +205,12 @@ const AttachmentUI: FC = () => {
 };
 
 const AttachmentRemove: FC<{ name: string }> = ({ name }) => {
+  const { t } = useTranslation();
   return (
     <AttachmentPrimitive.Remove
       render={
         <TooltipIconButton
-          tooltip={`Remove ${name}`}
+          tooltip={t("attachment.remove", { name })}
           className="aui-attachment-tile-remove absolute end-1 top-1 size-5 rounded-full bg-black/50! text-white after:absolute after:-inset-1.5 hover:bg-black/70! hover:text-white! active:scale-[0.96] motion-reduce:transition-none"
           side="top"
         />
@@ -237,18 +242,19 @@ export const ComposerAttachments: FC = () => {
 };
 
 export const ComposerAddAttachment: FC = () => {
+  const { t } = useTranslation();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <TooltipIconButton
-            tooltip="Add Attachment"
+            tooltip={t("attachment.trigger")}
             side="bottom"
             variant="ghost"
             size="icon"
             data-slot="aui_composer-add-attachment-trigger"
             className="aui-composer-add-attachment text-muted-foreground hover:text-foreground hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full active:scale-[0.96] motion-reduce:transition-none"
-            aria-label="Add Attachment"
+            aria-label={t("attachment.trigger")}
           />
         }
       >
@@ -263,7 +269,7 @@ export const ComposerAddAttachment: FC = () => {
             />
           }
         >
-          Add photos & files
+          {t("attachment.addFiles")}
         </ComposerPrimitive.AddAttachment>
       </DropdownMenuContent>
     </DropdownMenu>
