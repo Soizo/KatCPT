@@ -17,10 +17,12 @@ conversations persist, the last active one reopens, and rename, archive,
 delete and auto-titles all write through the store.
 
 What remains in this phase is the chat itself becoming real: a model adapter
-behind the mock runtime, with provider credentials joining the profile as
-their own slot in `user-data.ts`, and the Chinese locale alongside English.
-The desktop shell (traffic lights, drag regions, Luma markdown) is done and
-only receives fixes.
+behind the mock runtime, and the Chinese locale alongside English. Provider
+credentials join the profile as references only — the secret itself lives in
+the OS keychain (macOS Keychain, Windows Credential Manager, Linux Secret
+Service), never in plaintext in the YAML or a transcript, and the keychain
+calls stay thin commands beside the file ones. The desktop shell (traffic
+lights, drag regions, Luma markdown) is done and only receives fixes.
 
 ## Next: work mode
 

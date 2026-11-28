@@ -21,6 +21,9 @@ settings, so each session owns a folder (`sessions/<id>/session.json` plus an
 append-only `messages.jsonl` transcript, the format agent CLIs use), session
 ids globally unique. All reads and writes go through
 `src/app/user-data.ts` (the Rust commands in `src-tauri` only move bytes).
+Credentials and other sensitive values are never plaintext on disk: the YAML
+and transcripts hold references only, the secrets themselves belong to the OS
+keychain when they land.
 Never touch localStorage elsewhere; `user-data.ts` reads it once to migrate the
 old web version's keys into the file.
 

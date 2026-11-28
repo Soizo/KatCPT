@@ -61,7 +61,9 @@ seeded, the stored copy is the user's. The app body (registry components and
 the shell) holds no user state of its own; localStorage is touched only inside
 `user-data.ts`, once, to lift the old web version's keys into the file. A new
 kind of user data gets a slot in that module, not a storage call somewhere
-else.
+else. Credentials and other sensitive values are never plaintext on disk: the
+document holds references only and the secrets themselves belong to the OS
+keychain, as scheduled in [ROADMAP.md](ROADMAP.md).
 
 ## Design
 
