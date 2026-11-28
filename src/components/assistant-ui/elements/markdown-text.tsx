@@ -20,6 +20,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
 import { SyntaxHighlighter } from "@/components/assistant-ui/elements/shiki-highlighter.aui";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 
@@ -253,7 +254,50 @@ const defaultComponents = memoizeMarkdownComponents({
     />
   ),
   li: ({ className, ...props }) => (
-    <li className={cn("aui-md-li leading-relaxed", className)} {...props} />
+    <li
+      className={cn(
+        "aui-md-li leading-relaxed",
+        // GFM task lists carry their own checkbox; drop the list marker.
+        className?.includes("task-list-item") && "list-none",
+        className,
+      )}
+      {...props}
+    />
+  ),
+  input: ({ className, type, checked, disabled, ...props }) =>
+    type === "checkbox" ? (
+      <Checkbox
+        checked={checked}
+        disabled={disabled}
+        className={cn(
+          "task-list-item-checkbox mr-2 inline-flex align-middle disabled:opacity-100",
+          className,
+        )}
+      />
+    ) : (
+      <input
+        type={type}
+        checked={checked}
+        disabled={disabled}
+        className={className}
+        {...props}
+      />
+    ),
+  img: ({ className, alt, ...props }) => (
+    <img
+      alt={alt}
+      className={cn(
+        "aui-md-img my-3 h-auto max-w-full rounded-xl border border-border/60",
+        className,
+      )}
+      {...props}
+    />
+  ),
+  del: ({ className, ...props }) => (
+    <del
+      className={cn("aui-md-del text-muted-foreground line-through", className)}
+      {...props}
+    />
   ),
   strong: ({ className, ...props }) => (
     <strong
