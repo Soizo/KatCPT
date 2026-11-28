@@ -23,9 +23,10 @@ function WebSearchToolUI({
   const { t } = useTranslation();
   const { propStatus } = useToolArgsStatus<SearchArgs>();
 
-  if (isError || status.type === "incomplete") return null;
+  if (status.type === "incomplete") return null;
 
-  const results = result?.results ?? [];
+  // A failed call shows the pill with no sources rather than vanishing.
+  const results = isError ? [] : (result?.results ?? []);
   return (
     <WebSearch
       query={

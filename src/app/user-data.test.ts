@@ -19,6 +19,7 @@ import {
   readSessions,
   readUserData,
   rememberSessionModel,
+  rememberSessionSearch,
   removeProviderKey,
   renameAgentId,
   setProviderKey,
@@ -392,6 +393,38 @@ describe("model memory", () => {
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readAgents().agents[0].defaultModel).toBeUndefined();
+  });
+});
+
+describe("search toggle", () => {
+  beforeEach(() => {
+    sessionIds = ["s1"];
+    sessionFiles.set("s1/session.json", meta("s1"));
+  });
+
+  it("remembers the flag per session and materializes new ones", async () => {
+    await initUserData();
+    await rememberSessionSearch("s1", true);
+    expect(readSessionMeta("s1")?.search).toBe(true);
+    expect(sessionFiles.get("s1/session.json")).toContain('"search":true');
+    await rememberSessionSearch("s2", false);
+    expect(readSessionMeta("s2")?.search).toBe(false);
+  });
+
+  it("drops a malformed search flag on read", async () => {
+    sessionFiles.set(
+      "s1/session.json",
+      JSON.stringify({
+        id: "s1",
+        agentId: "kat",
+        title: "T",
+        createdAt: 1,
+        search: "yes",
+      }),
+    );
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readSessionMeta("s1")?.search).toBeUndefined();
   });
 });
 

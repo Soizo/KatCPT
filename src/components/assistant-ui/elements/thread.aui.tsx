@@ -134,6 +134,8 @@ export type ThreadComponents = {
     | undefined;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   ComposerExtra?: ComponentType | undefined;
+  /** Extra items inside the Upload and tools menu, after the stock one. */
+  ComposerMenuExtra?: ComponentType | undefined;
 };
 
 const messageGroupBy = groupPartByType({
@@ -541,7 +543,7 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 
 const ComposerAction: FC = () => {
   const { t } = useTranslation();
-  const { ComposerExtra } = useContext(ThreadComponentsContext);
+  const { ComposerExtra, ComposerMenuExtra } = useContext(ThreadComponentsContext);
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
@@ -556,11 +558,15 @@ const ComposerAction: FC = () => {
     >
       {ComposerExtra ? (
         <div className="aui-composer-action-start flex items-center gap-1.5">
-          <ComposerAddAttachment />
+          <ComposerAddAttachment>
+            {ComposerMenuExtra ? <ComposerMenuExtra /> : null}
+          </ComposerAddAttachment>
           <ComposerExtra />
         </div>
       ) : (
-        <ComposerAddAttachment />
+        <ComposerAddAttachment>
+          {ComposerMenuExtra ? <ComposerMenuExtra /> : null}
+        </ComposerAddAttachment>
       )}
       <div className="flex items-center gap-1.5">
         <AuiIf condition={(s) => s.thread.capabilities.dictation}>

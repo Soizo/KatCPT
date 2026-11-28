@@ -81,13 +81,18 @@ detected and explained in the UI rather than bundled. The request and
 response shapes are verified against a throwaway instance before the
 bridge is written.
 
-Verified against opencode v2.4.2: `serve` prints a server password at
-startup (or takes one through the environment), and every route wants Basic
-auth with user `opencode` and that password. `POST /api/websearch` with
-`{"query"}` answers `{data: {providerID, results: [{url, title, content}]}}`
-— content included, so the model can read the sources, and the keyless Exa
-provider serves it with no key configured. The provider list route only
-lists keyed providers, so an empty list does not mean search is unavailable.
+Verified against opencode v2.4.2: `serve` takes a server password through
+the environment, and every route wants Basic auth with user `opencode` and
+that password. `POST /api/websearch` needs `{"query", "providerID"}` — the
+provider is not inferred from the config on this route — and answers
+`{data: {providerID, results: [{url, title, content}]}}`, content included
+so the model can read the sources; keyless Exa serves it with no key
+configured. The provider list route only lists keyed providers, so an empty
+list does not mean search is unavailable. Loopback traffic rides a plain
+Rust socket rather than the HTTP plugin: the app process can inherit proxy
+environment from the dev terminal, which routed 127.0.0.1 through a proxy
+and stalled or 502'd instance requests. A dev watcher kill orphans the
+child, so the next start reaps the recorded pid from `opencode-instance.json`.
 
 ## Next: work mode
 
@@ -104,8 +109,11 @@ same persistence path, so work turns survive restarts exactly like chat ones.
 
 ## Later
 
-Attachments become files inside the session folder (`attachments/`) with the
-transcript referencing names instead of embedding bytes. Multiple profiles
+Right-click gets its own interception layer: today a context click falls
+through to the webview's own menu (Reload, Inspect Element), which is also
+why automation must drive menus with left clicks only. Attachments become
+files inside the session folder (`attachments/`) with the transcript
+referencing names instead of embedding bytes. Multiple profiles
 get a picker and per-profile stores. Backups grow an import path to match the
 export, and session search arrives once there are enough sessions to search.
 Nothing here is scheduled; each item enters the current phase only when the

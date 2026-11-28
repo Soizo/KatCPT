@@ -85,7 +85,10 @@ elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
 `web-search.tsx` and `attachment.aui.tsx`. Their
-diffs are copy-only (plus `useTranslation` hooks); re-apply them after a
+diffs are copy-only (plus `useTranslation` hooks) and two documented
+extension points: `ComposerAddAttachment` accepts children rendered inside
+its menu after the stock item, and `ThreadComponents.ComposerMenuExtra`
+feeds them from the app. Re-apply them after a
 registry upgrade. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical.
 

@@ -47,6 +47,8 @@ export type SessionMeta = {
   formats?: string[];
   /** The model this session last ran; the picker reopens on it. */
   model?: ModelSelection;
+  /** Whether runs in this session may search the web. */
+  search?: boolean;
 };
 
 /** A picker choice: `providerId/modelId` plus the effort level, if any. */
@@ -394,6 +396,7 @@ const loadSessionIndex = async (): Promise<void> => {
           ...meta,
           title: typeof meta.title === "string" ? meta.title : "",
           model: cleanSelection(meta.model),
+          search: typeof meta.search === "boolean" ? meta.search : undefined,
         });
     } catch {
       // Leave the folder untouched so the user can fix it.
@@ -635,6 +638,26 @@ export const rememberSessionModel = async (
           title: "",
           createdAt: Date.now(),
           model,
+        },
+  );
+};
+
+/** Remember whether a session searches; like the model memory, a session
+ * that has not materialized yet does so on its first run. */
+export const rememberSessionSearch = async (
+  id: string,
+  search: boolean,
+): Promise<void> => {
+  const meta = sessions.get(id);
+  await writeSessionMeta(
+    meta
+      ? { ...meta, search }
+      : {
+          id,
+          agentId: activeProfile(readUserData()).activeAgentId,
+          title: "",
+          createdAt: Date.now(),
+          search,
         },
   );
 };

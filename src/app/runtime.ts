@@ -5,8 +5,15 @@ import {
   type ChatModelAdapter,
   type ChatModelRunOptions,
   type ThreadMessage,
+  type ToolCallMessagePart,
 } from "@assistant-ui/react";
-import { streamText, type ModelMessage } from "ai";
+import {
+  streamText,
+  stepCountIs,
+  tool,
+  jsonSchema,
+  type ModelMessage,
+} from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createAnthropic } from "@ai-sdk/anthropic";
@@ -18,11 +25,14 @@ import { parsePartialJsonObject } from "assistant-stream/utils";
 import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import i18n from "./i18n";
 import { DEMO } from "./defaults";
+import { searchWeb } from "./opencode";
+import { searchEnabledFor } from "./search-toggle";
 import {
   getProviderKey,
   readAgents,
   readProviders,
   rememberSessionModel,
+  rememberSessionSearch,
   type Provider,
 } from "./user-data";
 
@@ -335,6 +345,12 @@ export const chatModel: ChatModelAdapter = {
           ? { effort: config.reasoningEffort }
           : undefined),
       });
+    const search = searchEnabledFor(
+      options.unstable_threadId,
+      options.runConfig,
+    );
+    if (options.unstable_threadId)
+      void rememberSessionSearch(options.unstable_threadId, search);
     if (providerId === DEMO.providerId) {
       yield* demoModel.run(options);
       return;
@@ -364,25 +380,67 @@ export const chatModel: ChatModelAdapter = {
       ],
       abortSignal: options.abortSignal,
       providerOptions: effortOptions(provider, config?.reasoningEffort),
+      // Search executes on the managed OpenCode instance, so every dialect
+      // gets it; the loop feeds results back until the model answers.
+      ...(search
+        ? {
+            tools: {
+              web_search: tool({
+                description:
+                  "Search the web for current information. Returns sources with title, url and content.",
+                inputSchema: jsonSchema<{ query: string }>({
+                  type: "object",
+                  properties: {
+                    query: { type: "string", description: "The search query" },
+                  },
+                  required: ["query"],
+                }),
+                execute: async ({ query }) => ({
+                  results: await searchWeb(query),
+                }),
+              }),
+            },
+            stopWhen: stepCountIs(6),
+          }
+        : {}),
     });
 
     let text = "";
     let reasoning = "";
+    const toolCalls = new Map<string, ToolCallMessagePart>();
+    const snapshot = () => [
+      ...(reasoning ? [{ type: "reasoning" as const, text: reasoning }] : []),
+      ...toolCalls.values(),
+      ...(text ? [{ type: "text" as const, text }] : []),
+    ];
     for await (const part of result.fullStream) {
       if (options.abortSignal.aborted) return;
       if (part.type === "text-delta") text += part.text;
       else if (part.type === "reasoning-delta") reasoning += part.text;
       else if (part.type === "error")
         throw new Error(`${provider.name}: ${String(part.error)}`);
-      else continue;
-      yield {
-        content: [
-          ...(reasoning
-            ? [{ type: "reasoning" as const, text: reasoning }]
-            : []),
-          { type: "text" as const, text },
-        ],
-      };
+      else if (part.type === "tool-call")
+        toolCalls.set(part.toolCallId, {
+          type: "tool-call",
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          // Complete-args meta keeps the query pill readable while running.
+          args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
+          argsText: JSON.stringify(part.input),
+        });
+      else if (part.type === "tool-result" || part.type === "tool-error") {
+        const call = toolCalls.get(part.toolCallId);
+        if (call)
+          toolCalls.set(part.toolCallId, {
+            ...call,
+            result:
+              part.type === "tool-result"
+                ? part.output
+                : { error: String(part.error) },
+            isError: part.type === "tool-error",
+          });
+      } else continue;
+      yield { content: snapshot() };
     }
   },
 };

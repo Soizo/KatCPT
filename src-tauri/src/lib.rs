@@ -1,10 +1,13 @@
 //! Thin byte-moving for the web layer: the user's store lives in YAML under
 //! the app data dir — one main file plus one folder per session — and secrets
 //! live in the OS keychain. Parsing and validation stay in TypeScript
-//! (src/app/user-data.ts); these commands only move bytes.
+//! (src/app/user-data.ts); these commands only move bytes. The exceptions are
+//! OS integration the webview cannot do: keychain items and the managed
+//! OpenCode child process, whose lifecycle ends with the app.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::Manager;
 
 const DATA_FILE: &str = "user-data.yaml";
@@ -242,6 +245,228 @@ fn remove_pending_deletions(app: tauri::AppHandle) -> Result<(), String> {
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
   }
+}
+
+/// Managed OpenCode instance: search today, work-mode tools later. The child
+/// lives in app state so Exit stops it even if the webview never asks.
+struct OpenCodeState(Mutex<Option<(std::process::Child, u16, String)>>);
+
+const OPENCODE_CONFIG_FILE: &str = "opencode.jsonc";
+const OPENCODE_STATE_FILE: &str = "opencode-instance.json";
+
+/// A dev watcher can kill the app without running Exit, orphaning the child;
+/// the next start reaps the recorded pid so instances never accumulate.
+fn reap_orphan(dir: &Path) {
+  let Ok(contents) = fs::read_to_string(dir.join(OPENCODE_STATE_FILE)) else {
+    return;
+  };
+  let Some(pid) = contents
+    .split("\"pid\":")
+    .nth(1)
+    .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+    .and_then(|digits| digits.parse::<u32>().ok())
+  else {
+    return;
+  };
+  let alive = std::process::Command::new("kill")
+    .args(["-0", &pid.to_string()])
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .status()
+    .map(|s| s.success())
+    .unwrap_or(false);
+  if !alive {
+    return;
+  }
+  let cmdline = std::process::Command::new("ps")
+    .args(["-p", &pid.to_string(), "-o", "command="])
+    .output()
+    .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    .unwrap_or_default();
+  if cmdline.contains("opencode serve") {
+    let _ = std::process::Command::new("kill")
+      .arg(pid.to_string())
+      .status();
+  }
+}
+
+#[tauri::command]
+fn save_opencode_config(app: tauri::AppHandle, contents: String) -> Result<(), String> {
+  atomic_write(&data_dir(&app)?.join(OPENCODE_CONFIG_FILE), &contents)
+}
+
+/// GUI launches inherit a minimal PATH; a login shell sees the user's real one.
+#[tauri::command]
+fn opencode_available() -> bool {
+  std::process::Command::new("/bin/zsh")
+    .args(["-lc", "command -v opencode"])
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .status()
+    .map(|s| s.success())
+    .unwrap_or(false)
+}
+
+/// Spawn `opencode serve` on a free loopback port; the password and config
+/// ride as environment, never as arguments or logs.
+#[tauri::command]
+fn opencode_start(
+  app: tauri::AppHandle,
+  state: tauri::State<OpenCodeState>,
+  password: String,
+) -> Result<(u16, String), String> {
+  let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+  if let Some((child, port, pw)) = guard.as_mut() {
+    if child.try_wait().map_err(|e| e.to_string())?.is_none() {
+      return Ok((*port, pw.clone()));
+    }
+  }
+  let port = std::net::TcpListener::bind("127.0.0.1:0")
+    .map_err(|e| e.to_string())?
+    .local_addr()
+    .map_err(|e| e.to_string())?
+    .port();
+  let dir = data_dir(&app)?;
+  reap_orphan(&dir);
+  let log = fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(dir.join("opencode.log"))
+    .map_err(|e| e.to_string())?;
+  let log_err = log.try_clone().map_err(|e| e.to_string())?;
+  let child = std::process::Command::new("/bin/zsh")
+    .args([
+      "-lc",
+      "exec opencode serve --hostname 127.0.0.1 --port \"$KATCPT_OC_PORT\"",
+    ])
+    .env("KATCPT_OC_PORT", port.to_string())
+    .env("OPENCODE_CONFIG", dir.join(OPENCODE_CONFIG_FILE))
+    .env("OPENCODE_SERVER_PASSWORD", &password)
+    .current_dir(&dir)
+    .stdout(std::process::Stdio::from(log))
+    .stderr(std::process::Stdio::from(log_err))
+    .spawn()
+    .map_err(|e| e.to_string())?;
+  let _ = atomic_write(
+    &dir.join(OPENCODE_STATE_FILE),
+    &format!(
+      "{{\"pid\":{},\"port\":{}}}",
+      child.id(),
+      port
+    ),
+  );
+  *guard = Some((child, port, password.clone()));
+  Ok((port, password))
+}
+
+fn stop_opencode(guard: &mut Option<(std::process::Child, u16, String)>) {
+  if let Some((child, _, _)) = guard.as_mut() {
+    let _ = child.kill();
+    let _ = child.wait();
+  }
+  *guard = None;
+}
+
+#[tauri::command]
+fn opencode_stop(state: tauri::State<OpenCodeState>) -> Result<(), String> {
+  let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+  stop_opencode(&mut guard);
+  Ok(())
+}
+
+/// Loopback HTTP/1.1 over a plain socket: the app process can inherit proxy
+/// environment from the dev terminal, which would route 127.0.0.1 through a
+/// proxy and stall or 502 the instance traffic. A direct socket cannot.
+fn loopback_request(
+  port: u16,
+  password: &str,
+  method: &str,
+  path: &str,
+  body: Option<&str>,
+) -> Result<(u16, String), String> {
+  use base64::Engine;
+  use std::io::{Read, Write};
+  let mut stream =
+    std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+  let timeout = Some(std::time::Duration::from_secs(90));
+  stream.set_read_timeout(timeout).map_err(|e| e.to_string())?;
+  stream.set_write_timeout(timeout).map_err(|e| e.to_string())?;
+  let auth = base64::engine::general_purpose::STANDARD
+    .encode(format!("opencode:{password}"));
+  let body = body.unwrap_or("");
+  let request = format!(
+    "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Basic {auth}\r\nAccept: application/json\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+    body.len()
+  );
+  stream
+    .write_all(request.as_bytes())
+    .map_err(|e| e.to_string())?;
+  let mut raw = Vec::new();
+  stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+  let text = String::from_utf8_lossy(&raw).into_owned();
+  let (head, body) = text
+    .split_once("\r\n\r\n")
+    .ok_or_else(|| "malformed HTTP response".to_string())?;
+  let status = head
+    .lines()
+    .next()
+    .and_then(|line| line.split_whitespace().nth(1))
+    .and_then(|code| code.parse::<u16>().ok())
+    .ok_or_else(|| "malformed HTTP status".to_string())?;
+  let body = if head.to_lowercase().contains("transfer-encoding: chunked") {
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some((size_line, chunk_rest)) = rest.split_once("\r\n") {
+      let size = usize::from_str_radix(size_line.trim(), 16).unwrap_or(0);
+      if size == 0 {
+        break;
+      }
+      out.push_str(&chunk_rest[..size.min(chunk_rest.len())]);
+      rest = &chunk_rest[size.min(chunk_rest.len())..];
+      rest = rest.strip_prefix("\r\n").unwrap_or(rest);
+    }
+    out
+  } else {
+    body.to_string()
+  };
+  Ok((status, body))
+}
+
+#[tauri::command]
+fn opencode_info(port: u16, password: String) -> Result<u16, String> {
+  Ok(loopback_request(port, &password, "GET", "/api/info", None)?.0)
+}
+
+#[tauri::command]
+fn opencode_search(port: u16, password: String, query: String) -> Result<String, String> {
+  let body = format!(
+    "{{\"query\":{},\"providerID\":\"exa\"}}",
+    serde_json_escape(&query)
+  );
+  let (status, body) =
+    loopback_request(port, &password, "POST", "/api/websearch", Some(&body))?;
+  if status != 200 {
+    return Err(format!("websearch {status}: {body}"));
+  }
+  Ok(body)
+}
+
+/// Minimal JSON string escaping for the one field we send.
+fn serde_json_escape(value: &str) -> String {
+  let mut out = String::from("\"");
+  for c in value.chars() {
+    match c {
+      '"' => out.push_str("\\\""),
+      '\\' => out.push_str("\\\\"),
+      '\n' => out.push_str("\\n"),
+      '\r' => out.push_str("\\r"),
+      '\t' => out.push_str("\\t"),
+      c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+      c => out.push(c),
+    }
+  }
+  out.push('"');
+  out
 }
 
 /// The models.dev catalog cache: app state beside the sessions directory,
@@ -562,11 +787,26 @@ pub fn run() {
       remove_pending_deletions,
       load_model_catalog,
       save_model_catalog,
+      save_opencode_config,
+      opencode_available,
+      opencode_start,
+      opencode_stop,
+      opencode_info,
+      opencode_search,
       set_secret,
       has_secret,
       get_secret,
       remove_secret
     ])
-    .run(tauri::generate_context!())
-    .expect("error while building tauri application");
+    .manage(OpenCodeState(Mutex::new(None)))
+    .build(tauri::generate_context!())
+    .expect("error while building tauri application")
+    .run(|app, event| {
+      if let tauri::RunEvent::Exit = event {
+        let state = app.state::<OpenCodeState>();
+        if let Ok(mut guard) = state.0.lock() {
+          stop_opencode(&mut guard);
+        }
+      }
+    });
 }

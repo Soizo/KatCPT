@@ -241,7 +241,7 @@ export const ComposerAttachments: FC = () => {
   );
 };
 
-export const ComposerAddAttachment: FC = () => {
+export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation();
   return (
     <DropdownMenu>
@@ -271,6 +271,7 @@ export const ComposerAddAttachment: FC = () => {
         >
           {t("attachment.addFiles")}
         </ComposerPrimitive.AddAttachment>
+        {children}
       </DropdownMenuContent>
     </DropdownMenu>
   );
