@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { DEFAULT_CATALOG } from "./defaults";
-import type { ProviderFormat } from "./user-data";
+import type { Provider, ProviderFormat } from "./user-data";
 
 export type CatalogModel = {
   id: string;
@@ -161,4 +161,48 @@ export const refreshCatalog = async (): Promise<Catalog> => {
     (e) => console.error("save model catalog failed", e),
   );
   return catalog;
+};
+
+/** List the endpoint's model ids in the provider's own dialect. Azure and
+ * Bedrock deployments are named by the user, so they have no list call. */
+export const fetchProviderModels = async (
+  provider: Provider,
+  key: string,
+): Promise<string[]> => {
+  let url: string;
+  let headers: Record<string, string>;
+  switch (provider.format) {
+    case "anthropic":
+      url = `${provider.baseUrl ?? "https://api.anthropic.com"}/v1/models`;
+      headers = { "x-api-key": key, "anthropic-version": "2023-06-01" };
+      break;
+    case "google":
+      url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
+      headers = {};
+      break;
+    case "azure":
+    case "bedrock":
+      throw new Error("no model list for this format");
+    default: {
+      const base =
+        provider.baseUrl ??
+        (provider.format === "openai"
+          ? "https://api.openai.com/v1"
+          : undefined);
+      if (!base) throw new Error("base URL required");
+      url = `${base.replace(/\/$/, "")}/models`;
+      headers = { Authorization: `Bearer ${key}` };
+    }
+  }
+  const res = await tauriFetch(url, { headers });
+  if (!res.ok) throw new Error(`model list failed: ${res.status}`);
+  const body = (await res.json()) as {
+    data?: { id?: string }[];
+    models?: { name?: string }[];
+  };
+  const ids =
+    provider.format === "google"
+      ? (body.models ?? []).map((m) => (m.name ?? "").replace(/^models\//, ""))
+      : (body.data ?? []).map((m) => m.id ?? "");
+  return ids.filter((id) => id.length > 0);
 };

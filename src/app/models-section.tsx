@@ -1,0 +1,545 @@
+/** Preferences → Models: configured providers as rows, an add-provider
+ * flow searching the catalog, and a per-provider editor. Keys are
+ * write-only here — the field shows whether one is stored, never its value.
+ * Official Luma parts only; the editor swaps in place, never a dialog. */
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import { ArrowLeft, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
+import { mono } from "@/components/assistant-ui/elements/surfaces";
+import { cn } from "@/lib/utils";
+import {
+  fetchProviderModels,
+  loadCatalog,
+  readCatalog,
+  refreshCatalog,
+  subscribeCatalog,
+  type CatalogProvider,
+} from "./model-catalog";
+import {
+  getProviderKey,
+  hasProviderKey,
+  PROVIDER_FORMATS,
+  providerKeyRef,
+  readProviders,
+  removeProviderKey,
+  setProviderKey,
+  subscribeUserData,
+  writeProviders,
+  type Provider,
+  type ProviderFormat,
+} from "./user-data";
+
+/** Fixed product names stay literal, per the copy rule. */
+const FORMAT_NAMES: Record<ProviderFormat, string> = {
+  openai: "OpenAI",
+  "openai-compatible": "OpenAI-compatible",
+  anthropic: "Anthropic",
+  google: "Google",
+  azure: "Azure OpenAI",
+  bedrock: "Amazon Bedrock",
+};
+
+export function ModelsSection() {
+  const { t } = useTranslation();
+  const providers = useSyncExternalStore(subscribeUserData, readProviders);
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadCatalog().catch(() => {});
+  }, []);
+
+  const editing = providers.find((p) => p.id === editingId);
+  if (editing)
+    return (
+      <ProviderEditor provider={editing} onBack={() => setEditingId(null)} />
+    );
+
+  const update = (id: string, patch: Partial<Provider>) =>
+    writeProviders(
+      providers.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    );
+
+  const remove = async (provider: Provider) => {
+    writeProviders(providers.filter((p) => p.id !== provider.id));
+    if (provider.keyRef)
+      await removeProviderKey(provider.keyRef).catch(() => {});
+  };
+
+  const addFromCatalog = (entry: CatalogProvider) => {
+    writeProviders([
+      ...providers,
+      {
+        id: entry.id,
+        name: entry.name,
+        format: entry.format,
+        ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
+        keyRef: providerKeyRef(entry.id),
+        enabled: true,
+        models: entry.models.map((m) => ({ id: m.id, enabled: true })),
+      },
+    ]);
+    setAdding(false);
+    setEditingId(entry.id);
+  };
+
+  const addCustom = () => {
+    let n = 1;
+    while (providers.some((p) => p.id === `custom-${n}`)) n++;
+    const id = `custom-${n}`;
+    writeProviders([
+      ...providers,
+      {
+        id,
+        name: t("models.custom"),
+        format: "openai-compatible",
+        keyRef: providerKeyRef(id),
+        enabled: true,
+        models: [],
+      },
+    ]);
+    setAdding(false);
+    setEditingId(id);
+  };
+
+  const doRefresh = async () => {
+    setError(null);
+    try {
+      await refreshCatalog();
+    } catch {
+      setError(t("models.catalogFailed"));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4" data-slot="aui_models-section">
+      {providers.length === 0 && !adding && (
+        <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
+      )}
+      <ItemGroup>
+        {providers.map((provider) => (
+          <Item key={provider.id} variant="outline">
+            <ItemContent>
+              <ItemTitle>{provider.name}</ItemTitle>
+              <ItemDescription className={cn(mono, "text-xs")}>
+                {provider.baseUrl ?? FORMAT_NAMES[provider.format]}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Switch
+                checked={provider.enabled}
+                onCheckedChange={(value) =>
+                  update(provider.id, { enabled: value })
+                }
+                aria-label={t("models.enabled")}
+                data-slot="aui_models-enabled"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditingId(provider.id)}
+                data-slot="aui_models-edit"
+              >
+                {t("models.edit")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("models.delete")}
+                onClick={() => void remove(provider)}
+                data-slot="aui_models-remove"
+              >
+                <Trash2 />
+              </Button>
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+      {adding ? (
+        <div className="flex flex-col gap-2" data-slot="aui_models-add">
+          <Command className="rounded-xl border">
+            <CommandInput placeholder={t("models.searchProviders")} />
+            <CommandList className="max-h-64">
+              <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
+              <CommandGroup>
+                <CommandItem onSelect={addCustom}>
+                  {t("models.custom")}
+                </CommandItem>
+                {catalog.providers
+                  .filter((c) => !providers.some((p) => p.id === c.id))
+                  .map((entry) => (
+                    <CommandItem
+                      key={entry.id}
+                      onSelect={() => addFromCatalog(entry)}
+                    >
+                      {entry.name}
+                    </CommandItem>
+                  ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void doRefresh()}
+              data-slot="aui_models-refresh-catalog"
+            >
+              {t("models.refreshCatalog")}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+              {t("action.close")}
+            </Button>
+          </div>
+          {error && <p className="text-destructive text-xs">{error}</p>}
+        </div>
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => setAdding(true)}
+          data-slot="aui_models-add"
+        >
+          {t("models.add")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One provider's settings, swapped in over the list in place. */
+function ProviderEditor({
+  provider,
+  onBack,
+}: {
+  provider: Provider;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
+  const known = catalog.providers.find((c) => c.id === provider.id);
+  const [keyInput, setKeyInput] = useState("");
+  const [hasKey, setHasKey] = useState(false);
+  const [modelInput, setModelInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!provider.keyRef) return;
+    void hasProviderKey(provider.keyRef)
+      .then(setHasKey)
+      .catch(() => {});
+  }, [provider.keyRef]);
+
+  // Read the live store so a write never lands on a stale prop.
+  const update = (patch: Partial<Provider>) =>
+    writeProviders(
+      readProviders().map((p) =>
+        p.id === provider.id ? { ...p, ...patch } : p,
+      ),
+    );
+
+  const saveKey = async () => {
+    const secret = keyInput.trim();
+    if (!secret || !provider.keyRef) return;
+    try {
+      await setProviderKey(provider.keyRef, secret);
+      setKeyInput("");
+      setHasKey(true);
+      setError(null);
+    } catch {
+      setError(t("models.keyFailed"));
+    }
+  };
+
+  const removeKey = async () => {
+    if (!provider.keyRef) return;
+    try {
+      await removeProviderKey(provider.keyRef);
+      setHasKey(false);
+      setError(null);
+    } catch {
+      setError(t("models.keyFailed"));
+    }
+  };
+
+  const fetchModels = async () => {
+    setError(null);
+    if (!provider.keyRef || !hasKey) {
+      setError(t("models.needKey"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const key = await getProviderKey(provider.keyRef);
+      if (!key) {
+        setError(t("models.needKey"));
+        return;
+      }
+      const ids = await fetchProviderModels(provider, key);
+      const existing = new Set(provider.models.map((m) => m.id));
+      const added = ids
+        .filter((id) => !existing.has(id))
+        .map((id) => ({ id, enabled: false }));
+      if (added.length > 0) update({ models: [...provider.models, ...added] });
+    } catch {
+      setError(t("models.fetchFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addModel = () => {
+    const id = modelInput.trim();
+    if (!id || provider.models.some((m) => m.id === id)) return;
+    update({ models: [...provider.models, { id, enabled: true }] });
+    setModelInput("");
+  };
+
+  const canFetch = provider.format !== "azure" && provider.format !== "bedrock";
+
+  return (
+    <div className="flex flex-col gap-4" data-slot="aui_models-editor">
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onBack}
+          aria-label={t("models.back")}
+          className="text-muted-foreground"
+        >
+          <ArrowLeft />
+        </Button>
+        <span className="text-sm font-medium">{provider.name}</span>
+      </div>
+      <ItemGroup>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>{t("models.name")}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <Input
+              value={provider.name}
+              onChange={(e) => update({ name: e.target.value })}
+              className="w-48"
+              data-slot="aui_models-name"
+            />
+          </ItemActions>
+        </Item>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>{t("models.enabled")}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <Switch
+              checked={provider.enabled}
+              onCheckedChange={(value) => update({ enabled: value })}
+              aria-label={t("models.enabled")}
+            />
+          </ItemActions>
+        </Item>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>{t("models.format")}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-slot="aui_models-format-trigger"
+                  />
+                }
+              >
+                {FORMAT_NAMES[provider.format]}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                  value={provider.format}
+                  onValueChange={(value) =>
+                    update({ format: value as ProviderFormat })
+                  }
+                >
+                  {PROVIDER_FORMATS.map((format) => (
+                    <DropdownMenuRadioItem
+                      key={format}
+                      value={format}
+                      closeOnClick
+                    >
+                      {FORMAT_NAMES[format]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ItemActions>
+        </Item>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>{t("models.baseUrl")}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <Input
+              value={provider.baseUrl ?? ""}
+              placeholder={known?.baseUrl}
+              onChange={(e) =>
+                update(
+                  e.target.value
+                    ? { baseUrl: e.target.value }
+                    : { baseUrl: undefined },
+                )
+              }
+              className="w-64"
+              data-slot="aui_models-base-url"
+            />
+          </ItemActions>
+        </Item>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>{t("models.key")}</ItemTitle>
+            <ItemDescription>
+              {hasKey ? t("models.keyStored") : t("models.keyMissing")}
+            </ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Input
+              type="password"
+              value={keyInput}
+              placeholder={t("models.keyPlaceholder")}
+              onChange={(e) => setKeyInput(e.target.value)}
+              className="w-48"
+              data-slot="aui_models-key"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void saveKey()}
+              disabled={!keyInput.trim()}
+              data-slot="aui_models-save-key"
+            >
+              {t("models.saveKey")}
+            </Button>
+            {hasKey && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void removeKey()}
+                data-slot="aui_models-remove-key"
+              >
+                {t("models.removeKey")}
+              </Button>
+            )}
+          </ItemActions>
+        </Item>
+      </ItemGroup>
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-medium">{t("models.models")}</span>
+        {canFetch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void fetchModels()}
+            disabled={busy}
+            data-slot="aui_models-fetch"
+          >
+            {t("models.fetch")}
+          </Button>
+        )}
+      </div>
+      <div className="flex gap-2">
+        <Input
+          value={modelInput}
+          placeholder={t("models.addModel")}
+          onChange={(e) => setModelInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") addModel();
+          }}
+          className={cn(mono, "text-xs")}
+          data-slot="aui_models-add-model"
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={addModel}
+          disabled={!modelInput.trim()}
+        >
+          {t("models.addModelButton")}
+        </Button>
+      </div>
+      <ItemGroup>
+        {provider.models.map((model) => (
+          <Item key={model.id} variant="outline">
+            <ItemContent>
+              <ItemTitle>
+                {known?.models.find((m) => m.id === model.id)?.name ?? model.id}
+              </ItemTitle>
+              <ItemDescription className={cn(mono, "text-xs")}>
+                {model.id}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Switch
+                checked={model.enabled}
+                onCheckedChange={(value) =>
+                  update({
+                    models: provider.models.map((m) =>
+                      m.id === model.id ? { ...m, enabled: value } : m,
+                    ),
+                  })
+                }
+                aria-label={model.id}
+                data-slot="aui_models-model-enabled"
+              />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("models.delete")}
+                onClick={() =>
+                  update({
+                    models: provider.models.filter((m) => m.id !== model.id),
+                  })
+                }
+                data-slot="aui_models-model-remove"
+              >
+                <Trash2 />
+              </Button>
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+      {error && <p className="text-destructive text-xs">{error}</p>}
+    </div>
+  );
+}

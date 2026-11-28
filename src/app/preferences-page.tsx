@@ -42,6 +42,7 @@ import {
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { LOCALES } from "./i18n";
+import { ModelsSection } from "./models-section";
 import { TrafficLightRegion } from "./traffic-lights";
 import {
   exportUserData,
@@ -54,7 +55,8 @@ import {
   type Prefs,
 } from "./user-data";
 
-type SectionId = "appearance" | "sidebar" | "language" | "data" | "about";
+type SectionId =
+  "appearance" | "sidebar" | "language" | "models" | "data" | "about";
 
 /** Left nav: grouped options, official sidebar group labels as dividers. */
 const NAV: {
@@ -67,6 +69,7 @@ const NAV: {
       { id: "appearance", labelKey: "preferences.item.appearance" },
       { id: "sidebar", labelKey: "preferences.item.sidebar" },
       { id: "language", labelKey: "preferences.item.language" },
+      { id: "models", labelKey: "preferences.item.models" },
       { id: "data", labelKey: "preferences.item.data" },
     ],
   },
@@ -281,6 +284,7 @@ export function PreferencesPage({
               </Item>
             </ItemGroup>
           )}
+          {section === "models" && <ModelsSection />}
           {section === "data" && (
             <ItemGroup>
               <Item variant="outline">
