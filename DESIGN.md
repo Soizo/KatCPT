@@ -53,8 +53,11 @@ Exact pixel values live in the code and config, not in this file.
 
 ## Copy
 
-A title plus its control is usually the whole row; description lines are
-omitted unless they carry information the title cannot. The domain
+A title plus its control is usually the whole row. Hints and description
+lines are the exception: keep them only for state or facts the title and
+control cannot carry — error lines, whether a key is stored, identifiers,
+endpoints. Examples belong in placeholders; prose that restates the title
+or explains the obvious is cut. The domain
 vocabulary is session (a conversation) and preferences (the settings view);
 "thread" survives only at the assistant-ui boundary — library APIs, registry
 component names and their data-slots. Fixed product names, keys and paths

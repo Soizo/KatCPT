@@ -293,17 +293,15 @@ export function PreferencesPage({
               <Item variant="outline">
                 <ItemContent>
                   <ItemTitle>{t("preferences.data.title")}</ItemTitle>
-                  <ItemDescription
-                    className={dataError ? "text-destructive" : undefined}
-                  >
-                    {dataError
-                      ? t(
-                          dataError === "invalid"
-                            ? "preferences.data.invalid"
-                            : "preferences.data.saveFailed",
-                        )
-                      : t("preferences.data.description")}
-                  </ItemDescription>
+                  {dataError && (
+                    <ItemDescription className="text-destructive">
+                      {t(
+                        dataError === "invalid"
+                          ? "preferences.data.invalid"
+                          : "preferences.data.saveFailed",
+                      )}
+                    </ItemDescription>
+                  )}
                   {path && (
                     <span
                       className={cn(

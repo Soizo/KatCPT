@@ -101,7 +101,6 @@ export function AgentSection() {
         <Item variant="outline">
           <ItemContent>
             <ItemTitle>{t("agent.prompt")}</ItemTitle>
-            <ItemDescription>{t("agent.promptHint")}</ItemDescription>
             <Textarea
               value={current.systemPrompt ?? ""}
               onChange={(e) =>
