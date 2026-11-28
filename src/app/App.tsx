@@ -93,7 +93,7 @@ function ChatShell({
         <header
           data-slot="aui_app-toolbar"
           data-tauri-drag-region="deep"
-          className="flex items-center gap-0 px-2 pt-2 pb-2"
+          className="flex h-13 items-center gap-0 px-2"
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
