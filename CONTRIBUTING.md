@@ -15,14 +15,19 @@ Requires a Rust toolchain; see the [Tauri prerequisites](https://tauri.app/start
 src/
   app/            our code
     App.tsx       app shell: chat and preferences views swap in place
-    runtime.ts    mock model + attachment adapters
-    defaults.ts   software seeds: default prefs and the agent catalog
-    user-data.ts  the user's store: profiles, agents, prefs, session folders
+    runtime.ts    chat adapter: Demo mock + AI SDK providers, attachments
+    runtime.test.ts  adapter dispatch and configuration guards
+    defaults.ts   software seeds: prefs, agents, Demo, offline catalog
+    user-data.ts  the user's store: profiles, agents, prefs, providers, sessions
     user-data.test.ts  store regression tests (vitest, mocked byte-mover)
+    model-catalog.ts  models.dev fetch, dialect mapping, cache, model lists
+    model-catalog.test.ts  catalog mapping and fallback regressions
     session-storage.ts  thread-list adapter backed by the session folders
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
+    model-selector.tsx   composer picker, reads the store and the catalog
+    models-section.tsx   Preferences → Models: providers, keys, model toggles
     preferences-page.tsx    preferences view, swaps in over the chat
     overrides.css project looks, layered over the registry css
   components/
@@ -34,7 +39,7 @@ src/
   index.css       theme and styles
   main.tsx        entry point: loads user data before the first render
 src-tauri/        desktop shell (Rust)
-  src/lib.rs      thin file I/O commands; atomic writes, single instance
+  src/lib.rs      thin byte-mover commands; atomic writes, keychain, single instance
   tauri.conf.json window, bundle, CSP and dev-server config
   capabilities/   plugin permissions
 ```
@@ -43,9 +48,9 @@ src-tauri/        desktop shell (Rust)
 
 Everything the person owns is user data; the app body holds no user state of
 its own and never touches localStorage. The store lives under the app data
-directory: `user-data.yaml` (profiles, prefs, agent catalog) plus one folder
-per session, `sessions/<id>/`, with a `session.json` sidecar and an
-append-only `messages.jsonl` transcript — settled messages append, a
+directory: `user-data.yaml` (profiles, prefs, agent catalog, provider entries)
+plus one folder per session, `sessions/<id>/`, with a `session.json` sidecar
+and an append-only `messages.jsonl` transcript — settled messages append, a
 crash-torn tail line is skipped on read, and bloated logs compact on load.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time. The Rust commands only
@@ -54,8 +59,11 @@ move bytes; `src/app/user-data.ts` parses, validates, caches and writes, and
 folders. Software owns only the seeds in `defaults.ts` — once seeded, the
 stored copy is the user's. Preferences → Data shows the path, reveals the
 file, reloads after external edits, and exports a single-file backup.
-Credentials join the profile as keychain references, as scheduled in
-[ROADMAP.md](ROADMAP.md).
+
+Provider keys live in the OS keychain; the YAML holds references only and the
+key field is write-only. The models.dev catalog and its cache are app state,
+not user data, like the pending-deletions bookkeeping. Decisions and
+sequencing live in [ROADMAP.md](ROADMAP.md).
 
 ## Design
 

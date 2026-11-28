@@ -16,11 +16,12 @@ migrates into folders on first launch. Chat is the only run mode today:
 conversations persist, the last active one reopens, and rename, archive,
 delete and auto-titles all write through the store.
 
-What remains in this phase is the chat itself becoming real, and the Chinese
-locale alongside English. The desktop shell (traffic lights, drag regions,
-Luma markdown) is done and only receives fixes.
+What remains in this phase is the Chinese locale alongside English. The chat
+itself became real: providers, keychain keys and the AI SDK runtime landed as
+decided below. The desktop shell (traffic lights, drag regions, Luma markdown)
+is done and only receives fixes.
 
-### Model providers (decided)
+### Model providers (decided, landed)
 
 Providers are profile-level entries in `user-data.yaml`: id, display name,
 request dialect, optional base-URL override, a keychain reference, an enabled
