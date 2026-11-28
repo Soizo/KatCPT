@@ -3,14 +3,27 @@ import {
   SimpleImageAttachmentAdapter,
   SimpleTextAttachmentAdapter,
   type ChatModelAdapter,
+  type ChatModelRunOptions,
+  type ThreadMessage,
 } from "@assistant-ui/react";
+import { streamText, type ModelMessage } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createAzure } from "@ai-sdk/azure";
+import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import i18n from "./i18n";
+import { DEMO } from "./defaults";
+import { getProviderKey, readProviders, type Provider } from "./user-data";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Mock model: streams a random markdown showcase reply to demo rendering. */
-export const mockModel: ChatModelAdapter = {
-  async *run({ abortSignal, context }) {
-    // The composer's model selector registers its pick as context.config.
+/** The built-in Demo model: streams a random markdown showcase so a fresh
+ * install works without a key and rendering stays testable. */
+const demoModel = {
+  async *run({ abortSignal, context }: ChatModelRunOptions) {
     const modelName = context.config?.modelName ?? "none";
     const effort = context.config?.reasoningEffort;
     const selection = effort ? `${modelName} (${effort})` : modelName;
@@ -110,6 +123,170 @@ Selected model: ${selection}.`,
       await sleep(10);
       yield {
         content: [{ type: "text" as const, text: reply.slice(0, i + 2) }],
+      };
+    }
+  },
+};
+
+/** The AI SDK content parts we emit; structurally the SDK's own shapes. */
+type UserPart =
+  | { type: "text"; text: string }
+  | { type: "image"; image: string }
+  | { type: "file"; data: string; mediaType: string };
+type AssistantPart =
+  { type: "text"; text: string } | { type: "reasoning"; text: string };
+
+/** assistant-ui history → AI SDK messages; tool calls arrive with work mode. */
+const toModelMessages = (messages: readonly ThreadMessage[]): ModelMessage[] =>
+  messages.flatMap((message): ModelMessage[] => {
+    if (message.role === "system") {
+      const text = message.content
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .join("");
+      return text ? [{ role: "system", content: text }] : [];
+    }
+    if (message.role === "user") {
+      const content = message.content.flatMap<UserPart>((part) => {
+        if (part.type === "text") return [{ type: "text", text: part.text }];
+        if (part.type === "image")
+          return [{ type: "image", image: part.image }];
+        if (part.type === "file")
+          return [{ type: "file", data: part.data, mediaType: part.mimeType }];
+        return [];
+      });
+      return content.length ? [{ role: "user", content }] : [];
+    }
+    if (message.role === "assistant") {
+      const content = message.content.flatMap<AssistantPart>((part) => {
+        if (part.type === "text") return [{ type: "text", text: part.text }];
+        if (part.type === "reasoning")
+          return [{ type: "reasoning", text: part.text }];
+        return [];
+      });
+      return content.length ? [{ role: "assistant", content }] : [];
+    }
+    return [];
+  });
+
+/** One LanguageModel per run, in the provider's own dialect. HTTP goes
+ * through Tauri's plugin so CORS never applies; the key comes from the
+ * keychain for this request only. */
+const modelFor = (
+  provider: Provider,
+  modelId: string,
+  key: string | undefined,
+) => {
+  const fetch = tauriFetch as typeof globalThis.fetch;
+  const baseURL = provider.baseUrl;
+  switch (provider.format) {
+    case "openai":
+      return createOpenAI({
+        apiKey: key,
+        ...(baseURL ? { baseURL } : {}),
+        fetch,
+      })(modelId);
+    case "anthropic":
+      return createAnthropic({
+        apiKey: key,
+        ...(baseURL ? { baseURL } : {}),
+        fetch,
+      })(modelId);
+    case "google":
+      return createGoogleGenerativeAI({
+        apiKey: key,
+        ...(baseURL ? { baseURL } : {}),
+        fetch,
+      })(modelId);
+    case "azure":
+      if (!baseURL)
+        throw new Error(i18n.t("runtime.noUrl", { provider: provider.name }));
+      return createAzure({ apiKey: key, baseURL, fetch })(modelId);
+    case "bedrock":
+      // The base-URL field carries the AWS region for this dialect.
+      return createAmazonBedrock({
+        region: baseURL ?? "us-east-1",
+        apiKey: key,
+        fetch,
+      })(modelId);
+    default:
+      if (!baseURL)
+        throw new Error(i18n.t("runtime.noUrl", { provider: provider.name }));
+      return createOpenAICompatible({
+        name: provider.id,
+        baseURL,
+        apiKey: key,
+        fetch,
+      })(modelId);
+  }
+};
+
+/** Effort rides in each dialect's own provider options; dialects without an
+ * effort knob ignore the picker's choice. */
+const effortOptions = (
+  provider: Provider,
+  effort: unknown,
+): Record<string, Record<string, string | Record<string, string>>> => {
+  if (typeof effort !== "string") return {};
+  switch (provider.format) {
+    case "openai":
+      return { openai: { reasoningEffort: effort } };
+    case "azure":
+      return { azure: { reasoningEffort: effort } };
+    case "anthropic":
+      return { anthropic: { effort } };
+    case "google":
+      return { google: { thinkingConfig: { thinkingLevel: effort } } };
+    default:
+      return {};
+  }
+};
+
+/** The run adapter: Demo stays local; everything else streams from the
+ * configured provider through the AI SDK. */
+export const chatModel: ChatModelAdapter = {
+  async *run(options) {
+    const config = options.context.config as
+      | { providerId?: string; modelId?: string; reasoningEffort?: string }
+      | undefined;
+    const providerId = config?.providerId ?? DEMO.providerId;
+    if (providerId === DEMO.providerId) {
+      yield* demoModel.run(options);
+      return;
+    }
+    const provider = readProviders().find((p) => p.id === providerId);
+    if (!provider || !provider.enabled)
+      throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
+    const modelId =
+      config?.modelId ?? provider.models.find((m) => m.enabled)?.id;
+    if (!modelId)
+      throw new Error(i18n.t("runtime.noModel", { provider: provider.name }));
+    const key = provider.keyRef
+      ? ((await getProviderKey(provider.keyRef)) ?? undefined)
+      : undefined;
+
+    const result = streamText({
+      model: modelFor(provider, modelId, key),
+      messages: toModelMessages(options.messages),
+      abortSignal: options.abortSignal,
+      providerOptions: effortOptions(provider, config?.reasoningEffort),
+    });
+
+    let text = "";
+    let reasoning = "";
+    for await (const part of result.fullStream) {
+      if (options.abortSignal.aborted) return;
+      if (part.type === "text-delta") text += part.text;
+      else if (part.type === "reasoning-delta") reasoning += part.text;
+      else if (part.type === "error")
+        throw new Error(`${provider.name}: ${String(part.error)}`);
+      else continue;
+      yield {
+        content: [
+          ...(reasoning
+            ? [{ type: "reasoning" as const, text: reasoning }]
+            : []),
+          { type: "text" as const, text },
+        ],
       };
     }
   },

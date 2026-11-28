@@ -18,7 +18,7 @@ import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { loadCatalog } from "./model-catalog";
-import { mockModel, runtimeOptions } from "./runtime";
+import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
 import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
@@ -39,7 +39,7 @@ const NoIndicator = () => null;
 
 /** Per-session runtime; the assistant-ui thread list around it supplies
  * history. */
-const useMockRuntime = () => useLocalRuntime(mockModel, runtimeOptions);
+const useChatRuntime = () => useLocalRuntime(chatModel, runtimeOptions);
 
 /** Current session title beside the sidebar toggle; double-click to rename. */
 const SessionTitle = () => {
@@ -134,7 +134,7 @@ function App() {
     ? active.sessionId
     : undefined;
   const runtime = useRemoteThreadListRuntime({
-    runtimeHook: useMockRuntime,
+    runtimeHook: useChatRuntime,
     adapter,
     threadId: sessionId,
     onThreadIdChange: (id) => {

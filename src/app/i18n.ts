@@ -128,6 +128,11 @@ const en = {
   "models.needKey": "Store an API key first.",
   "models.addModel": "Add a model id",
   "models.addModelButton": "Add",
+  "runtime.noProvider":
+    "Provider {{provider}} is not configured; check Preferences → Models.",
+  "runtime.noUrl":
+    "{{provider}} needs a base URL; set one in Preferences → Models.",
+  "runtime.noModel": "No model selected for {{provider}}.",
   "session.new": "New Session",
   "error.title": "Something went wrong",
   "error.render": "The interface hit an unexpected error.",
