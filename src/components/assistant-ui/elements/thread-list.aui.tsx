@@ -396,6 +396,9 @@ export const ThreadListItemRename: FC<{
 
     // Deferred so a synchronous throw lands on the rejection path too.
     Promise.resolve()
+      // Renaming materializes the session even before its first message:
+      // the runtime refuses to rename a thread that is still uninitialized.
+      .then(() => aui.threadListItem.initialize())
       .then(() => aui.threadListItem.rename(next))
       .then(
         () => {
