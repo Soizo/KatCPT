@@ -22,6 +22,7 @@ import {
   userDataLoadFailed,
   userDataSaveFailed,
   writeActiveSessionId,
+  writeAgents,
   writePrefs,
   writeProviders,
   writeSessionMessages,
@@ -287,6 +288,40 @@ describe("provider entries", () => {
     );
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
+  });
+});
+
+describe("agent persona", () => {
+  it("round-trips the markdown system prompt through the YAML", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat" ? { ...a, systemPrompt: "# Kat\nBe concise." } : a,
+      ),
+    });
+    await vi.waitFor(() => expect(yamlDoc).toContain("Be concise."));
+    await initUserData();
+    expect(readAgents().agents.find((a) => a.id === "kat")?.systemPrompt).toBe(
+      "# Kat\nBe concise.",
+    );
+  });
+
+  it("drops a non-string system prompt on read", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "        systemPrompt: 42",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readAgents().agents[0].systemPrompt).toBeUndefined();
   });
 });
 

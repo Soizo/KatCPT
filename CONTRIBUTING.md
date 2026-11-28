@@ -26,6 +26,7 @@ src/
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
+    agent-section.tsx    Preferences → Agent: persona and catalog management
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
     preferences-page.tsx    preferences view, swaps in over the chat

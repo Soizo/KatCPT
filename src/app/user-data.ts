@@ -50,6 +50,8 @@ export type SessionMeta = {
 export type Agent = {
   id: string;
   name: string;
+  /** Markdown persona, sent as the system message on every run. */
+  systemPrompt?: string;
   /** Reopened on launch; cleared when the user starts a fresh session. */
   activeSessionId?: string;
 };
@@ -260,9 +262,15 @@ const normalize = (data: UserData): UserData => {
     )
       ? profile.activeAgentId
       : profile.agents[0].id;
+    const agents = profile.agents.map((a) => {
+      const next = { ...a };
+      if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+      return next;
+    });
     return {
       ...profile,
       prefs,
+      agents,
       activeAgentId,
       providers: normalizeProviders(profile.providers),
     };

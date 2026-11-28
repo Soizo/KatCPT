@@ -16,7 +16,12 @@ import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import i18n from "./i18n";
 import { DEMO } from "./defaults";
-import { getProviderKey, readProviders, type Provider } from "./user-data";
+import {
+  getProviderKey,
+  readAgents,
+  readProviders,
+  type Provider,
+} from "./user-data";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -264,9 +269,19 @@ export const chatModel: ChatModelAdapter = {
       ? ((await getProviderKey(provider.keyRef)) ?? undefined)
       : undefined;
 
+    // The active agent's persona leads every run; markdown is plain text
+    // to the model, so it rides as-is.
+    const agentState = readAgents();
+    const system = agentState.agents
+      .find((a) => a.id === agentState.activeAgentId)
+      ?.systemPrompt?.trim();
+
     const result = streamText({
       model: modelFor(provider, modelId, key),
-      messages: toModelMessages(options.messages),
+      messages: [
+        ...(system ? [{ role: "system" as const, content: system }] : []),
+        ...toModelMessages(options.messages),
+      ],
       abortSignal: options.abortSignal,
       providerOptions: effortOptions(provider, config?.reasoningEffort),
     });
