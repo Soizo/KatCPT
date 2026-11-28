@@ -1,6 +1,14 @@
 /* Project overrides, imported after the registry css so official files stay
    untouched. Keep this file for looks only; behavior belongs in src/app/. */
 
+/* The app is one window-sized surface: the shell already clips itself, so the
+   document itself should never scroll or rubber-band behind it. */
+html,
+body {
+  overflow: hidden;
+  -webkit-overflow: hidden;
+}
+
 /* Selected text inverts the theme: white-on-black in light, black-on-white
    in dark, without hardcoding either palette. */
 ::selection {
