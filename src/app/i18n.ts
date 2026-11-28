@@ -31,6 +31,8 @@ const en = {
   "preferences.data.export": "Export",
   "preferences.data.invalid":
     "Couldn't read the data file; it was left untouched.",
+  "preferences.data.saveFailed":
+    "Couldn't save the last change; check disk space and permissions.",
   "preferences.demo": "demo",
   "session.search": "Search sessions",
   "session.empty": "No sessions found",

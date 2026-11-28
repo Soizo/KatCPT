@@ -120,13 +120,26 @@ const replayMessageLog = (raw: string): SessionRepository => {
 let loadFailed = false;
 export const userDataLoadFailed = () => loadFailed;
 
+/** True when the latest write attempt failed; the UI surfaces it. */
+let saveFailed = false;
+export const userDataSaveFailed = () => saveFailed;
+const setSaveFailed = (failed: boolean) => {
+  if (saveFailed === failed) return;
+  saveFailed = failed;
+  emit();
+};
+
 /** Serialize writes so a burst of setting changes cannot race on disk. */
 let saving: Promise<unknown> = Promise.resolve();
 const persist = () => {
   const contents = stringify(cache);
   saving = saving
     .then(() => invoke("save_user_data", { contents }))
-    .catch((e) => console.error("save_user_data failed", e));
+    .then(() => setSaveFailed(false))
+    .catch((e) => {
+      console.error("save_user_data failed", e);
+      setSaveFailed(true);
+    });
 };
 
 const isValid = (data: UserData | null): data is UserData =>
@@ -320,8 +333,17 @@ export const writeUserData = (data: UserData) => {
 /** Re-read the file and folders after the user edits them externally. */
 export const reloadUserData = async (): Promise<void> => {
   const raw = await invoke<string | null>("load_user_data");
-  const parsed = raw ? (parse(raw) as UserData) : null;
-  if (!isValid(parsed)) throw new Error("not a valid KatCPT data file");
+  let parsed: UserData | null = null;
+  try {
+    parsed = raw ? (parse(raw) as UserData) : null;
+  } catch {
+    // Hand-edited into invalid YAML; flagged below, file left untouched.
+  }
+  if (!isValid(parsed)) {
+    loadFailed = true;
+    emit();
+    throw new Error("not a valid KatCPT data file");
+  }
   cache = normalize(parsed);
   loadFailed = false;
   messageCache.clear();
@@ -414,11 +436,17 @@ export const readSessionMeta = (id: string): SessionMeta | undefined =>
 
 export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
   sessions.set(meta.id, meta);
-  await invoke("save_session_file", {
-    session: meta.id,
-    name: META_FILE,
-    contents: JSON.stringify(meta),
-  }).catch((e) => console.error("save session.json failed", e));
+  try {
+    await invoke("save_session_file", {
+      session: meta.id,
+      name: META_FILE,
+      contents: JSON.stringify(meta),
+    });
+    setSaveFailed(false);
+  } catch (e) {
+    console.error("save session.json failed", e);
+    setSaveFailed(true);
+  }
   emit();
 };
 
@@ -464,12 +492,22 @@ export const writeSessionMessages = async (
     repository.headId !== lastAppend
   )
     lines.push(JSON.stringify({ op: "head", id: repository.headId ?? null }));
-  if (lines.length)
-    await invoke("append_session_file", {
-      session: id,
-      name: MESSAGES_FILE,
-      contents: `${lines.join("\n")}\n`,
-    }).catch((e) => console.error("append messages.jsonl failed", e));
+  if (lines.length) {
+    try {
+      await invoke("append_session_file", {
+        session: id,
+        name: MESSAGES_FILE,
+        contents: `${lines.join("\n")}\n`,
+      });
+      setSaveFailed(false);
+    } catch (e) {
+      // Keep the cache truthful: the next write diffs against what actually
+      // landed on disk and retries the missing events.
+      console.error("append messages.jsonl failed", e);
+      setSaveFailed(true);
+      return;
+    }
+  }
   messageCache.set(id, repository);
   const meta = sessions.get(id);
   if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
@@ -478,10 +516,13 @@ export const writeSessionMessages = async (
 
 export const removeSessionMessages = async (id: string): Promise<void> => {
   messageCache.delete(id);
-  await invoke("remove_session_file", {
-    session: id,
-    name: MESSAGES_FILE,
-  }).catch((e) => console.error("remove messages.jsonl failed", e));
+  try {
+    await invoke("remove_session_file", { session: id, name: MESSAGES_FILE });
+    setSaveFailed(false);
+  } catch (e) {
+    console.error("remove messages.jsonl failed", e);
+    setSaveFailed(true);
+  }
 };
 
 export const readSessionFormatted = async (
@@ -503,20 +544,30 @@ export const writeSessionFormatted = async (
   id: string,
   value: Record<string, unknown>,
 ): Promise<void> => {
-  await invoke("save_session_file", {
-    session: id,
-    name: FORMATTED_FILE,
-    contents: JSON.stringify(value),
-  }).catch((e) => console.error("save formatted.json failed", e));
+  try {
+    await invoke("save_session_file", {
+      session: id,
+      name: FORMATTED_FILE,
+      contents: JSON.stringify(value),
+    });
+    setSaveFailed(false);
+  } catch (e) {
+    console.error("save formatted.json failed", e);
+    setSaveFailed(true);
+  }
 };
 
 /** Delete a whole session folder; the index forgets it immediately. */
 export const removeSession = async (id: string): Promise<void> => {
   sessions.delete(id);
   messageCache.delete(id);
-  await invoke("remove_session", { session: id }).catch((e) =>
-    console.error("remove session failed", e),
-  );
+  try {
+    await invoke("remove_session", { session: id });
+    setSaveFailed(false);
+  } catch (e) {
+    console.error("remove session failed", e);
+    setSaveFailed(true);
+  }
   emit();
 };
 

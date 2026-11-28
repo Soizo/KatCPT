@@ -1,4 +1,9 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -43,8 +48,10 @@ import {
   readPrefs,
   reloadUserData,
   revealUserData,
+  subscribeUserData,
   userDataLoadFailed,
   userDataPath,
+  userDataSaveFailed,
   type Prefs,
 } from "./user-data";
 
@@ -86,8 +93,10 @@ export function PreferencesPage({
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("appearance");
   const [path, setPath] = useState("");
-  // The view mounts fresh each time it opens, so read the flag at init.
-  const [dataError, setDataError] = useState(userDataLoadFailed);
+  // Live store flags: a broken file or a failed write shows up immediately.
+  const dataError = useSyncExternalStore(subscribeUserData, () =>
+    userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
+  );
 
   useEffect(() => {
     void userDataPath()
@@ -95,15 +104,11 @@ export function PreferencesPage({
       .catch(() => {});
   }, []);
 
-  /** Re-read the file the user may have edited, then re-emit prefs. */
-  const handleReload = async () => {
-    try {
-      await reloadUserData();
-      setDataError(false);
-      onPrefsChange(readPrefs());
-    } catch {
-      setDataError(true);
-    }
+  /** Re-read the file the user may have edited; store flags drive the UI. */
+  const handleReload = () => {
+    void reloadUserData()
+      .then(() => onPrefsChange(readPrefs()))
+      .catch(() => {});
   };
 
   /** Export is a backup copy; the live file stays the source of truth. */
@@ -288,7 +293,11 @@ export function PreferencesPage({
                     className={dataError ? "text-destructive" : undefined}
                   >
                     {dataError
-                      ? t("preferences.data.invalid")
+                      ? t(
+                          dataError === "invalid"
+                            ? "preferences.data.invalid"
+                            : "preferences.data.saveFailed",
+                        )
                       : t("preferences.data.description")}
                   </ItemDescription>
                   {path && (
