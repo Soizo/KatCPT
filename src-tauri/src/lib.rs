@@ -1,7 +1,7 @@
-//! Thin file I/O for the web layer: the user's store lives in YAML under the
-//! app data dir — one main file plus one folder per session. Parsing and
-//! validation stay in TypeScript (src/app/user-data.ts); these commands only
-//! move bytes.
+//! Thin byte-moving for the web layer: the user's store lives in YAML under
+//! the app data dir — one main file plus one folder per session — and secrets
+//! live in the OS keychain. Parsing and validation stay in TypeScript
+//! (src/app/user-data.ts); these commands only move bytes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +10,8 @@ use tauri::Manager;
 const DATA_FILE: &str = "user-data.yaml";
 const SESSIONS_DIR: &str = "sessions";
 const PENDING_FILE: &str = "pending-deletions.json";
+const CATALOG_FILE: &str = "model-catalog.json";
+const KEYCHAIN_SERVICE: &str = "katcpt";
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   app.path().app_data_dir().map_err(|e| e.to_string())
@@ -220,6 +222,71 @@ fn remove_pending_deletions(app: tauri::AppHandle) -> Result<(), String> {
   }
 }
 
+/// The models.dev catalog cache: app state beside the sessions directory,
+/// fetched by the web layer, never part of the user document.
+#[tauri::command]
+fn load_model_catalog(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  match fs::read_to_string(data_dir(&app)?.join(CATALOG_FILE)) {
+    Ok(contents) => Ok(Some(contents)),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+#[tauri::command]
+fn save_model_catalog(app: tauri::AppHandle, contents: String) -> Result<(), String> {
+  atomic_write(&data_dir(&app)?.join(CATALOG_FILE), &contents)
+}
+
+/// Secrets live in the OS keychain, never in the YAML or a transcript; the
+/// document holds only the reference these commands resolve.
+#[tauri::command]
+fn set_secret(reference: String, secret: String) -> Result<(), String> {
+  safe_name(&reference)?;
+  keyring::Entry::new(KEYCHAIN_SERVICE, &reference)
+    .and_then(|entry| entry.set_password(&secret))
+    .map_err(|e| e.to_string())
+}
+
+/// The preferences key field is write-only: it asks whether a key is stored,
+/// never what the key is.
+#[tauri::command]
+fn has_secret(reference: String) -> Result<bool, String> {
+  safe_name(&reference)?;
+  let entry =
+    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
+  match entry.get_password() {
+    Ok(_) => Ok(true),
+    Err(keyring::Error::NoEntry) => Ok(false),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// The runtime resolves a reference to the key itself for one request.
+#[tauri::command]
+fn get_secret(reference: String) -> Result<Option<String>, String> {
+  safe_name(&reference)?;
+  let entry =
+    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
+  match entry.get_password() {
+    Ok(secret) => Ok(Some(secret)),
+    Err(keyring::Error::NoEntry) => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+#[tauri::command]
+fn remove_secret(reference: String) -> Result<(), String> {
+  safe_name(&reference)?;
+  let entry =
+    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
+  match entry.delete_credential() {
+    Ok(()) => Ok(()),
+    Err(keyring::Error::NoEntry) => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
@@ -261,7 +328,13 @@ pub fn run() {
       remove_session,
       load_pending_deletions,
       save_pending_deletions,
-      remove_pending_deletions
+      remove_pending_deletions,
+      load_model_catalog,
+      save_model_catalog,
+      set_secret,
+      has_secret,
+      get_secret,
+      remove_secret
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

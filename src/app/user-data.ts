@@ -518,6 +518,25 @@ export const writeProviders = (providers: Provider[]) => {
   );
 };
 
+/** Keychain references are path-safe names, scoped by profile so two
+ * profiles can hold different keys for the same catalog provider. */
+export const providerKeyRef = (providerId: string): string =>
+  `provider-${activeProfile(readUserData()).id}-${providerId}`;
+
+/** The key itself never enters the document or a transcript; these thin
+ * wrappers move it between the UI and the OS keychain. */
+export const setProviderKey = (reference: string, secret: string) =>
+  invoke<void>("set_secret", { reference, secret });
+
+export const hasProviderKey = (reference: string) =>
+  invoke<boolean>("has_secret", { reference });
+
+export const getProviderKey = (reference: string) =>
+  invoke<string | null>("get_secret", { reference });
+
+export const removeProviderKey = (reference: string) =>
+  invoke<void>("remove_secret", { reference });
+
 const findAgent = (data: UserData, agentId: string): Agent | undefined =>
   activeProfile(data).agents.find((a) => a.id === agentId);
 

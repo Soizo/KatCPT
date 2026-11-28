@@ -16,6 +16,7 @@ tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 log = "0.4"
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
 tauri = { version = "2.12.7", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"

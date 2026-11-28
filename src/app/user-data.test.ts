@@ -7,12 +7,17 @@ import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import {
+  getProviderKey,
+  hasProviderKey,
   initUserData,
+  providerKeyRef,
   readAgents,
   readPrefs,
   readProviders,
   readSessionMessages,
   readUserData,
+  removeProviderKey,
+  setProviderKey,
   subscribeUserData,
   userDataLoadFailed,
   userDataSaveFailed,
@@ -29,6 +34,7 @@ const mockInvoke = vi.mocked(invoke);
 let yamlDoc: string | null;
 let sessionIds: string[];
 const sessionFiles = new Map<string, string>();
+const keychain = new Map<string, string>();
 let appendFailures = 0;
 const calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
@@ -52,6 +58,7 @@ beforeEach(async () => {
   yamlDoc = null;
   sessionIds = [];
   sessionFiles.clear();
+  keychain.clear();
   appendFailures = 0;
   calls.length = 0;
   mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -84,6 +91,16 @@ beforeEach(async () => {
       case "remove_session":
         for (const k of [...sessionFiles.keys()])
           if (k.startsWith(`${a.session}/`)) sessionFiles.delete(k);
+        return null;
+      case "set_secret":
+        keychain.set(a.reference as string, a.secret as string);
+        return null;
+      case "has_secret":
+        return keychain.has(a.reference as string);
+      case "get_secret":
+        return keychain.get(a.reference as string) ?? null;
+      case "remove_secret":
+        keychain.delete(a.reference as string);
         return null;
       default:
         return null;
@@ -270,6 +287,36 @@ describe("provider entries", () => {
     );
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
+  });
+});
+
+describe("provider keys", () => {
+  it("round-trips through the keychain, never through the document", async () => {
+    const reference = providerKeyRef("deepseek");
+    expect(reference).toBe("provider-default-deepseek");
+    expect(await hasProviderKey(reference)).toBe(false);
+
+    await setProviderKey(reference, "sk-test-secret");
+    expect(await hasProviderKey(reference)).toBe(true);
+    expect(await getProviderKey(reference)).toBe("sk-test-secret");
+
+    // The reference may ride in the YAML; the secret itself may not.
+    writeProviders([
+      {
+        id: "deepseek",
+        name: "DeepSeek",
+        format: "openai-compatible",
+        keyRef: reference,
+        enabled: true,
+        models: [],
+      },
+    ]);
+    await vi.waitFor(() => expect(yamlDoc).toContain(reference));
+    expect(yamlDoc).not.toContain("sk-test-secret");
+
+    await removeProviderKey(reference);
+    expect(await hasProviderKey(reference)).toBe(false);
+    expect(await getProviderKey(reference)).toBeNull();
   });
 });
 
