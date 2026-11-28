@@ -42,14 +42,52 @@ add-provider flow searching the catalog, and a per-provider editor (key,
 base URL, fetch models, manual ids, per-model toggles). The composer picker
 reads enabled models from the store, grouped by provider, with effort options
 from the catalog's capability data. The mock survives as a built-in Demo
-provider so fresh installs still work; the model selection stays
-composer-only and is never persisted.
+provider so fresh installs still work; each session remembers the last model
+it ran and reopens on it, while new sessions start on the agent's default.
 
 Requests run through Vercel AI SDK provider packages in the webview, HTTP via
 Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI SDK
 runtime. Most providers ride the openai-compatible package with a base URL;
 only the big native dialects (OpenAI, Anthropic, Google, Azure, Bedrock) get
 their own packages.
+
+### Web search and the OpenCode instance (decided)
+
+The search UI landed first: the stock `elements-web-search` registry element
+with its copy-only i18n treatment renders `web_search` tool calls standalone
+in the reply, and the Demo rotation carries a mock search so the element is
+visible without a backend. The composer's plus menu is now "Upload and
+tools"; a web search toggle joins it as a menu item, per session and
+remembered the way the model selection is.
+
+Real search is powered by a standalone OpenCode instance running through the
+OpenCode CLI, not a ported snippet: the app spawns `opencode serve` on a
+loopback port with a scoped config, and the same instance powers the tools
+and capabilities work mode grows later. The server exposes a search RPC
+(`POST /api/websearch`, `GET /api/websearch/provider`), so a search never
+needs a whole agent session. OpenCode's providers are Exa (keyless through
+its hosted MCP endpoint, optional `EXA_API_KEY`), Firecrawl, Parallel,
+Tavily, TinyFish and Claude-plan; `websearch.provider` in the config selects
+one, `"random"` retries across providers on rate limits, and the
+`websearch` permission defaults to ask, so the managed config allows it
+headlessly. Our runtime gains a real executed `web_search` tool in the
+`streamText` loop whose execute calls the instance, making search available
+to every provider including the openai-compatible ones.
+
+The instance starts lazily on first use and stops with the app; its config
+lives beside the sessions directory, and optional search keys come from the
+keychain as environment at spawn time, never plaintext. A missing CLI is
+detected and explained in the UI rather than bundled. The request and
+response shapes are verified against a throwaway instance before the
+bridge is written.
+
+Verified against opencode v2.4.2: `serve` prints a server password at
+startup (or takes one through the environment), and every route wants Basic
+auth with user `opencode` and that password. `POST /api/websearch` with
+`{"query"}` answers `{data: {providerID, results: [{url, title, content}]}}`
+— content included, so the model can read the sources, and the keyless Exa
+provider serves it with no key configured. The provider list route only
+lists keyed providers, so an empty list does not mean search is unavailable.
 
 ## Next: work mode
 
@@ -59,9 +97,10 @@ A toggle in the composer decides how the next run executes, and the per-run
 config each transcript entry already carries is where the mode rides along —
 no storage migration, no session-level mode field. Work mode is task-oriented
 rather than conversational: longer-running agent work with tools and progress
-a user can leave and return to. Its UI reuses the registry elements and the
-Luma system; its runtime reuses the same persistence path, so work turns
-survive restarts exactly like chat ones.
+a user can leave and return to. Its tools and capabilities run on the managed
+OpenCode instance described above, so search and work share one engine. Its
+UI reuses the registry elements and the Luma system; its runtime reuses the
+same persistence path, so work turns survive restarts exactly like chat ones.
 
 ## Later
 
