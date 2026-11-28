@@ -1,0 +1,43 @@
+# Roadmap
+
+KatCPT grows in phases. Each phase ships complete and verified before the next
+one starts; the phase in progress owns the current work, and everything else
+waits its turn here instead of leaking into the code early.
+
+## Now: user data and chat mode
+
+The store is settled: settings live in one hand-editable `user-data.yaml`
+(profiles, prefs, agent catalog), and every session owns a folder
+`sessions/<id>/` with a `session.json` sidecar and an append-only
+`messages.jsonl` transcript — the format agent CLIs use regularly for session
+history, chosen because history is machine-written, not settings. Session ids
+are globally unique, sessions belong to an agent, and the single-file era
+migrates into folders on first launch. Chat mode is the only session mode
+today: conversations persist, the last active one reopens, and rename,
+archive, delete and auto-titles all write through the store.
+
+What remains in this phase is the chat itself becoming real: a model adapter
+behind the mock runtime, with provider credentials joining the profile as
+their own slot in `user-data.ts`, and the Chinese locale alongside English.
+The desktop shell (traffic lights, drag regions, Luma markdown) is done and
+only receives fixes.
+
+## Next: work mode
+
+Sessions gain a second mode. The metadata already reserves `mode: "chat" |
+"work"`, so work sessions land in the same folders and transcripts without a
+storage migration. Work mode is task-oriented rather than conversational:
+longer-running agent work with tools and progress a user can leave and return
+to, and a mode switch in the shell that decides which kind of session a new
+thread starts. Its UI reuses the registry elements and the Luma system; its
+runtime reuses the same persistence path, so a work session survives restarts
+exactly like a chat one.
+
+## Later
+
+Attachments become files inside the session folder (`attachments/`) with the
+transcript referencing names instead of embedding bytes. Multiple profiles
+get a picker and per-profile stores. Backups grow an import path to match the
+export, and thread search arrives once there are enough sessions to search.
+Nothing here is scheduled; each item enters the current phase only when the
+user asks for it.
