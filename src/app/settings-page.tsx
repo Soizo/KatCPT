@@ -133,7 +133,7 @@ export function SettingsPage({
         <SidebarHeader
           data-slot="aui_settings-header"
           data-tauri-drag-region="deep"
-          className="flex-row items-center gap-2"
+          className="flex-row items-center gap-0"
         >
           <TrafficLightRegion />
           <Button

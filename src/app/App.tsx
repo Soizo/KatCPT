@@ -65,7 +65,7 @@ function ChatShell({
         header={
           <div
             data-tauri-drag-region="deep"
-            className="-m-2 flex items-center gap-2 p-2"
+            className="-m-2 flex items-center gap-0 p-2"
           >
             <TrafficLightRegion />
             <div className="min-w-0 flex-1">
@@ -79,7 +79,7 @@ function ChatShell({
         <header
           data-slot="aui_app-toolbar"
           data-tauri-drag-region="deep"
-          className="flex items-center gap-2 px-2 pt-2 pb-2"
+          className="flex items-center gap-0 px-2 pt-2 pb-2"
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />

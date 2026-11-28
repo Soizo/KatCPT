@@ -12,7 +12,7 @@ export function TrafficLightRegion({ className }: { className?: string }) {
   return (
     <div
       aria-hidden
-      className={cn("w-[60px] shrink-0 self-stretch", className)}
+      className={cn("w-[75px] shrink-0 self-stretch", className)}
     />
   );
 }
