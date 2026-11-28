@@ -193,6 +193,29 @@ fn remove_session(app: tauri::AppHandle, session: String) -> Result<(), String> 
   }
 }
 
+/// Total bytes of the given session folders: what a delete would take with
+/// it, so the confirmation can state the loss. Folders hold flat files.
+#[tauri::command]
+fn sessions_size(app: tauri::AppHandle, sessions: Vec<String>) -> Result<u64, String> {
+  let mut total = 0u64;
+  for session in sessions {
+    safe_name(&session)?;
+    let dir = data_dir(&app)?.join(SESSIONS_DIR).join(session);
+    let entries = match fs::read_dir(&dir) {
+      Ok(entries) => entries,
+      Err(_) => continue,
+    };
+    for entry in entries.flatten() {
+      if let Ok(meta) = entry.metadata() {
+        if meta.is_file() {
+          total += meta.len();
+        }
+      }
+    }
+  }
+  Ok(total)
+}
+
 /// Crash-recovery bookkeeping for interrupted deletes: app state, not user
 /// document state, kept beside (not inside) the sessions directory so it
 /// survives restarts without appearing in the session index.
@@ -327,6 +350,7 @@ pub fn run() {
       append_session_file,
       remove_session_file,
       remove_session,
+      sessions_size,
       load_pending_deletions,
       save_pending_deletions,
       remove_pending_deletions,

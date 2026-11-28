@@ -68,6 +68,7 @@ const en = {
   "action.archive": "Archive",
   "action.delete": "Delete",
   "action.close": "Close",
+  "action.cancel": "Cancel",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",
   "diagram.zoomIn": "Zoom in",
@@ -105,10 +106,13 @@ const en = {
   "agent.prompt": "System prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.manage": "Agents",
+  "agent.reorder": "Reorder agent",
   "agent.idInvalid":
     "Id must be unique: letters, digits, dot, dash, underscore.",
   "agent.remove": "Remove",
-  "agent.confirmRemove": "Confirm remove",
+  "agent.removeTitle": "Remove {{name}}?",
+  "agent.removeDescription":
+    "Deletes the agent and its {{count}} sessions ({{size}}). Cannot be undone.",
   "agent.add": "Add agent",
   "agent.addPlaceholder": "New agent name",
   "models.empty": "No providers yet.",
@@ -121,6 +125,9 @@ const en = {
     "Couldn't refresh the catalog; using the offline list.",
   "models.edit": "Edit",
   "models.delete": "Remove",
+  "models.removeTitle": "Remove {{name}}?",
+  "models.removeDescription":
+    "Deletes the provider configuration and its stored key. Cannot be undone.",
   "models.back": "Back to providers",
   "models.name": "Name",
   "models.enabled": "Enabled",

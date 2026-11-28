@@ -1,13 +1,40 @@
 /** Preferences → Agent: two parts — the current agent's identity (name,
  * id, markdown persona) in one card stack, then catalog management. Rows
- * drag to reorder, click to select (shadcn's selected appearance), and
- * carry a trash that removes after a confirm click; removing an agent
- * takes its sessions, the last agent cannot be removed. Official Luma
- * parts; edits write straight through the store. */
+ * reorder with the standard dnd-kit sortable pattern, click to select
+ * (shadcn's selected appearance), and carry a trash that confirms in a
+ * stock alert-dialog stating the sessions and bytes about to be lost;
+ * the last agent cannot be removed. Official Luma parts throughout. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Trash2 } from "lucide-react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +44,7 @@ import {
   ItemContent,
   ItemGroup,
   ItemHeader,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -26,6 +54,7 @@ import {
   readSessions,
   removeSession,
   renameAgentId,
+  sessionsSize,
   subscribeUserData,
   writeAgents,
   type Agent,
@@ -33,6 +62,90 @@ import {
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+const formatBytes = (n: number): string => {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = n / 1024;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i++;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
+};
+
+/** One management row: the stock sortable pattern, handle on the grip. */
+function SortableAgentRow({
+  agent,
+  active,
+  lastOne,
+  onSelect,
+  onRemove,
+}: {
+  agent: Agent;
+  active: boolean;
+  lastOne: boolean;
+  onSelect: (id: string) => void;
+  onRemove: (agent: Agent) => void;
+}) {
+  const { t } = useTranslation();
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: agent.id });
+  return (
+    <Item
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      variant="outline"
+      data-active={active || undefined}
+      onClick={() => onSelect(agent.id)}
+      className={cn(
+        "data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground",
+        isDragging && "opacity-50",
+      )}
+      data-slot="aui_agent-item"
+    >
+      <ItemMedia>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="cursor-grab text-muted-foreground"
+          aria-label={t("agent.reorder")}
+          {...attributes}
+          {...listeners}
+          data-slot="aui_agent-grip"
+        >
+          <GripVertical />
+        </Button>
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{agent.name}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("agent.remove")}
+          disabled={lastOne}
+          className="hover:text-destructive"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(agent);
+          }}
+          data-slot="aui_agent-remove"
+        >
+          <Trash2 />
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
 
 export function AgentSection() {
   const { t } = useTranslation();
@@ -47,11 +160,19 @@ export function AgentSection() {
     () => readAgents().activeAgentId,
   );
   const [newName, setNewName] = useState("");
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
   const [idDraft, setIdDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Agent | null>(null);
+  const [loss, setLoss] = useState({ count: 0, size: 0 });
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+
+  const sensors = useSensors(
+    // A small distance keeps plain clicks selecting, not dragging.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
 
   // The id field commits on blur/Enter, never per keystroke: a rename
   // migrates session sidecars, so half-typed ids must not land.
@@ -81,6 +202,23 @@ export function AgentSection() {
     setNewName("");
   };
 
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const state = readAgents();
+    const from = state.agents.findIndex((a) => a.id === active.id);
+    const to = state.agents.findIndex((a) => a.id === over.id);
+    if (from < 0 || to < 0) return;
+    writeAgents({ ...state, agents: arrayMove(state.agents, from, to) });
+  };
+
+  const askRemove = async (agent: Agent) => {
+    const sessions = readSessions(agent.id);
+    const size = await sessionsSize(sessions.map((s) => s.id)).catch(() => 0);
+    setLoss({ count: sessions.length, size });
+    setRemoving(agent);
+  };
+
   const remove = async (agent: Agent) => {
     const state = readAgents();
     if (state.agents.length <= 1) return;
@@ -92,19 +230,7 @@ export function AgentSection() {
     });
     for (const session of readSessions(agent.id))
       await removeSession(session.id);
-    setConfirming(null);
-  };
-
-  const dropOn = (targetId: string) => {
-    if (!dragId || dragId === targetId) return;
-    const state = readAgents();
-    const from = state.agents.findIndex((a) => a.id === dragId);
-    const to = state.agents.findIndex((a) => a.id === targetId);
-    if (from < 0 || to < 0) return;
-    const next = [...state.agents];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    writeAgents({ ...state, agents: next });
+    setRemoving(null);
   };
 
   const commitId = async () => {
@@ -177,61 +303,31 @@ export function AgentSection() {
       </ItemGroup>
       {error && <p className="text-destructive text-xs">{error}</p>}
       <span className="text-sm font-medium">{t("agent.manage")}</span>
-      <ItemGroup>
-        {agents.map((agent) => (
-          <Item
-            key={agent.id}
-            variant="outline"
-            draggable
-            data-active={agent.id === activeAgentId || undefined}
-            onClick={() =>
-              writeAgents({ ...readAgents(), activeAgentId: agent.id })
-            }
-            onDragStart={(e) => {
-              setDragId(agent.id);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              dropOn(agent.id);
-            }}
-            onDragEnd={() => setDragId(null)}
-            className={cn(
-              "cursor-grab data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground",
-              dragId === agent.id && "opacity-50",
-            )}
-            data-slot="aui_agent-item"
-          >
-            <ItemContent>
-              <ItemTitle>{agent.name}</ItemTitle>
-            </ItemContent>
-            <ItemActions>
-              <Button
-                variant="ghost"
-                size={confirming === agent.id ? "sm" : "icon-sm"}
-                aria-label={t("agent.remove")}
-                disabled={agents.length <= 1}
-                className={
-                  confirming === agent.id ? "text-destructive" : undefined
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext
+          items={agents.map((a) => a.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          <ItemGroup>
+            {agents.map((agent) => (
+              <SortableAgentRow
+                key={agent.id}
+                agent={agent}
+                active={agent.id === activeAgentId}
+                lastOne={agents.length <= 1}
+                onSelect={(id) =>
+                  writeAgents({ ...readAgents(), activeAgentId: id })
                 }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirming === agent.id) void remove(agent);
-                  else setConfirming(agent.id);
-                }}
-                data-slot="aui_agent-remove"
-              >
-                {confirming === agent.id ? (
-                  t("agent.confirmRemove")
-                ) : (
-                  <Trash2 />
-                )}
-              </Button>
-            </ItemActions>
-          </Item>
-        ))}
-      </ItemGroup>
+                onRemove={(a) => void askRemove(a)}
+              />
+            ))}
+          </ItemGroup>
+        </SortableContext>
+      </DndContext>
       <div className="flex gap-2">
         <Input
           value={newName}
@@ -252,6 +348,35 @@ export function AgentSection() {
           {t("agent.add")}
         </Button>
       </div>
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("agent.removeTitle", { name: removing?.name ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("agent.removeDescription", {
+                count: loss.count,
+                size: formatBytes(loss.size),
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => removing && void remove(removing)}
+            >
+              {t("action.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

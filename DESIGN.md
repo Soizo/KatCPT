@@ -37,8 +37,19 @@ script reads no storage. `color-scheme` is declared per theme so Shiki's
 
 The chat shell is the registry sidebar plus `Thread`. The preferences view
 composes official shadcn Luma parts only (static sidebar nav, `Item` rows,
-`Switch`, `Tabs`) and swaps in over the chat in place — one page, no routes,
-never a dialog. KatCPT is Tauri-only: no browser target, no browser fallback.
+`Switch`, `Tabs`) and swaps in over the chat in place — one page, no routes.
+Dialogs appear only as destructive confirmations. KatCPT is Tauri-only: no
+browser target, no browser fallback.
+
+## Vanilla controls
+
+Strict: every interactive element is a stock registry component with stock
+variants and states. Project code composes them; it never invents controls,
+custom state swaps, or DOM-event hacks. Patterns the registry does not ship
+use the ecosystem-standard implementation as documented (sortable lists:
+dnd-kit), never a hand-rolled equivalent. Destructive actions turn red on
+hover and confirm in a stock `AlertDialog` that states what will be lost —
+counts and bytes — before anything irreversible happens.
 
 ## Window chrome
 

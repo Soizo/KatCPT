@@ -795,6 +795,10 @@ export const writeSessionFormatted = async (
   }
 };
 
+/** Bytes a delete would take with it; confirmations state the loss. */
+export const sessionsSize = (ids: string[]) =>
+  invoke<number>("sessions_size", { sessions: ids });
+
 /** Delete a whole session folder; the index forgets it immediately. */
 export const removeSession = async (id: string): Promise<void> => {
   clearFlushTimer(id);

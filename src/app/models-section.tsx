@@ -6,6 +6,16 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -73,6 +83,7 @@ export function ModelsSection() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Provider | null>(null);
 
   useEffect(() => {
     void loadCatalog().catch(() => {});
@@ -175,7 +186,8 @@ export function ModelsSection() {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t("models.delete")}
-                onClick={() => void remove(provider)}
+                className="hover:text-destructive"
+                onClick={() => setRemoving(provider)}
                 data-slot="aui_models-remove"
               >
                 <Trash2 />
@@ -233,6 +245,35 @@ export function ModelsSection() {
           {t("models.add")}
         </Button>
       )}
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("models.removeTitle", { name: removing?.name ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("models.removeDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (removing) void remove(removing);
+                setRemoving(null);
+              }}
+            >
+              {t("action.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -526,6 +567,7 @@ function ProviderEditor({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t("models.delete")}
+                className="hover:text-destructive"
                 onClick={() =>
                   update({
                     models: provider.models.filter((m) => m.id !== model.id),
