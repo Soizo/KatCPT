@@ -483,6 +483,39 @@ fn remove_secret(reference: String) -> Result<(), String> {
   secrets::delete(&reference)
 }
 
+/// Keychain selftest, run manually in two phases across a rebuild so the
+/// reading binary has a different identity than the writing one — the exact
+/// case that used to prompt for the login password:
+///   KATCPT_KEYCHAIN_SELFTEST=write cargo test --lib -- --ignored
+///   touch src/lib.rs
+///   KATCPT_KEYCHAIN_SELFTEST=read  cargo test --lib -- --ignored
+#[cfg(all(test, target_os = "macos"))]
+mod keychain_selftest {
+  const REF: &str = "katcpt-selftest";
+
+  #[test]
+  #[ignore]
+  fn any_app_acl_survives_a_new_binary_identity() {
+    match std::env::var("KATCPT_KEYCHAIN_SELFTEST").as_deref() {
+      Ok("write") => {
+        super::secrets::set(REF, "selftest-secret").expect("set");
+        assert_eq!(
+          super::secrets::get(REF).expect("get"),
+          Some("selftest-secret".to_string())
+        );
+      }
+      Ok("read") => {
+        assert_eq!(
+          super::secrets::get(REF).expect("get across identities"),
+          Some("selftest-secret".to_string())
+        );
+        super::secrets::delete(REF).expect("delete");
+      }
+      _ => panic!("set KATCPT_KEYCHAIN_SELFTEST=write or read"),
+    }
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
