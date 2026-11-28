@@ -17,6 +17,14 @@ export const DEFAULT_AGENTS = [
   { id: "coder", name: "Coder" },
 ];
 
+/** The built-in mock provider: always in the picker, needs no key, so a
+ * fresh install works and markdown rendering stays testable. */
+export const DEMO = {
+  providerId: "demo",
+  modelId: "showcase",
+  name: "Demo",
+} as const;
+
 export const seed = (): UserData => ({
   profiles: [
     {

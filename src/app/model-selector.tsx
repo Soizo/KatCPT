@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui } from "@assistant-ui/react";
 import {
@@ -14,82 +14,63 @@ import {
   type ModelOption,
 } from "@/components/assistant-ui/elements/model-selector.aui";
 import { useModelSelectorContext } from "@/components/assistant-ui/elements/model-selector";
+import { DEMO } from "./defaults";
+import { readCatalog, subscribeCatalog } from "./model-catalog";
+import { readProviders, subscribeUserData } from "./user-data";
 
-/** Demo catalog, grouped by provider. Keywords let search match provider
- * names. Descriptions and effort names are i18n keys, resolved at render;
- * provider and model names are fixed product names and stay literal. */
-const PROVIDERS: { heading: string; models: ModelOption[] }[] = [
-  {
-    heading: "OpenAI",
-    models: [
-      {
-        id: "gpt-6-luna",
-        name: "GPT-6 Luna",
-        description: "model.desc.fast",
-        keywords: ["OpenAI"],
-      },
-      {
-        id: "gpt-6-astra",
-        name: "GPT-6 Astra",
-        description: "model.desc.capable",
-        keywords: ["OpenAI"],
-        efforts: true,
-      },
-    ],
-  },
-  {
-    heading: "Anthropic",
-    models: [
-      {
-        id: "claude-fable-5-1",
-        name: "Claude Fable 5.1",
-        keywords: ["Anthropic"],
-      },
-      {
-        id: "claude-opus-5-5",
-        name: "Claude Opus 5.5",
-        keywords: ["Anthropic"],
-        disabled: true,
-      },
-    ],
-  },
-  {
-    heading: "Google",
-    models: [
-      {
-        id: "gemini-3.8-flash",
-        name: "Gemini 3.8 Flash",
-        keywords: ["Google"],
-      },
-    ],
-  },
-];
-
-/** Composer model picker: searchable, grouped by provider, ghost trigger. */
+/** Composer model picker: the built-in Demo provider plus every enabled
+ * model of every enabled provider, grouped by provider. Option ids are
+ * `providerId/modelId` so the same model id on two providers stays distinct;
+ * the selection registers as context.config and is never persisted. */
 export function ComposerModelSelector() {
   const { t } = useTranslation();
-  const providers = useMemo(
-    () =>
-      PROVIDERS.map((provider) => ({
-        ...provider,
-        models: provider.models.map((model) => ({
-          ...model,
-          description: model.description ? t(model.description) : undefined,
-          efforts:
-            model.efforts === true
-              ? (["low", "medium", "high"] as const).map((id) => ({
+  const providers = useSyncExternalStore(subscribeUserData, readProviders);
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
+
+  const groups = useMemo(() => {
+    const demo = {
+      heading: DEMO.name,
+      models: [
+        {
+          id: `${DEMO.providerId}/${DEMO.modelId}`,
+          name: DEMO.name,
+          description: t("model.desc.demo"),
+          keywords: [DEMO.name],
+        },
+      ] as ModelOption[],
+    };
+    const real = providers
+      .filter((p) => p.enabled)
+      .map((p) => {
+        const known = catalog.providers.find((c) => c.id === p.id);
+        return {
+          heading: p.name,
+          models: p.models
+            .filter((m) => m.enabled)
+            .map((m) => {
+              const info = known?.models.find((x) => x.id === m.id);
+              return {
+                id: `${p.id}/${m.id}`,
+                name: info?.name ?? m.id,
+                keywords: [p.name],
+                efforts: info?.efforts?.map((id) => ({
                   id,
-                  name: t(`model.effort.${id}`),
-                }))
-              : model.efforts,
-        })),
-      })),
-    [t],
-  );
+                  name: t(`model.effort.${id}`, { defaultValue: id }),
+                })),
+              } as ModelOption;
+            }),
+        };
+      })
+      .filter((g) => g.models.length > 0);
+    return [demo, ...real];
+  }, [providers, catalog, t]);
+
+  const models = groups.flatMap((g) => g.models);
+
   return (
     <ModelSelectorRoot
-      models={providers.flatMap((provider) => provider.models)}
-      defaultValue="gpt-6-luna"
+      models={models}
+      defaultValue={models[0]?.id}
       defaultEffort="medium"
     >
       <ModelContextRegistration />
@@ -98,12 +79,9 @@ export function ComposerModelSelector() {
         <ModelSelectorSearch />
         <ModelSelectorList>
           <ModelSelectorEmpty />
-          {providers.map((provider) => (
-            <ModelSelectorGroup
-              key={provider.heading}
-              heading={provider.heading}
-            >
-              {provider.models.map((model) => (
+          {groups.map((group) => (
+            <ModelSelectorGroup key={group.heading} heading={group.heading}>
+              {group.models.map((model) => (
                 <ModelSelectorItem key={model.id} model={model} />
               ))}
             </ModelSelectorGroup>
@@ -123,9 +101,15 @@ function ModelContextRegistration() {
 
   useEffect(() => {
     if (value === undefined) return;
+    // Model ids may contain slashes (OpenRouter); provider ids never do.
+    const slash = value.indexOf("/");
+    const providerId = value.slice(0, slash);
+    const modelId = value.slice(slash + 1);
     const config = {
       config: {
-        modelName: value,
+        providerId,
+        modelId,
+        modelName: modelId,
         ...(effort !== undefined ? { reasoningEffort: effort } : undefined),
       },
     };
