@@ -19,17 +19,36 @@ export type Prefs = {
   language: Locale;
 };
 
-/** A conversation; messages join when thread persistence lands. */
+/** assistant-ui's stored message repository, kept as plain YAML nodes so the
+ * file stays hand-editable; the runtime's codec owns the inner shape. */
+export type SessionRepository = {
+  headId?: string | null;
+  messages: {
+    message: Record<string, unknown>;
+    parentId: string | null;
+    runConfig?: Record<string, unknown>;
+  }[];
+};
+
+/** A conversation: thread metadata plus its stored message tree. */
 export type Session = {
   id: string;
   title: string;
   createdAt: number;
+  status?: "regular" | "archived";
+  externalId?: string;
+  custom?: Record<string, unknown>;
+  formats?: string[];
+  messages?: SessionRepository;
+  formatted?: Record<string, unknown>;
 };
 
 export type Agent = {
   id: string;
   name: string;
   sessions: Session[];
+  /** Reopened on launch; cleared when the user starts a fresh thread. */
+  activeSessionId?: string;
 };
 
 export type Profile = {
@@ -71,10 +90,22 @@ const isValid = (data: UserData | null): data is UserData =>
 
 /** Stored trees predate newer pref keys; fill defaults on every read. */
 const normalize = (data: UserData): UserData => {
-  for (const profile of data.profiles)
+  for (const profile of data.profiles) {
     profile.prefs = { ...DEFAULT_PREFS, ...profile.prefs };
+    for (const agent of profile.agents) if (agent) agent.sessions ??= [];
+  }
   return data;
 };
+
+/** Views that mirror document state (e.g. the active agent) re-read on write. */
+const listeners = new Set<() => void>();
+export const subscribeUserData = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const emit = () => listeners.forEach((listener) => listener());
 
 /** One-time lift of the web version's localStorage keys into the file. */
 const migrate = (): UserData | null => {
@@ -142,6 +173,7 @@ export const writeUserData = (data: UserData) => {
   cache = next;
   loadFailed = false;
   persist();
+  emit();
 };
 
 /** Re-read the file after the user edits it externally; throws if invalid. */
@@ -151,6 +183,7 @@ export const reloadUserData = async (): Promise<void> => {
   if (!isValid(parsed)) throw new Error("not a valid KatCPT data file");
   cache = normalize(parsed);
   loadFailed = false;
+  emit();
 };
 
 export const userDataPath = () => invoke<string>("user_data_path");
@@ -184,5 +217,36 @@ export const writeAgents = (state: AgentState) => {
   const profile = activeProfile(data);
   profile.agents = state.catalog;
   profile.activeAgentId = state.selectedId;
+  writeUserData(data);
+};
+
+const findAgent = (data: UserData, agentId: string): Agent | undefined =>
+  activeProfile(data).agents.find((a) => a.id === agentId);
+
+/** Sessions of one agent; the thread-list storage reads and writes through
+ * these so every conversation lands in the user's YAML document. */
+export const readSessions = (agentId: string): Session[] =>
+  findAgent(readUserData(), agentId)?.sessions ?? [];
+
+export const writeSessions = (agentId: string, sessions: Session[]) => {
+  const data = readUserData();
+  const agent = findAgent(data, agentId);
+  if (!agent) return;
+  agent.sessions = sessions;
+  writeUserData(data);
+};
+
+export const readActiveSessionId = (agentId: string): string | undefined =>
+  findAgent(readUserData(), agentId)?.activeSessionId;
+
+export const writeActiveSessionId = (
+  agentId: string,
+  sessionId: string | undefined,
+) => {
+  const data = readUserData();
+  const agent = findAgent(data, agentId);
+  if (!agent) return;
+  if (sessionId) agent.activeSessionId = sessionId;
+  else delete agent.activeSessionId;
   writeUserData(data);
 };

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   AssistantRuntimeProvider,
   useAuiState,
   useLocalRuntime,
+  useRemoteThreadListRuntime,
 } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
@@ -17,13 +18,26 @@ import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
+import { createSessionAdapter } from "./session-storage";
 import { SettingsPage } from "./settings-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import { readPrefs, writePrefs, type Prefs } from "./user-data";
+import {
+  readActiveSessionId,
+  readAgents,
+  readPrefs,
+  readSessions,
+  subscribeUserData,
+  writeActiveSessionId,
+  writePrefs,
+  type Prefs,
+} from "./user-data";
 
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
+
+/** Per-thread runtime; the remote thread list around it supplies history. */
+const useMockRuntime = () => useLocalRuntime(mockModel, runtimeOptions);
 
 /** Current thread title beside the sidebar toggle; double-click to rename. */
 const ThreadTitle = () => {
@@ -99,9 +113,33 @@ function ChatShell({
 }
 
 /** App shell: prefs above everything so both views share them; the runtime
- * stays mounted across the view swap so threads survive it. */
+ * stays mounted across the view swap so threads survive it. Conversations
+ * persist per agent in the user's YAML file; the last active one reopens. */
 function App() {
-  const runtime = useLocalRuntime(mockModel, runtimeOptions);
+  const agentId = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().selectedId,
+  );
+  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
+  const [active, setActive] = useState(() => ({
+    agentId,
+    threadId: readActiveSessionId(agentId),
+  }));
+  if (active.agentId !== agentId)
+    setActive({ agentId, threadId: readActiveSessionId(agentId) });
+  // A hand-edited file may drop the stored session; fall back to a new one.
+  const threadId = readSessions(agentId).some((s) => s.id === active.threadId)
+    ? active.threadId
+    : undefined;
+  const runtime = useRemoteThreadListRuntime({
+    runtimeHook: useMockRuntime,
+    adapter,
+    threadId,
+    onThreadIdChange: (id) => {
+      setActive({ agentId, threadId: id });
+      writeActiveSessionId(agentId, id);
+    },
+  });
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
   const [view, setView] = useState<"chat" | "settings">("chat");
 
