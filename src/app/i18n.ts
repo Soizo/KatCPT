@@ -101,10 +101,10 @@ const en = {
   "agents.label": "Agents",
   "agent.current": "Current agent",
   "agent.name": "Name",
+  "agent.id": "Id",
   "agent.prompt": "System prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.manage": "Agents",
-  "agent.editId": "Edit agent id",
   "agent.idInvalid":
     "Id must be unique: letters, digits, dot, dash, underscore.",
   "agent.remove": "Remove",

@@ -1,13 +1,13 @@
-/** Preferences → Agent: two parts — the current agent's identity and
- * markdown persona, then catalog management. Rows drag to reorder, click
- * to select (shadcn's selected appearance), carry a pencil that edits the
- * agent id in place and a trash that removes after a confirm click;
- * removing an agent takes its sessions, the last agent cannot be removed.
- * Official Luma parts; edits write straight through the store. */
+/** Preferences → Agent: two parts — the current agent's identity (name,
+ * id, markdown persona) in one card stack, then catalog management. Rows
+ * drag to reorder, click to select (shadcn's selected appearance), and
+ * carry a trash that removes after a confirm click; removing an agent
+ * takes its sessions, the last agent cannot be removed. Official Luma
+ * parts; edits write straight through the store. */
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { SquarePen, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +16,7 @@ import {
   ItemActions,
   ItemContent,
   ItemGroup,
+  ItemHeader,
   ItemTitle,
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -48,10 +49,15 @@ export function AgentSection() {
   const [newName, setNewName] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [idDraft, setIdDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+
+  // The id field commits on blur/Enter, never per keystroke: a rename
+  // migrates session sidecars, so half-typed ids must not land.
+  useEffect(() => {
+    setIdDraft(current.id);
+  }, [current.id]);
 
   // Read the live store so a write never lands on a stale render.
   const updateAgent = (id: string, patch: Partial<Agent>) => {
@@ -101,16 +107,19 @@ export function AgentSection() {
     writeAgents({ ...state, agents: next });
   };
 
-  const commitId = async (oldId: string) => {
-    if (editingId !== oldId) return;
+  const commitId = async () => {
+    const oldId = current.id;
     const newId = idDraft.trim();
-    setEditingId(null);
-    if (!newId || newId === oldId) return;
+    if (!newId || newId === oldId) {
+      setIdDraft(oldId);
+      return;
+    }
     if (
       !ID_PATTERN.test(newId) ||
       readAgents().agents.some((a) => a.id === newId)
     ) {
       setError(t("agent.idInvalid"));
+      setIdDraft(oldId);
       return;
     }
     setError(null);
@@ -122,10 +131,8 @@ export function AgentSection() {
       <span className="text-sm font-medium">{t("agent.current")}</span>
       <ItemGroup>
         <Item variant="outline">
-          <ItemContent>
+          <ItemHeader>
             <ItemTitle>{t("agent.name")}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
             <Input
               value={current.name}
               onChange={(e) =>
@@ -134,7 +141,22 @@ export function AgentSection() {
               className="w-48"
               data-slot="aui_agent-name"
             />
-          </ItemActions>
+          </ItemHeader>
+          <ItemHeader>
+            <ItemTitle>{t("agent.id")}</ItemTitle>
+            <Input
+              value={idDraft}
+              onChange={(e) => setIdDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void commitId();
+                if (e.key === "Escape") setIdDraft(current.id);
+              }}
+              onBlur={() => void commitId()}
+              className={cn(mono, "w-48 text-xs")}
+              aria-label={t("agent.id")}
+              data-slot="aui_agent-id"
+            />
+          </ItemHeader>
         </Item>
         <Item variant="outline">
           <ItemContent>
@@ -153,6 +175,7 @@ export function AgentSection() {
           </ItemContent>
         </Item>
       </ItemGroup>
+      {error && <p className="text-destructive text-xs">{error}</p>}
       <span className="text-sm font-medium">{t("agent.manage")}</span>
       <ItemGroup>
         {agents.map((agent) => (
@@ -181,42 +204,9 @@ export function AgentSection() {
             data-slot="aui_agent-item"
           >
             <ItemContent>
-              <ItemTitle>
-                {editingId === agent.id ? (
-                  <Input
-                    value={idDraft}
-                    autoFocus
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setIdDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void commitId(agent.id);
-                      if (e.key === "Escape") setEditingId(null);
-                    }}
-                    onBlur={() => void commitId(agent.id)}
-                    className={cn(mono, "h-7 w-40 text-xs")}
-                    aria-label={t("agent.editId")}
-                    data-slot="aui_agent-id"
-                  />
-                ) : (
-                  agent.name
-                )}
-              </ItemTitle>
+              <ItemTitle>{agent.name}</ItemTitle>
             </ItemContent>
             <ItemActions>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("agent.editId")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setEditingId(agent.id);
-                  setIdDraft(agent.id);
-                  setError(null);
-                }}
-                data-slot="aui_agent-edit-id"
-              >
-                <SquarePen />
-              </Button>
               <Button
                 variant="ghost"
                 size={confirming === agent.id ? "sm" : "icon-sm"}
@@ -242,7 +232,6 @@ export function AgentSection() {
           </Item>
         ))}
       </ItemGroup>
-      {error && <p className="text-destructive text-xs">{error}</p>}
       <div className="flex gap-2">
         <Input
           value={newName}
