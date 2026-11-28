@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
  * Tauri (titleBarStyle "Overlay" + trafficLightPosition in tauri.conf.json).
  * This empty slot reserves room for them; the surrounding header carries
  * data-tauri-drag-region="deep", so the whole strip drags the window. The
- * light group spans x=16..68, so a 60px slot starting at the container's 8px
- * padding clears it, leaving an 8px gap (the row's gap-2) before the control
- * that follows. */
+ * light group spans x=16..68; the 75px slot plus the container's 8px padding
+ * clears it, and the header rows use gap-0 so the slot width alone sets the
+ * spacing before the control that follows. */
 export function TrafficLightRegion({ className }: { className?: string }) {
   return (
     <div
