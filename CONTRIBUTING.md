@@ -17,7 +17,8 @@ src/
     App.tsx       app shell: chat and settings views swap in place
     runtime.ts    mock model + attachment adapters
     defaults.ts   software seeds: default prefs and the agent catalog
-    user-data.ts  the user's document: profiles, agents, sessions, prefs
+    user-data.ts  the user's store: profiles, agents, prefs, session folders
+    session-storage.ts  thread-list adapter backed by the session folders
     i18n.ts       i18next setup and locale resources (English only today)
     agent-selector.tsx   sidebar agent picker
     settings-page.tsx    settings view, swaps in over the chat
@@ -31,7 +32,7 @@ src/
   index.css       theme and styles
   main.tsx        entry point: loads user data before the first render
 src-tauri/        desktop shell (Rust)
-  src/lib.rs      thin file I/O commands for the user-data YAML file
+  src/lib.rs      thin file I/O commands for the user-data YAML store
   tauri.conf.json window, bundle and dev-server config
   capabilities/   plugin permissions
 ```
@@ -39,18 +40,28 @@ src-tauri/        desktop shell (Rust)
 ## User data vs the app body
 
 Everything the person owns is user data, hierarchical: user profiles contain
-agents, agents contain sessions, and settings live on the profile. Credentials
-will join the profile when they land. The document is one user-editable YAML
-file under the app data directory; the Rust commands in `src-tauri/src/lib.rs`
-only move bytes, while `src/app/user-data.ts` parses (with the `yaml` package),
-validates, caches and writes it. Settings → Data shows the file path, reveals
-it in the file manager, reloads it after external edits, and exports a backup
-copy. The software side owns only the seeds in `src/app/defaults.ts` (default
-prefs and the starting agent catalog) — once seeded, the stored copy is the
-user's. The app body (registry components and the shell) holds no user state
-of its own; localStorage is touched only inside `user-data.ts`, once, to lift
-the old web version's keys into the file. A new kind of user data gets a slot
-in that module, not a storage call somewhere else.
+agents, agents own sessions, and settings live on the profile. Credentials
+will join the profile when they land. The store is user-editable YAML under
+the app data directory: `user-data.yaml` holds profiles, prefs and the agent
+catalog, and each session owns a folder `sessions/<id>/` with `session.json`
+(metadata) and `messages.jsonl` (the conversation). History is not settings,
+so it follows the format agent CLIs use regularly: an append-only JSONL
+transcript, one event per line, where a settled message appends instead of
+rewriting and a crash-torn tail line is skipped on read. Session ids are
+globally unique — the folder name is the id — so one conversation never
+rewrites another's file or the main document. The Rust commands in
+`src-tauri/src/lib.rs` only move bytes, while `src/app/user-data.ts` parses
+(with the `yaml` package for settings), validates, caches and writes;
+`src/app/session-storage.ts` maps assistant-ui's thread-list adapter onto
+those folders. Settings → Data shows the main file path, reveals it in the
+file manager, reloads after external edits, and exports a single-file backup
+with the sessions folded back in. The software side owns only the seeds in
+`src/app/defaults.ts` (default prefs and the starting agent catalog) — once
+seeded, the stored copy is the user's. The app body (registry components and
+the shell) holds no user state of its own; localStorage is touched only inside
+`user-data.ts`, once, to lift the old web version's keys into the file. A new
+kind of user data gets a slot in that module, not a storage call somewhere
+else.
 
 ## Design
 

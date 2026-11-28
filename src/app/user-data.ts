@@ -1,7 +1,9 @@
-/** The user's own document, hierarchical: user profiles contain agents,
- * agents contain sessions; settings live on the profile and credentials will
- * join it when they land. The document is one user-editable YAML file; the
- * Rust side (src-tauri) only moves bytes, this module parses, validates and
+/** The user's own store, hierarchical: user profiles contain agents, agents
+ * own sessions, settings live on the profile and credentials will join it
+ * when they land. Settings are user-editable YAML (`user-data.yaml`); session
+ * history is not settings, so each session owns a machine-written folder
+ * (`sessions/<id>/session.json` + `messages.jsonl`), ids globally unique. The
+ * Rust side (src-tauri) only moves bytes; this module parses, validates and
  * caches it. Software seeds live in defaults.ts. The app body keeps no user
  * state of its own; every read and write goes through this module. */
 
@@ -30,23 +32,24 @@ export type SessionRepository = {
   }[];
 };
 
-/** A conversation: thread metadata plus its stored message tree. */
-export type Session = {
+/** One session folder's metadata file, `sessions/<id>/session.json`. */
+export type SessionMeta = {
   id: string;
+  agentId: string;
   title: string;
   createdAt: number;
+  updatedAt?: number;
+  /** Chat sessions ship today; work sessions join when that mode lands. */
+  mode?: "chat" | "work";
   status?: "regular" | "archived";
   externalId?: string;
   custom?: Record<string, unknown>;
   formats?: string[];
-  messages?: SessionRepository;
-  formatted?: Record<string, unknown>;
 };
 
 export type Agent = {
   id: string;
   name: string;
-  sessions: Session[];
   /** Reopened on launch; cleared when the user starts a fresh thread. */
   activeSessionId?: string;
 };
@@ -64,8 +67,55 @@ export type UserData = {
   activeProfileId: string;
 };
 
+const META_FILE = "session.json";
+const MESSAGES_FILE = "messages.jsonl";
+const FORMATTED_FILE = "formatted.json";
+
 /** In-memory copy, loaded before the first render; writes flow through it. */
 let cache: UserData = seed();
+/** Session metadata index, scanned from the folders at startup and reload. */
+let sessions = new Map<string, SessionMeta>();
+/** Replayed transcripts, so a write only appends the events it changed. */
+const messageCache = new Map<string, SessionRepository>();
+
+/** One line of a session transcript: the append-only log format agent CLIs
+ * use for session history. `head` marks branch switches explicitly. */
+type MessageLogEntry = {
+  op: "append" | "update" | "head";
+  item?: SessionRepository["messages"][number];
+  id?: string | null;
+};
+
+const replayMessageLog = (raw: string): SessionRepository => {
+  const messages: SessionRepository["messages"] = [];
+  const index = new Map<string, number>();
+  let headId: string | null | undefined;
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    let entry: MessageLogEntry;
+    try {
+      entry = JSON.parse(line) as MessageLogEntry;
+    } catch {
+      continue; // torn tail from a crash mid-write; earlier lines stand
+    }
+    if (entry.op === "head") {
+      headId = entry.id ?? null;
+      continue;
+    }
+    const item = entry.item;
+    const id = item?.message?.id;
+    if (!item || typeof id !== "string") continue;
+    const at = index.get(id);
+    if (at === undefined) {
+      index.set(id, messages.length);
+      messages.push(item);
+    } else {
+      messages[at] = item;
+    }
+    if (entry.op === "append") headId = id;
+  }
+  return { ...(headId !== undefined ? { headId } : {}), messages };
+};
 
 /** True when the file exists but could not be read; the UI surfaces it. */
 let loadFailed = false;
@@ -90,10 +140,8 @@ const isValid = (data: UserData | null): data is UserData =>
 
 /** Stored trees predate newer pref keys; fill defaults on every read. */
 const normalize = (data: UserData): UserData => {
-  for (const profile of data.profiles) {
+  for (const profile of data.profiles)
     profile.prefs = { ...DEFAULT_PREFS, ...profile.prefs };
-    for (const agent of profile.agents) if (agent) agent.sessions ??= [];
-  }
   return data;
 };
 
@@ -128,7 +176,7 @@ const migrate = (): UserData | null => {
     const profile = data.profiles[0];
     if (prefs) profile.prefs = { ...profile.prefs, ...prefs };
     if (agents?.catalog?.length) {
-      profile.agents = agents.catalog.map((a) => ({ ...a, sessions: [] }));
+      profile.agents = agents.catalog.map((a) => ({ id: a.id, name: a.name }));
       profile.activeAgentId = agents.selectedId;
     }
     localStorage.removeItem("katcpt:prefs");
@@ -139,28 +187,119 @@ const migrate = (): UserData | null => {
   }
 };
 
+/** Single-file era embedded sessions move into their own folders; the first
+ * folder wins an id so session ids stay globally unique. */
+const migrateSessions = async (data: UserData): Promise<boolean> => {
+  let changed = false;
+  for (const profile of data.profiles)
+    for (const agent of profile.agents) {
+      const legacy = agent as Agent & {
+        sessions?: (Partial<SessionMeta> & {
+          id: string;
+          messages?: SessionRepository;
+          formatted?: Record<string, unknown>;
+        })[];
+      };
+      if (!legacy.sessions) continue;
+      changed = true;
+      const embedded = legacy.sessions;
+      delete legacy.sessions;
+      for (const session of embedded) {
+        if (!session?.id || sessions.has(session.id)) continue;
+        const { messages, formatted, ...meta } = session;
+        await invoke("save_session_file", {
+          session: session.id,
+          name: META_FILE,
+          contents: JSON.stringify({
+            ...meta,
+            id: session.id,
+            agentId: agent.id,
+            title: meta.title ?? "",
+            createdAt: meta.createdAt ?? Date.now(),
+          }),
+        });
+        if (messages)
+          await invoke("append_session_file", {
+            session: session.id,
+            name: MESSAGES_FILE,
+            contents:
+              messages.messages
+                .map((item) => JSON.stringify({ op: "append", item }))
+                .join("\n") +
+              (messages.headId
+                ? `\n${JSON.stringify({ op: "head", id: messages.headId })}`
+                : "") +
+              "\n",
+          });
+        if (formatted)
+          await invoke("save_session_file", {
+            session: session.id,
+            name: FORMATTED_FILE,
+            contents: JSON.stringify(formatted),
+          });
+        sessions.set(session.id, {
+          ...meta,
+          id: session.id,
+          agentId: agent.id,
+          title: meta.title ?? "",
+          createdAt: meta.createdAt ?? Date.now(),
+        } as SessionMeta);
+      }
+    }
+  return changed;
+};
+
+/** Scan the session folders; a hand-broken folder is skipped, not deleted. */
+const loadSessionIndex = async (): Promise<void> => {
+  sessions = new Map();
+  for (const id of await invoke<string[]>("list_sessions")) {
+    const raw = await invoke<string | null>("load_session_file", {
+      session: id,
+      name: META_FILE,
+    });
+    if (!raw) continue;
+    try {
+      const meta = JSON.parse(raw) as SessionMeta;
+      if (
+        meta?.id === id &&
+        typeof meta.agentId === "string" &&
+        typeof meta.createdAt === "number"
+      )
+        sessions.set(id, {
+          ...meta,
+          title: typeof meta.title === "string" ? meta.title : "",
+        });
+    } catch {
+      // Leave the folder untouched so the user can fix it.
+    }
+  }
+};
+
 /** Load the YAML file once at startup; seed (or migrate) on first run. */
 export const initUserData = async (): Promise<void> => {
+  messageCache.clear();
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
     cache = normalize(migrate() ?? seed());
     persist();
-    return;
+  } else {
+    let parsed: UserData | null = null;
+    try {
+      parsed = parse(raw) as UserData;
+    } catch {
+      // Hand-edited into invalid YAML; fall through to the seed below.
+    }
+    if (isValid(parsed)) {
+      cache = normalize(parsed);
+    } else {
+      // Leave a broken file untouched so the user can fix it; run on seeds
+      // until an explicit in-app change writes a valid document over it.
+      loadFailed = true;
+      cache = seed();
+    }
   }
-  let parsed: UserData | null = null;
-  try {
-    parsed = parse(raw) as UserData;
-  } catch {
-    // Hand-edited into invalid YAML; fall through to the seed below.
-  }
-  if (isValid(parsed)) {
-    cache = normalize(parsed);
-    return;
-  }
-  // Leave a broken file untouched so the user can fix it; run on seeds until
-  // an explicit in-app change writes a valid document over it.
-  loadFailed = true;
-  cache = seed();
+  if (await migrateSessions(cache)) persist();
+  await loadSessionIndex();
 };
 
 export const readUserData = (): UserData => cache;
@@ -176,13 +315,15 @@ export const writeUserData = (data: UserData) => {
   emit();
 };
 
-/** Re-read the file after the user edits it externally; throws if invalid. */
+/** Re-read the file and folders after the user edits them externally. */
 export const reloadUserData = async (): Promise<void> => {
   const raw = await invoke<string | null>("load_user_data");
   const parsed = raw ? (parse(raw) as UserData) : null;
   if (!isValid(parsed)) throw new Error("not a valid KatCPT data file");
   cache = normalize(parsed);
   loadFailed = false;
+  messageCache.clear();
+  await loadSessionIndex();
   emit();
 };
 
@@ -190,8 +331,28 @@ export const userDataPath = () => invoke<string>("user_data_path");
 
 export const revealUserData = () => invoke<void>("reveal_user_data");
 
-/** YAML copy for the export save dialog; the live file stays the source. */
-export const exportUserData = (): string => stringify(cache);
+/** YAML backup for the export save dialog: sessions fold back into one file
+ * so a backup stays portable; the live store stays the source of truth. */
+export const exportUserData = async (): Promise<string> => {
+  const data = readUserData();
+  const profiles = await Promise.all(
+    data.profiles.map(async (profile) => ({
+      ...profile,
+      agents: await Promise.all(
+        profile.agents.map(async (agent) => ({
+          ...agent,
+          sessions: await Promise.all(
+            readSessions(agent.id).map(async (meta) => ({
+              ...meta,
+              messages: (await readSessionMessages(meta.id)) ?? undefined,
+            })),
+          ),
+        })),
+      ),
+    })),
+  );
+  return stringify({ ...data, profiles });
+};
 
 const activeProfile = (data: UserData): Profile =>
   data.profiles.find((p) => p.id === data.activeProfileId) ?? data.profiles[0];
@@ -223,17 +384,124 @@ export const writeAgents = (state: AgentState) => {
 const findAgent = (data: UserData, agentId: string): Agent | undefined =>
   activeProfile(data).agents.find((a) => a.id === agentId);
 
-/** Sessions of one agent; the thread-list storage reads and writes through
- * these so every conversation lands in the user's YAML document. */
-export const readSessions = (agentId: string): Session[] =>
-  findAgent(readUserData(), agentId)?.sessions ?? [];
+/** One agent's sessions, newest activity first; the thread list reads this
+ * and every conversation write lands in its own folder. */
+export const readSessions = (agentId: string): SessionMeta[] =>
+  [...sessions.values()]
+    .filter((session) => session.agentId === agentId)
+    .sort(
+      (a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt),
+    );
 
-export const writeSessions = (agentId: string, sessions: Session[]) => {
-  const data = readUserData();
-  const agent = findAgent(data, agentId);
-  if (!agent) return;
-  agent.sessions = sessions;
-  writeUserData(data);
+export const readSessionMeta = (id: string): SessionMeta | undefined =>
+  sessions.get(id);
+
+export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
+  sessions.set(meta.id, meta);
+  await invoke("save_session_file", {
+    session: meta.id,
+    name: META_FILE,
+    contents: JSON.stringify(meta),
+  }).catch((e) => console.error("save session.json failed", e));
+  emit();
+};
+
+export const readSessionMessages = async (
+  id: string,
+): Promise<SessionRepository | null> => {
+  const cached = messageCache.get(id);
+  if (cached) return cached;
+  const raw = await invoke<string | null>("load_session_file", {
+    session: id,
+    name: MESSAGES_FILE,
+  });
+  if (!raw) return null;
+  const repository = replayMessageLog(raw);
+  messageCache.set(id, repository);
+  return repository;
+};
+
+/** Diff against the replayed transcript and append only the changed events,
+ * so one settled message never rewrites the session's history. */
+export const writeSessionMessages = async (
+  id: string,
+  repository: SessionRepository,
+): Promise<void> => {
+  const previous = messageCache.get(id) ??
+    (await readSessionMessages(id)) ?? { messages: [] };
+  const before = new Map(
+    previous.messages.map((item) => [item.message.id, item]),
+  );
+  const lines: string[] = [];
+  let lastAppend: string | undefined;
+  for (const item of repository.messages) {
+    const old = before.get(item.message.id);
+    if (!old) {
+      lines.push(JSON.stringify({ op: "append", item }));
+      lastAppend = item.message.id as string;
+    } else if (JSON.stringify(old) !== JSON.stringify(item))
+      lines.push(JSON.stringify({ op: "update", item }));
+  }
+  // An append already carries the head; only branch switches need a marker.
+  if (
+    (repository.headId ?? null) !== (previous.headId ?? null) &&
+    repository.headId !== lastAppend
+  )
+    lines.push(JSON.stringify({ op: "head", id: repository.headId ?? null }));
+  if (lines.length)
+    await invoke("append_session_file", {
+      session: id,
+      name: MESSAGES_FILE,
+      contents: `${lines.join("\n")}\n`,
+    }).catch((e) => console.error("append messages.jsonl failed", e));
+  messageCache.set(id, repository);
+  const meta = sessions.get(id);
+  if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
+  else emit();
+};
+
+export const removeSessionMessages = async (id: string): Promise<void> => {
+  messageCache.delete(id);
+  await invoke("remove_session_file", {
+    session: id,
+    name: MESSAGES_FILE,
+  }).catch((e) => console.error("remove messages.jsonl failed", e));
+};
+
+export const readSessionFormatted = async (
+  id: string,
+): Promise<Record<string, unknown> | null> => {
+  const raw = await invoke<string | null>("load_session_file", {
+    session: id,
+    name: FORMATTED_FILE,
+  });
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
+export const writeSessionFormatted = async (
+  id: string,
+  value: Record<string, unknown>,
+): Promise<void> => {
+  await invoke("save_session_file", {
+    session: id,
+    name: FORMATTED_FILE,
+    contents: JSON.stringify(value),
+  }).catch((e) => console.error("save formatted.json failed", e));
+};
+
+/** Delete a whole session folder; the index forgets it immediately. */
+export const removeSession = async (id: string): Promise<void> => {
+  sessions.delete(id);
+  messageCache.delete(id);
+  await invoke("remove_session", { session: id }).catch((e) =>
+    console.error("remove session failed", e),
+  );
+  emit();
 };
 
 export const readActiveSessionId = (agentId: string): string | undefined =>

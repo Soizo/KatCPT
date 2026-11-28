@@ -1,16 +1,47 @@
-//! Thin file I/O for the web layer: the user's document lives in one YAML
-//! file under the app data dir. Parsing and validation stay in TypeScript
-//! (src/app/user-data.ts); these commands only move bytes.
+//! Thin file I/O for the web layer: the user's store lives in YAML under the
+//! app data dir — one main file plus one folder per session. Parsing and
+//! validation stay in TypeScript (src/app/user-data.ts); these commands only
+//! move bytes.
 
 use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 
 const DATA_FILE: &str = "user-data.yaml";
+const SESSIONS_DIR: &str = "sessions";
+
+fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  app.path().app_data_dir().map_err(|e| e.to_string())
+}
 
 fn data_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-  Ok(dir.join(DATA_FILE))
+  Ok(data_dir(app)?.join(DATA_FILE))
+}
+
+/// Folder and file names arrive from the web layer; keep them single path
+/// components so a crafted id cannot escape the sessions directory.
+fn safe_name(value: &str) -> Result<(), String> {
+  if value.is_empty()
+    || value.len() > 128
+    || value == "."
+    || value == ".."
+    || !value
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+  {
+    return Err(format!("invalid path component: {value}"));
+  }
+  Ok(())
+}
+
+fn session_path(
+  app: &tauri::AppHandle,
+  session: &str,
+  name: &str,
+) -> Result<PathBuf, String> {
+  safe_name(session)?;
+  safe_name(name)?;
+  Ok(data_dir(app)?.join(SESSIONS_DIR).join(session).join(name))
 }
 
 #[tauri::command]
@@ -49,6 +80,102 @@ fn write_export(path: String, contents: String) -> Result<(), String> {
   fs::write(path, contents).map_err(|e| e.to_string())
 }
 
+/// Session folder names; a missing sessions dir means no sessions yet.
+#[tauri::command]
+fn list_sessions(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+  let dir = data_dir(&app)?.join(SESSIONS_DIR);
+  let entries = match fs::read_dir(&dir) {
+    Ok(entries) => entries,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+    Err(e) => return Err(e.to_string()),
+  };
+  let mut names = Vec::new();
+  for entry in entries {
+    let entry = entry.map_err(|e| e.to_string())?;
+    if entry.path().is_dir() {
+      names.push(entry.file_name().to_string_lossy().into_owned());
+    }
+  }
+  names.sort();
+  Ok(names)
+}
+
+#[tauri::command]
+fn load_session_file(
+  app: tauri::AppHandle,
+  session: String,
+  name: String,
+) -> Result<Option<String>, String> {
+  let path = session_path(&app, &session, &name)?;
+  match fs::read_to_string(&path) {
+    Ok(contents) => Ok(Some(contents)),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+#[tauri::command]
+fn save_session_file(
+  app: tauri::AppHandle,
+  session: String,
+  name: String,
+  contents: String,
+) -> Result<(), String> {
+  let path = session_path(&app, &session, &name)?;
+  if let Some(dir) = path.parent() {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+  }
+  fs::write(&path, contents).map_err(|e| e.to_string())
+}
+
+/// Append-only write for session transcripts; a torn tail line is skipped by
+/// the reader, so a crash mid-write cannot corrupt earlier history.
+#[tauri::command]
+fn append_session_file(
+  app: tauri::AppHandle,
+  session: String,
+  name: String,
+  contents: String,
+) -> Result<(), String> {
+  use std::io::Write;
+  let path = session_path(&app, &session, &name)?;
+  if let Some(dir) = path.parent() {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+  }
+  let mut file = fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(&path)
+    .map_err(|e| e.to_string())?;
+  file.write_all(contents.as_bytes()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn remove_session_file(
+  app: tauri::AppHandle,
+  session: String,
+  name: String,
+) -> Result<(), String> {
+  let path = session_path(&app, &session, &name)?;
+  match fs::remove_file(&path) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// Delete a whole session folder; a missing one is already gone.
+#[tauri::command]
+fn remove_session(app: tauri::AppHandle, session: String) -> Result<(), String> {
+  safe_name(&session)?;
+  let dir = data_dir(&app)?.join(SESSIONS_DIR).join(session);
+  match fs::remove_dir_all(&dir) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -69,7 +196,13 @@ pub fn run() {
       save_user_data,
       user_data_path,
       reveal_user_data,
-      write_export
+      write_export,
+      list_sessions,
+      load_session_file,
+      save_session_file,
+      append_session_file,
+      remove_session_file,
+      remove_session
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");

@@ -115,7 +115,7 @@ export function SettingsPage({
     if (target)
       await invoke("write_export", {
         path: target,
-        contents: exportUserData(),
+        contents: await exportUserData(),
       });
   };
 

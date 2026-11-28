@@ -1,8 +1,9 @@
 /** Session persistence: assistant-ui's official storage-backed thread list
  * adapter (createLocalStorageAdapter) speaks JSON strings under fixed keys;
- * this shim maps those keys onto one agent's sessions in the user's YAML
- * document, so conversations stay human-readable and hand-editable. Every
- * document read and write goes through user-data.ts. */
+ * this shim maps those keys onto the session folders in the user's store
+ * (`sessions/<id>/`), so conversations stay human-readable and hand-editable
+ * and one session never rewrites another's file. Every document read and
+ * write goes through user-data.ts. */
 
 import {
   createLocalStorageAdapter,
@@ -11,10 +12,17 @@ import {
 } from "@assistant-ui/core/react";
 import type { RemoteThreadListAdapter } from "@assistant-ui/react";
 import {
+  readSessionFormatted,
+  readSessionMeta,
+  readSessionMessages,
   readSessions,
   readUserData,
-  writeSessions,
-  type Session,
+  removeSession,
+  removeSessionMessages,
+  writeSessionFormatted,
+  writeSessionMeta,
+  writeSessionMessages,
+  type SessionMeta,
   type SessionRepository,
 } from "./user-data";
 
@@ -34,7 +42,7 @@ type ThreadMetadata = {
   formats?: string[];
 };
 
-const toMetadata = (session: Session): ThreadMetadata => ({
+const toMetadata = (session: SessionMeta): ThreadMetadata => ({
   remoteId: session.id,
   status: session.status ?? "regular",
   ...(session.title ? { title: session.title } : {}),
@@ -42,29 +50,6 @@ const toMetadata = (session: Session): ThreadMetadata => ({
   ...(session.custom ? { custom: session.custom } : {}),
   ...(session.formats?.length ? { formats: session.formats } : {}),
 });
-
-/** Metadata writes replace the session list; message trees and creation
- * times survive because the adapter only ever sends metadata here. */
-const fromMetadata = (
-  list: ThreadMetadata[],
-  previous: Session[],
-): Session[] => {
-  const byId = new Map(previous.map((session) => [session.id, session]));
-  return list.map((meta) => {
-    const old = byId.get(meta.remoteId);
-    return {
-      id: meta.remoteId,
-      title: meta.title ?? old?.title ?? "",
-      createdAt: old?.createdAt ?? Date.now(),
-      ...(old?.messages ? { messages: old.messages } : {}),
-      ...(old?.formatted ? { formatted: old.formatted } : {}),
-      ...(meta.status === "archived" ? { status: "archived" as const } : {}),
-      ...(meta.externalId ? { externalId: meta.externalId } : {}),
-      ...(meta.custom ? { custom: meta.custom } : {}),
-      ...(meta.formats?.length ? { formats: meta.formats } : {}),
-    };
-  });
-};
 
 const parseFormattedKey = (key: string): [string, string] | null => {
   try {
@@ -83,26 +68,21 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
   // Crash-recovery bookkeeping for interrupted deletes; never user document
   // state, so it lives only for this process.
   let pending: string | null = null;
-  const find = (id: string) => readSessions(agentId).find((s) => s.id === id);
-  const patch = (id: string, change: (session: Session) => void) => {
-    const sessions = readSessions(agentId);
-    const session = sessions.find((s) => s.id === id);
-    if (!session) return;
-    change(session);
-    writeSessions(agentId, sessions);
-  };
+  const own = () => readSessions(agentId);
   return {
     async getItem(key) {
       if (key === PENDING_KEY) return pending;
-      if (key === THREADS_KEY)
-        return JSON.stringify(readSessions(agentId).map(toMetadata));
+      if (key === THREADS_KEY) return JSON.stringify(own().map(toMetadata));
       if (key.startsWith(MESSAGES_PREFIX)) {
-        const repo = find(key.slice(MESSAGES_PREFIX.length))?.messages;
+        const repo = await readSessionMessages(
+          key.slice(MESSAGES_PREFIX.length),
+        );
         return repo ? JSON.stringify(repo) : null;
       }
       if (key.startsWith(FORMATTED_PREFIX)) {
         const parsed = parseFormattedKey(key);
-        const entry = parsed && find(parsed[0])?.formatted?.[parsed[1]];
+        if (!parsed) return null;
+        const entry = (await readSessionFormatted(parsed[0]))?.[parsed[1]];
         return entry ? JSON.stringify(entry) : null;
       }
       return null;
@@ -113,22 +93,44 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
         return;
       }
       if (key === THREADS_KEY) {
+        // Metadata writes reconcile the agent's folder set: new ids get a
+        // folder, dropped ids lose theirs, message files stay untouched.
         const list = JSON.parse(value) as ThreadMetadata[];
-        writeSessions(agentId, fromMetadata(list, readSessions(agentId)));
+        const keep = new Set(list.map((meta) => meta.remoteId));
+        for (const old of own())
+          if (!keep.has(old.id)) await removeSession(old.id);
+        for (const meta of list) {
+          const old = readSessionMeta(meta.remoteId);
+          await writeSessionMeta({
+            id: meta.remoteId,
+            agentId,
+            title: meta.title ?? old?.title ?? "",
+            createdAt: old?.createdAt ?? Date.now(),
+            ...(old?.updatedAt ? { updatedAt: old.updatedAt } : {}),
+            ...(meta.status === "archived"
+              ? { status: "archived" as const }
+              : {}),
+            ...(meta.externalId ? { externalId: meta.externalId } : {}),
+            ...(meta.custom ? { custom: meta.custom } : {}),
+            ...(meta.formats?.length ? { formats: meta.formats } : {}),
+          });
+        }
         return;
       }
       if (key.startsWith(MESSAGES_PREFIX)) {
-        patch(key.slice(MESSAGES_PREFIX.length), (session) => {
-          session.messages = JSON.parse(value) as SessionRepository;
-        });
+        await writeSessionMessages(
+          key.slice(MESSAGES_PREFIX.length),
+          JSON.parse(value) as SessionRepository,
+        );
         return;
       }
       if (key.startsWith(FORMATTED_PREFIX)) {
         const parsed = parseFormattedKey(key);
-        if (parsed)
-          patch(parsed[0], (session) => {
-            (session.formatted ??= {})[parsed[1]] = JSON.parse(value);
-          });
+        if (parsed) {
+          const all = (await readSessionFormatted(parsed[0])) ?? {};
+          all[parsed[1]] = JSON.parse(value);
+          await writeSessionFormatted(parsed[0], all);
+        }
       }
     },
     async removeItem(key) {
@@ -137,27 +139,28 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
         return;
       }
       if (key === THREADS_KEY) {
-        writeSessions(agentId, []);
+        for (const session of own()) await removeSession(session.id);
         return;
       }
       if (key.startsWith(MESSAGES_PREFIX)) {
-        patch(key.slice(MESSAGES_PREFIX.length), (session) => {
-          delete session.messages;
-        });
+        await removeSessionMessages(key.slice(MESSAGES_PREFIX.length));
         return;
       }
       if (key.startsWith(FORMATTED_PREFIX)) {
         const parsed = parseFormattedKey(key);
-        if (parsed)
-          patch(parsed[0], (session) => {
-            if (session.formatted) delete session.formatted[parsed[1]];
-          });
+        if (parsed) {
+          const all = await readSessionFormatted(parsed[0]);
+          if (all && parsed[1] in all) {
+            delete all[parsed[1]];
+            await writeSessionFormatted(parsed[0], all);
+          }
+        }
       }
     },
   };
 };
 
-/** One adapter per agent: sessions live under their agent, and the storeKey
+/** One adapter per agent: sessions belong to their agent, and the storeKey
  * makes the runtime reload the list when the picker switches agents. */
 export const createSessionAdapter = (
   agentId: string,

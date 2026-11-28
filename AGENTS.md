@@ -14,9 +14,12 @@ and the UI follows the registry's Luma style.
 
 ## User data
 
-User-owned state is hierarchical — user profiles contain agents, agents contain
-sessions, settings live on the profile — and lives in one user-editable YAML
-file under the app data directory, read and written only through
+User-owned state is hierarchical — user profiles contain agents, agents own
+sessions, settings live on the profile. Settings are hand-editable YAML
+(`user-data.yaml`: profiles, prefs, agent catalog); session history is not
+settings, so each session owns a folder (`sessions/<id>/session.json` plus an
+append-only `messages.jsonl` transcript, the format agent CLIs use), session
+ids globally unique. All reads and writes go through
 `src/app/user-data.ts` (the Rust commands in `src-tauri` only move bytes).
 Never touch localStorage elsewhere; `user-data.ts` reads it once to migrate the
 old web version's keys into the file.
