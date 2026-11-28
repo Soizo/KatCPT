@@ -137,12 +137,15 @@ const isValid = (data: UserData | null): data is UserData =>
     (p) => !!p && !!p.id && !!p.name && Array.isArray(p.agents),
   );
 
-/** Stored trees predate newer pref keys; fill defaults on every read. */
-const normalize = (data: UserData): UserData => {
-  for (const profile of data.profiles)
-    profile.prefs = { ...DEFAULT_PREFS, ...profile.prefs };
-  return data;
-};
+/** Stored trees predate newer pref keys; fill defaults on every read.
+ * Pure: never mutate the input, so writeUserData can diff it against cache. */
+const normalize = (data: UserData): UserData => ({
+  ...data,
+  profiles: data.profiles.map((profile) => ({
+    ...profile,
+    prefs: { ...DEFAULT_PREFS, ...profile.prefs },
+  })),
+});
 
 /** Views that mirror document state (e.g. the active agent) re-read on write. */
 const listeners = new Set<() => void>();
@@ -356,12 +359,24 @@ export const exportUserData = async (): Promise<string> => {
 const activeProfile = (data: UserData): Profile =>
   data.profiles.find((p) => p.id === data.activeProfileId) ?? data.profiles[0];
 
+/** Writers build a new tree instead of mutating the cache: writeUserData
+ * diffs next against cache, so an in-place mutation would always look like
+ * a no-op and silently drop the write. */
+const updateActiveProfile = (
+  data: UserData,
+  update: (profile: Profile) => Profile,
+): UserData => {
+  const active = activeProfile(data);
+  return {
+    ...data,
+    profiles: data.profiles.map((p) => (p.id === active.id ? update(p) : p)),
+  };
+};
+
 export const readPrefs = (): Prefs => activeProfile(readUserData()).prefs;
 
 export const writePrefs = (prefs: Prefs) => {
-  const data = readUserData();
-  activeProfile(data).prefs = prefs;
-  writeUserData(data);
+  writeUserData(updateActiveProfile(readUserData(), (p) => ({ ...p, prefs })));
 };
 
 /** Picker-facing view of the active profile's agents. */
@@ -373,11 +388,13 @@ export const readAgents = (): AgentState => {
 };
 
 export const writeAgents = (state: AgentState) => {
-  const data = readUserData();
-  const profile = activeProfile(data);
-  profile.agents = state.agents;
-  profile.activeAgentId = state.activeAgentId;
-  writeUserData(data);
+  writeUserData(
+    updateActiveProfile(readUserData(), (p) => ({
+      ...p,
+      agents: state.agents,
+      activeAgentId: state.activeAgentId,
+    })),
+  );
 };
 
 const findAgent = (data: UserData, agentId: string): Agent | undefined =>
@@ -511,9 +528,17 @@ export const writeActiveSessionId = (
   sessionId: string | undefined,
 ) => {
   const data = readUserData();
-  const agent = findAgent(data, agentId);
-  if (!agent) return;
-  if (sessionId) agent.activeSessionId = sessionId;
-  else delete agent.activeSessionId;
-  writeUserData(data);
+  if (!findAgent(data, agentId)) return;
+  writeUserData(
+    updateActiveProfile(data, (p) => ({
+      ...p,
+      agents: p.agents.map((a) => {
+        if (a.id !== agentId) return a;
+        const next = { ...a };
+        if (sessionId) next.activeSessionId = sessionId;
+        else delete next.activeSessionId;
+        return next;
+      }),
+    })),
+  );
 };
