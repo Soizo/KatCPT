@@ -10,8 +10,9 @@ file attachments. Components come from the official
 visual system is recorded in [DESIGN.md](DESIGN.md), and project behavior
 lives in `src/app/`.
 
-The model behind it is still a local mock that echoes your message back, so the whole
-interface can be exercised without a backend or an API key.
+The model behind it is still a local mock that streams a random markdown
+showcase reply, so the whole interface can be exercised without a backend or
+an API key.
 
 User data lives under the app data directory
 (`~/Library/Application Support/com.katcpt.app/` on macOS): preferences, profiles
@@ -48,7 +49,7 @@ Then, in the app window:
 1. Type a message and press Enter — the mock model streams a reply.
 2. Click + to attach an image or a text file, then send.
 3. Click an image attachment to open the full-size preview.
-4. Click New Thread in the sidebar to start a fresh conversation.
+4. Click New Session in the sidebar to start a fresh conversation.
 ```
 
 Other commands:
