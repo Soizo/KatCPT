@@ -593,8 +593,17 @@ export const writeSessionMessages = async (
   id: string,
   repository: SessionRepository,
 ): Promise<void> => {
-  const previous = persistedMessages.get(id) ??
-    (await readSessionMessages(id)) ?? { messages: [] };
+  // Baseline is what landed on disk, never the latest in-memory state, so
+  // a failed flush is retried in full on the next write.
+  let previous = persistedMessages.get(id);
+  if (!previous) {
+    const raw = await invoke<string | null>("load_session_file", {
+      session: id,
+      name: MESSAGES_FILE,
+    });
+    previous = raw ? replayMessageLog(raw) : { messages: [] };
+    persistedMessages.set(id, previous);
+  }
   messageCache.set(id, repository);
   const { lines, settled } = diffLog(previous, repository);
   if (!lines.length) return;

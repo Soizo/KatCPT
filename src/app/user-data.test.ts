@@ -1,0 +1,196 @@
+/** Store regression tests: the write path, transcript replay, flush
+ * coalescing, failure retry and compaction, all against a mocked Rust
+ * byte-mover. */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+import {
+  initUserData,
+  readPrefs,
+  readSessionMessages,
+  subscribeUserData,
+  userDataLoadFailed,
+  userDataSaveFailed,
+  writeActiveSessionId,
+  writePrefs,
+  writeSessionMessages,
+  type SessionRepository,
+} from "./user-data";
+
+const mockInvoke = vi.mocked(invoke);
+
+let yamlDoc: string | null;
+let sessionIds: string[];
+const sessionFiles = new Map<string, string>();
+let appendFailures = 0;
+const calls: { cmd: string; args: Record<string, unknown> }[] = [];
+
+const saves = () => calls.filter((c) => c.cmd === "save_user_data");
+const appends = () => calls.filter((c) => c.cmd === "append_session_file");
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const meta = (id: string) =>
+  JSON.stringify({ id, agentId: "kat", title: "T", createdAt: 1 });
+
+const repo = (text: string): SessionRepository => ({
+  messages: [
+    {
+      message: { id: "m1", role: "user", content: [{ type: "text", text }] },
+      parentId: null,
+    },
+  ],
+});
+
+beforeEach(async () => {
+  yamlDoc = null;
+  sessionIds = [];
+  sessionFiles.clear();
+  appendFailures = 0;
+  calls.length = 0;
+  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    calls.push({ cmd, args: a });
+    const key = `${a.session}/${a.name}`;
+    switch (cmd) {
+      case "load_user_data":
+        return yamlDoc;
+      case "save_user_data":
+        yamlDoc = a.contents as string;
+        return null;
+      case "list_sessions":
+        return sessionIds;
+      case "load_session_file":
+        return sessionFiles.get(key) ?? null;
+      case "save_session_file":
+        sessionFiles.set(key, a.contents as string);
+        return null;
+      case "append_session_file":
+        if (appendFailures > 0) {
+          appendFailures--;
+          throw new Error("disk full");
+        }
+        sessionFiles.set(key, (sessionFiles.get(key) ?? "") + a.contents);
+        return null;
+      case "remove_session_file":
+        sessionFiles.delete(key);
+        return null;
+      case "remove_session":
+        for (const k of [...sessionFiles.keys()])
+          if (k.startsWith(`${a.session}/`)) sessionFiles.delete(k);
+        return null;
+      default:
+        return null;
+    }
+  });
+  await initUserData();
+});
+
+describe("user-data write path", () => {
+  it("skips the mount-time echo but persists real changes and emits", async () => {
+    const baseline = saves().length;
+    writePrefs(readPrefs());
+    await tick();
+    expect(saves()).toHaveLength(baseline);
+
+    let emitted = 0;
+    const unsubscribe = subscribeUserData(() => emitted++);
+    writePrefs({ ...readPrefs(), theme: "dark" });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(emitted).toBeGreaterThan(0);
+    expect(yamlDoc).toContain("dark");
+    unsubscribe();
+  });
+
+  it("persists the active session id", async () => {
+    const baseline = saves().length;
+    writeActiveSessionId("kat", "s1");
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(yamlDoc).toContain("s1");
+  });
+
+  it("runs on seeds and flags a hand-broken file", async () => {
+    yamlDoc = "profiles: [unclosed";
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(true);
+    expect(readPrefs().theme).toBe("system");
+  });
+});
+
+describe("transcript log", () => {
+  beforeEach(() => {
+    sessionIds = ["s1"];
+    sessionFiles.set("s1/session.json", meta("s1"));
+  });
+
+  it("replays appends, updates and head markers, skipping a torn tail", async () => {
+    sessionFiles.set(
+      "s1/messages.jsonl",
+      [
+        JSON.stringify({ op: "append", item: repo("a").messages[0] }),
+        JSON.stringify({ op: "append", item: repo("b").messages[0] }),
+        JSON.stringify({ op: "update", item: repo("c").messages[0] }),
+        JSON.stringify({ op: "head", id: "m1" }),
+        '{"op": "append", "ite',
+      ].join("\n"),
+    );
+    await initUserData();
+    const stored = await readSessionMessages("s1");
+    expect(stored?.messages).toHaveLength(1);
+    expect(stored?.messages[0].message.content).toEqual([
+      { type: "text", text: "c" },
+    ]);
+    expect(stored?.headId).toBe("m1");
+  });
+
+  it("flushes settled appends now and coalesces streaming updates", async () => {
+    vi.useFakeTimers();
+    try {
+      await initUserData();
+      await writeSessionMessages("s1", repo("a"));
+      expect(appends()).toHaveLength(1);
+      for (let i = 0; i < 10; i++) {
+        await writeSessionMessages("s1", repo(`stream-${i}`));
+        await vi.advanceTimersByTimeAsync(30);
+      }
+      expect(appends()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(appends()).toHaveLength(2);
+      expect(appends()[1].args.contents).toContain('"update"');
+      expect(appends()[1].args.contents).toContain("stream-9");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the disk baseline on failure and retries the missing events", async () => {
+    await initUserData();
+    appendFailures = 1;
+    await writeSessionMessages("s1", repo("a"));
+    expect(userDataSaveFailed()).toBe(true);
+    expect(sessionFiles.get("s1/messages.jsonl")).toBeUndefined();
+    await writeSessionMessages("s1", repo("a"));
+    expect(appends()).toHaveLength(2);
+    expect(userDataSaveFailed()).toBe(false);
+    expect(sessionFiles.get("s1/messages.jsonl")).toContain('"append"');
+  });
+
+  it("compacts a log bloated by superseded updates on load", async () => {
+    const lines = [
+      JSON.stringify({ op: "append", item: repo("a").messages[0] }),
+    ];
+    for (let i = 0; i < 60; i++)
+      lines.push(
+        JSON.stringify({ op: "update", item: repo(`grow-${i}`).messages[0] }),
+      );
+    sessionFiles.set("s1/messages.jsonl", lines.join("\n"));
+    await initUserData();
+    await readSessionMessages("s1");
+    const compacted = sessionFiles.get("s1/messages.jsonl") ?? "";
+    const kept = compacted.split("\n").filter((line) => line.trim());
+    expect(kept).toHaveLength(2); // one append + one head marker
+    expect(kept[0]).toContain('"append"');
+    expect(kept[0]).toContain("grow-59");
+  });
+});

@@ -2,8 +2,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./app/overrides.css";
-import "./app/i18n";
 import App from "./app/App.tsx";
+import { ErrorBoundary, ErrorFallback } from "./app/error-boundary";
+import i18n from "./app/i18n";
 import { initUserData, readPrefs } from "./app/user-data";
 
 /** Load the user's file before the first render so theme and language are
@@ -19,9 +20,18 @@ async function bootstrap() {
 
   createRoot(container).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
 }
 
-void bootstrap();
+void bootstrap().catch((error) => {
+  console.error("bootstrap failed", error);
+  const container = document.getElementById("root");
+  if (container)
+    createRoot(container).render(
+      <ErrorFallback description={i18n.t("error.boot")} />,
+    );
+});

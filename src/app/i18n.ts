@@ -97,6 +97,10 @@ const en = {
   "model.desc.capable": "Most capable",
   "agents.label": "Agents",
   "session.new": "New Session",
+  "error.title": "Something went wrong",
+  "error.render": "The interface hit an unexpected error.",
+  "error.boot": "The app could not start; your data file may be unreachable.",
+  "error.reload": "Reload",
 };
 
 i18n.use(initReactI18next).init({
