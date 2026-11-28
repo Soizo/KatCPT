@@ -4,7 +4,7 @@
 //! move bytes.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::Manager;
 
 const DATA_FILE: &str = "user-data.yaml";
@@ -16,6 +16,21 @@ fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 fn data_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   Ok(data_dir(app)?.join(DATA_FILE))
+}
+
+/// Replace a file atomically: write a sibling temp file, then rename over
+/// the target, so a crash mid-write can never tear the stored document.
+fn atomic_write(path: &Path, contents: &str) -> Result<(), String> {
+  if let Some(dir) = path.parent() {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+  }
+  let name = path
+    .file_name()
+    .and_then(|n| n.to_str())
+    .ok_or("invalid file name")?;
+  let tmp = path.with_file_name(format!("{name}.tmp"));
+  fs::write(&tmp, contents).map_err(|e| e.to_string())?;
+  fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 /// Folder and file names arrive from the web layer; keep them single path
@@ -57,10 +72,12 @@ fn load_user_data(app: tauri::AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 fn save_user_data(app: tauri::AppHandle, contents: String) -> Result<(), String> {
   let path = data_path(&app)?;
-  if let Some(dir) = path.parent() {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+  // Keep the previous version recoverable, even when the live file was
+  // hand-broken and the app is about to write a valid document over it.
+  if path.exists() {
+    let _ = fs::copy(&path, path.with_file_name("user-data.yaml.bak"));
   }
-  fs::write(&path, contents).map_err(|e| e.to_string())
+  atomic_write(&path, &contents)
 }
 
 #[tauri::command]
@@ -122,10 +139,7 @@ fn save_session_file(
   contents: String,
 ) -> Result<(), String> {
   let path = session_path(&app, &session, &name)?;
-  if let Some(dir) = path.parent() {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-  }
-  fs::write(&path, contents).map_err(|e| e.to_string())
+  atomic_write(&path, &contents)
 }
 
 /// Append-only write for session transcripts; a torn tail line is skipped by
