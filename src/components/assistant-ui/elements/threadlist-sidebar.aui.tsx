@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type * as React from "react";
 import { MessagesSquare, Settings } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ export function ThreadListSidebar({
   /** Opens the standalone settings page. */
   onSettings?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Sidebar {...props}>
       <SidebarHeader className="aui-sidebar-header mb-2 border-b">
@@ -73,7 +75,7 @@ export function ThreadListSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Settings"
+              tooltip={t("preferences.title")}
               data-slot="aui_sidebar-footer-settings"
               className="aui-sidebar-footer-settings"
               onClick={onSettings}
@@ -83,7 +85,7 @@ export function ThreadListSidebar({
                 data-slot="aui_sidebar-footer-title"
                 className="aui-sidebar-footer-title"
               >
-                Settings
+                {t("preferences.title")}
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>

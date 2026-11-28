@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslation } from "react-i18next";
+import i18n from "@/app/i18n";
+
 import { type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -97,6 +100,7 @@ function ModelSelectorTrigger({
   onKeyDown,
   ...props
 }: ModelSelectorTriggerProps) {
+  const { t } = useTranslation();
   const { setOpen, selectedModel, efforts, effort } = useModelSelectorContext();
   const effortName =
     effort !== undefined
@@ -111,8 +115,11 @@ function ModelSelectorTrigger({
       role="combobox"
       aria-label={
         selectedModel
-          ? `Model: ${selectedModel.name}${effortName ? ` ${effortName}` : ""}`
-          : "Select model"
+          ? t("model.aria", {
+              name: selectedModel.name,
+              effort: effortName ? ` ` : "",
+            })
+          : t("model.select")
       }
       aria-haspopup="listbox"
       className={cn(modelSelectorTriggerVariants({ variant, size }), className)}
@@ -161,7 +168,7 @@ function ModelIcon({
 }
 
 function ModelSelectorValue({
-  placeholder = "Select model",
+  placeholder = i18n.t("model.select"),
   showEffort = true,
   className,
 }: ModelSelectorValueProps) {
@@ -218,9 +225,10 @@ export type ModelSelectorContentProps = Omit<
  * one automatically when unfiltered.
  */
 function ModelSelectorFocusAnchor() {
+  const { t } = useTranslation();
   return (
     <div className="sr-only">
-      <CommandInput readOnly aria-label="Model" />
+      <CommandInput readOnly aria-label={t("model.input")} />
     </div>
   );
 }
@@ -276,7 +284,7 @@ export type ModelSelectorSearchProps = ComponentPropsWithoutRef<
 >;
 
 function ModelSelectorSearch({
-  placeholder = "Search models...",
+  placeholder = i18n.t("model.search"),
   ...props
 }: ModelSelectorSearchProps) {
   return (
@@ -327,9 +335,10 @@ export type ModelSelectorEmptyProps = ComponentPropsWithoutRef<
 >;
 
 function ModelSelectorEmpty({ children, ...props }: ModelSelectorEmptyProps) {
+  const { t } = useTranslation();
   return (
     <CommandEmpty data-slot="model-selector-empty" {...props}>
-      {children ?? "No models found."}
+      {children ?? t("model.empty")}
     </CommandEmpty>
   );
 }
@@ -413,12 +422,13 @@ export type ModelSelectorEffortProps = ComponentPropsWithoutRef<"div"> & {
 };
 
 function ModelSelectorEffort({
-  label = "Thinking",
+  label = i18n.t("model.effort"),
   className,
   onKeyDown,
   onKeyDownCapture,
   ...props
 }: ModelSelectorEffortProps) {
+  const { t } = useTranslation();
   const { efforts, effort, setEffort } = useModelSelectorEfforts();
 
   if (!efforts?.length) return null;
@@ -473,7 +483,7 @@ function ModelSelectorEffort({
       <RadioGroup
         value={effort ?? ""}
         onValueChange={setEffort}
-        aria-label={typeof label === "string" ? label : "Reasoning effort"}
+        aria-label={typeof label === "string" ? label : t("model.effortAria")}
         className="flex items-center gap-0.5"
       >
         {efforts.map((option) => (

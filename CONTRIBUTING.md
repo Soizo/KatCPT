@@ -53,8 +53,7 @@ rewrites another's file or the main document. The Rust commands in
 `src-tauri/src/lib.rs` only move bytes, while `src/app/user-data.ts` parses
 (with the `yaml` package for preferences), validates, caches and writes;
 `src/app/session-storage.ts` maps assistant-ui's thread-list adapter onto
-those folders. The sidebar's Settings button (registry copy) opens Preferences;
-its Data section shows the main file path, reveals it in the
+those folders. Preferences → Data shows the main file path, reveals it in the
 file manager, reloads after external edits, and exports a single-file backup
 with the sessions folded back in. The software side owns only the seeds in
 `src/app/defaults.ts` (default prefs and the starting agent catalog) — once
@@ -85,6 +84,16 @@ npx shadcn@latest add "@assistant-ui/thread"
 Editing them by hand means the next install overwrites your work. Change `src/app/`
 instead, or adjust theme variables in a layer of your own.
 
+Exception: every visible word goes through `src/app/i18n.ts`, and assistant-ui
+ships no localization hook, so the copy-bearing elements we render are
+project-maintained copies: `markdown-text.tsx`, `mermaid-diagram.tsx`,
+`thread.aui.tsx`, `thread-list.aui.tsx`, `threadlist-sidebar.aui.tsx`,
+`image.tsx` and `model-selector.tsx`. Their diffs are copy-only (plus the
+`useTranslation` hooks); re-apply them after a registry upgrade. Fixed product
+names (models, providers), keys and file paths stay literal, never translated.
+When we adopt another registry element with visible copy, it joins this list;
+everything else stays byte-identical.
+
 ## Code style
 
 Project files only — registry files are excluded in `.prettierignore` so they stay
@@ -96,7 +105,8 @@ start with a capital letter (`App.tsx`), other files are lowercase (`runtime.ts`
 Everything in code is English: comments, error messages, identifiers. Comments explain
 why, in one line, rather than restating the code. UI copy goes through the i18n layer
 (`src/app/i18n.ts`, i18next); only the English locale ships today, and locale names
-stay in their own language. Registry components own their strings and stay as shipped.
+stay in their own language. All visible words go through i18n, including the
+maintained registry copies listed below; fixed names, keys and paths stay literal.
 
 Run `npm run format` before committing. `npm run build` must pass, and
 `cargo check` in `src-tauri` must pass for Rust changes; `npm run lint` reports

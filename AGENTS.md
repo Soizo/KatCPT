@@ -36,4 +36,6 @@ component, helper, or style token (`surfaces.tsx`, `utils/`, the ui kit). Write
 new code only when nothing reusable covers the need. Never keep two copies of
 the same logic or styling — extract it once and share it. Extend official
 components through props, wrappers, or `src/app/overrides.css`; do not restyle
-registry copies by hand.
+registry copies by hand. All visible copy lives in `src/app/i18n.ts`; the
+copy-bearing registry elements we render are maintained i18n copies (list in
+CONTRIBUTING.md), everything else stays byte-identical to upstream.
