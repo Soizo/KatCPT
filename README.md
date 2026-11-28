@@ -13,9 +13,11 @@ lives in `src/app/`.
 The model behind it is still a local mock that echoes your message back, so the whole
 interface can be exercised without a backend or an API key.
 
-User data — profiles, agents, sessions and settings — lives in one editable
-YAML file under the app data directory (`~/Library/Application Support/com.katcpt.app/user-data.yaml`
-on macOS). Settings → Data shows the path, reveals the file, and reloads it
+User data lives under the app data directory
+(`~/Library/Application Support/com.katcpt.app/` on macOS): settings, profiles
+and the agent catalog in one editable `user-data.yaml`, and each session in
+its own folder `sessions/<id>/` with a metadata sidecar and an append-only
+transcript. Settings → Data shows the path, reveals the file, and reloads it
 after you edit it.
 
 The folder is named `KatCPT` and the npm package is `katcpt`, because npm package names
@@ -60,10 +62,12 @@ npm run format       # prettier, project files only
 
 ## Status
 
-Early. The chat interface is in place and works end to end against the mock model.
+Early. The chat interface is in place and works end to end against the mock model,
+and conversations persist: each session owns a folder under the app data directory
+with an append-only transcript, so restarting the app reopens the last conversation.
 
-Not there yet: a real model behind the runtime, and thread persistence — conversations
-live in memory, so restarting the app clears them.
+Not there yet: a real model behind the runtime. See [ROADMAP.md](ROADMAP.md) for
+the phases.
 
 ## Contributing
 
