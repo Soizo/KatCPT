@@ -11,6 +11,7 @@ import {
   type AsyncStorageLike,
 } from "@assistant-ui/core/react";
 import type { RemoteThreadListAdapter } from "@assistant-ui/react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   readSessionFormatted,
   readSessionMeta,
@@ -80,13 +81,13 @@ const parseFormattedKey = (key: string): [string, string] | null => {
 };
 
 const createSessionStorage = (agentId: string): AsyncStorageLike => {
-  // Crash-recovery bookkeeping for interrupted deletes; never user document
-  // state, so it lives only for this process.
-  let pending: string | null = null;
   const own = () => readSessions(agentId);
   return {
     async getItem(key) {
-      if (key === PENDING_KEY) return pending;
+      // Crash-recovery bookkeeping for interrupted deletes: persisted so it
+      // survives restarts, but never user document state.
+      if (key === PENDING_KEY)
+        return invoke<string | null>("load_pending_deletions");
       if (key === THREADS_KEY) return JSON.stringify(own().map(toMetadata));
       if (key.startsWith(MESSAGES_PREFIX)) {
         const repo = await readSessionMessages(
@@ -104,7 +105,7 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
     },
     async setItem(key, value) {
       if (key === PENDING_KEY) {
-        pending = value;
+        await invoke("save_pending_deletions", { contents: value });
         return;
       }
       if (key === THREADS_KEY) {
@@ -153,7 +154,7 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
     },
     async removeItem(key) {
       if (key === PENDING_KEY) {
-        pending = null;
+        await invoke("remove_pending_deletions");
         return;
       }
       if (key === THREADS_KEY) {

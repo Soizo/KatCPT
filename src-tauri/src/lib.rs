@@ -9,6 +9,7 @@ use tauri::Manager;
 
 const DATA_FILE: &str = "user-data.yaml";
 const SESSIONS_DIR: &str = "sessions";
+const PENDING_FILE: &str = "pending-deletions.json";
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   app.path().app_data_dir().map_err(|e| e.to_string())
@@ -190,6 +191,35 @@ fn remove_session(app: tauri::AppHandle, session: String) -> Result<(), String> 
   }
 }
 
+/// Crash-recovery bookkeeping for interrupted deletes: app state, not user
+/// document state, kept beside (not inside) the sessions directory so it
+/// survives restarts without appearing in the session index.
+#[tauri::command]
+fn load_pending_deletions(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  match fs::read_to_string(data_dir(&app)?.join(PENDING_FILE)) {
+    Ok(contents) => Ok(Some(contents)),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+#[tauri::command]
+fn save_pending_deletions(
+  app: tauri::AppHandle,
+  contents: String,
+) -> Result<(), String> {
+  atomic_write(&data_dir(&app)?.join(PENDING_FILE), &contents)
+}
+
+#[tauri::command]
+fn remove_pending_deletions(app: tauri::AppHandle) -> Result<(), String> {
+  match fs::remove_file(data_dir(&app)?.join(PENDING_FILE)) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
@@ -228,7 +258,10 @@ pub fn run() {
       save_session_file,
       append_session_file,
       remove_session_file,
-      remove_session
+      remove_session,
+      load_pending_deletions,
+      save_pending_deletions,
+      remove_pending_deletions
     ])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
