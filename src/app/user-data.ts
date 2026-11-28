@@ -350,6 +350,7 @@ export const exportUserData = async (): Promise<string> => {
             readSessions(agent.id).map(async (meta) => ({
               ...meta,
               messages: (await readSessionMessages(meta.id)) ?? undefined,
+              formatted: (await readSessionFormatted(meta.id)) ?? undefined,
             })),
           ),
         })),
