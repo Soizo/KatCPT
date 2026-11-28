@@ -30,6 +30,7 @@ src/
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
     preferences-page.tsx    preferences view, swaps in over the chat
+    preferences-sidebar.tsx  preferences nav: registry grouped-sidebar copy
     overrides.css project looks, layered over the registry css
   components/
     assistant-ui/ assistant-ui registry components

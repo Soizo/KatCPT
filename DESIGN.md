@@ -35,11 +35,14 @@ script reads no storage. `color-scheme` is declared per theme so Shiki's
 
 ## Page composition
 
-The chat shell is the registry sidebar plus `Thread`. The preferences view
-composes official shadcn Luma parts only (static sidebar nav, `Item` rows,
-`Switch`, `Tabs`) and swaps in over the chat in place — one page, no routes.
-Dialogs appear only as destructive confirmations. KatCPT is Tauri-only: no
-browser target, no browser fallback.
+The chat shell is the registry threadlist sidebar plus `Thread`. The
+preferences view is separate: its nav is its own component mirroring the
+registry grouped-sidebar (shadcn sidebar-01, the create-page sidebar)
+verbatim — plain group labels, stock menu buttons, rail — and its detail
+pane composes official shadcn Luma parts (`Item` rows, `Switch`, `Tabs`),
+starting below the shared chrome band. The view swaps in over the chat in
+place — one page, no routes. Dialogs appear only as destructive
+confirmations. KatCPT is Tauri-only: no browser target, no browser fallback.
 
 ## Vanilla controls
 
