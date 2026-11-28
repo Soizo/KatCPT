@@ -11,7 +11,6 @@ const DATA_FILE: &str = "user-data.yaml";
 const SESSIONS_DIR: &str = "sessions";
 const PENDING_FILE: &str = "pending-deletions.json";
 const CATALOG_FILE: &str = "model-catalog.json";
-const KEYCHAIN_SERVICE: &str = "katcpt";
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   app.path().app_data_dir().map_err(|e| e.to_string())
@@ -261,14 +260,206 @@ fn save_model_catalog(app: tauri::AppHandle, contents: String) -> Result<(), Str
   atomic_write(&data_dir(&app)?.join(CATALOG_FILE), &contents)
 }
 
+/// macOS secrets: items carry an any-application access list, so reads never
+/// prompt for the login password. The default per-creator ACL would ask on
+/// every dev rebuild (new binary identity); keys stay encrypted at rest in
+/// the login keychain either way.
+#[cfg(target_os = "macos")]
+mod macos_keys {
+  use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
+  use core_foundation::boolean::kCFBooleanTrue;
+  use core_foundation::data::CFData;
+  use core_foundation::dictionary::CFMutableDictionary;
+  use core_foundation::string::{CFString, CFStringRef};
+  use core_foundation_sys::array::{
+    CFArrayCreate, CFArrayRef, kCFTypeArrayCallBacks,
+  };
+  use core_foundation_sys::base::kCFAllocatorDefault;
+  use core_foundation_sys::dictionary::CFDictionaryRef;
+  use security_framework_sys::item::{
+    kSecAttrAccount, kSecAttrService, kSecClass, kSecClassGenericPassword,
+    kSecMatchLimit, kSecReturnData, kSecValueData,
+  };
+  use std::os::raw::{c_char, c_void};
+  use std::ptr;
+
+  const SERVICE: &str = "katcpt";
+  const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+
+  type SecAccessRef = *const c_void;
+  type SecTrustedApplicationRef = *const c_void;
+
+  // Plain Security framework C API; the sys crate wraps neither the access
+  // list nor kSecAttrAccess, so declare them here.
+  unsafe extern "C" {
+    static kSecAttrAccess: CFStringRef;
+    static kSecMatchLimitOne: CFStringRef;
+    fn SecTrustedApplicationCreateFromPath(
+      path: *const c_char,
+      app: *mut SecTrustedApplicationRef,
+    ) -> i32;
+    fn SecAccessCreate(
+      descriptor: CFStringRef,
+      trustedlist: CFArrayRef,
+      access: *mut SecAccessRef,
+    ) -> i32;
+    fn SecItemAdd(attributes: CFDictionaryRef, result: *mut CFTypeRef) -> i32;
+    fn SecItemCopyMatching(
+      query: CFDictionaryRef,
+      result: *mut CFTypeRef,
+    ) -> i32;
+    fn SecItemDelete(query: CFDictionaryRef) -> i32;
+  }
+
+  fn base_query(service: &CFString, account: &CFString) -> CFMutableDictionary {
+    unsafe {
+      let mut dict = CFMutableDictionary::new();
+      dict.set(
+        kSecClass as *const c_void,
+        kSecClassGenericPassword as *const c_void,
+      );
+      dict.set(
+        kSecAttrService as *const c_void,
+        service.as_concrete_TypeRef() as *const c_void,
+      );
+      dict.set(
+        kSecAttrAccount as *const c_void,
+        account.as_concrete_TypeRef() as *const c_void,
+      );
+      dict
+    }
+  }
+
+  pub fn set(reference: &str, secret: &str) -> Result<(), String> {
+    // Replace, so the item always carries the any-app access list; older
+    // per-creator items migrate on the next save.
+    let _ = delete(reference);
+    let service = CFString::from(SERVICE);
+    let account = CFString::from(reference);
+    let value = CFData::from_buffer(secret.as_bytes());
+    unsafe {
+      // A NULL path trusts any application: no password prompts on read.
+      let mut any_app: SecTrustedApplicationRef = ptr::null();
+      let status = SecTrustedApplicationCreateFromPath(ptr::null(), &mut any_app);
+      if status != 0 {
+        return Err(format!("keychain trust: {status}"));
+      }
+      let values = [any_app];
+      let apps =
+        CFArrayCreate(kCFAllocatorDefault, values.as_ptr(), 1, &kCFTypeArrayCallBacks);
+      let label = CFString::from("KatCPT");
+      let mut access: SecAccessRef = ptr::null();
+      let status = SecAccessCreate(label.as_concrete_TypeRef(), apps, &mut access);
+      CFRelease(apps as CFTypeRef);
+      if status != 0 {
+        return Err(format!("keychain access: {status}"));
+      }
+      let mut dict = base_query(&service, &account);
+      dict.set(
+        kSecValueData as *const c_void,
+        value.as_concrete_TypeRef() as *const c_void,
+      );
+      dict.set(kSecAttrAccess as *const c_void, access);
+      let status = SecItemAdd(dict.as_concrete_TypeRef(), ptr::null_mut());
+      CFRelease(access as CFTypeRef);
+      if status != 0 {
+        return Err(format!("keychain add: {status}"));
+      }
+    }
+    Ok(())
+  }
+
+  pub fn get(reference: &str) -> Result<Option<String>, String> {
+    let service = CFString::from(SERVICE);
+    let account = CFString::from(reference);
+    unsafe {
+      let mut dict = base_query(&service, &account);
+      dict.set(kSecReturnData as *const c_void, kCFBooleanTrue as CFTypeRef);
+      dict.set(
+        kSecMatchLimit as *const c_void,
+        kSecMatchLimitOne as *const c_void,
+      );
+      let mut result: CFTypeRef = ptr::null();
+      let status = SecItemCopyMatching(dict.as_concrete_TypeRef(), &mut result);
+      if status == ERR_SEC_ITEM_NOT_FOUND {
+        return Ok(None);
+      }
+      if status != 0 {
+        return Err(format!("keychain read: {status}"));
+      }
+      let data =
+        CFData::wrap_under_create_rule(result as *const core_foundation_sys::data::__CFData);
+      String::from_utf8(data.bytes().to_vec())
+        .map(Some)
+        .map_err(|e| e.to_string())
+    }
+  }
+
+  pub fn has(reference: &str) -> Result<bool, String> {
+    get(reference).map(|value| value.is_some())
+  }
+
+  pub fn delete(reference: &str) -> Result<(), String> {
+    let service = CFString::from(SERVICE);
+    let account = CFString::from(reference);
+    unsafe {
+      let dict = base_query(&service, &account);
+      let status = SecItemDelete(dict.as_concrete_TypeRef());
+      if status != 0 && status != ERR_SEC_ITEM_NOT_FOUND {
+        return Err(format!("keychain delete: {status}"));
+      }
+    }
+    Ok(())
+  }
+}
+
+/// Other platforms keep the keyring crate's native backend.
+#[cfg(not(target_os = "macos"))]
+mod keyring_keys {
+  const SERVICE: &str = "katcpt";
+
+  pub fn set(reference: &str, secret: &str) -> Result<(), String> {
+    keyring::Entry::new(SERVICE, reference)
+      .and_then(|entry| entry.set_password(secret))
+      .map_err(|e| e.to_string())
+  }
+
+  pub fn get(reference: &str) -> Result<Option<String>, String> {
+    let entry =
+      keyring::Entry::new(SERVICE, reference).map_err(|e| e.to_string())?;
+    match entry.get_password() {
+      Ok(secret) => Ok(Some(secret)),
+      Err(keyring::Error::NoEntry) => Ok(None),
+      Err(e) => Err(e.to_string()),
+    }
+  }
+
+  pub fn has(reference: &str) -> Result<bool, String> {
+    get(reference).map(|value| value.is_some())
+  }
+
+  pub fn delete(reference: &str) -> Result<(), String> {
+    let entry =
+      keyring::Entry::new(SERVICE, reference).map_err(|e| e.to_string())?;
+    match entry.delete_credential() {
+      Ok(()) => Ok(()),
+      Err(keyring::Error::NoEntry) => Ok(()),
+      Err(e) => Err(e.to_string()),
+    }
+  }
+}
+
+#[cfg(target_os = "macos")]
+use macos_keys as secrets;
+#[cfg(not(target_os = "macos"))]
+use keyring_keys as secrets;
+
 /// Secrets live in the OS keychain, never in the YAML or a transcript; the
 /// document holds only the reference these commands resolve.
 #[tauri::command]
 fn set_secret(reference: String, secret: String) -> Result<(), String> {
   safe_name(&reference)?;
-  keyring::Entry::new(KEYCHAIN_SERVICE, &reference)
-    .and_then(|entry| entry.set_password(&secret))
-    .map_err(|e| e.to_string())
+  secrets::set(&reference, &secret)
 }
 
 /// The preferences key field is write-only: it asks whether a key is stored,
@@ -276,38 +467,20 @@ fn set_secret(reference: String, secret: String) -> Result<(), String> {
 #[tauri::command]
 fn has_secret(reference: String) -> Result<bool, String> {
   safe_name(&reference)?;
-  let entry =
-    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
-  match entry.get_password() {
-    Ok(_) => Ok(true),
-    Err(keyring::Error::NoEntry) => Ok(false),
-    Err(e) => Err(e.to_string()),
-  }
+  secrets::has(&reference)
 }
 
 /// The runtime resolves a reference to the key itself for one request.
 #[tauri::command]
 fn get_secret(reference: String) -> Result<Option<String>, String> {
   safe_name(&reference)?;
-  let entry =
-    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
-  match entry.get_password() {
-    Ok(secret) => Ok(Some(secret)),
-    Err(keyring::Error::NoEntry) => Ok(None),
-    Err(e) => Err(e.to_string()),
-  }
+  secrets::get(&reference)
 }
 
 #[tauri::command]
 fn remove_secret(reference: String) -> Result<(), String> {
   safe_name(&reference)?;
-  let entry =
-    keyring::Entry::new(KEYCHAIN_SERVICE, &reference).map_err(|e| e.to_string())?;
-  match entry.delete_credential() {
-    Ok(()) => Ok(()),
-    Err(keyring::Error::NoEntry) => Ok(()),
-    Err(e) => Err(e.to_string()),
-  }
+  secrets::delete(&reference)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
