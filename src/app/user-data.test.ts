@@ -8,8 +8,10 @@ import { invoke } from "@tauri-apps/api/core";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import {
   initUserData,
+  readAgents,
   readPrefs,
   readSessionMessages,
+  readUserData,
   subscribeUserData,
   userDataLoadFailed,
   userDataSaveFailed,
@@ -115,6 +117,41 @@ describe("user-data write path", () => {
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
     expect(readPrefs().theme).toBe("system");
+  });
+
+  it("repairs unknown pref values and dangling ids on read", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      theme: banana",
+      "      language: xx",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "    activeAgentId: ghost",
+      "activeProfileId: ghost",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readPrefs().theme).toBe("system");
+    expect(readPrefs().language).toBe("en");
+    expect(readUserData().activeProfileId).toBe("default");
+    expect(readAgents().activeAgentId).toBe("kat");
+  });
+
+  it("flags a structurally broken profile instead of guessing", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: []",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(true);
   });
 });
 

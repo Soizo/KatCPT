@@ -10,7 +10,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
-import type { Locale } from "./i18n";
+import { LOCALES, type Locale } from "./i18n";
 import { DEFAULT_PREFS, seed } from "./defaults";
 
 export type Prefs = {
@@ -149,23 +149,57 @@ const persist = () => {
     });
 };
 
+const THEMES = ["system", "light", "dark"] as const;
+
+/** Structural gate: anything malformed is a broken file, left untouched.
+ * Semantic repairs (unknown pref values, dangling ids) happen in normalize. */
 const isValid = (data: UserData | null): data is UserData =>
   !!data &&
+  typeof data.activeProfileId === "string" &&
   Array.isArray(data.profiles) &&
   data.profiles.length > 0 &&
   data.profiles.every(
-    (p) => !!p && !!p.id && !!p.name && Array.isArray(p.agents),
+    (p) =>
+      !!p &&
+      typeof p.id === "string" &&
+      p.id.length > 0 &&
+      typeof p.name === "string" &&
+      typeof p.activeAgentId === "string" &&
+      Array.isArray(p.agents) &&
+      p.agents.length > 0 &&
+      p.agents.every(
+        (a) =>
+          !!a &&
+          typeof a.id === "string" &&
+          a.id.length > 0 &&
+          typeof a.name === "string",
+      ) &&
+      new Set(p.agents.map((a) => a.id)).size === p.agents.length,
   );
 
-/** Stored trees predate newer pref keys; fill defaults on every read.
- * Pure: never mutate the input, so writeUserData can diff it against cache. */
-const normalize = (data: UserData): UserData => ({
-  ...data,
-  profiles: data.profiles.map((profile) => ({
-    ...profile,
-    prefs: { ...DEFAULT_PREFS, ...profile.prefs },
-  })),
-});
+/** Stored trees predate newer pref keys and may carry hand-edited values;
+ * fill defaults and repair dangling references on every read. Pure: never
+ * mutate the input, so writeUserData can diff it against cache. */
+const normalize = (data: UserData): UserData => {
+  const profiles = data.profiles.map((profile) => {
+    const prefs = { ...DEFAULT_PREFS, ...profile.prefs };
+    if (!THEMES.includes(prefs.theme)) prefs.theme = DEFAULT_PREFS.theme;
+    if (!LOCALES.some((l) => l.id === prefs.language))
+      prefs.language = DEFAULT_PREFS.language;
+    if (typeof prefs.sidebarCollapsed !== "boolean")
+      prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+    const activeAgentId = profile.agents.some(
+      (a) => a.id === profile.activeAgentId,
+    )
+      ? profile.activeAgentId
+      : profile.agents[0].id;
+    return { ...profile, prefs, activeAgentId };
+  });
+  const activeProfileId = profiles.some((p) => p.id === data.activeProfileId)
+    ? data.activeProfileId
+    : profiles[0].id;
+  return { ...data, profiles, activeProfileId };
+};
 
 /** Views that mirror document state (e.g. the active agent) re-read on write. */
 const listeners = new Set<() => void>();
@@ -284,6 +318,7 @@ export const initUserData = async (): Promise<void> => {
     }
     if (isValid(parsed)) {
       cache = normalize(parsed);
+      loadFailed = false;
     } else {
       // Leave a broken file untouched so the user can fix it; run on seeds
       // until an explicit in-app change writes a valid document over it.
