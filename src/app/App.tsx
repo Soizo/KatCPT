@@ -147,6 +147,7 @@ function App() {
   useEffect(() => {
     writePrefs(prefs);
     i18n.changeLanguage(prefs.language);
+    document.documentElement.lang = prefs.language;
     window.dispatchEvent(
       new CustomEvent("katcpt:theme", { detail: prefs.theme }),
     );

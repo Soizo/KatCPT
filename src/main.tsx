@@ -11,6 +11,7 @@ import { initUserData, readPrefs } from "./app/user-data";
  * right on the first paint; the index.html script only covers the gap. */
 async function bootstrap() {
   await initUserData();
+  document.documentElement.lang = readPrefs().language;
   window.dispatchEvent(
     new CustomEvent("katcpt:theme", { detail: readPrefs().theme }),
   );
