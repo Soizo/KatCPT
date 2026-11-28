@@ -516,6 +516,27 @@ export const writeAgents = (state: AgentState) => {
   );
 };
 
+/** Rename an agent's id, taking its sessions' ownership with it; ids are
+ * referenced by session sidecars, so they move together or not at all. */
+export const renameAgentId = async (
+  oldId: string,
+  newId: string,
+): Promise<void> => {
+  const profile = activeProfile(readUserData());
+  if (oldId === newId) return;
+  if (!newId || profile.agents.some((a) => a.id === newId))
+    throw new Error("agent id already taken");
+  writeUserData(
+    updateActiveProfile(readUserData(), (p) => ({
+      ...p,
+      agents: p.agents.map((a) => (a.id === oldId ? { ...a, id: newId } : a)),
+      activeAgentId: p.activeAgentId === oldId ? newId : p.activeAgentId,
+    })),
+  );
+  for (const session of readSessions(oldId))
+    await writeSessionMeta({ ...session, agentId: newId });
+};
+
 /** The active profile's configured providers; keys stay in the keychain. */
 export const readProviders = (): Provider[] =>
   activeProfile(readUserData()).providers;

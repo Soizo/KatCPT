@@ -15,8 +15,10 @@ import {
   readPrefs,
   readProviders,
   readSessionMessages,
+  readSessions,
   readUserData,
   removeProviderKey,
+  renameAgentId,
   setProviderKey,
   subscribeUserData,
   userDataLoadFailed,
@@ -322,6 +324,29 @@ describe("agent persona", () => {
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readAgents().agents[0].systemPrompt).toBeUndefined();
+  });
+});
+
+describe("agent id rename", () => {
+  beforeEach(() => {
+    sessionIds = ["s1"];
+    sessionFiles.set("s1/session.json", meta("s1"));
+  });
+
+  it("moves session ownership and the active id with the rename", async () => {
+    await initUserData();
+    await renameAgentId("kat", "kat-2");
+    expect(readAgents().activeAgentId).toBe("kat-2");
+    expect(readAgents().agents.some((a) => a.id === "kat")).toBe(false);
+    expect(readSessions("kat-2").map((s) => s.id)).toEqual(["s1"]);
+    expect(readSessions("kat")).toEqual([]);
+    expect(sessionFiles.get("s1/session.json")).toContain("kat-2");
+  });
+
+  it("refuses an id another agent already holds", async () => {
+    await initUserData();
+    await expect(renameAgentId("kat", "scholar")).rejects.toThrow("taken");
+    expect(readAgents().activeAgentId).toBe("kat");
   });
 });
 

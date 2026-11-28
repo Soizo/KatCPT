@@ -104,8 +104,9 @@ const en = {
   "agent.prompt": "System prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.manage": "Agents",
-  "agent.active": "active",
-  "agent.use": "Use",
+  "agent.editId": "Edit agent id",
+  "agent.idInvalid":
+    "Id must be unique: letters, digits, dot, dash, underscore.",
   "agent.remove": "Remove",
   "agent.confirmRemove": "Confirm remove",
   "agent.add": "Add agent",

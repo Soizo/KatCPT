@@ -1,10 +1,13 @@
 /** Preferences → Agent: two parts — the current agent's identity and
- * markdown persona, then catalog management (use, add, remove). Removing
- * an agent takes its sessions with it; the last agent cannot be removed.
+ * markdown persona, then catalog management. Rows drag to reorder, click
+ * to select (shadcn's selected appearance), carry a pencil that edits the
+ * agent id in place and a trash that removes after a confirm click;
+ * removing an agent takes its sessions, the last agent cannot be removed.
  * Official Luma parts; edits write straight through the store. */
 
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { SquarePen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +15,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
@@ -22,10 +24,14 @@ import {
   readAgents,
   readSessions,
   removeSession,
+  renameAgentId,
   subscribeUserData,
   writeAgents,
   type Agent,
 } from "./user-data";
+
+/** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export function AgentSection() {
   const { t } = useTranslation();
@@ -41,6 +47,10 @@ export function AgentSection() {
   );
   const [newName, setNewName] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [idDraft, setIdDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
 
   // Read the live store so a write never lands on a stale render.
@@ -77,6 +87,34 @@ export function AgentSection() {
     for (const session of readSessions(agent.id))
       await removeSession(session.id);
     setConfirming(null);
+  };
+
+  const dropOn = (targetId: string) => {
+    if (!dragId || dragId === targetId) return;
+    const state = readAgents();
+    const from = state.agents.findIndex((a) => a.id === dragId);
+    const to = state.agents.findIndex((a) => a.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...state.agents];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    writeAgents({ ...state, agents: next });
+  };
+
+  const commitId = async (oldId: string) => {
+    if (editingId !== oldId) return;
+    const newId = idDraft.trim();
+    setEditingId(null);
+    if (!newId || newId === oldId) return;
+    if (
+      !ID_PATTERN.test(newId) ||
+      readAgents().agents.some((a) => a.id === newId)
+    ) {
+      setError(t("agent.idInvalid"));
+      return;
+    }
+    setError(null);
+    await renameAgentId(oldId, newId);
   };
 
   return (
@@ -118,49 +156,93 @@ export function AgentSection() {
       <span className="text-sm font-medium">{t("agent.manage")}</span>
       <ItemGroup>
         {agents.map((agent) => (
-          <Item key={agent.id} variant="outline">
+          <Item
+            key={agent.id}
+            variant="outline"
+            draggable
+            data-active={agent.id === activeAgentId || undefined}
+            onClick={() =>
+              writeAgents({ ...readAgents(), activeAgentId: agent.id })
+            }
+            onDragStart={(e) => {
+              setDragId(agent.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              dropOn(agent.id);
+            }}
+            onDragEnd={() => setDragId(null)}
+            className={cn(
+              "cursor-grab data-active:bg-sidebar-accent data-active:font-medium data-active:text-sidebar-accent-foreground",
+              dragId === agent.id && "opacity-50",
+            )}
+            data-slot="aui_agent-item"
+          >
             <ItemContent>
-              <ItemTitle>{agent.name}</ItemTitle>
-              <ItemDescription className={cn(mono, "text-xs")}>
-                {agent.id}
-              </ItemDescription>
+              <ItemTitle>
+                {editingId === agent.id ? (
+                  <Input
+                    value={idDraft}
+                    autoFocus
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setIdDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void commitId(agent.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    onBlur={() => void commitId(agent.id)}
+                    className={cn(mono, "h-7 w-40 text-xs")}
+                    aria-label={t("agent.editId")}
+                    data-slot="aui_agent-id"
+                  />
+                ) : (
+                  agent.name
+                )}
+              </ItemTitle>
             </ItemContent>
             <ItemActions>
-              {agent.id === activeAgentId ? (
-                <span className={cn(mono, "text-muted-foreground text-xs")}>
-                  {t("agent.active")}
-                </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    writeAgents({ ...readAgents(), activeAgentId: agent.id })
-                  }
-                  data-slot="aui_agent-use"
-                >
-                  {t("agent.use")}
-                </Button>
-              )}
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                aria-label={t("agent.editId")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingId(agent.id);
+                  setIdDraft(agent.id);
+                  setError(null);
+                }}
+                data-slot="aui_agent-edit-id"
+              >
+                <SquarePen />
+              </Button>
+              <Button
+                variant="ghost"
+                size={confirming === agent.id ? "sm" : "icon-sm"}
+                aria-label={t("agent.remove")}
                 disabled={agents.length <= 1}
-                onClick={() =>
-                  confirming === agent.id
-                    ? void remove(agent)
-                    : setConfirming(agent.id)
+                className={
+                  confirming === agent.id ? "text-destructive" : undefined
                 }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (confirming === agent.id) void remove(agent);
+                  else setConfirming(agent.id);
+                }}
                 data-slot="aui_agent-remove"
               >
-                {confirming === agent.id
-                  ? t("agent.confirmRemove")
-                  : t("agent.remove")}
+                {confirming === agent.id ? (
+                  t("agent.confirmRemove")
+                ) : (
+                  <Trash2 />
+                )}
               </Button>
             </ItemActions>
           </Item>
         ))}
       </ItemGroup>
+      {error && <p className="text-destructive text-xs">{error}</p>}
       <div className="flex gap-2">
         <Input
           value={newName}
