@@ -21,7 +21,8 @@ export function AgentSelector() {
   const { t } = useTranslation();
   const [agents, setAgents] = useState(readAgents);
   const agent =
-    agents.catalog.find((a) => a.id === agents.selectedId) ?? agents.catalog[0];
+    agents.agents.find((a) => a.id === agents.activeAgentId) ??
+    agents.agents[0];
 
   return (
     <SidebarMenu>
@@ -51,15 +52,15 @@ export function AgentSelector() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup
-              value={agents.selectedId}
+              value={agents.activeAgentId}
               onValueChange={(value) => {
-                const next = { ...agents, selectedId: value as string };
+                const next = { ...agents, activeAgentId: value as string };
                 setAgents(next);
                 writeAgents(next);
               }}
             >
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
-              {agents.catalog.map((a) => (
+              {agents.agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
                   {a.name}
                 </DropdownMenuRadioItem>

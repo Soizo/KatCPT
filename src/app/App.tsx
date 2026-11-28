@@ -57,7 +57,7 @@ const SessionTitle = () => {
       className="min-w-0 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
-      {title || t("chat.newChat")}
+      {title || t("session.new")}
     </span>
   );
 };
@@ -119,7 +119,7 @@ function ChatShell({
 function App() {
   const agentId = useSyncExternalStore(
     subscribeUserData,
-    () => readAgents().selectedId,
+    () => readAgents().activeAgentId,
   );
   const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
   const [active, setActive] = useState(() => ({

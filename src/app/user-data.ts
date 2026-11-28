@@ -364,18 +364,18 @@ export const writePrefs = (prefs: Prefs) => {
 };
 
 /** Picker-facing view of the active profile's agents. */
-export type AgentState = { catalog: Agent[]; selectedId: string };
+export type AgentState = { agents: Agent[]; activeAgentId: string };
 
 export const readAgents = (): AgentState => {
   const profile = activeProfile(readUserData());
-  return { catalog: profile.agents, selectedId: profile.activeAgentId };
+  return { agents: profile.agents, activeAgentId: profile.activeAgentId };
 };
 
 export const writeAgents = (state: AgentState) => {
   const data = readUserData();
   const profile = activeProfile(data);
-  profile.agents = state.catalog;
-  profile.activeAgentId = state.selectedId;
+  profile.agents = state.agents;
+  profile.activeAgentId = state.activeAgentId;
   writeUserData(data);
 };
 

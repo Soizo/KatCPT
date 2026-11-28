@@ -33,7 +33,7 @@ const en = {
     "Couldn't read the data file; it was left untouched.",
   "settings.demo": "demo",
   "agents.label": "Agents",
-  "chat.newChat": "New Chat",
+  "session.new": "New Session",
 };
 
 i18n.use(initReactI18next).init({
