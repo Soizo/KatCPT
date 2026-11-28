@@ -83,7 +83,8 @@ Editing by hand means the next install overwrites your work.
 Exception: assistant-ui ships no localization hook, so the copy-bearing
 elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
-`threadlist-sidebar.aui.tsx`, `image.tsx` and `model-selector.tsx`. Their
+`threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx` and
+`web-search.tsx`. Their
 diffs are copy-only (plus `useTranslation` hooks); re-apply them after a
 registry upgrade. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical.

@@ -48,6 +48,29 @@ describe("chat runtime", () => {
     await gen.return(undefined);
   });
 
+  it("streams the Demo web search with preliminary results, then settles", async () => {
+    // Force the search branch of the rotation (last of replies.length + 1).
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    try {
+      const gen = run({ providerId: "demo" });
+      const toolCalls = [];
+      for await (const update of gen) {
+        const call = update.content?.find((p) => p.type === "tool-call");
+        if (call) toolCalls.push(call);
+      }
+      expect(toolCalls.length).toBeGreaterThan(3);
+      expect(toolCalls[0].toolName).toBe("web_search");
+      expect(toolCalls[0].result).toBeUndefined();
+      const preliminary = toolCalls.filter((c) => c.isPreliminary === true);
+      expect(preliminary.length).toBe(2);
+      const last = toolCalls[toolCalls.length - 1];
+      expect(last.isPreliminary).toBeUndefined();
+      expect((last.result as { results: unknown[] }).results).toHaveLength(3);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it("rejects a run for an unconfigured provider", async () => {
     const gen = run({ providerId: "ghost" });
     await expect(gen.next()).rejects.toThrow("not configured");

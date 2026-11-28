@@ -14,6 +14,8 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { parsePartialJsonObject } from "assistant-stream/utils";
+import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import i18n from "./i18n";
 import { DEMO } from "./defaults";
 import {
@@ -25,6 +27,68 @@ import {
 } from "./user-data";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Mock web search for the Demo rotation: the query pill appears, the
+ * searching shimmer runs, then sample sources land one by one. Preliminary
+ * results keep the call open so each yield replaces the last; the final
+ * yield settles it. Sample data only — real search arrives with work mode. */
+async function* demoWebSearch(abortSignal: AbortSignal) {
+  const intro = "Let me look that up.";
+  const argsText = JSON.stringify({ query: "assistant-ui draft persistence" });
+  // Partial-JSON meta marks the args complete, so the pill shows the query
+  // while the call is still running instead of a streaming placeholder.
+  const args = parsePartialJsonObject(argsText) ?? {};
+  const sources: WebSearchResult[] = [
+    {
+      title: "Persisting composer state across threads",
+      domain: "assistant-ui.com",
+    },
+    { title: "Draft autosave patterns in chat UIs", domain: "patterns.dev" },
+    { title: "Streaming tool results into chat", domain: "vercel.com" },
+  ];
+  const outro =
+    "Each source above landed as the search read it. This showcase uses sample data — a real search provider comes later.";
+  const call = (result?: { results: WebSearchResult[] }, final = false) => ({
+    type: "tool-call" as const,
+    toolCallId: "demo-web-search",
+    toolName: "web_search",
+    args,
+    argsText,
+    ...(result ? { result, ...(final ? {} : { isPreliminary: true }) } : {}),
+  });
+  const introPart = { type: "text" as const, text: intro };
+
+  for (let i = 0; i < intro.length; i += 2) {
+    if (abortSignal.aborted) return;
+    await sleep(10);
+    yield { content: [{ type: "text" as const, text: intro.slice(0, i + 2) }] };
+  }
+  if (abortSignal.aborted) return;
+  yield { content: [introPart, call()] };
+  await sleep(1200);
+  for (let n = 1; n <= sources.length; n++) {
+    if (abortSignal.aborted) return;
+    yield {
+      content: [
+        introPart,
+        call({ results: sources.slice(0, n) }, n === sources.length),
+      ],
+    };
+    await sleep(400);
+  }
+  const settled = call({ results: sources }, true);
+  for (let i = 0; i < outro.length; i += 2) {
+    if (abortSignal.aborted) return;
+    await sleep(10);
+    yield {
+      content: [
+        introPart,
+        settled,
+        { type: "text" as const, text: outro.slice(0, i + 2) },
+      ],
+    };
+  }
+}
 
 /** The built-in Demo model: streams a random markdown showcase so a fresh
  * install works without a key and rendering stays testable. */
@@ -122,7 +186,12 @@ Nested emphasis also works: ***bold and italic together***, and footnotes are a 
 Selected model: ${selection}.`,
     ];
 
-    const reply = replies[Math.floor(Math.random() * replies.length)];
+    const pick = Math.floor(Math.random() * (replies.length + 1));
+    if (pick === replies.length) {
+      yield* demoWebSearch(abortSignal);
+      return;
+    }
+    const reply = replies[pick];
 
     for (let i = 0; i < reply.length; i += 2) {
       if (abortSignal.aborted) return;

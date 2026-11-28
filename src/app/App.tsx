@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
   useAuiState,
   useLocalRuntime,
   useRemoteThreadListRuntime,
@@ -20,6 +22,7 @@ import { ComposerModelSelector } from "./model-selector";
 import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
+import { webSearchToolkit } from "./web-search-tool";
 import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import {
@@ -36,6 +39,9 @@ import {
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
+
+/** Tool renderers; the model-facing tool definitions arrive with work mode. */
+const auiConfig = AuiConfig({ tools: Tools({ toolkit: webSearchToolkit }) });
 
 /** Per-session runtime; the assistant-ui thread list around it supplies
  * history. */
@@ -159,7 +165,7 @@ function App() {
   }, []);
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
       {view === "preferences" ? (
         <PreferencesPage
           prefs={prefs}
