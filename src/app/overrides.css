@@ -52,5 +52,4 @@ body {
 [data-slot="aui_app-toolbar-title"] {
   user-select: none;
   -webkit-user-select: none;
-  cursor: text;
 }
