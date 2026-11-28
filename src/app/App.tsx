@@ -36,11 +36,12 @@ import {
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
 
-/** Per-thread runtime; the remote thread list around it supplies history. */
+/** Per-session runtime; the assistant-ui thread list around it supplies
+ * history. */
 const useMockRuntime = () => useLocalRuntime(mockModel, runtimeOptions);
 
-/** Current thread title beside the sidebar toggle; double-click to rename. */
-const ThreadTitle = () => {
+/** Current session title beside the sidebar toggle; double-click to rename. */
+const SessionTitle = () => {
   const { t } = useTranslation();
   const title = useAuiState((s) => s.threadListItem.title);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -97,9 +98,9 @@ function ChatShell({
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
-          <ThreadTitle />
+          <SessionTitle />
         </header>
-        <div data-slot="aui_app-thread" className="min-h-0 flex-1">
+        <div data-slot="aui_app-session" className="min-h-0 flex-1">
           <Thread
             components={{
               ComposerExtra: ComposerModelSelector,
@@ -113,7 +114,7 @@ function ChatShell({
 }
 
 /** App shell: prefs above everything so both views share them; the runtime
- * stays mounted across the view swap so threads survive it. Conversations
+ * stays mounted across the view swap so sessions survive it. Conversations
  * persist per agent in the user's YAML file; the last active one reopens. */
 function App() {
   const agentId = useSyncExternalStore(
@@ -123,20 +124,20 @@ function App() {
   const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
   const [active, setActive] = useState(() => ({
     agentId,
-    threadId: readActiveSessionId(agentId),
+    sessionId: readActiveSessionId(agentId),
   }));
   if (active.agentId !== agentId)
-    setActive({ agentId, threadId: readActiveSessionId(agentId) });
+    setActive({ agentId, sessionId: readActiveSessionId(agentId) });
   // A hand-edited file may drop the stored session; fall back to a new one.
-  const threadId = readSessions(agentId).some((s) => s.id === active.threadId)
-    ? active.threadId
+  const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
+    ? active.sessionId
     : undefined;
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useMockRuntime,
     adapter,
-    threadId,
+    threadId: sessionId,
     onThreadIdChange: (id) => {
-      setActive({ agentId, threadId: id });
+      setActive({ agentId, sessionId: id });
       writeActiveSessionId(agentId, id);
     },
   });

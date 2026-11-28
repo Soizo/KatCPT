@@ -41,6 +41,6 @@ survive restarts exactly like chat ones.
 Attachments become files inside the session folder (`attachments/`) with the
 transcript referencing names instead of embedding bytes. Multiple profiles
 get a picker and per-profile stores. Backups grow an import path to match the
-export, and thread search arrives once there are enough sessions to search.
+export, and session search arrives once there are enough sessions to search.
 Nothing here is scheduled; each item enters the current phase only when the
 user asks for it.

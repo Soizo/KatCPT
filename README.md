@@ -4,7 +4,7 @@ A desktop AI chat app built on assistant-ui and Tauri. Early stage: the
 interface is real, the model is mocked.
 
 KatCPT is being built into a complete AI chat product. What works today is the interface:
-a thread list sidebar, a message thread with streaming replies, and a composer that accepts
+a session list sidebar, a conversation with streaming replies, and a composer that accepts
 file attachments. Components come from the official
 [assistant-ui](https://www.assistant-ui.com/) registry in its **Luma** style; the
 visual system is recorded in [DESIGN.md](DESIGN.md), and project behavior

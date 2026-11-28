@@ -13,7 +13,7 @@ import type { Locale } from "./i18n";
 import { DEFAULT_PREFS, seed } from "./defaults";
 
 export type Prefs = {
-  /** Open the chat with the thread list hidden. */
+  /** Open the chat with the session list hidden. */
   sidebarCollapsed: boolean;
   /** Theme override; "system" follows the OS. */
   theme: "system" | "light" | "dark";
@@ -48,7 +48,7 @@ export type SessionMeta = {
 export type Agent = {
   id: string;
   name: string;
-  /** Reopened on launch; cleared when the user starts a fresh thread. */
+  /** Reopened on launch; cleared when the user starts a fresh session. */
   activeSessionId?: string;
 };
 
@@ -382,7 +382,7 @@ export const writeAgents = (state: AgentState) => {
 const findAgent = (data: UserData, agentId: string): Agent | undefined =>
   activeProfile(data).agents.find((a) => a.id === agentId);
 
-/** One agent's sessions, newest activity first; the thread list reads this
+/** One agent's sessions, newest activity first; the session list reads this
  * and every conversation write lands in its own folder. */
 export const readSessions = (agentId: string): SessionMeta[] =>
   [...sessions.values()]

@@ -65,7 +65,7 @@ Registry files are never restyled by hand. Project looks live in
 - Selected text inverts the theme tokens (`::selection` uses `foreground` as
   background and `background` as text): black-on-white in light mode,
   white-on-black in dark mode.
-- The inline thread rename input reads as ghost text — transparent fill,
+- The inline session rename input reads as ghost text — transparent fill,
   border, and ring — and fills the width of the title or list row it replaces,
   so the text keeps the same room and position; a placeholder carries the
   fallback name.
@@ -83,5 +83,5 @@ pressables. Every animation carries a `motion-reduce` fallback.
 
 Every structural node carries `data-slot="aui_<component>-<part>"` (app layer:
 `aui_app-*`), so any element can be named and found in DevTools. Semantic tags
-where natural: the toolbar and settings header are `<header>`, the thread list
+where natural: the toolbar and settings header are `<header>`, the session list
 is `<nav>`, the chat pane is `<main>`.
