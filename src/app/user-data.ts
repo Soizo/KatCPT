@@ -74,8 +74,15 @@ const FORMATTED_FILE = "formatted.json";
 let cache: UserData = seed();
 /** Session metadata index, scanned from the folders at startup and reload. */
 let sessions = new Map<string, SessionMeta>();
-/** Replayed transcripts, so a write only appends the events it changed. */
+/** Latest replayed transcripts for reads, plus what actually landed on
+ * disk, so a flush only appends the events the disk is missing. */
 const messageCache = new Map<string, SessionRepository>();
+const persistedMessages = new Map<string, SessionRepository>();
+/** Streaming growth (update-only diffs) coalesces on a trailing timer;
+ * new messages and branch switches flush immediately. */
+const UPDATE_FLUSH_MS = 500;
+const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const flushChains = new Map<string, Promise<void>>();
 
 /** One line of a session transcript: the append-only log format agent CLIs
  * use for session history. `head` marks branch switches explicitly. */
@@ -293,6 +300,9 @@ const loadSessionIndex = async (): Promise<void> => {
 /** Load the YAML file once at startup; seed (or migrate) on first run. */
 export const initUserData = async (): Promise<void> => {
   messageCache.clear();
+  persistedMessages.clear();
+  flushChains.clear();
+  for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
     cache = normalize(migrate() ?? seed());
@@ -347,6 +357,9 @@ export const reloadUserData = async (): Promise<void> => {
   cache = normalize(parsed);
   loadFailed = false;
   messageCache.clear();
+  persistedMessages.clear();
+  flushChains.clear();
+  for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
   await loadSessionIndex();
   emit();
 };
@@ -462,60 +475,142 @@ export const readSessionMessages = async (
   if (!raw) return null;
   const repository = replayMessageLog(raw);
   messageCache.set(id, repository);
+  persistedMessages.set(id, repository);
+  // Compact a log bloated by superseded streaming updates: rewrite the
+  // settled state once, as plain append lines plus the head marker.
+  const lineCount = raw.split("\n").filter((line) => line.trim()).length;
+  if (lineCount > repository.messages.length * 3 + 20) {
+    const contents =
+      repository.messages
+        .map((item) => JSON.stringify({ op: "append", item }))
+        .join("\n") +
+      (repository.headId !== undefined
+        ? `\n${JSON.stringify({ op: "head", id: repository.headId ?? null })}`
+        : "") +
+      "\n";
+    // Awaited so a later append cannot land before the compaction rename.
+    await invoke("save_session_file", {
+      session: id,
+      name: MESSAGES_FILE,
+      contents,
+    }).catch((e) => {
+      console.error("compact messages.jsonl failed", e);
+      setSaveFailed(true);
+    });
+  }
   return repository;
 };
 
-/** Diff against the replayed transcript and append only the changed events,
- * so one settled message never rewrites the session's history. */
-export const writeSessionMessages = async (
-  id: string,
-  repository: SessionRepository,
-): Promise<void> => {
-  const previous = messageCache.get(id) ??
-    (await readSessionMessages(id)) ?? { messages: [] };
+/** Events the disk is missing; `settled` marks new messages or branch
+ * switches, which flush immediately instead of coalescing. */
+const diffLog = (
+  previous: SessionRepository,
+  next: SessionRepository,
+): { lines: string[]; settled: boolean } => {
   const before = new Map(
     previous.messages.map((item) => [item.message.id, item]),
   );
   const lines: string[] = [];
+  let settled = false;
   let lastAppend: string | undefined;
-  for (const item of repository.messages) {
+  for (const item of next.messages) {
     const old = before.get(item.message.id);
     if (!old) {
       lines.push(JSON.stringify({ op: "append", item }));
+      settled = true;
       lastAppend = item.message.id as string;
     } else if (JSON.stringify(old) !== JSON.stringify(item))
       lines.push(JSON.stringify({ op: "update", item }));
   }
   // An append already carries the head; only branch switches need a marker.
   if (
-    (repository.headId ?? null) !== (previous.headId ?? null) &&
-    repository.headId !== lastAppend
-  )
-    lines.push(JSON.stringify({ op: "head", id: repository.headId ?? null }));
-  if (lines.length) {
-    try {
-      await invoke("append_session_file", {
-        session: id,
-        name: MESSAGES_FILE,
-        contents: `${lines.join("\n")}\n`,
-      });
-      setSaveFailed(false);
-    } catch (e) {
-      // Keep the cache truthful: the next write diffs against what actually
-      // landed on disk and retries the missing events.
-      console.error("append messages.jsonl failed", e);
-      setSaveFailed(true);
-      return;
-    }
+    (next.headId ?? null) !== (previous.headId ?? null) &&
+    next.headId !== lastAppend
+  ) {
+    lines.push(JSON.stringify({ op: "head", id: next.headId ?? null }));
+    settled = true;
   }
-  messageCache.set(id, repository);
+  return { lines, settled };
+};
+
+const clearFlushTimer = (id: string) => {
+  const timer = flushTimers.get(id);
+  if (timer) clearTimeout(timer);
+  flushTimers.delete(id);
+};
+
+/** One flush at a time per session, in arrival order. */
+const queueFlush = (id: string): Promise<void> => {
+  const prev = flushChains.get(id) ?? Promise.resolve();
+  const next = prev.then(() => flush(id));
+  flushChains.set(
+    id,
+    next.catch(() => {}),
+  );
+  return next;
+};
+
+const scheduleFlush = (id: string) => {
+  if (flushTimers.has(id)) return;
+  flushTimers.set(
+    id,
+    setTimeout(() => {
+      flushTimers.delete(id);
+      void queueFlush(id);
+    }, UPDATE_FLUSH_MS),
+  );
+};
+
+const flush = async (id: string): Promise<void> => {
+  const repository = messageCache.get(id);
+  if (!repository) return;
+  const previous = persistedMessages.get(id) ?? { messages: [] };
+  const { lines } = diffLog(previous, repository);
+  if (!lines.length) return;
+  try {
+    await invoke("append_session_file", {
+      session: id,
+      name: MESSAGES_FILE,
+      contents: `${lines.join("\n")}\n`,
+    });
+    setSaveFailed(false);
+  } catch (e) {
+    // Keep the disk baseline truthful: the next flush retries the missing
+    // events against what actually landed.
+    console.error("append messages.jsonl failed", e);
+    setSaveFailed(true);
+    return;
+  }
+  persistedMessages.set(id, repository);
   const meta = sessions.get(id);
   if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
   else emit();
 };
 
+/** Diff against what landed on disk and append only the missing events.
+ * Settled messages flush now; streaming growth coalesces briefly. */
+export const writeSessionMessages = async (
+  id: string,
+  repository: SessionRepository,
+): Promise<void> => {
+  const previous = persistedMessages.get(id) ??
+    (await readSessionMessages(id)) ?? { messages: [] };
+  messageCache.set(id, repository);
+  const { lines, settled } = diffLog(previous, repository);
+  if (!lines.length) return;
+  if (settled) {
+    clearFlushTimer(id);
+    await queueFlush(id);
+  } else {
+    scheduleFlush(id);
+  }
+};
+
 export const removeSessionMessages = async (id: string): Promise<void> => {
+  clearFlushTimer(id);
   messageCache.delete(id);
+  persistedMessages.delete(id);
+  flushChains.delete(id);
   try {
     await invoke("remove_session_file", { session: id, name: MESSAGES_FILE });
     setSaveFailed(false);
@@ -559,8 +654,11 @@ export const writeSessionFormatted = async (
 
 /** Delete a whole session folder; the index forgets it immediately. */
 export const removeSession = async (id: string): Promise<void> => {
+  clearFlushTimer(id);
   sessions.delete(id);
   messageCache.delete(id);
+  persistedMessages.delete(id);
+  flushChains.delete(id);
   try {
     await invoke("remove_session", { session: id });
     setSaveFailed(false);

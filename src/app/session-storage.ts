@@ -51,6 +51,21 @@ const toMetadata = (session: SessionMeta): ThreadMetadata => ({
   ...(session.formats?.length ? { formats: session.formats } : {}),
 });
 
+/** Canonical projection so reconciliation can skip unchanged sidecars
+ * regardless of key order in the stored JSON. */
+const metaKey = (m: SessionMeta) =>
+  JSON.stringify([
+    m.id,
+    m.agentId,
+    m.title,
+    m.createdAt,
+    m.updatedAt ?? null,
+    m.status ?? "regular",
+    m.externalId ?? null,
+    m.custom ?? null,
+    m.formats ?? null,
+  ]);
+
 const parseFormattedKey = (key: string): [string, string] | null => {
   try {
     const parsed: unknown = JSON.parse(key.slice(FORMATTED_PREFIX.length));
@@ -101,7 +116,7 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
           if (!keep.has(old.id)) await removeSession(old.id);
         for (const meta of list) {
           const old = readSessionMeta(meta.remoteId);
-          await writeSessionMeta({
+          const next: SessionMeta = {
             id: meta.remoteId,
             agentId,
             title: meta.title ?? old?.title ?? "",
@@ -113,7 +128,10 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
             ...(meta.externalId ? { externalId: meta.externalId } : {}),
             ...(meta.custom ? { custom: meta.custom } : {}),
             ...(meta.formats?.length ? { formats: meta.formats } : {}),
-          });
+          };
+          // One rename touches one sidecar, not every session's.
+          if (old && metaKey(old) === metaKey(next)) continue;
+          await writeSessionMeta(next);
         }
         return;
       }
