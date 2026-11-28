@@ -39,8 +39,6 @@ export type SessionMeta = {
   title: string;
   createdAt: number;
   updatedAt?: number;
-  /** Chat sessions ship today; work sessions join when that mode lands. */
-  mode?: "chat" | "work";
   status?: "regular" | "archived";
   externalId?: string;
   custom?: Record<string, unknown>;

@@ -12,9 +12,9 @@ The store is settled: settings live in one hand-editable `user-data.yaml`
 `messages.jsonl` transcript — the format agent CLIs use regularly for session
 history, chosen because history is machine-written, not settings. Session ids
 are globally unique, sessions belong to an agent, and the single-file era
-migrates into folders on first launch. Chat mode is the only session mode
-today: conversations persist, the last active one reopens, and rename,
-archive, delete and auto-titles all write through the store.
+migrates into folders on first launch. Chat is the only run mode today:
+conversations persist, the last active one reopens, and rename, archive,
+delete and auto-titles all write through the store.
 
 What remains in this phase is the chat itself becoming real: a model adapter
 behind the mock runtime, with provider credentials joining the profile as
@@ -24,14 +24,15 @@ only receives fixes.
 
 ## Next: work mode
 
-Sessions gain a second mode. The metadata already reserves `mode: "chat" |
-"work"`, so work sessions land in the same folders and transcripts without a
-storage migration. Work mode is task-oriented rather than conversational:
-longer-running agent work with tools and progress a user can leave and return
-to, and a mode switch in the shell that decides which kind of session a new
-thread starts. Its UI reuses the registry elements and the Luma system; its
-runtime reuses the same persistence path, so a work session survives restarts
-exactly like a chat one.
+Sessions gain a second way of running, not a second kind of session: mode is
+not fixed per session, so one conversation can mix chat turns and work turns.
+A toggle in the composer decides how the next run executes, and the per-run
+config each transcript entry already carries is where the mode rides along —
+no storage migration, no session-level mode field. Work mode is task-oriented
+rather than conversational: longer-running agent work with tools and progress
+a user can leave and return to. Its UI reuses the registry elements and the
+Luma system; its runtime reuses the same persistence path, so work turns
+survive restarts exactly like chat ones.
 
 ## Later
 
