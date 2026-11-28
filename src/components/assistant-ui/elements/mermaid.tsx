@@ -12,6 +12,23 @@ const loadMermaid = () => {
 
 let renderSeq = 0;
 
+/** The shell toggles `.dark` on <html>; follow it so a diagram re-renders
+ * when the theme changes instead of keeping the colors it was born with. */
+const useIsDark = () => {
+  const [dark, setDark] = useState(() =>
+    document.documentElement.classList.contains("dark"),
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() =>
+      setDark(root.classList.contains("dark")),
+    );
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return dark;
+};
+
 /** Renders ```mermaid fences as diagrams. While the fence is still streaming
  * (or the syntax is invalid) it falls back to the regular code block, so a
  * half-written diagram never flashes an error. */
@@ -22,6 +39,7 @@ export const MermaidDiagram: FC<SyntaxHighlighterProps> = ({
 }) => {
   const [svg, setSvg] = useState<string | null>(null);
   const [id] = useState(() => `aui-mermaid-${++renderSeq}`);
+  const dark = useIsDark();
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +48,6 @@ export const MermaidDiagram: FC<SyntaxHighlighterProps> = ({
     const timer = setTimeout(async () => {
       try {
         const mermaid = await loadMermaid();
-        const dark = document.documentElement.classList.contains("dark");
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
@@ -49,7 +66,7 @@ export const MermaidDiagram: FC<SyntaxHighlighterProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [code, id]);
+  }, [code, id, dark]);
 
   if (!svg) {
     return (
