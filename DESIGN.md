@@ -56,23 +56,13 @@ fallback message.
 ## Window chrome
 
 The window is one clipped surface: `html, body` never scroll or rubber-band.
-The macOS traffic lights are the real native buttons (`titleBarStyle:
-"Overlay"`, `hiddenTitle`, `trafficLightPosition` in `tauri.conf.json`), never
-redrawn in DOM. An empty reserved slot (`TrafficLightRegion`) makes room for
-them before the first control of whichever header owns the top-left: the agent
-selector with the sidebar shown, the sidebar trigger with it hidden, the back
-button in preferences. The slot width and the header row gaps are user-tunable
-knobs, not layout constants to re-derive.
-
-Every top strip drags the window (`data-tauri-drag-region="deep"`); buttons,
-inputs and links are skipped automatically, and the rename title is exempted
-explicitly so double-click rename keeps working.
-
-All top strips — `sidebar-header`, `aui_app-toolbar`, `aui_preferences-header`
-— share one height, `--aui-header-height` (3.25rem) in `overrides.css`, with
-controls vertically centered. The traffic-light position is tuned to that
-band. Height lives in the token only: never set per-component header heights,
-and never let one strip drift from the others.
+The macOS traffic lights are the real native buttons (Tauri overlay title
+bar), never redrawn in DOM; an empty reserved slot makes room for them
+before the first control of whichever header owns the top-left. Every top
+strip drags the window (interactive controls and the rename title are
+exempt) and shares one height token, `--aui-header-height` in
+`overrides.css`, with the traffic-light position tuned to that band.
+Exact pixel values live in the code and config, not in this file.
 
 ## Copy
 

@@ -11,7 +11,7 @@ body {
 
 /* Every top strip — session list header, app toolbar, preferences header —
    shares one height so the chrome reads as a single band and the native
-   traffic lights stay centered (tauri.conf trafficLightPosition y=27).
+   traffic lights stay centered (tauri.conf trafficLightPosition y=28).
    Single source of truth: change the token, not the components. */
 :root {
   --aui-header-height: 3.25rem;
