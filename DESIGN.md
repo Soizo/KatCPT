@@ -34,7 +34,7 @@ uppercase variant of the same mono face.
 
 Dark mode is class-based (`.dark`). The inline script in `index.html` owns the
 class toggle: it follows the OS until the app announces a pinned light or dark
-chosen in the settings Theme tabs through a `katcpt:theme` event, so the toggle
+chosen in the preferences Theme tabs through a `katcpt:theme` event, so the toggle
 logic lives in one place. `main.tsx` dispatches that event with the stored
 theme before the first render; the script itself reads no storage.
 `color-scheme` is declared per theme so Shiki's `light-dark()` code colors
@@ -42,12 +42,12 @@ switch with it.
 
 ## Page composition
 
-The chat shell is the registry sidebar plus `Thread`. The settings view composes
+The chat shell is the registry sidebar plus `Thread`. The preferences view composes
 official shadcn Luma parts only: a static `Sidebar` (`collapsible="none"`) as the
 left option list, its `SidebarGroupLabel` as the small group dividers (mono
 token), and `SidebarInset` holding `Item` rows (`variant="outline"`) with the
 shadcn `Switch` and the assistant-ui `Tabs` theme picker in `ItemActions`.
-The app is a single page: the settings view swaps in over the chat in place
+The app is a single page: the preferences view swaps in over the chat in place
 (no routes); only the left-nav selection is local state.
 
 ## Copy
@@ -83,5 +83,5 @@ pressables. Every animation carries a `motion-reduce` fallback.
 
 Every structural node carries `data-slot="aui_<component>-<part>"` (app layer:
 `aui_app-*`), so any element can be named and found in DevTools. Semantic tags
-where natural: the toolbar and settings header are `<header>`, the session list
+where natural: the toolbar and preferences header are `<header>`, the session list
 is `<nav>`, the chat pane is `<main>`.

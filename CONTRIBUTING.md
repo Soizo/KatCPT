@@ -14,14 +14,14 @@ Requires a Rust toolchain; see the [Tauri prerequisites](https://tauri.app/start
 ```text
 src/
   app/            our code
-    App.tsx       app shell: chat and settings views swap in place
+    App.tsx       app shell: chat and preferences views swap in place
     runtime.ts    mock model + attachment adapters
     defaults.ts   software seeds: default prefs and the agent catalog
     user-data.ts  the user's store: profiles, agents, prefs, session folders
     session-storage.ts  thread-list adapter backed by the session folders
     i18n.ts       i18next setup and locale resources (English only today)
     agent-selector.tsx   sidebar agent picker
-    settings-page.tsx    settings view, swaps in over the chat
+    preferences-page.tsx    preferences view, swaps in over the chat
     overrides.css project looks, layered over the registry css
   components/
     assistant-ui/ assistant-ui registry components
@@ -40,20 +40,21 @@ src-tauri/        desktop shell (Rust)
 ## User data vs the app body
 
 Everything the person owns is user data, hierarchical: user profiles contain
-agents, agents own sessions, and settings live on the profile. Credentials
+agents, agents own sessions, and preferences live on the profile. Credentials
 will join the profile when they land. The store is user-editable YAML under
 the app data directory: `user-data.yaml` holds profiles, prefs and the agent
 catalog, and each session owns a folder `sessions/<id>/` with `session.json`
-(metadata) and `messages.jsonl` (the conversation). History is not settings,
+(metadata) and `messages.jsonl` (the conversation). History is not preferences,
 so it follows the format agent CLIs use regularly: an append-only JSONL
 transcript, one event per line, where a settled message appends instead of
 rewriting and a crash-torn tail line is skipped on read. Session ids are
 globally unique — the folder name is the id — so one conversation never
 rewrites another's file or the main document. The Rust commands in
 `src-tauri/src/lib.rs` only move bytes, while `src/app/user-data.ts` parses
-(with the `yaml` package for settings), validates, caches and writes;
+(with the `yaml` package for preferences), validates, caches and writes;
 `src/app/session-storage.ts` maps assistant-ui's thread-list adapter onto
-those folders. Settings → Data shows the main file path, reveals it in the
+those folders. The sidebar's Settings button (registry copy) opens Preferences;
+its Data section shows the main file path, reveals it in the
 file manager, reloads after external edits, and exports a single-file backup
 with the sessions folded back in. The software side owns only the seeds in
 `src/app/defaults.ts` (default prefs and the starting agent catalog) — once

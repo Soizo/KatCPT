@@ -19,7 +19,7 @@ import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { mockModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
-import { SettingsPage } from "./settings-page";
+import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import {
   readActiveSessionId,
@@ -62,14 +62,14 @@ const SessionTitle = () => {
   );
 };
 
-/** The whole app is one page: the chat view and the settings view swap in
+/** The whole app is one page: the chat view and the preferences view swap in
  * place, no routes. Components come from the registry. */
 function ChatShell({
   prefs,
-  onSettings,
+  onPreferences,
 }: {
   prefs: Prefs;
-  onSettings: () => void;
+  onPreferences: () => void;
 }) {
   return (
     <SidebarProvider
@@ -88,7 +88,7 @@ function ChatShell({
             </div>
           </div>
         }
-        onSettings={onSettings}
+        onSettings={onPreferences}
       />
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
@@ -142,7 +142,7 @@ function App() {
     },
   });
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
-  const [view, setView] = useState<"chat" | "settings">("chat");
+  const [view, setView] = useState<"chat" | "preferences">("chat");
 
   useEffect(() => {
     writePrefs(prefs);
@@ -154,14 +154,14 @@ function App() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      {view === "settings" ? (
-        <SettingsPage
+      {view === "preferences" ? (
+        <PreferencesPage
           prefs={prefs}
           onPrefsChange={setPrefs}
           onBack={() => setView("chat")}
         />
       ) : (
-        <ChatShell prefs={prefs} onSettings={() => setView("settings")} />
+        <ChatShell prefs={prefs} onPreferences={() => setView("preferences")} />
       )}
     </AssistantRuntimeProvider>
   );

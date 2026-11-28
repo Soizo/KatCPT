@@ -1,7 +1,8 @@
 /** The user's own store, hierarchical: user profiles contain agents, agents
- * own sessions, settings live on the profile and credentials will join it
- * when they land. Settings are user-editable YAML (`user-data.yaml`); session
- * history is not settings, so each session owns a machine-written folder
+ * own sessions, preferences live on the profile and credentials will join it
+ * when they land. Preferences are user-editable YAML (`user-data.yaml`);
+ * session history is not preferences, so each session owns a machine-written
+ * folder
  * (`sessions/<id>/session.json` + `messages.jsonl`), ids globally unique. The
  * Rust side (src-tauri) only moves bytes; this module parses, validates and
  * caches it. Software seeds live in defaults.ts. The app body keeps no user

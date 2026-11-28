@@ -6,11 +6,11 @@ waits its turn here instead of leaking into the code early.
 
 ## Now: user data and chat mode
 
-The store is settled: settings live in one hand-editable `user-data.yaml`
+The store is settled: preferences live in one hand-editable `user-data.yaml`
 (profiles, prefs, agent catalog), and every session owns a folder
 `sessions/<id>/` with a `session.json` sidecar and an append-only
 `messages.jsonl` transcript — the format agent CLIs use regularly for session
-history, chosen because history is machine-written, not settings. Session ids
+history, chosen because history is machine-written, not preferences. Session ids
 are globally unique, sessions belong to an agent, and the single-file era
 migrates into folders on first launch. Chat is the only run mode today:
 conversations persist, the last active one reopens, and rename, archive,

@@ -14,10 +14,11 @@ The model behind it is still a local mock that echoes your message back, so the 
 interface can be exercised without a backend or an API key.
 
 User data lives under the app data directory
-(`~/Library/Application Support/com.katcpt.app/` on macOS): settings, profiles
+(`~/Library/Application Support/com.katcpt.app/` on macOS): preferences, profiles
 and the agent catalog in one editable `user-data.yaml`, and each session in
 its own folder `sessions/<id>/` with a metadata sidecar and an append-only
-transcript. Settings → Data shows the path, reveals the file, and reloads it
+transcript. The sidebar's Settings button opens Preferences; its Data section
+shows the path, reveals the file, and reloads it
 after you edit it.
 
 The folder is named `KatCPT` and the npm package is `katcpt`, because npm package names

@@ -56,25 +56,25 @@ const NAV: {
   items: { id: SectionId; labelKey: string }[];
 }[] = [
   {
-    groupKey: "settings.group.preferences",
+    groupKey: "preferences.group.general",
     items: [
-      { id: "appearance", labelKey: "settings.item.appearance" },
-      { id: "sidebar", labelKey: "settings.item.sidebar" },
-      { id: "language", labelKey: "settings.item.language" },
-      { id: "data", labelKey: "settings.item.data" },
+      { id: "appearance", labelKey: "preferences.item.appearance" },
+      { id: "sidebar", labelKey: "preferences.item.sidebar" },
+      { id: "language", labelKey: "preferences.item.language" },
+      { id: "data", labelKey: "preferences.item.data" },
     ],
   },
   {
-    groupKey: "settings.group.about",
-    items: [{ id: "about", labelKey: "settings.item.about" }],
+    groupKey: "preferences.group.about",
+    items: [{ id: "about", labelKey: "preferences.item.about" }],
   },
 ];
 
 const sectionKey = (id: SectionId) =>
   NAV.flatMap((group) => group.items).find((item) => item.id === id)!.labelKey;
 
-/** Standalone settings view: official sidebar nav left, item rows right. */
-export function SettingsPage({
+/** Standalone preferences view: official sidebar nav left, item rows right. */
+export function PreferencesPage({
   prefs,
   onPrefsChange,
   onBack,
@@ -121,17 +121,17 @@ export function SettingsPage({
 
   return (
     <SidebarProvider
-      data-slot="aui_settings-page"
+      data-slot="aui_preferences-page"
       className="h-dvh min-h-0"
       style={{ "--sidebar-width": "14rem" } as CSSProperties}
     >
       <Sidebar
         collapsible="none"
         className="border-r"
-        data-slot="aui_settings-nav"
+        data-slot="aui_preferences-nav"
       >
         <SidebarHeader
-          data-slot="aui_settings-header"
+          data-slot="aui_preferences-header"
           data-tauri-drag-region="deep"
           className="flex-row items-center gap-0"
         >
@@ -140,13 +140,13 @@ export function SettingsPage({
             variant="ghost"
             size="icon-sm"
             onClick={onBack}
-            aria-label={t("settings.back")}
-            data-slot="aui_settings-back"
+            aria-label={t("preferences.back")}
+            data-slot="aui_preferences-back"
             className="text-muted-foreground"
           >
             <ArrowLeft />
           </Button>
-          <span className="text-sm font-medium">{t("settings.title")}</span>
+          <span className="text-sm font-medium">{t("preferences.title")}</span>
         </SidebarHeader>
         <SidebarContent>
           {NAV.map((group) => (
@@ -161,7 +161,7 @@ export function SettingsPage({
                       <SidebarMenuButton
                         isActive={section === item.id}
                         onClick={() => setSection(item.id)}
-                        data-slot={`aui_settings-nav-${item.id}`}
+                        data-slot={`aui_preferences-nav-${item.id}`}
                       >
                         {t(item.labelKey)}
                       </SidebarMenuButton>
@@ -173,9 +173,12 @@ export function SettingsPage({
           ))}
         </SidebarContent>
       </Sidebar>
-      <SidebarInset data-slot="aui_settings-detail" className="overflow-y-auto">
+      <SidebarInset
+        data-slot="aui_preferences-detail"
+        className="overflow-y-auto"
+      >
         <div
-          data-slot="aui_settings-section"
+          data-slot="aui_preferences-section"
           className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 py-8"
         >
           <h2 className="text-sm font-medium">{t(sectionKey(section))}</h2>
@@ -183,7 +186,7 @@ export function SettingsPage({
             <ItemGroup>
               <Item variant="outline">
                 <ItemContent>
-                  <ItemTitle>{t("settings.theme")}</ItemTitle>
+                  <ItemTitle>{t("preferences.theme")}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   <Tabs
@@ -194,17 +197,17 @@ export function SettingsPage({
                         theme: value as Prefs["theme"],
                       })
                     }
-                    data-slot="aui_settings-theme"
+                    data-slot="aui_preferences-theme"
                   >
                     <TabsList>
                       <TabsTrigger value="system">
-                        {t("settings.theme.system")}
+                        {t("preferences.theme.system")}
                       </TabsTrigger>
                       <TabsTrigger value="light">
-                        {t("settings.theme.light")}
+                        {t("preferences.theme.light")}
                       </TabsTrigger>
                       <TabsTrigger value="dark">
-                        {t("settings.theme.dark")}
+                        {t("preferences.theme.dark")}
                       </TabsTrigger>
                     </TabsList>
                   </Tabs>
@@ -216,7 +219,7 @@ export function SettingsPage({
             <ItemGroup>
               <Item variant="outline">
                 <ItemContent>
-                  <ItemTitle>{t("settings.startCollapsed")}</ItemTitle>
+                  <ItemTitle>{t("preferences.startCollapsed")}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   <Switch
@@ -224,8 +227,8 @@ export function SettingsPage({
                     onCheckedChange={(value) =>
                       onPrefsChange({ ...prefs, sidebarCollapsed: value })
                     }
-                    aria-label={t("settings.startCollapsed")}
-                    data-slot="aui_settings-switch"
+                    aria-label={t("preferences.startCollapsed")}
+                    data-slot="aui_preferences-switch"
                   />
                 </ItemActions>
               </Item>
@@ -235,7 +238,7 @@ export function SettingsPage({
             <ItemGroup>
               <Item variant="outline">
                 <ItemContent>
-                  <ItemTitle>{t("settings.language")}</ItemTitle>
+                  <ItemTitle>{t("preferences.language")}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   <DropdownMenu>
@@ -244,7 +247,7 @@ export function SettingsPage({
                         <Button
                           variant="ghost"
                           size="sm"
-                          data-slot="aui_settings-language-trigger"
+                          data-slot="aui_preferences-language-trigger"
                         />
                       }
                     >
@@ -280,13 +283,13 @@ export function SettingsPage({
             <ItemGroup>
               <Item variant="outline">
                 <ItemContent>
-                  <ItemTitle>{t("settings.data.title")}</ItemTitle>
+                  <ItemTitle>{t("preferences.data.title")}</ItemTitle>
                   <ItemDescription
                     className={dataError ? "text-destructive" : undefined}
                   >
                     {dataError
-                      ? t("settings.data.invalid")
-                      : t("settings.data.description")}
+                      ? t("preferences.data.invalid")
+                      : t("preferences.data.description")}
                   </ItemDescription>
                   {path && (
                     <span
@@ -294,7 +297,7 @@ export function SettingsPage({
                         mono,
                         "text-muted-foreground break-all text-xs",
                       )}
-                      data-slot="aui_settings-data-path"
+                      data-slot="aui_preferences-data-path"
                     >
                       {path}
                     </span>
@@ -305,25 +308,25 @@ export function SettingsPage({
                     variant="ghost"
                     size="sm"
                     onClick={() => void revealUserData()}
-                    data-slot="aui_settings-reveal"
+                    data-slot="aui_preferences-reveal"
                   >
-                    {t("settings.data.reveal")}
+                    {t("preferences.data.reveal")}
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => void handleReload()}
-                    data-slot="aui_settings-reload"
+                    data-slot="aui_preferences-reload"
                   >
-                    {t("settings.data.reload")}
+                    {t("preferences.data.reload")}
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => void handleExport()}
-                    data-slot="aui_settings-export"
+                    data-slot="aui_preferences-export"
                   >
-                    {t("settings.data.export")}
+                    {t("preferences.data.export")}
                   </Button>
                 </ItemActions>
               </Item>
@@ -337,7 +340,7 @@ export function SettingsPage({
                 </ItemContent>
                 <ItemActions>
                   <span className={cn(mono, "text-muted-foreground")}>
-                    {t("settings.demo")}
+                    {t("preferences.demo")}
                   </span>
                 </ItemActions>
               </Item>
