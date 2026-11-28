@@ -29,9 +29,15 @@ import {
 
 export function AgentSection() {
   const { t } = useTranslation();
-  const { agents, activeAgentId } = useSyncExternalStore(
+  // Select stable slices: readAgents builds a fresh object each call, which
+  // useSyncExternalStore would loop on.
+  const agents = useSyncExternalStore(
     subscribeUserData,
-    readAgents,
+    () => readAgents().agents,
+  );
+  const activeAgentId = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().activeAgentId,
   );
   const [newName, setNewName] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
