@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
@@ -14,15 +14,22 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
-import { readAgents, writeAgents } from "./user-data";
+import { readAgents, subscribeUserData, writeAgents } from "./user-data";
 
-/** Sidebar header agent picker: plain-text trigger and menu, stock dropdown-menu. */
+/** Sidebar header agent picker: plain-text trigger and menu, stock
+ * dropdown-menu. Reads the store directly so external reloads and writes
+ * from elsewhere show up without a private copy going stale. */
 export function AgentSelector() {
   const { t } = useTranslation();
-  const [agents, setAgents] = useState(readAgents);
-  const agent =
-    agents.agents.find((a) => a.id === agents.activeAgentId) ??
-    agents.agents[0];
+  const agents = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().agents,
+  );
+  const activeAgentId = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().activeAgentId,
+  );
+  const agent = agents.find((a) => a.id === activeAgentId) ?? agents[0];
 
   return (
     <SidebarMenu>
@@ -52,15 +59,13 @@ export function AgentSelector() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup
-              value={agents.activeAgentId}
-              onValueChange={(value) => {
-                const next = { ...agents, activeAgentId: value as string };
-                setAgents(next);
-                writeAgents(next);
-              }}
+              value={activeAgentId}
+              onValueChange={(value) =>
+                writeAgents({ agents, activeAgentId: value })
+              }
             >
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
-              {agents.agents.map((a) => (
+              {agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
                   {a.name}
                 </DropdownMenuRadioItem>

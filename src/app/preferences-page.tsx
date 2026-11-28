@@ -45,7 +45,6 @@ import { LOCALES } from "./i18n";
 import { TrafficLightRegion } from "./traffic-lights";
 import {
   exportUserData,
-  readPrefs,
   reloadUserData,
   revealUserData,
   subscribeUserData,
@@ -106,9 +105,7 @@ export function PreferencesPage({
 
   /** Re-read the file the user may have edited; store flags drive the UI. */
   const handleReload = () => {
-    void reloadUserData()
-      .then(() => onPrefsChange(readPrefs()))
-      .catch(() => {});
+    void reloadUserData().catch(() => {});
   };
 
   /** Export is a backup copy; the live file stays the source of truth. */

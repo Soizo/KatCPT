@@ -141,11 +141,10 @@ function App() {
       writeActiveSessionId(agentId, id);
     },
   });
-  const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
   const [view, setView] = useState<"chat" | "preferences">("chat");
 
   useEffect(() => {
-    writePrefs(prefs);
     i18n.changeLanguage(prefs.language);
     document.documentElement.lang = prefs.language;
     window.dispatchEvent(
@@ -158,7 +157,7 @@ function App() {
       {view === "preferences" ? (
         <PreferencesPage
           prefs={prefs}
-          onPrefsChange={setPrefs}
+          onPrefsChange={writePrefs}
           onBack={() => setView("chat")}
         />
       ) : (
