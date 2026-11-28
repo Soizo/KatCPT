@@ -177,38 +177,6 @@ export const subscribeUserData = (listener: () => void) => {
 };
 const emit = () => listeners.forEach((listener) => listener());
 
-/** One-time lift of the web version's localStorage keys into the file. */
-const migrate = (): UserData | null => {
-  try {
-    const whole = JSON.parse(
-      localStorage.getItem("katcpt:user") ?? "null",
-    ) as UserData | null;
-    if (isValid(whole)) {
-      localStorage.removeItem("katcpt:user");
-      return whole;
-    }
-    const prefs = JSON.parse(
-      localStorage.getItem("katcpt:prefs") ?? "null",
-    ) as Partial<Prefs> | null;
-    const agents = JSON.parse(
-      localStorage.getItem("katcpt:agents") ?? "null",
-    ) as { catalog: Agent[]; selectedId: string } | null;
-    if (!prefs && !agents) return null;
-    const data = seed();
-    const profile = data.profiles[0];
-    if (prefs) profile.prefs = { ...profile.prefs, ...prefs };
-    if (agents?.catalog?.length) {
-      profile.agents = agents.catalog.map((a) => ({ id: a.id, name: a.name }));
-      profile.activeAgentId = agents.selectedId;
-    }
-    localStorage.removeItem("katcpt:prefs");
-    localStorage.removeItem("katcpt:agents");
-    return data;
-  } catch {
-    return null;
-  }
-};
-
 /** Single-file era embedded sessions move into their own folders; the first
  * folder wins an id so session ids stay globally unique. */
 const migrateSessions = async (data: UserData): Promise<boolean> => {
@@ -305,7 +273,7 @@ export const initUserData = async (): Promise<void> => {
   for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
-    cache = normalize(migrate() ?? seed());
+    cache = normalize(seed());
     persist();
   } else {
     let parsed: UserData | null = null;

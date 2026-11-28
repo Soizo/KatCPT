@@ -58,10 +58,10 @@ file manager, reloads after external edits, and exports a single-file backup
 with the sessions folded back in. The software side owns only the seeds in
 `src/app/defaults.ts` (default prefs and the starting agent catalog) — once
 seeded, the stored copy is the user's. The app body (registry components and
-the shell) holds no user state of its own; localStorage is touched only inside
-`user-data.ts`, once, to lift the old web version's keys into the file. A new
-kind of user data gets a slot in that module, not a storage call somewhere
-else. Credentials and other sensitive values are never plaintext on disk: the
+the shell) holds no user state of its own, and the app never touches
+localStorage. A new kind of user data gets a slot in that module, not a
+storage call somewhere else. Credentials and other sensitive
+values are never plaintext on disk: the
 document holds references only and the secrets themselves belong to the OS
 keychain, as scheduled in [ROADMAP.md](ROADMAP.md).
 

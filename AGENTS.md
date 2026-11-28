@@ -24,8 +24,7 @@ ids globally unique. All reads and writes go through
 Credentials and other sensitive values are never plaintext on disk: the YAML
 and transcripts hold references only, the secrets themselves belong to the OS
 keychain when they land.
-Never touch localStorage elsewhere; `user-data.ts` reads it once to migrate the
-old web version's keys into the file.
+Never touch localStorage.
 
 ## Reuse before writing
 
