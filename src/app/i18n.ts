@@ -103,6 +103,7 @@ const en = {
   "agent.current": "Current agent",
   "agent.name": "Name",
   "agent.id": "Id",
+  "agent.defaultModel": "Default model",
   "agent.prompt": "System prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.manage": "Agents",

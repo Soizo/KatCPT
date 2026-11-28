@@ -5,7 +5,7 @@
  * stock alert-dialog stating the sessions and bytes about to be lost;
  * the last agent cannot be removed. Official Luma parts throughout. */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DndContext,
@@ -49,8 +49,11 @@ import {
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { buildModelGroups, ModelPicker } from "./model-selector";
+import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
   readAgents,
+  readProviders,
   readSessions,
   removeSession,
   renameAgentId,
@@ -165,6 +168,12 @@ export function AgentSection() {
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+  const providers = useSyncExternalStore(subscribeUserData, readProviders);
+  const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
+  const groups = useMemo(
+    () => buildModelGroups(providers, catalog, t),
+    [providers, catalog, t],
+  );
 
   const sensors = useSensors(
     // A small distance keeps plain clicks selecting, not dragging.
@@ -281,6 +290,35 @@ export function AgentSection() {
               className={cn(mono, "w-48 text-xs")}
               aria-label={t("agent.id")}
               data-slot="aui_agent-id"
+            />
+          </ItemHeader>
+          <ItemHeader>
+            <ItemTitle>{t("agent.defaultModel")}</ItemTitle>
+            <ModelPicker
+              groups={groups}
+              value={current.defaultModel?.value}
+              effort={current.defaultModel?.effort}
+              onValueChange={(value) =>
+                updateAgent(current.id, {
+                  defaultModel: {
+                    value,
+                    ...(current.defaultModel?.effort
+                      ? { effort: current.defaultModel.effort }
+                      : {}),
+                  },
+                })
+              }
+              onEffortChange={(effort) =>
+                updateAgent(current.id, {
+                  defaultModel: {
+                    value:
+                      current.defaultModel?.value ??
+                      groups.flatMap((g) => g.models)[0]?.id ??
+                      "",
+                    effort,
+                  },
+                })
+              }
             />
           </ItemHeader>
         </Item>

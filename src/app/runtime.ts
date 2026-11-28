@@ -20,6 +20,7 @@ import {
   getProviderKey,
   readAgents,
   readProviders,
+  rememberSessionModel,
   type Provider,
 } from "./user-data";
 
@@ -254,6 +255,17 @@ export const chatModel: ChatModelAdapter = {
       | { providerId?: string; modelId?: string; reasoningEffort?: string }
       | undefined;
     const providerId = config?.providerId ?? DEMO.providerId;
+    const pickedModelId =
+      config?.modelId ??
+      (providerId === DEMO.providerId ? DEMO.modelId : undefined);
+    // The session reopens on whatever it last ran, Demo included.
+    if (options.unstable_threadId && pickedModelId)
+      void rememberSessionModel(options.unstable_threadId, {
+        value: `${providerId}/${pickedModelId}`,
+        ...(config?.reasoningEffort
+          ? { effort: config.reasoningEffort }
+          : undefined),
+      });
     if (providerId === DEMO.providerId) {
       yield* demoModel.run(options);
       return;
@@ -261,8 +273,7 @@ export const chatModel: ChatModelAdapter = {
     const provider = readProviders().find((p) => p.id === providerId);
     if (!provider || !provider.enabled)
       throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
-    const modelId =
-      config?.modelId ?? provider.models.find((m) => m.enabled)?.id;
+    const modelId = pickedModelId ?? provider.models.find((m) => m.enabled)?.id;
     if (!modelId)
       throw new Error(i18n.t("runtime.noModel", { provider: provider.name }));
     const key = provider.keyRef

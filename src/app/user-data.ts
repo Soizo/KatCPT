@@ -45,6 +45,14 @@ export type SessionMeta = {
   externalId?: string;
   custom?: Record<string, unknown>;
   formats?: string[];
+  /** The model this session last ran; the picker reopens on it. */
+  model?: ModelSelection;
+};
+
+/** A picker choice: `providerId/modelId` plus the effort level, if any. */
+export type ModelSelection = {
+  value: string;
+  effort?: string;
 };
 
 export type Agent = {
@@ -52,6 +60,8 @@ export type Agent = {
   name: string;
   /** Markdown persona, sent as the system message on every run. */
   systemPrompt?: string;
+  /** What new sessions of this agent start on. */
+  defaultModel?: ModelSelection;
   /** Reopened on launch; cleared when the user starts a fresh session. */
   activeSessionId?: string;
 };
@@ -231,6 +241,14 @@ const isValid = (data: UserData | null): data is UserData =>
 /** Stored trees predate newer slots and may carry hand-edited values; fill
  * defaults and repair dangling references on every read. Pure: never mutate
  * the input, so writeUserData can diff it against cache. */
+const cleanSelection = (value: unknown): ModelSelection | undefined => {
+  const s = value as ModelSelection | undefined;
+  if (!s || typeof s.value !== "string" || !s.value) return undefined;
+  return typeof s.effort === "string"
+    ? { value: s.value, effort: s.effort }
+    : { value: s.value };
+};
+
 const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
   (providers ?? []).map((provider) => {
     const next: Provider = {
@@ -265,6 +283,9 @@ const normalize = (data: UserData): UserData => {
     const agents = profile.agents.map((a) => {
       const next = { ...a };
       if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+      const defaultModel = cleanSelection(next.defaultModel);
+      if (defaultModel) next.defaultModel = defaultModel;
+      else delete next.defaultModel;
       return next;
     });
     return {
@@ -372,6 +393,7 @@ const loadSessionIndex = async (): Promise<void> => {
         sessions.set(id, {
           ...meta,
           title: typeof meta.title === "string" ? meta.title : "",
+          model: cleanSelection(meta.model),
         });
     } catch {
       // Leave the folder untouched so the user can fix it.
@@ -595,6 +617,26 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
     setSaveFailed(true);
   }
   emit();
+};
+
+/** Remember the model a run used; a session that has not materialized yet
+ * does so here, exactly when its first run starts. */
+export const rememberSessionModel = async (
+  id: string,
+  model: ModelSelection,
+): Promise<void> => {
+  const meta = sessions.get(id);
+  await writeSessionMeta(
+    meta
+      ? { ...meta, model }
+      : {
+          id,
+          agentId: activeProfile(readUserData()).activeAgentId,
+          title: "",
+          createdAt: Date.now(),
+          model,
+        },
+  );
 };
 
 export const readSessionMessages = async (

@@ -15,8 +15,10 @@ import {
   readPrefs,
   readProviders,
   readSessionMessages,
+  readSessionMeta,
   readSessions,
   readUserData,
+  rememberSessionModel,
   removeProviderKey,
   renameAgentId,
   setProviderKey,
@@ -347,6 +349,49 @@ describe("agent id rename", () => {
     await initUserData();
     await expect(renameAgentId("kat", "scholar")).rejects.toThrow("taken");
     expect(readAgents().activeAgentId).toBe("kat");
+  });
+});
+
+describe("model memory", () => {
+  beforeEach(() => {
+    sessionIds = ["s1"];
+    sessionFiles.set("s1/session.json", meta("s1"));
+  });
+
+  it("remembers the model on an existing session and materializes new ones", async () => {
+    await initUserData();
+    await rememberSessionModel("s1", {
+      value: "demo/showcase",
+      effort: "high",
+    });
+    expect(readSessionMeta("s1")?.model).toEqual({
+      value: "demo/showcase",
+      effort: "high",
+    });
+    expect(sessionFiles.get("s1/session.json")).toContain("demo/showcase");
+
+    await rememberSessionModel("s2", { value: "deepseek/deepseek-v4-pro" });
+    const created = readSessionMeta("s2");
+    expect(created?.agentId).toBe("kat");
+    expect(created?.model?.value).toBe("deepseek/deepseek-v4-pro");
+    expect(sessionFiles.get("s2/session.json")).toContain("deepseek-v4-pro");
+  });
+
+  it("drops a malformed agent default model on read", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "        defaultModel: 42",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readAgents().agents[0].defaultModel).toBeUndefined();
   });
 });
 
