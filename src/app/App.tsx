@@ -38,6 +38,7 @@ const ThreadTitle = () => {
   return (
     <span
       data-slot="aui_app-toolbar-title"
+      data-tauri-drag-region="false"
       className="min-w-0 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
@@ -62,7 +63,10 @@ function ChatShell({
     >
       <ThreadListSidebar
         header={
-          <div className="flex items-center gap-2">
+          <div
+            data-tauri-drag-region="deep"
+            className="-m-2 flex items-center gap-2 p-2"
+          >
             <TrafficLightRegion />
             <div className="min-w-0 flex-1">
               <AgentSelector />
@@ -74,7 +78,8 @@ function ChatShell({
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
           data-slot="aui_app-toolbar"
-          className="flex items-center gap-2 px-2 pt-2"
+          data-tauri-drag-region="deep"
+          className="flex items-center gap-2 px-2 pt-2 pb-2"
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
