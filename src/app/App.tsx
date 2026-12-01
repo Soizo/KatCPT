@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
+import { openExternal } from "./external-link";
 import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
@@ -164,6 +165,20 @@ function App() {
   // Restore the cached provider catalog once; the picker reads names from it.
   useEffect(() => {
     void loadCatalog().catch(() => {});
+  }, []);
+
+  // The webview CSP blocks navigation, so external links ride the opener.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
+      const href = anchor?.getAttribute("href") ?? "";
+      if (href.startsWith("https://") || href.startsWith("http://")) {
+        event.preventDefault();
+        openExternal(href);
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, []);
 
   return (

@@ -15,6 +15,7 @@ import { take } from "../utils/range";
 export interface WebSearchResult {
   title: string;
   domain: string;
+  url?: string;
 }
 
 export function WebSearch({
@@ -91,23 +92,28 @@ export function WebSearch({
         searching && results.length > 0 && "min-h-[5.75rem]",
       )}
     >
-      {take(results, visibleResults).map((result, index) => (
-        <div
-          // The list is append-only, so the index is stable; domains repeat.
-          key={`${cycle}-${index}`}
-          className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both hover:bg-foreground/[0.03] -mx-2.5 flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 transition-colors duration-300"
-        >
-          <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-medium">
-            {result.domain.charAt(0).toUpperCase()}
-          </span>
-          <span className="text-foreground/90 min-w-0 flex-1 truncate text-[13.5px]">
-            {result.title}
-          </span>
-          <span className={cn(mono, "text-muted-foreground shrink-0")}>
-            {result.domain}
-          </span>
-        </div>
-      ))}
+      {take(results, visibleResults).map((result, index) => {
+        // A source with a URL renders as a link the app opens externally.
+        const Tag = result.url ? "a" : "div";
+        return (
+          <Tag
+            // The list is append-only, so the index is stable; domains repeat.
+            key={`${cycle}-${index}`}
+            {...(result.url ? { href: result.url } : {})}
+            className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both hover:bg-foreground/[0.03] -mx-2.5 flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 transition-colors duration-300"
+          >
+            <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-medium">
+              {result.domain.charAt(0).toUpperCase()}
+            </span>
+            <span className="text-foreground/90 min-w-0 flex-1 truncate text-[13.5px]">
+              {result.title}
+            </span>
+            <span className={cn(mono, "text-muted-foreground shrink-0")}>
+              {result.domain}
+            </span>
+          </Tag>
+        );
+      })}
     </div>
   );
 

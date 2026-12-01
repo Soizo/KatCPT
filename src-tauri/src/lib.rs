@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
 
 const DATA_FILE: &str = "user-data.yaml";
 const SESSIONS_DIR: &str = "sessions";
@@ -94,6 +95,16 @@ fn user_data_path(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn reveal_user_data(app: tauri::AppHandle) -> Result<(), String> {
   tauri_plugin_opener::reveal_item_in_dir(data_path(&app)?).map_err(|e| e.to_string())
+}
+
+/// Open an external link in the system browser; the webview CSP blocks it.
+#[tauri::command]
+fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+  // Only http(s): a custom command bypasses the plugin's own scope guard.
+  if !(url.starts_with("https://") || url.starts_with("http://")) {
+    return Err("unsupported url scheme".to_string());
+  }
+  app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Write an export copy to a path the user picked through the save dialog.
@@ -782,6 +793,7 @@ pub fn run() {
       save_user_data,
       user_data_path,
       reveal_user_data,
+      open_url,
       write_export,
       list_sessions,
       load_session_file,
