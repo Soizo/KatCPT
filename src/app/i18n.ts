@@ -97,6 +97,7 @@ const en = {
   "webSearch.noSources": "No sources found",
   "webSearch.readSources_one": "Read {{count}} source",
   "webSearch.readSources_other": "Read {{count}} sources",
+  "webSearch.failed": "Search failed",
   "search.toggle": "Web search",
   "search.noCli": "Install the OpenCode CLI to enable web search.",
   "search.noInstance": "The OpenCode instance did not start.",

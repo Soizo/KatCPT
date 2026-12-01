@@ -10,10 +10,11 @@ import {
 } from "@/components/assistant-ui/elements/web-search";
 
 type SearchArgs = { query?: string };
-type SearchResult = { results?: WebSearchResult[] };
+type SearchResult = { results?: WebSearchResult[]; error?: string };
 
 /** Renders a `web_search` tool call: the query pill streams in, results land
- * one by one as the provider returns them. UI only today — no search runs. */
+ * one by one as the provider returns them. The call runs in the runtime's
+ * streamText loop on the managed OpenCode instance; this is the renderer. */
 function WebSearchToolUI({
   args,
   result,
@@ -25,8 +26,9 @@ function WebSearchToolUI({
 
   if (status.type === "incomplete") return null;
 
-  // A failed call shows the pill with no sources rather than vanishing.
+  // A failed call shows the pill with a reason rather than vanishing.
   const results = isError ? [] : (result?.results ?? []);
+  const error = isError ? t("webSearch.failed") : undefined;
   return (
     <WebSearch
       query={
@@ -38,12 +40,14 @@ function WebSearchToolUI({
       visibleResults={results.length}
       searching={status.type === "running" || status.type === "requires-action"}
       cycle={0}
+      error={error}
+      title={isError ? result?.error : undefined}
     />
   );
 }
 
-/** Backend entry with only a renderer: the call executes elsewhere (later,
- * a real search provider); nothing is exposed to the model from here.
+/** Backend entry: the call executes in the runtime's streamText loop on the
+ * managed OpenCode instance, and this file is its standalone renderer.
  * Standalone so the results show in the reply, not inside the tool trace. */
 export const webSearchToolkit: Toolkit = {
   web_search: {

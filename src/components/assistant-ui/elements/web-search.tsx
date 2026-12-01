@@ -18,17 +18,25 @@ export function WebSearch({
   visibleResults,
   searching,
   cycle,
+  error,
   className,
   ...props
 }: Omit<
   ComponentProps<"div">,
-  "children" | "query" | "results" | "visibleResults" | "searching" | "cycle"
+  | "children"
+  | "query"
+  | "results"
+  | "visibleResults"
+  | "searching"
+  | "cycle"
+  | "error"
 > & {
   query: string;
   results: readonly WebSearchResult[];
   visibleResults: number;
   searching: boolean;
   cycle: number;
+  error?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -53,10 +61,16 @@ export function WebSearch({
             {t("webSearch.searching")}
           </ShimmerLabel>
         ) : (
-          <span className="fade-in animate-in duration-300">
-            {results.length === 0
-              ? t("webSearch.noSources")
-              : t("webSearch.readSources", { count: results.length })}
+          <span
+            className={cn(
+              "fade-in animate-in duration-300",
+              error && "text-destructive",
+            )}
+          >
+            {error ??
+              (results.length === 0
+                ? t("webSearch.noSources")
+                : t("webSearch.readSources", { count: results.length }))}
           </span>
         )}
       </div>
