@@ -437,6 +437,12 @@ fn opencode_info(port: u16, password: String) -> Result<u16, String> {
   Ok(loopback_request(port, &password, "GET", "/api/info", None)?.0)
 }
 
+/// The provider list doubles as the search-readiness signal.
+#[tauri::command]
+fn opencode_providers(port: u16, password: String) -> Result<(u16, String), String> {
+  loopback_request(port, &password, "GET", "/api/websearch/provider", None)
+}
+
 #[tauri::command]
 fn opencode_search(
   port: u16,
@@ -794,6 +800,7 @@ pub fn run() {
       opencode_start,
       opencode_stop,
       opencode_info,
+      opencode_providers,
       opencode_search,
       set_secret,
       has_secret,

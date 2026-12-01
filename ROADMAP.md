@@ -81,18 +81,20 @@ detected and explained in the UI rather than bundled. The request and
 response shapes are verified against a throwaway instance before the
 bridge is written.
 
-Verified against opencode v2.4.2: `serve` takes a server password through
+Verified against opencode v2.4.3: `serve` takes a server password through
 the environment, and every route wants Basic auth with user `opencode` and
 that password. `POST /api/websearch` needs `{"query", "providerID"}` — the
 provider is not inferred from the config on this route — and answers
 `{data: {providerID, results: [{url, title, content}]}}`, content included
 so the model can read the sources; keyless Exa serves it with no key
-configured. The provider list route only lists keyed providers, so an empty
-list does not mean search is unavailable. Loopback traffic rides a plain
-Rust socket rather than the HTTP plugin: the app process can inherit proxy
-environment from the dev terminal, which routed 127.0.0.1 through a proxy
-and stalled or 502'd instance requests. A dev watcher kill orphans the
-child, so the next start reaps the recorded pid from `opencode-instance.json`.
+configured. The provider list stays empty until providers register, about a
+second after `/api/info` answers, so the app gates instance readiness on the
+list containing its provider, and a search that still hits
+provider-not-found retries once. Loopback traffic rides a plain Rust socket
+rather than the HTTP plugin: the app process can inherit proxy environment
+from the dev terminal, which routed 127.0.0.1 through a proxy and stalled or
+502'd instance requests. A dev watcher kill orphans the child, so the next
+start reaps the recorded pid from `opencode-instance.json`.
 
 ## Next: work mode
 

@@ -4,6 +4,9 @@ import i18n from "./i18n";
 /** The one search provider the managed instance offers; keyless Exa. */
 export const SEARCH_PROVIDER = "exa";
 
+/** The non-200 body a search gets while the registry is still filling. */
+const PROVIDER_NOT_FOUND = "websearch_provider_not_found";
+
 /** The managed instance's whole config: keyless Exa search, and the one
  * headless permission it needs. Work mode grows this file later. */
 const CONFIG = JSON.stringify(
@@ -35,6 +38,21 @@ export const opencodeAvailable = async (): Promise<boolean> => {
   return available;
 };
 
+/** The provider registry lags the HTTP server; a search asked early fails. */
+const providersReady = async (port: number, password: string) => {
+  const [status, body] = await invoke<[number, string]>("opencode_providers", {
+    port,
+    password,
+  }).catch(() => [0, ""] as [number, string]);
+  if (status !== 200) return false;
+  try {
+    const json = JSON.parse(body) as { data?: { id?: string }[] };
+    return (json.data ?? []).some((p) => p.id === SEARCH_PROVIDER);
+  } catch {
+    return false;
+  }
+};
+
 const start = async () => {
   await invoke("save_opencode_config", { contents: CONFIG });
   // A living child keeps its original password; Rust hands it back.
@@ -50,7 +68,9 @@ const start = async () => {
       port,
       password,
     }).catch(() => 0);
-    if (status === 200) {
+    // The server answers before search providers register; a search in that
+    // gap fails with provider-not-found, so readiness needs both signals.
+    if (status === 200 && (await providersReady(port, password))) {
       instance = info;
       return info;
     }
@@ -88,6 +108,12 @@ export const searchWeb = async (query: string): Promise<WebSource[]> => {
     // A transport failure means the child may have died (a dev watcher can
     // orphan it), so respawn once; a second rejection propagates.
     instance = null;
+    response = await requestSearch(query);
+  }
+  // A provider-not-found means the registry lagged a healthy instance, so
+  // one retry covers it; any other non-200 is the provider failing.
+  if (response[0] !== 200 && response[1].includes(PROVIDER_NOT_FOUND)) {
+    await new Promise((resolve) => setTimeout(resolve, 750));
     response = await requestSearch(query);
   }
   const [status, body] = response;
