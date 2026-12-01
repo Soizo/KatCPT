@@ -122,6 +122,9 @@ const FORMATTED_FILE = "formatted.json";
 let cache: UserData = seed();
 /** Session metadata index, scanned from the folders at startup and reload. */
 let sessions = new Map<string, SessionMeta>();
+/** Picks for sessions that have not materialized yet; the toggle lives in a
+ * dropdown that unmounts on close, so composer runConfig cannot carry them. */
+const pendingSearch = new Map<string, boolean>();
 /** Latest replayed transcripts for reads, plus what actually landed on
  * disk, so a flush only appends the events the disk is missing. */
 const messageCache = new Map<string, SessionRepository>();
@@ -622,6 +625,17 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
   emit();
 };
 
+/** The toggle's pick: persist it when the session exists, else hold it until
+ * the first run writes the sidecar. */
+export const setSearchPreference = (
+  threadId: string,
+  search: boolean,
+): void => {
+  const meta = sessions.get(threadId);
+  if (meta) void writeSessionMeta({ ...meta, search });
+  else pendingSearch.set(threadId, search);
+};
+
 /** Remember the model a run used; a session that has not materialized yet
  * does so here, exactly when its first run starts. */
 export const rememberSessionModel = async (
@@ -660,18 +674,16 @@ export const rememberSessionSearch = async (
           search,
         },
   );
+  // The sidecar is the source of truth once the session has materialized.
+  pendingSearch.delete(id);
 };
 
-/** What a run reads: the composer's run config while a session has not
- * materialized yet, else the stored flag, else off. */
-export const searchEnabledFor = (
-  threadId?: string,
-  runConfig?: { custom?: Record<string, unknown> },
-): boolean => {
-  const fromRun = runConfig?.custom?.search;
-  if (typeof fromRun === "boolean") return fromRun;
-  return threadId ? (readSessionMeta(threadId)?.search ?? false) : false;
-};
+/** What a run reads: the session's stored flag, or the pending pick for a
+ * session that has not materialized yet, else off. */
+export const searchEnabledFor = (threadId?: string): boolean =>
+  (threadId
+    ? (pendingSearch.get(threadId) ?? readSessionMeta(threadId)?.search)
+    : undefined) ?? false;
 
 export const readSessionMessages = async (
   id: string,

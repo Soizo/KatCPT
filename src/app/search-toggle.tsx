@@ -1,44 +1,35 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAui, useAuiState } from "@assistant-ui/react";
+import { useAuiState } from "@assistant-ui/react";
 import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
 import { opencodeAvailable } from "./opencode";
-import {
-  readSessionMeta,
-  searchEnabledFor,
-  subscribeUserData,
-  writeSessionMeta,
-} from "./user-data";
+import { searchEnabledFor, setSearchPreference } from "./user-data";
 
 /** The web search toggle inside the Upload and tools menu. */
 export function SearchToggleMenuItem() {
-  const { t } = useTranslation();
-  const aui = useAui();
   const threadId = useAuiState((s) => s.threadListItem?.id);
-  const runConfig = useAuiState((s) => s.composer.runConfig);
-  const meta = useSyncExternalStore(subscribeUserData, () =>
-    threadId ? readSessionMeta(threadId) : undefined,
-  );
+  return <SessionSearchToggle key={threadId ?? "new"} threadId={threadId} />;
+}
+
+/** Remounts per session so the stored pick loads; picks persist through the
+ * store so the adapter receives them on the next run. */
+function SessionSearchToggle({ threadId }: { threadId?: string }) {
+  const { t } = useTranslation();
+  const [checked, setChecked] = useState(() => searchEnabledFor(threadId));
   const [available, setAvailable] = useState(true);
 
   useEffect(() => {
     void opencodeAvailable().then(setAvailable);
   }, []);
 
-  const enabled = searchEnabledFor(threadId, runConfig);
-
   const toggle = (next: boolean) => {
-    // The run config carries the pick into the first run of a new session;
-    // the sidecar remembers it for every run after that.
-    aui.composer.setRunConfig({
-      custom: { ...runConfig?.custom, search: next },
-    });
-    if (threadId && meta) void writeSessionMeta({ ...meta, search: next });
+    setChecked(next);
+    if (threadId) setSearchPreference(threadId, next);
   };
 
   return (
     <DropdownMenuCheckboxItem
-      checked={enabled}
+      checked={checked}
       disabled={!available}
       onCheckedChange={toggle}
       title={available ? undefined : t("search.noCli")}

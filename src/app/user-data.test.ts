@@ -22,7 +22,9 @@ import {
   rememberSessionSearch,
   removeProviderKey,
   renameAgentId,
+  searchEnabledFor,
   setProviderKey,
+  setSearchPreference,
   subscribeUserData,
   userDataLoadFailed,
   userDataSaveFailed,
@@ -409,6 +411,30 @@ describe("search toggle", () => {
     expect(sessionFiles.get("s1/session.json")).toContain('"search":true');
     await rememberSessionSearch("s2", false);
     expect(readSessionMeta("s2")?.search).toBe(false);
+  });
+
+  it("holds a pick for an unmaterialized session, then the sidecar wins", async () => {
+    await initUserData();
+    setSearchPreference("s2", true);
+    expect(readSessionMeta("s2")).toBeUndefined();
+    expect(searchEnabledFor("s2")).toBe(true);
+
+    // The first run materializes the sidecar and clears the pending pick.
+    await rememberSessionSearch("s2", false);
+    expect(readSessionMeta("s2")?.search).toBe(false);
+    expect(searchEnabledFor("s2")).toBe(false);
+  });
+
+  it("reads and writes the stored flag on an established session", async () => {
+    await initUserData();
+    expect(searchEnabledFor("s1")).toBe(false);
+    setSearchPreference("s1", true);
+    expect(searchEnabledFor("s1")).toBe(true);
+    await vi.waitFor(() =>
+      expect(sessionFiles.get("s1/session.json")).toContain('"search":true'),
+    );
+    setSearchPreference("s1", false);
+    expect(searchEnabledFor("s1")).toBe(false);
   });
 
   it("drops a malformed search flag on read", async () => {

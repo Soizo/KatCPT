@@ -385,10 +385,7 @@ export const chatModel: ChatModelAdapter = {
           ? { effort: config.reasoningEffort }
           : undefined),
       });
-    const search = searchEnabledFor(
-      options.unstable_threadId,
-      options.runConfig,
-    );
+    const search = searchEnabledFor(options.unstable_threadId);
     if (options.unstable_threadId)
       void rememberSessionSearch(options.unstable_threadId, search);
     if (providerId === DEMO.providerId) {
