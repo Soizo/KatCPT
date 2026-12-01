@@ -31,6 +31,8 @@ function WebSearchToolUI({
   const error = isError ? t("webSearch.failed") : undefined;
   return (
     <WebSearch
+      // Standalone parts have no outer margin, so space them from neighbours.
+      className="my-2"
       query={
         propStatus.query === "streaming"
           ? t("webSearch.queryPlaceholder")
