@@ -84,12 +84,14 @@ Exception: assistant-ui ships no localization hook, so the copy-bearing
 elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
-`web-search.tsx` and `attachment.aui.tsx`. Their
-diffs are copy-only (plus `useTranslation` hooks) and three documented
-extension points: `ComposerAddAttachment` accepts children rendered inside
-its menu after the stock item, `ThreadComponents.ComposerMenuExtra` feeds them
-from the app, and `WebSearch` accepts an optional `error` string shown in
-place of its status line. Re-apply them after a registry upgrade. A newly
+`web-search.tsx` and `attachment.aui.tsx`. Their diffs are copy-only (plus
+`useTranslation` hooks) and three documented extension points:
+`ComposerAddAttachment` accepts children rendered inside its menu after the
+stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the app, and
+`WebSearch` accepts an optional `error` string shown in place of its status
+line. Two maintained corrections ride along: `WebSearch` reserves its result
+height only while searching, and keys result rows by index because real
+providers repeat domains. Re-apply them after a registry upgrade. A newly
 adopted element with visible copy joins this list; everything else stays
 byte-identical.
 
