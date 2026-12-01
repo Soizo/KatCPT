@@ -41,6 +41,8 @@ function WebSearchToolUI({
       searching={status.type === "running" || status.type === "requires-action"}
       cycle={0}
       error={error}
+      collapsible
+      defaultOpen={false}
       title={isError ? result?.error : undefined}
     />
   );
