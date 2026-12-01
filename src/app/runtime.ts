@@ -12,7 +12,10 @@ import {
   stepCountIs,
   tool,
   jsonSchema,
+  type JSONValue,
   type ModelMessage,
+  type ToolCallPart,
+  type ToolResultPart,
 } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -26,13 +29,13 @@ import type { WebSearchResult } from "@/components/assistant-ui/elements/web-sea
 import i18n from "./i18n";
 import { DEMO } from "./defaults";
 import { searchWeb } from "./opencode";
-import { searchEnabledFor } from "./search-toggle";
 import {
   getProviderKey,
   readAgents,
   readProviders,
   rememberSessionModel,
   rememberSessionSearch,
+  searchEnabledFor,
   type Provider,
 } from "./user-data";
 
@@ -41,7 +44,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Mock web search for the Demo rotation: the query pill appears, the
  * searching shimmer runs, then sample sources land one by one. Preliminary
  * results keep the call open so each yield replaces the last; the final
- * yield settles it. Sample data only — real search arrives with work mode. */
+ * yield settles it. Real search already runs through the managed OpenCode
+ * instance; the Demo keeps sample data. */
 async function* demoWebSearch(abortSignal: AbortSignal) {
   const intro = "Let me look that up.";
   const argsText = JSON.stringify({ query: "assistant-ui draft persistence" });
@@ -219,10 +223,21 @@ type UserPart =
   | { type: "image"; image: string }
   | { type: "file"; data: string; mediaType: string };
 type AssistantPart =
-  { type: "text"; text: string } | { type: "reasoning"; text: string };
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | ToolCallPart;
 
-/** assistant-ui history → AI SDK messages; tool calls arrive with work mode. */
-const toModelMessages = (messages: readonly ThreadMessage[]): ModelMessage[] =>
+/** Our runtime stores tool errors as { error: string }; the SDK wants text. */
+const errorText = (result: unknown): string =>
+  typeof result === "object" && result !== null && "error" in result
+    ? String((result as { error: unknown }).error)
+    : String(result);
+
+/** assistant-ui history → AI SDK messages. Settled tool calls replay with
+ * their results so search answers stay in context on later turns. */
+export const toModelMessages = (
+  messages: readonly ThreadMessage[],
+): ModelMessage[] =>
   messages.flatMap((message): ModelMessage[] => {
     if (message.role === "system") {
       const text = message.content
@@ -242,13 +257,38 @@ const toModelMessages = (messages: readonly ThreadMessage[]): ModelMessage[] =>
       return content.length ? [{ role: "user", content }] : [];
     }
     if (message.role === "assistant") {
-      const content = message.content.flatMap<AssistantPart>((part) => {
-        if (part.type === "text") return [{ type: "text", text: part.text }];
-        if (part.type === "reasoning")
-          return [{ type: "reasoning", text: part.text }];
-        return [];
-      });
-      return content.length ? [{ role: "assistant", content }] : [];
+      const content: AssistantPart[] = [];
+      const results: ToolResultPart[] = [];
+      for (const part of message.content) {
+        if (part.type === "text") {
+          content.push({ type: "text", text: part.text });
+        } else if (part.type === "reasoning") {
+          content.push({ type: "reasoning", text: part.text });
+        } else if (part.type === "tool-call" && part.result !== undefined) {
+          // Unsettled calls (aborted runs) have no result and must be skipped.
+          content.push({
+            type: "tool-call",
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            // Our parts carry parsed args; the SDK names the field input.
+            input: part.args,
+          });
+          results.push({
+            type: "tool-result",
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            output: part.isError
+              ? { type: "error-text", value: errorText(part.result) }
+              : { type: "json", value: part.result as JSONValue },
+          });
+        }
+      }
+      return [
+        ...(content.length ? [{ role: "assistant" as const, content }] : []),
+        ...(results.length
+          ? [{ role: "tool" as const, content: results }]
+          : []),
+      ];
     }
     return [];
   });
