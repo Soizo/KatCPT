@@ -438,20 +438,22 @@ fn opencode_info(port: u16, password: String) -> Result<u16, String> {
 }
 
 #[tauri::command]
-fn opencode_search(port: u16, password: String, query: String) -> Result<String, String> {
+fn opencode_search(
+  port: u16,
+  password: String,
+  query: String,
+  provider_id: String,
+) -> Result<(u16, String), String> {
   let body = format!(
-    "{{\"query\":{},\"providerID\":\"exa\"}}",
-    serde_json_escape(&query)
+    "{{\"query\":{},\"providerID\":{}}}",
+    serde_json_escape(&query),
+    serde_json_escape(&provider_id)
   );
-  let (status, body) =
-    loopback_request(port, &password, "POST", "/api/websearch", Some(&body))?;
-  if status != 200 {
-    return Err(format!("websearch {status}: {body}"));
-  }
-  Ok(body)
+  // Non-200 bodies reach the web layer so it can show the provider's reason.
+  loopback_request(port, &password, "POST", "/api/websearch", Some(&body))
 }
 
-/// Minimal JSON string escaping for the one field we send.
+/// Minimal JSON string escaping for the string fields we send.
 fn serde_json_escape(value: &str) -> String {
   let mut out = String::from("\"");
   for c in value.chars() {

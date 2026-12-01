@@ -1,12 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "./i18n";
 
+/** The one search provider the managed instance offers; keyless Exa. */
+export const SEARCH_PROVIDER = "exa";
+
 /** The managed instance's whole config: keyless Exa search, and the one
  * headless permission it needs. Work mode grows this file later. */
 const CONFIG = JSON.stringify(
   {
     $schema: "https://opencode.ai/config.json",
-    websearch: { provider: "exa" },
+    websearch: { provider: SEARCH_PROVIDER },
     permissions: [{ action: "websearch", resource: "*", effect: "allow" }],
   },
   null,
@@ -65,15 +68,32 @@ export const ensureInstance = () => {
   return starting;
 };
 
-/** The search RPC: one POST, sources with content for the model. */
-export const searchWeb = async (query: string): Promise<WebSource[]> => {
+/** One search POST against the managed instance. */
+const requestSearch = async (query: string): Promise<[number, string]> => {
   const { port, password } = await ensureInstance();
-  const raw = await invoke<string>("opencode_search", {
+  return invoke<[number, string]>("opencode_search", {
     port,
     password,
     query,
+    providerId: SEARCH_PROVIDER,
   });
-  const json = JSON.parse(raw) as {
+};
+
+/** The search RPC: one POST, sources with content for the model. */
+export const searchWeb = async (query: string): Promise<WebSource[]> => {
+  let response: [number, string];
+  try {
+    response = await requestSearch(query);
+  } catch {
+    // A transport failure means the child may have died (a dev watcher can
+    // orphan it), so respawn once; a second rejection propagates.
+    instance = null;
+    response = await requestSearch(query);
+  }
+  const [status, body] = response;
+  // A non-200 is the provider failing, not the instance: no respawn.
+  if (status !== 200) throw new Error(body);
+  const json = JSON.parse(body) as {
     data?: { results?: { url: string; title?: string; content?: string }[] };
   };
   return (json.data?.results ?? []).map((r) => ({

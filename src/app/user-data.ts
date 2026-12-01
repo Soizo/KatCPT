@@ -662,6 +662,17 @@ export const rememberSessionSearch = async (
   );
 };
 
+/** What a run reads: the composer's run config while a session has not
+ * materialized yet, else the stored flag, else off. */
+export const searchEnabledFor = (
+  threadId?: string,
+  runConfig?: { custom?: Record<string, unknown> },
+): boolean => {
+  const fromRun = runConfig?.custom?.search;
+  if (typeof fromRun === "boolean") return fromRun;
+  return threadId ? (readSessionMeta(threadId)?.search ?? false) : false;
+};
+
 export const readSessionMessages = async (
   id: string,
 ): Promise<SessionRepository | null> => {
