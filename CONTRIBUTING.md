@@ -108,10 +108,13 @@ text run makes WebKit paint the text after it with the emoji palette
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
 
 `src/index.css` carries one maintained edit of its own: the palette is plain
-sRGB instead of the registry's `oklch()`, because WKWebView mis-converts
-`oklch()` in some text paint paths (16px prose rendered `#0a0a0a` as a dark
-olive, and the same value leaked into selected text). The values are exact
-sRGB equivalents. Re-apply the conversion after a registry install.
+sRGB instead of the registry's `oklch()`. When a COLR emoji glyph is painted,
+WebKit draws the text after it with a colour derived from the emoji palette
+(webkit.org/b/281739): `oklch()` tokens come out as a dark olive or blue
+instead of the theme colour, while sRGB values survive. Reverting the
+conversion was tried and brought the bleeding back, so keep it — the emoji
+plugin above only prevents the stale repaint. Re-apply after a registry
+install.
 
 ## Code style
 
