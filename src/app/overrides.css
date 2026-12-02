@@ -23,10 +23,12 @@ body {
   height: var(--aui-header-height);
 }
 
-/* Selected text inverts the theme: white-on-black in light, black-on-white
-   in dark, without hardcoding either palette. */
+/* Selected text inverts the theme: white-on-black in light, black-on-white in
+   dark. The hairline alpha dodges WebKit's wash (csswg#6853), which blends
+   fully opaque author highlight backgrounds into a lifted gray. */
 ::selection {
   background: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 99%, transparent);
   color: var(--background);
 }
 

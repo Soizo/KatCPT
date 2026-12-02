@@ -100,6 +100,12 @@ real favicon from Yandex with an initial fallback. Re-apply them after a registr
 upgrade. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical.
 
+`src/index.css` carries one maintained edit of its own: the palette is plain
+sRGB instead of the registry's `oklch()`, because WKWebView mis-converts
+`oklch()` in some text paint paths (16px prose rendered `#0a0a0a` as a dark
+olive, and the same value leaked into selected text). The values are exact
+sRGB equivalents. Re-apply the conversion after a registry install.
+
 ## Code style
 
 Project files only — registry files are excluded in `.prettierignore`.
