@@ -90,17 +90,20 @@ pending-deletions bookkeeping. Decisions and sequencing live in
 
 ## Prompt caching
 
-A cache hit needs a byte-stable prompt prefix, so the `web_search` tool block
-goes out on every non-Demo run to every model that supports tool calling,
-whether the session's toggle is on or off; the toggle only gates the tool's
-execution, which returns a plain error result when search is disabled. Models
-without tool calling get no tool block at all, and that too is fixed per
-model. Anthropic caches nothing implicitly, so that dialect gets two ephemeral
-cache breakpoints, one on the system persona and one on the last message, at
-the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
-cache by `promptCacheKey` set to the thread id, merged into the same options
-bag as the effort choice. The tool description and schema stay untouched and
-the history stays append-only: both are part of the prefix being cached.
+A cache hit needs a byte-stable prompt prefix, so the `web_search` and
+`webfetch` tool block goes out on every non-Demo run to every model that
+supports tool calling, whether the session's toggle is on or off; the toggle
+only gates `web_search` execution, which returns a plain error result when
+search is disabled. Models without tool calling get no tool block at all, and
+that too is fixed per model. Anthropic caches nothing implicitly, so that
+dialect gets two ephemeral cache breakpoints, one on the system persona and one
+on the last message, at the default five-minute TTL (no `ttl` field). Native
+OpenAI providers route the cache by `promptCacheKey` set to the thread id,
+merged into the same options bag as the effort choice. The tool description and
+schema stay untouched and the history stays append-only: both are part of the
+prefix being cached. Page extraction runs in the app: `@mozilla/readability`
+finds the article and `turndown` converts it to markdown, and both track their
+latest releases through `^` ranges in `package.json`.
 
 ## Model capabilities
 

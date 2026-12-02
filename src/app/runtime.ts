@@ -28,6 +28,7 @@ import { attachmentsAdapter } from "./attachments";
 import { DEMO } from "./defaults";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
+import { webFetchTool } from "./webfetch-tool";
 import {
   getProviderKey,
   readAgents,
@@ -490,9 +491,9 @@ export const chatModel: ChatModelAdapter = {
       // The tool block depends only on the model's tool capability, never on
       // the session's search toggle, so a given model always caches the same
       // prefix; a model without tool calling gets no block at all. Search
-      // executes on the managed OpenCode instance, so every dialect that
-      // supports tools gets it; the loop feeds results back until the model
-      // answers.
+      // executes on the managed OpenCode instance and page reads go through
+      // Tauri's HTTP plugin, so every dialect that supports tools gets both;
+      // the loop feeds results back until the model answers.
       ...(capabilities.toolCall
         ? {
             tools: {
@@ -515,6 +516,7 @@ export const chatModel: ChatModelAdapter = {
                   return { results: await searchWeb(query) };
                 },
               }),
+              webfetch: webFetchTool,
             },
             stopWhen: stepCountIs(6),
           }

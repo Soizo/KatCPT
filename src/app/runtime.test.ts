@@ -1,9 +1,11 @@
+// @vitest-environment happy-dom
 /** Runtime regressions: Demo dispatch, the configuration guards, and history
  * conversion, against a mocked byte-mover. Real streaming needs a live
  * endpoint and stays a manual check. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type {
   ChatModelRunOptions,
   ChatModelRunResult,
@@ -32,8 +34,10 @@ import {
 const mockStreamText = vi.mocked(streamText);
 
 const mockInvoke = vi.mocked(invoke);
+const mockFetch = vi.mocked(tauriFetch);
 
 beforeEach(async () => {
+  mockFetch.mockReset();
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
@@ -267,6 +271,7 @@ describe("chat runtime", () => {
     );
     expect(toolDefinitions(off)).toEqual(toolDefinitions(on));
     expect(toolDefinitions(off)).toHaveProperty("web_search");
+    expect(toolDefinitions(off)).toHaveProperty("webfetch");
     expect(JSON.stringify(off.instructions)).toBe(
       JSON.stringify(on.instructions),
     );
@@ -287,6 +292,37 @@ describe("chat runtime", () => {
     >;
     const result = await tools.web_search.execute({ query: "x" }, {} as never);
     expect(result).toEqual({ error: expect.stringContaining("disabled") });
+  });
+
+  it("reads a page through webfetch and returns failures as results", async () => {
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    const tools = prompt.tools as Record<
+      string,
+      { execute: (input: unknown, options: never) => Promise<unknown> }
+    >;
+
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        `<html><head><title>Page</title></head><body><article><p>Page body text.</p></article></body></html>`,
+        { headers: { "content-type": "text/html" } },
+      ),
+    );
+    const page = await tools.webfetch.execute(
+      { url: "https://example.com/page" },
+      {} as never,
+    );
+    expect(page).toMatchObject({ domain: "example.com" });
+    expect((page as { markdown?: string }).markdown).toContain("Page body");
+
+    mockFetch.mockRejectedValueOnce(new Error("network down"));
+    const failed = await tools.webfetch.execute(
+      { url: "https://example.com/page" },
+      {} as never,
+    );
+    expect(failed).toEqual({ error: "network down" });
   });
 
   it("marks the persona and the last message for anthropic caching", async () => {
@@ -414,9 +450,13 @@ describe("chat runtime", () => {
       await run({ providerId: "local", modelId: "m" }).next();
     });
     expect(prompts[0]?.tools).toBeUndefined();
+    const toolFree = prompts[0]?.tools as Record<string, unknown> | undefined;
+    expect(toolFree?.web_search).toBeUndefined();
+    expect(toolFree?.webfetch).toBeUndefined();
     expect(prompts[0]?.stopWhen).toBeUndefined();
     // An unknown model keeps the previous permissive behaviour.
     expect(prompts[1]?.tools).toHaveProperty("web_search");
+    expect(prompts[1]?.tools).toHaveProperty("webfetch");
     expect(prompts[1]?.stopWhen).toBeDefined();
   });
 

@@ -26,7 +26,7 @@ import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
 import { SearchToggleMenuItem } from "./search-toggle";
-import { webSearchToolkit } from "./web-search-tool";
+import { appToolkit } from "./toolkit";
 import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import {
@@ -45,7 +45,7 @@ import {
 const NoIndicator = () => null;
 
 /** Tool renderers; the model-facing tool definitions arrive with work mode. */
-const auiConfig = AuiConfig({ tools: Tools({ toolkit: webSearchToolkit }) });
+const auiConfig = AuiConfig({ tools: Tools({ toolkit: appToolkit }) });
 
 /** Per-session runtime; the assistant-ui thread list around it supplies
  * history. */

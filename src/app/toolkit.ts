@@ -1,0 +1,10 @@
+import type { Toolkit } from "@assistant-ui/react";
+import { webFetchToolkit } from "./webfetch-tool";
+import { webSearchToolkit } from "./web-search-tool";
+
+/** Every tool renderer the chat mounts; the model-facing definitions live in
+ * the runtime. */
+export const appToolkit: Toolkit = {
+  ...webSearchToolkit,
+  ...webFetchToolkit,
+};
