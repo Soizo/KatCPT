@@ -234,17 +234,14 @@ const errorText = (result: unknown): string =>
     : String(result);
 
 /** assistant-ui history → AI SDK messages. Settled tool calls replay with
- * their results so search answers stay in context on later turns. */
+ * their results so search answers stay in context on later turns. System text
+ * is dropped: the SDK rejects system messages in `messages` and takes them as
+ * the run's `instructions` instead. */
 export const toModelMessages = (
   messages: readonly ThreadMessage[],
 ): ModelMessage[] =>
   messages.flatMap((message): ModelMessage[] => {
-    if (message.role === "system") {
-      const text = message.content
-        .map((part) => (part.type === "text" ? part.text : ""))
-        .join("");
-      return text ? [{ role: "system", content: text }] : [];
-    }
+    if (message.role === "system") return [];
     if (message.role === "user") {
       const content = message.content.flatMap<UserPart>((part) => {
         if (part.type === "text") return [{ type: "text", text: part.text }];
@@ -403,7 +400,8 @@ export const chatModel: ChatModelAdapter = {
       : undefined;
 
     // The active agent's persona leads every run; markdown is plain text
-    // to the model, so it rides as-is.
+    // to the model, so it rides as-is. The SDK takes it as `instructions`,
+    // never as a system message inside the history.
     const agentState = readAgents();
     const system = agentState.agents
       .find((a) => a.id === agentState.activeAgentId)
@@ -411,10 +409,8 @@ export const chatModel: ChatModelAdapter = {
 
     const result = streamText({
       model: modelFor(provider, modelId, key),
-      messages: [
-        ...(system ? [{ role: "system" as const, content: system }] : []),
-        ...toModelMessages(options.messages),
-      ],
+      ...(system ? { instructions: system } : {}),
+      messages: toModelMessages(options.messages),
       abortSignal: options.abortSignal,
       providerOptions: effortOptions(provider, config?.reasoningEffort),
       // Search executes on the managed OpenCode instance, so every dialect

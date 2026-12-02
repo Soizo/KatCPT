@@ -12,9 +12,17 @@ import type {
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+// Keep the real SDK, but capture the prompt a run assembles.
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return { ...actual, streamText: vi.fn(actual.streamText) };
+});
 
+import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
-import { initUserData, writeProviders } from "./user-data";
+import { initUserData, writeAgents, writeProviders } from "./user-data";
+
+const mockStreamText = vi.mocked(streamText);
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -42,7 +50,7 @@ const run = (config: Record<string, unknown>) =>
 
 /** Minimal message shape; the conversion only reads role and content. */
 const message = (
-  role: "assistant" | "user",
+  role: "assistant" | "user" | "system",
   content: unknown[],
 ): ThreadMessage =>
   ({
@@ -110,6 +118,38 @@ describe("chat runtime", () => {
     ]);
     const gen = run({ providerId: "local", modelId: "m" });
     await expect(gen.next()).rejects.toThrow("base URL");
+  });
+
+  it("sends the agent persona as instructions, not a system message", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([
+      {
+        id: "local",
+        name: "Local",
+        format: "openai-compatible",
+        baseUrl: "https://example.test/v1",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+    ]);
+    const prompts: Record<string, unknown>[] = [];
+    mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+      prompts.push(options);
+      return { fullStream: (async function* () {})() };
+    }) as never);
+    try {
+      await run({ providerId: "local", modelId: "m" }).next();
+    } finally {
+      const actual = await vi.importActual<typeof import("ai")>("ai");
+      mockStreamText.mockImplementation(actual.streamText);
+    }
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.instructions).toBe("Be brief.");
+    const messages = prompts[0]?.messages as { role: string }[];
+    expect(messages.some((part) => part.role === "system")).toBe(false);
   });
 });
 
@@ -193,6 +233,16 @@ describe("model history conversion", () => {
           },
         ],
       },
+    ]);
+  });
+
+  it("drops a system message the SDK refuses in the history", () => {
+    const converted = toModelMessages([
+      message("system", [{ type: "text", text: "Be brief." }]),
+      message("user", [{ type: "text", text: "Hi" }]),
+    ]);
+    expect(converted).toEqual([
+      { role: "user", content: [{ type: "text", text: "Hi" }] },
     ]);
   });
 
