@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "KatCPT",
+  "mainBinaryName": "KatCPT",
   "version": "0.1.0",
   "identifier": "com.katcpt.app",
   "build": {

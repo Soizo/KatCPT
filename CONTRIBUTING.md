@@ -46,6 +46,13 @@ src-tauri/        desktop shell (Rust)
   capabilities/   plugin permissions
 ```
 
+Branding: `src-tauri/icons/source.png` is the master app icon (1024px, with
+alpha); `npx tauri icon src-tauri/icons/source.png` regenerates the committed
+platform set beside it. `public/favicon.png` is the flat, background-filled
+logo used as the page icon. The Rust binary is named `KatCPT` (`[[bin]]` plus
+`mainBinaryName`) so the menu bar and Dock show the product name rather than
+the lowercase crate name; the npm package stays `katcpt`.
+
 ## User data vs the app body
 
 Everything the person owns is user data; the app body holds no user state of

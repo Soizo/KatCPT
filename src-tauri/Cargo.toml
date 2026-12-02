@@ -6,6 +6,12 @@ authors = ["soizoktantas"]
 license = "Apache-2.0"
 edition = "2024"
 rust-version = "1.90"
+# The app is known as KatCPT in the menu bar and Dock; the binary carries it.
+autobins = false
+
+[[bin]]
+name = "KatCPT"
+path = "src/main.rs"
 
 [lib]
 name = "katcpt_lib"
