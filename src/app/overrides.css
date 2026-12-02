@@ -21,7 +21,7 @@ html,
   font-family: var(--font-sans);
 }
 
-[data-slot="aui_thread-welcome"]{
+[data-slot="aui_thread-welcome"] {
   font-family: var(--font-serif);
 }
 
