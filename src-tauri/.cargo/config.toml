@@ -1,0 +1,9 @@
+# Dev builds run through a signer so the app keeps one code identity: an
+# ad-hoc signature changes on every compile and macOS then forgets the
+# keychain access the user granted. `scripts/dev-cert.sh` creates the identity
+# once; without it the runner launches the binary as before.
+[target.aarch64-apple-darwin]
+runner = "scripts/dev-sign.sh"
+
+[target.x86_64-apple-darwin]
+runner = "scripts/dev-sign.sh"

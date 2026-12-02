@@ -44,6 +44,7 @@ src-tauri/        desktop shell (Rust)
   src/lib.rs      thin byte-mover commands; atomic writes, keychain, single instance
   tauri.conf.json window, bundle, CSP and dev-server config
   capabilities/   plugin permissions
+  scripts/        dev-only: one-time signing identity, cargo runner that uses it
 ```
 
 Branding: `src-tauri/icons/source.png` is the master app icon (1024px, with
@@ -76,7 +77,13 @@ key field is write-only. Reads go through a process-wide cache in the command
 layer, so one grant per run covers every request; writes update the item in
 place instead of recreating it, which keeps the access list the user already
 approved. An ad-hoc dev build gets a new signature on every compile, and the
-system treats that as a new application, so a rebuild can still ask once. The
+system treats that as a new application, so the dev setup pins one identity:
+`src-tauri/scripts/dev-cert.sh` creates a self-signed "KatCPT Dev"
+code-signing certificate once per machine, and the cargo runner
+(`src-tauri/scripts/dev-sign.sh`, wired in `src-tauri/.cargo/config.toml`)
+signs every dev build with it, which keeps the grant across rebuilds. Without
+that identity the runner launches the ad-hoc binary and a rebuild asks again.
+Release builds need a real signing identity for the same reason. The
 models.dev catalog and its cache are app state, not user data, like the
 pending-deletions bookkeeping. Decisions and sequencing live in
 [ROADMAP.md](ROADMAP.md).
