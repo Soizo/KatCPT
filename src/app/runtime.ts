@@ -363,6 +363,44 @@ const effortOptions = (
   }
 };
 
+/** Native OpenAI routes its cache by a per-session key, so the same
+ * conversation keeps landing on the same warm prompt prefix. Effort and the
+ * key share the one options bag; other dialects ignore it. */
+const providerOptionsFor = (
+  provider: Provider,
+  effort: unknown,
+  threadId: string | undefined,
+): Record<string, Record<string, string | Record<string, string>>> => {
+  const base = effortOptions(provider, effort);
+  if (provider.format !== "openai" || !threadId) return base;
+  return {
+    ...base,
+    openai: { ...base.openai, promptCacheKey: threadId },
+  };
+};
+
+/** Anthropic caches nothing implicitly: a breakpoint on the last message
+ * covers everything after the system block, which carries its own. Earlier
+ * messages keep their references, so a growing history stays untouched. */
+const withCacheBreakpoint = (messages: ModelMessage[]): ModelMessage[] => {
+  if (!messages.length) return messages;
+  const last = messages[messages.length - 1];
+  const existing = last.providerOptions;
+  return [
+    ...messages.slice(0, -1),
+    {
+      ...last,
+      providerOptions: {
+        ...existing,
+        anthropic: {
+          ...existing?.anthropic,
+          cacheControl: { type: "ephemeral" },
+        },
+      },
+    },
+  ];
+};
+
 /** The run adapter: Demo stays local; everything else streams from the
  * configured provider through the AI SDK. */
 export const chatModel: ChatModelAdapter = {
@@ -401,41 +439,64 @@ export const chatModel: ChatModelAdapter = {
 
     // The active agent's persona leads every run; markdown is plain text
     // to the model, so it rides as-is. The SDK takes it as `instructions`,
-    // never as a system message inside the history.
+    // never as a system message inside the history. Anthropic alone needs an
+    // explicit breakpoint there to cache the prefix.
     const agentState = readAgents();
     const system = agentState.agents
       .find((a) => a.id === agentState.activeAgentId)
       ?.systemPrompt?.trim();
+    const instructions = system
+      ? provider.format === "anthropic"
+        ? {
+            role: "system" as const,
+            content: system,
+            providerOptions: {
+              anthropic: { cacheControl: { type: "ephemeral" } },
+            },
+          }
+        : system
+      : undefined;
+    const messages = toModelMessages(options.messages);
 
     const result = streamText({
       model: modelFor(provider, modelId, key),
-      ...(system ? { instructions: system } : {}),
-      messages: toModelMessages(options.messages),
+      ...(instructions ? { instructions } : {}),
+      messages:
+        provider.format === "anthropic"
+          ? withCacheBreakpoint(messages)
+          : messages,
       abortSignal: options.abortSignal,
-      providerOptions: effortOptions(provider, config?.reasoningEffort),
+      providerOptions: providerOptionsFor(
+        provider,
+        config?.reasoningEffort,
+        options.unstable_threadId,
+      ),
       // Search executes on the managed OpenCode instance, so every dialect
-      // gets it; the loop feeds results back until the model answers.
-      ...(search
-        ? {
-            tools: {
-              web_search: tool({
-                description:
-                  "Search the web for current information. Returns sources with title, url and content.",
-                inputSchema: jsonSchema<{ query: string }>({
-                  type: "object",
-                  properties: {
-                    query: { type: "string", description: "The search query" },
-                  },
-                  required: ["query"],
-                }),
-                execute: async ({ query }) => ({
-                  results: await searchWeb(query),
-                }),
-              }),
+      // gets it. The tool block is always sent so the prompt prefix never
+      // changes between turns; the toggle only gates execution. The loop
+      // feeds results back until the model answers.
+      tools: {
+        web_search: tool({
+          description:
+            "Search the web for current information. Returns sources with title, url and content.",
+          inputSchema: jsonSchema<{ query: string }>({
+            type: "object",
+            properties: {
+              query: { type: "string", description: "The search query" },
             },
-            stopWhen: stepCountIs(6),
-          }
-        : {}),
+            required: ["query"],
+          }),
+          execute: async ({ query }) => {
+            if (!searchEnabledFor(options.unstable_threadId))
+              return {
+                error:
+                  "Web search is disabled for this session. Answer from what you already know.",
+              };
+            return { results: await searchWeb(query) };
+          },
+        }),
+      },
+      stopWhen: stepCountIs(6),
     });
 
     let text = "";

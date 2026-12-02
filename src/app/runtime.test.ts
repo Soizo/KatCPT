@@ -20,7 +20,12 @@ vi.mock("ai", async (importOriginal) => {
 
 import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
-import { initUserData, writeAgents, writeProviders } from "./user-data";
+import {
+  initUserData,
+  rememberSessionSearch,
+  writeAgents,
+  writeProviders,
+} from "./user-data";
 
 const mockStreamText = vi.mocked(streamText);
 
@@ -35,18 +40,66 @@ beforeEach(async () => {
   await initUserData();
 });
 
-const options = (config: Record<string, unknown>): ChatModelRunOptions =>
+const options = (
+  config: Record<string, unknown>,
+  extra: { messages?: ThreadMessage[]; threadId?: string } = {},
+): ChatModelRunOptions =>
   ({
-    messages: [],
+    messages: extra.messages ?? [],
     runConfig: {},
     abortSignal: new AbortController().signal,
     context: { config },
+    unstable_threadId: extra.threadId,
     unstable_getMessage: () => ({}) as never,
   }) as unknown as ChatModelRunOptions;
 
 /** Our adapter always returns a generator; narrow the union for the tests. */
-const run = (config: Record<string, unknown>) =>
-  chatModel.run(options(config)) as AsyncGenerator<ChatModelRunResult>;
+const run = (
+  config: Record<string, unknown>,
+  extra?: { messages?: ThreadMessage[]; threadId?: string },
+) =>
+  chatModel.run(options(config, extra)) as AsyncGenerator<ChatModelRunResult>;
+
+/** Capture the prompt each run assembles, then hand the real SDK back. */
+const capturePrompts = async (
+  task: () => Promise<unknown>,
+): Promise<Record<string, unknown>[]> => {
+  const prompts: Record<string, unknown>[] = [];
+  mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+    prompts.push(options);
+    return { fullStream: (async function* () {})() };
+  }) as never);
+  try {
+    await task();
+  } finally {
+    const actual = await vi.importActual<typeof import("ai")>("ai");
+    mockStreamText.mockImplementation(actual.streamText);
+  }
+  return prompts;
+};
+
+/** Only the serializable tool definition matters: execute is a function. */
+const toolDefinitions = (prompt: Record<string, unknown>) => {
+  const tools = prompt.tools as Record<
+    string,
+    { description?: string; inputSchema?: unknown }
+  >;
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, entry]) => [
+      name,
+      { description: entry.description, inputSchema: entry.inputSchema },
+    ]),
+  );
+};
+
+const localProvider = (id = "local") => ({
+  id,
+  name: "Local",
+  format: "openai-compatible" as const,
+  baseUrl: "https://example.test/v1",
+  enabled: true,
+  models: [{ id: "m", enabled: true }],
+});
 
 /** Minimal message shape; the conversion only reads role and content. */
 const message = (
@@ -150,6 +203,144 @@ describe("chat runtime", () => {
     expect(prompts[0]?.instructions).toBe("Be brief.");
     const messages = prompts[0]?.messages as { role: string }[];
     expect(messages.some((part) => part.role === "system")).toBe(false);
+  });
+
+  it("keeps the tool block identical when the search toggle flips", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const messages = [message("user", [{ type: "text", text: "Hi" }])];
+    const config = { providerId: "local", modelId: "m" };
+    await rememberSessionSearch("prefix", false);
+    const [off] = await capturePrompts(() =>
+      run(config, { messages, threadId: "prefix" }).next(),
+    );
+    await rememberSessionSearch("prefix", true);
+    const [on] = await capturePrompts(() =>
+      run(config, { messages, threadId: "prefix" }).next(),
+    );
+    expect(toolDefinitions(off)).toEqual(toolDefinitions(on));
+    expect(toolDefinitions(off)).toHaveProperty("web_search");
+    expect(JSON.stringify(off.instructions)).toBe(
+      JSON.stringify(on.instructions),
+    );
+    expect(JSON.stringify(off.messages)).toBe(JSON.stringify(on.messages));
+    expect(off.stopWhen).toBeDefined();
+    expect(on.stopWhen).toBeDefined();
+  });
+
+  it("answers a disabled search with an error result instead of searching", async () => {
+    writeProviders([localProvider()]);
+    await rememberSessionSearch("gated", false);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }, { threadId: "gated" }).next(),
+    );
+    const tools = prompt.tools as Record<
+      string,
+      { execute: (input: unknown, options: never) => Promise<unknown> }
+    >;
+    const result = await tools.web_search.execute({ query: "x" }, {} as never);
+    expect(result).toEqual({ error: expect.stringContaining("disabled") });
+  });
+
+  it("marks the persona and the last message for anthropic caching", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([
+      {
+        id: "anthropic",
+        name: "Anthropic",
+        format: "anthropic",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+    ]);
+    const messages = [
+      message("user", [{ type: "text", text: "Hi" }]),
+      message("assistant", [{ type: "text", text: "Hello" }]),
+    ];
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "anthropic", modelId: "m" }, { messages }).next(),
+    );
+    expect(prompt.instructions).toMatchObject({
+      role: "system",
+      content: "Be brief.",
+    });
+    const instructions = prompt.instructions as {
+      providerOptions: { anthropic: { cacheControl: unknown } };
+    };
+    expect(instructions.providerOptions.anthropic.cacheControl).toEqual({
+      type: "ephemeral",
+    });
+    const cached = prompt.messages as {
+      providerOptions?: { anthropic?: { cacheControl?: unknown } };
+    }[];
+    expect(cached).toHaveLength(2);
+    expect(cached[1]?.providerOptions?.anthropic?.cacheControl).toEqual({
+      type: "ephemeral",
+    });
+    expect(cached[0]?.providerOptions?.anthropic?.cacheControl).toBeUndefined();
+  });
+
+  it("leaves non-anthropic prompts without cache breakpoints", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const messages = [
+      message("user", [{ type: "text", text: "Hi" }]),
+      message("assistant", [{ type: "text", text: "Hello" }]),
+    ];
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }, { messages }).next(),
+    );
+    expect(prompt.instructions).toBe("Be brief.");
+    const cached = prompt.messages as {
+      providerOptions?: { anthropic?: unknown };
+    }[];
+    expect(cached.some((entry) => entry.providerOptions?.anthropic)).toBe(
+      false,
+    );
+  });
+
+  it("routes openai native prompts by thread id", async () => {
+    writeProviders([
+      {
+        id: "oai",
+        name: "OpenAI",
+        format: "openai",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      localProvider("compat"),
+    ]);
+    const config = {
+      providerId: "oai",
+      modelId: "m",
+      reasoningEffort: "high",
+    };
+    const prompts = await capturePrompts(async () => {
+      await run(config, { threadId: "t5" }).next();
+      await run(config).next();
+      await run(
+        { providerId: "compat", modelId: "m", reasoningEffort: "high" },
+        { threadId: "t5" },
+      ).next();
+    });
+    const providerOptions = prompts.map(
+      (prompt) => prompt.providerOptions as { openai?: Record<string, string> },
+    );
+    expect(providerOptions[0]?.openai).toEqual({
+      reasoningEffort: "high",
+      promptCacheKey: "t5",
+    });
+    expect(providerOptions[1]?.openai).toEqual({ reasoningEffort: "high" });
+    expect(providerOptions[2]?.openai).toBeUndefined();
   });
 });
 
