@@ -100,6 +100,13 @@ real favicon from Yandex with an initial fallback. Re-apply them after a registr
 upgrade. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical.
 
+`markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
+(`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the
+user's emoji font only ever applies to the glyph: a COLR emoji font inside a
+text run makes WebKit paint the text after it with the emoji palette
+(webkit.org/b/281739), which also leaves that text on its old color when the
+theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
+
 `src/index.css` carries one maintained edit of its own: the palette is plain
 sRGB instead of the registry's `oklch()`, because WKWebView mis-converts
 `oklch()` in some text paint paths (16px prose rendered `#0a0a0a` as a dark

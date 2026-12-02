@@ -76,16 +76,23 @@ button,
   -webkit-user-select: none;
 }
 
-/* The registry base pins html to font-sans directly, which drops the emoji
-   tail; re-assert the user's Sans preference plus the emoji fallback. */
+/* The registry base pins html to font-sans directly, which drops the user's
+   Sans choice; re-assert it. Emoji never ride in this stack: a COLR emoji font
+   in a text run makes WebKit paint the following text with the emoji's palette
+   color (webkit.org/b/281739), so emoji get their own element instead. */
 html {
-  font-family: var(--font-sans), var(--font-emoji);
+  font-family: var(--font-sans);
 }
 
-/* Prose slot: assistant markdown reads in the user's serif stack; the emoji
-   tail lets color glyphs come from the platform emoji families. */
+/* Prose slot: assistant markdown reads in the user's serif stack. */
 .aui-md {
-  font-family: var(--font-serif), var(--font-emoji);
+  font-family: var(--font-serif);
+}
+
+/* Emoji slot, scoped to the glyphs so the surrounding text stays on the text
+   stack; keeps the user's emoji font without the WebKit color bleed. */
+.aui-emoji {
+  font-family: var(--font-emoji);
 }
 
 /* Math slot: root override is best-effort, KaTeX sets families on its spans. */
