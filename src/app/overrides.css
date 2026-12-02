@@ -16,14 +16,14 @@ body {
   height: var(--aui-header-height);
 }
 
-html, .aui-md {
+html,
+.aui-md {
   font-family: var(--font-sans);
 }
 
 [data-slot="aui_thread-welcome"],
 [data-slot="model-selector-value"],
-[data-slot="model-selector-item"]
-{
+[data-slot="model-selector-item"] {
   font-family: var(--font-serif);
 }
 
@@ -60,7 +60,7 @@ textarea,
 .katex,
 [data-slot="web-search"] > [data-slot="collapsible-content"],
 [role="radio"],
-[data-slot="command"]{
+[data-slot="command"] {
   user-select: none;
   -webkit-user-select: none;
 }
