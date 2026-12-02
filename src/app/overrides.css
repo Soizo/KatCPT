@@ -82,4 +82,16 @@ button,
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     "Courier New", monospace;
   --font-sans: "Geist Variable", sans-serif;
+  --font-serif: "Geist Variable", sans-serif;
+  --font-latex: KaTeX_Main, "Times New Roman", serif;
+}
+
+/* Prose slot: assistant markdown reads in the user's serif stack. */
+.aui-md {
+  font-family: var(--font-serif);
+}
+
+/* Math slot: root override is best-effort, KaTeX sets families on its spans. */
+.katex {
+  font-family: var(--font-latex);
 }

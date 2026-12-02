@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+import { DEFAULT_PREFS } from "./defaults";
 import {
   getProviderKey,
   hasProviderKey,
@@ -180,6 +181,46 @@ describe("user-data write path", () => {
     ].join("\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
+  });
+});
+
+describe("font prefs", () => {
+  it("fills missing and non-string font slots, keeping valid stacks", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      fonts:",
+      "        sans: '\"Fira Sans\", sans-serif'",
+      "        mono: 42",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    const fonts = readPrefs().fonts;
+    expect(fonts.sans).toBe('"Fira Sans", sans-serif');
+    expect(fonts.mono).toBe(DEFAULT_PREFS.fonts.mono);
+    expect(fonts.serif).toBe(DEFAULT_PREFS.fonts.serif);
+    expect(fonts.latex).toBe(DEFAULT_PREFS.fonts.latex);
+  });
+
+  it("round-trips a fully valid fonts object through the YAML", async () => {
+    const custom = {
+      sans: "Inter, sans-serif",
+      mono: "var(--font-mono)",
+      serif: "Georgia, serif",
+      latex: "Latin Modern Math, serif",
+    };
+    const baseline = saves().length;
+    writePrefs({ ...readPrefs(), fonts: custom });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    await initUserData();
+    expect(readPrefs().fonts).toEqual(custom);
   });
 });
 

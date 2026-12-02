@@ -25,6 +25,7 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { LOCALES } from "./i18n";
 import { AgentSection } from "./agent-section";
+import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
 import {
@@ -195,6 +196,9 @@ export function PreferencesPage({
                 </ItemActions>
               </Item>
             </ItemGroup>
+          )}
+          {section === "fonts" && (
+            <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
           {section === "agent" && <AgentSection />}
           {section === "models" && <ModelsSection />}

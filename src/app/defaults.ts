@@ -8,6 +8,14 @@ export const DEFAULT_PREFS: Prefs = {
   sidebarCollapsed: false,
   theme: "system",
   language: "en",
+  fonts: {
+    sans: '"Geist Variable", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    // Serif/latex slots default to the current effective fonts so nothing
+    // changes visually until the user picks a different stack.
+    serif: '"Geist Variable", sans-serif',
+    latex: 'KaTeX_Main, "Times New Roman", serif',
+  },
 };
 
 /** Software-seeded catalog; the stored copy is the user's own from then on. */

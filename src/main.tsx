@@ -4,6 +4,7 @@ import "./index.css";
 import "./app/overrides.css";
 import App from "./app/App.tsx";
 import { ErrorBoundary, ErrorFallback } from "./app/error-boundary";
+import { applyFonts } from "./app/fonts";
 import i18n from "./app/i18n";
 import { initUserData, readPrefs } from "./app/user-data";
 
@@ -15,6 +16,7 @@ async function bootstrap() {
   window.dispatchEvent(
     new CustomEvent("katcpt:theme", { detail: readPrefs().theme }),
   );
+  applyFonts(readPrefs().fonts);
 
   const container = document.getElementById("root");
   if (!container) throw new Error("Missing #root mount point in index.html");

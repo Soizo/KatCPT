@@ -20,6 +20,7 @@ import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { ComposerModelSelector } from "./model-selector";
 import { openExternal } from "./external-link";
+import { applyFonts } from "./fonts";
 import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
@@ -157,6 +158,7 @@ function App() {
   useEffect(() => {
     i18n.changeLanguage(prefs.language);
     document.documentElement.lang = prefs.language;
+    applyFonts(prefs.fonts);
     window.dispatchEvent(
       new CustomEvent("katcpt:theme", { detail: prefs.theme }),
     );

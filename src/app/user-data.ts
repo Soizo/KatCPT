@@ -21,6 +21,8 @@ export type Prefs = {
   theme: "system" | "light" | "dark";
   /** UI locale; only English ships today. */
   language: Locale;
+  /** CSS font-family stacks per slot; var() and local fonts allowed. */
+  fonts: { sans: string; mono: string; serif: string; latex: string };
 };
 
 /** assistant-ui's stored message repository, kept as plain YAML nodes so the
@@ -280,6 +282,12 @@ const normalize = (data: UserData): UserData => {
       prefs.language = DEFAULT_PREFS.language;
     if (typeof prefs.sidebarCollapsed !== "boolean")
       prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+    const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
+    for (const key of Object.keys(
+      DEFAULT_PREFS.fonts,
+    ) as (keyof Prefs["fonts"])[])
+      if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
+    prefs.fonts = fonts;
     const activeAgentId = profile.agents.some(
       (a) => a.id === profile.activeAgentId,
     )

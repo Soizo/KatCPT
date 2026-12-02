@@ -21,7 +21,14 @@ import {
 import { TrafficLightRegion } from "./traffic-lights";
 
 export type SectionId =
-  "appearance" | "sidebar" | "language" | "agent" | "models" | "data" | "about";
+  | "appearance"
+  | "sidebar"
+  | "language"
+  | "fonts"
+  | "agent"
+  | "models"
+  | "data"
+  | "about";
 
 /** Left nav: grouped options, official sidebar group labels as dividers. */
 export const NAV: {
@@ -34,6 +41,7 @@ export const NAV: {
       { id: "appearance", labelKey: "preferences.item.appearance" },
       { id: "sidebar", labelKey: "preferences.item.sidebar" },
       { id: "language", labelKey: "preferences.item.language" },
+      { id: "fonts", labelKey: "preferences.item.fonts" },
       { id: "agent", labelKey: "preferences.item.agent" },
       { id: "models", labelKey: "preferences.item.models" },
       { id: "data", labelKey: "preferences.item.data" },
