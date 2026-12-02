@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, CSSProperties } from "react";
+import { useState, type ComponentProps, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,27 @@ export interface WebSearchResult {
   title: string;
   domain: string;
   url?: string;
+}
+
+/** A source's real favicon from Yandex; a failed load falls back to its
+ * initial so the row never shows a broken image. */
+function Favicon({ domain }: { domain: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-medium">
+        {domain.charAt(0).toUpperCase()}
+      </span>
+    );
+  return (
+    <img
+      src={`https://favicon.yandex.net/favicon/${domain}`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="size-4 shrink-0 rounded object-contain"
+    />
+  );
 }
 
 export function WebSearch({
@@ -102,9 +123,7 @@ export function WebSearch({
             {...(result.url ? { href: result.url } : {})}
             className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both hover:bg-foreground/[0.03] -mx-2.5 flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 transition-colors duration-300"
           >
-            <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-medium">
-              {result.domain.charAt(0).toUpperCase()}
-            </span>
+            <Favicon domain={result.domain} />
             <span className="text-foreground/90 min-w-0 flex-1 truncate text-[13.5px]">
               {result.title}
             </span>

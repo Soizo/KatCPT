@@ -92,10 +92,11 @@ stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the app,
 line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source
 rows under a summary trigger, reusing the registry Collapsible, and
 `WebSearch` results carry an optional `url` and render as anchors opened by
-the app's external-link interceptor. Two maintained corrections ride along:
-`WebSearch` reserves its result height only while searching and results are
-still landing (`searching && results.length > 0`), and keys result rows by
-index because real providers repeat domains. Re-apply them after a registry
+the app's external-link interceptor. Three maintained corrections ride
+along: `WebSearch` reserves its result height only while searching and
+results are still landing (`searching && results.length > 0`), keys result
+rows by index because real providers repeat domains, and shows each source's
+real favicon from Yandex with an initial fallback. Re-apply them after a registry
 upgrade. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical.
 
