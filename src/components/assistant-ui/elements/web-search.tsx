@@ -154,6 +154,9 @@ export function WebSearch({
       </CollapsibleTrigger>
       <CollapsibleContent
         className={cn(
+          // Widen the clip box to the rows' bleed so their rounded hover
+          // corners are not cut square by overflow-hidden.
+          "-mx-2.5 px-2.5",
           "relative overflow-hidden text-sm outline-none",
           "ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
           "data-closed:animate-collapsible-up",
