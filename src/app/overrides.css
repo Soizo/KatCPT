@@ -74,19 +74,6 @@ button,
   -webkit-user-select: none;
 }
 
-:root,
-:host {
-  --default-font-family: var(--font-sans), var(--font-emoji);
-  --default-mono-font-family: var(--font-mono);
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    "Courier New", monospace;
-  --font-sans: "Geist Variable", sans-serif;
-  --font-serif: ui-serif, Georgia, serif;
-  --font-latex: KaTeX_Main, "Times New Roman", serif;
-  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
-}
-
 /* Prose slot: assistant markdown reads in the user's serif stack; the emoji
    tail lets color glyphs come from the platform emoji families. */
 .aui-md {
