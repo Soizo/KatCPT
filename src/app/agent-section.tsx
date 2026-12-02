@@ -55,7 +55,7 @@ import {
   readAgents,
   readProviders,
   readSessions,
-  removeSession,
+  removeAgent,
   renameAgentId,
   sessionsSize,
   subscribeUserData,
@@ -226,22 +226,17 @@ export function AgentSection() {
 
   const askRemove = async (agent: Agent) => {
     const sessions = readSessions(agent.id);
-    const size = await sessionsSize(sessions.map((s) => s.id)).catch(() => 0);
+    const size = await sessionsSize(
+      agent.id,
+      sessions.map((s) => s.id),
+    ).catch(() => 0);
     setLoss({ count: sessions.length, size });
     setRemoving(agent);
   };
 
   const remove = async (agent: Agent) => {
-    const state = readAgents();
-    if (state.agents.length <= 1) return;
-    const rest = state.agents.filter((a) => a.id !== agent.id);
-    writeAgents({
-      agents: rest,
-      activeAgentId:
-        state.activeAgentId === agent.id ? rest[0].id : state.activeAgentId,
-    });
-    for (const session of readSessions(agent.id))
-      await removeSession(session.id);
+    if (readAgents().agents.length <= 1) return;
+    await removeAgent(agent.id);
     setRemoving(null);
   };
 

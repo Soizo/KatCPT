@@ -50,10 +50,12 @@ src-tauri/        desktop shell (Rust)
 
 Everything the person owns is user data; the app body holds no user state of
 its own and never touches localStorage. The store lives under the app data
-directory: `user-data.yaml` (profiles, prefs, agent catalog, provider entries)
-plus one folder per session, `sessions/<id>/`, with a `session.json` sidecar
-and an append-only `messages.jsonl` transcript — settled messages append, a
-crash-torn tail line is skipped on read, and bloated logs compact on load.
+directory: `user-data.yaml` (profiles, prefs, agent order, provider entries)
+plus one folder per agent, `agents/<id>/`, holding its `agent.yaml` metadata,
+its `system.txt` persona as plain text, and its sessions under
+`sessions/<id>/` with a `session.json` sidecar and an append-only
+`messages.jsonl` transcript — settled messages append, a crash-torn tail line
+is skipped on read, and bloated logs compact on load.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time. The Rust commands only
 move bytes; `src/app/user-data.ts` parses, validates, caches and writes, and

@@ -14,11 +14,13 @@ layout, code style) and [DESIGN.md](DESIGN.md) (visual system).
 ## User data
 
 User-owned state is hierarchical: profiles contain agents, agents own
-sessions, preferences live on the profile. All reads and writes go through
-`src/app/user-data.ts`; the Rust commands in `src-tauri` only move bytes.
-Never touch localStorage. Credentials and other sensitive values are never
-plaintext on disk — documents hold references, the secrets belong to the OS
-keychain when they land.
+sessions, preferences live on the profile. Each agent is a folder of its own
+(`agents/<id>/`: `agent.yaml`, `system.txt` persona, `sessions/`); the YAML
+keeps the profile, the agent order and the provider entries. All reads and
+writes go through `src/app/user-data.ts`; the Rust commands in `src-tauri`
+only move bytes. Never touch localStorage. Credentials and other sensitive
+values are never plaintext on disk — documents hold references, the secrets
+belong to the OS keychain when they land.
 
 ## Reuse before writing
 

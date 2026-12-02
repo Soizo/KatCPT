@@ -1,5 +1,6 @@
-//! Thin byte-moving for the web layer: the user's store lives in YAML under
-//! the app data dir — one main file plus one folder per session — and secrets
+//! Thin byte-moving for the web layer: the user's store lives in the app data
+//! dir — `user-data.yaml` for the profiles, one folder per agent
+//! (`agents/<id>/agent.yaml`, `system.txt`, `sessions/<id>/…`) — and secrets
 //! live in the OS keychain. Parsing and validation stay in TypeScript
 //! (src/app/user-data.ts); these commands only move bytes. The exceptions are
 //! OS integration the webview cannot do: keychain items and the managed
@@ -12,6 +13,7 @@ use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 const DATA_FILE: &str = "user-data.yaml";
+const AGENTS_DIR: &str = "agents";
 const SESSIONS_DIR: &str = "sessions";
 const PENDING_FILE: &str = "pending-deletions.json";
 const CATALOG_FILE: &str = "model-catalog.json";
@@ -40,7 +42,7 @@ fn atomic_write(path: &Path, contents: &str) -> Result<(), String> {
 }
 
 /// Folder and file names arrive from the web layer; keep them single path
-/// components so a crafted id cannot escape the sessions directory.
+/// components so a crafted id cannot escape the data directory.
 fn safe_name(value: &str) -> Result<(), String> {
   if value.is_empty()
     || value.len() > 128
@@ -55,24 +57,45 @@ fn safe_name(value: &str) -> Result<(), String> {
   Ok(())
 }
 
-fn session_path(
-  app: &tauri::AppHandle,
-  session: &str,
-  name: &str,
-) -> Result<PathBuf, String> {
-  safe_name(session)?;
-  safe_name(name)?;
-  Ok(data_dir(app)?.join(SESSIONS_DIR).join(session).join(name))
-}
-
-#[tauri::command]
-fn load_user_data(app: tauri::AppHandle) -> Result<Option<String>, String> {
-  let path = data_path(&app)?;
-  match fs::read_to_string(&path) {
+fn read_optional(path: &Path) -> Result<Option<String>, String> {
+  match fs::read_to_string(path) {
     Ok(contents) => Ok(Some(contents)),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
     Err(e) => Err(e.to_string()),
   }
+}
+
+fn agents_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  Ok(data_dir(app)?.join(AGENTS_DIR))
+}
+
+fn agent_path(app: &tauri::AppHandle, agent: &str) -> Result<PathBuf, String> {
+  safe_name(agent)?;
+  Ok(agents_dir(app)?.join(agent))
+}
+
+fn session_dir(
+  app: &tauri::AppHandle,
+  agent: &str,
+  session: &str,
+) -> Result<PathBuf, String> {
+  safe_name(session)?;
+  Ok(agent_path(app, agent)?.join(SESSIONS_DIR).join(session))
+}
+
+fn session_path(
+  app: &tauri::AppHandle,
+  agent: &str,
+  session: &str,
+  name: &str,
+) -> Result<PathBuf, String> {
+  safe_name(name)?;
+  Ok(session_dir(app, agent, session)?.join(name))
+}
+
+#[tauri::command]
+fn load_user_data(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  read_optional(&data_path(&app)?)
 }
 
 #[tauri::command]
@@ -88,13 +111,14 @@ fn save_user_data(app: tauri::AppHandle, contents: String) -> Result<(), String>
 
 #[tauri::command]
 fn user_data_path(app: tauri::AppHandle) -> Result<String, String> {
-  Ok(data_path(&app)?.to_string_lossy().into_owned())
+  Ok(data_dir(&app)?.to_string_lossy().into_owned())
 }
 
-/// Show the data file in the platform file manager so the user can edit it.
+/// Reveal the store's folder: the YAML and the agent folders live side by
+/// side, so the folder is what the user opens to hand-edit either.
 #[tauri::command]
 fn reveal_user_data(app: tauri::AppHandle) -> Result<(), String> {
-  tauri_plugin_opener::reveal_item_in_dir(data_path(&app)?).map_err(|e| e.to_string())
+  tauri_plugin_opener::reveal_item_in_dir(data_dir(&app)?).map_err(|e| e.to_string())
 }
 
 /// Open an external link in the system browser; the webview CSP blocks it.
@@ -113,20 +137,83 @@ fn write_export(path: String, contents: String) -> Result<(), String> {
   fs::write(path, contents).map_err(|e| e.to_string())
 }
 
-/// Session folder names; a missing sessions dir means no sessions yet.
+/// One agent folder's files: the small metadata document and the persona.
 #[tauri::command]
-fn list_sessions(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-  let dir = data_dir(&app)?.join(SESSIONS_DIR);
-  let entries = match fs::read_dir(&dir) {
+fn load_agent_file(
+  app: tauri::AppHandle,
+  agent: String,
+  name: String,
+) -> Result<Option<String>, String> {
+  safe_name(&name)?;
+  read_optional(&agent_path(&app, &agent)?.join(&name))
+}
+
+#[tauri::command]
+fn save_agent_file(
+  app: tauri::AppHandle,
+  agent: String,
+  name: String,
+  contents: String,
+) -> Result<(), String> {
+  safe_name(&name)?;
+  atomic_write(&agent_path(&app, &agent)?.join(&name), &contents)
+}
+
+/// Delete a whole agent folder, sessions included; a missing one is gone.
+#[tauri::command]
+fn remove_agent(app: tauri::AppHandle, agent: String) -> Result<(), String> {
+  match fs::remove_dir_all(agent_path(&app, &agent)?) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// Move an agent folder when its id changes; its sessions travel with it.
+#[tauri::command]
+fn rename_agent(app: tauri::AppHandle, from: String, to: String) -> Result<(), String> {
+  let target = agent_path(&app, &to)?;
+  if target.exists() {
+    return Err(format!("agent folder already exists: {to}"));
+  }
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  let source = agent_path(&app, &from)?;
+  match fs::rename(&source, &target) {
+    Ok(()) => Ok(()),
+    // No folder yet (a seeded agent the user renamed before its first save).
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// Every session folder, as (agent id, session id); missing dirs mean none.
+#[tauri::command]
+fn list_sessions(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> {
+  let agents = match fs::read_dir(agents_dir(&app)?) {
     Ok(entries) => entries,
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
     Err(e) => return Err(e.to_string()),
   };
   let mut names = Vec::new();
-  for entry in entries {
+  for entry in agents {
     let entry = entry.map_err(|e| e.to_string())?;
-    if entry.path().is_dir() {
-      names.push(entry.file_name().to_string_lossy().into_owned());
+    if !entry.path().is_dir() {
+      continue;
+    }
+    let agent = entry.file_name().to_string_lossy().into_owned();
+    let sessions = match fs::read_dir(entry.path().join(SESSIONS_DIR)) {
+      Ok(entries) => entries,
+      Err(_) => continue,
+    };
+    for session in sessions.flatten() {
+      if session.path().is_dir() {
+        names.push((
+          agent.clone(),
+          session.file_name().to_string_lossy().into_owned(),
+        ));
+      }
     }
   }
   names.sort();
@@ -136,26 +223,22 @@ fn list_sessions(app: tauri::AppHandle) -> Result<Vec<String>, String> {
 #[tauri::command]
 fn load_session_file(
   app: tauri::AppHandle,
+  agent: String,
   session: String,
   name: String,
 ) -> Result<Option<String>, String> {
-  let path = session_path(&app, &session, &name)?;
-  match fs::read_to_string(&path) {
-    Ok(contents) => Ok(Some(contents)),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-    Err(e) => Err(e.to_string()),
-  }
+  read_optional(&session_path(&app, &agent, &session, &name)?)
 }
 
 #[tauri::command]
 fn save_session_file(
   app: tauri::AppHandle,
+  agent: String,
   session: String,
   name: String,
   contents: String,
 ) -> Result<(), String> {
-  let path = session_path(&app, &session, &name)?;
-  atomic_write(&path, &contents)
+  atomic_write(&session_path(&app, &agent, &session, &name)?, &contents)
 }
 
 /// Append-only write for session transcripts; a torn tail line is skipped by
@@ -163,12 +246,13 @@ fn save_session_file(
 #[tauri::command]
 fn append_session_file(
   app: tauri::AppHandle,
+  agent: String,
   session: String,
   name: String,
   contents: String,
 ) -> Result<(), String> {
   use std::io::Write;
-  let path = session_path(&app, &session, &name)?;
+  let path = session_path(&app, &agent, &session, &name)?;
   if let Some(dir) = path.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
@@ -183,11 +267,11 @@ fn append_session_file(
 #[tauri::command]
 fn remove_session_file(
   app: tauri::AppHandle,
+  agent: String,
   session: String,
   name: String,
 ) -> Result<(), String> {
-  let path = session_path(&app, &session, &name)?;
-  match fs::remove_file(&path) {
+  match fs::remove_file(session_path(&app, &agent, &session, &name)?) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
@@ -196,10 +280,8 @@ fn remove_session_file(
 
 /// Delete a whole session folder; a missing one is already gone.
 #[tauri::command]
-fn remove_session(app: tauri::AppHandle, session: String) -> Result<(), String> {
-  safe_name(&session)?;
-  let dir = data_dir(&app)?.join(SESSIONS_DIR).join(session);
-  match fs::remove_dir_all(&dir) {
+fn remove_session(app: tauri::AppHandle, agent: String, session: String) -> Result<(), String> {
+  match fs::remove_dir_all(session_dir(&app, &agent, &session)?) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
@@ -209,12 +291,14 @@ fn remove_session(app: tauri::AppHandle, session: String) -> Result<(), String> 
 /// Total bytes of the given session folders: what a delete would take with
 /// it, so the confirmation can state the loss. Folders hold flat files.
 #[tauri::command]
-fn sessions_size(app: tauri::AppHandle, sessions: Vec<String>) -> Result<u64, String> {
+fn sessions_size(
+  app: tauri::AppHandle,
+  agent: String,
+  sessions: Vec<String>,
+) -> Result<u64, String> {
   let mut total = 0u64;
   for session in sessions {
-    safe_name(&session)?;
-    let dir = data_dir(&app)?.join(SESSIONS_DIR).join(session);
-    let entries = match fs::read_dir(&dir) {
+    let entries = match fs::read_dir(session_dir(&app, &agent, &session)?) {
       Ok(entries) => entries,
       Err(_) => continue,
     };
@@ -227,6 +311,66 @@ fn sessions_size(app: tauri::AppHandle, sessions: Vec<String>) -> Result<u64, St
     }
   }
   Ok(total)
+}
+
+/// The single-file era kept every session flat in one root folder; these
+/// listing and read commands only serve the one-time migration into the
+/// agent folders, then the root is gone.
+fn legacy_sessions_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  Ok(data_dir(app)?.join(SESSIONS_DIR))
+}
+
+#[tauri::command]
+fn list_legacy_sessions(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+  let entries = match fs::read_dir(legacy_sessions_dir(&app)?) {
+    Ok(entries) => entries,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+    Err(e) => return Err(e.to_string()),
+  };
+  let mut names = Vec::new();
+  for entry in entries.flatten() {
+    if entry.path().is_dir() {
+      names.push(entry.file_name().to_string_lossy().into_owned());
+    }
+  }
+  names.sort();
+  Ok(names)
+}
+
+#[tauri::command]
+fn load_legacy_session_file(
+  app: tauri::AppHandle,
+  session: String,
+  name: String,
+) -> Result<Option<String>, String> {
+  safe_name(&session)?;
+  safe_name(&name)?;
+  read_optional(&legacy_sessions_dir(&app)?.join(&session).join(&name))
+}
+
+/// Move one legacy session folder under its agent; the target wins if the
+/// move already happened, and the legacy root disappears once it is empty.
+#[tauri::command]
+fn move_legacy_session(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+) -> Result<(), String> {
+  safe_name(&session)?;
+  let from = legacy_sessions_dir(&app)?.join(&session);
+  if !from.is_dir() {
+    return Ok(());
+  }
+  let to = session_dir(&app, &agent, &session)?;
+  if to.exists() {
+    return Ok(());
+  }
+  if let Some(parent) = to.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  fs::rename(&from, &to).map_err(|e| e.to_string())?;
+  let _ = fs::remove_dir(legacy_sessions_dir(&app)?);
+  Ok(())
 }
 
 /// Crash-recovery bookkeeping for interrupted deletes: app state, not user
@@ -795,6 +939,10 @@ pub fn run() {
       reveal_user_data,
       open_url,
       write_export,
+      load_agent_file,
+      save_agent_file,
+      remove_agent,
+      rename_agent,
       list_sessions,
       load_session_file,
       save_session_file,
@@ -802,6 +950,9 @@ pub fn run() {
       remove_session_file,
       remove_session,
       sessions_size,
+      list_legacy_sessions,
+      load_legacy_session_file,
+      move_legacy_session,
       load_pending_deletions,
       save_pending_deletions,
       remove_pending_deletions,

@@ -1,13 +1,13 @@
 /** The user's own store, hierarchical: user profiles contain agents, agents
  * own sessions, preferences and provider entries live on the profile; the
  * keys themselves stay in the OS keychain, the YAML holds references only.
- * Preferences are user-editable YAML (`user-data.yaml`);
- * session history is not preferences, so each session owns a machine-written
- * folder
- * (`sessions/<id>/session.json` + `messages.jsonl`), ids globally unique. The
- * Rust side (src-tauri) only moves bytes; this module parses, validates and
- * caches it. Software seeds live in defaults.ts. The app body keeps no user
- * state of its own; every read and write goes through this module. */
+ * Preferences are user-editable YAML (`user-data.yaml`); each agent owns a
+ * folder (`agents/<id>/agent.yaml`, `system.txt`, `sessions/<id>/…`), so the
+ * persona is a plain text file the user can edit and sessions sit under their
+ * agent. The Rust side (src-tauri) only moves bytes; this module parses,
+ * validates and caches it. Software seeds live in defaults.ts. The app body
+ * keeps no user state of its own; every read and write goes through this
+ * module. */
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
@@ -42,7 +42,7 @@ export type SessionRepository = {
   }[];
 };
 
-/** One session folder's metadata file, `sessions/<id>/session.json`. */
+/** One session folder's metadata file, `…/sessions/<id>/session.json`. */
 export type SessionMeta = {
   id: string;
   agentId: string;
@@ -73,6 +73,14 @@ export type Agent = {
   /** What new sessions of this agent start on. */
   defaultModel?: ModelSelection;
   /** Reopened on launch; cleared when the user starts a fresh session. */
+  activeSessionId?: string;
+};
+
+/** What `agents/<id>/agent.yaml` holds: everything but the persona, which
+ * lives beside it as `system.txt`. The id is the folder name. */
+type AgentDoc = {
+  name: string;
+  defaultModel?: ModelSelection;
   activeSessionId?: string;
 };
 
@@ -125,10 +133,17 @@ export type UserData = {
 const META_FILE = "session.json";
 const MESSAGES_FILE = "messages.jsonl";
 const FORMATTED_FILE = "formatted.json";
+const AGENT_DOC_FILE = "agent.yaml";
+const AGENT_PROMPT_FILE = "system.txt";
 
 /** In-memory copy, loaded before the first render; writes flow through it. */
 let cache: UserData = seed();
-/** Session metadata index, scanned from the folders at startup and reload. */
+/** What the agent folders already hold, so a write touches only the agents
+ * that changed and never clobbers a hand-edited persona. */
+const persistedAgentDocs = new Map<string, string>();
+const persistedPrompts = new Map<string, string>();
+/** Session metadata index, scanned from the agent folders at startup and
+ * reload. */
 let sessions = new Map<string, SessionMeta>();
 /** Picks for sessions that have not materialized yet; the toggle lives in a
  * dropdown that unmounts on close, so composer runConfig cannot carry them. */
@@ -195,11 +210,81 @@ const setSaveFailed = (failed: boolean) => {
   emit();
 };
 
+/** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
+ * `system.txt` next to it. */
+const agentDoc = (agent: Agent): AgentDoc => {
+  const doc: AgentDoc = { name: agent.name };
+  if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
+  if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
+  return doc;
+};
+
+/** One line that captures everything an agent folder holds. */
+const agentFingerprint = (agent: Agent): string =>
+  JSON.stringify([
+    agent.id,
+    agent.name,
+    agent.systemPrompt ?? "",
+    agent.defaultModel ?? null,
+    agent.activeSessionId ?? null,
+  ]);
+
+/** The YAML keeps the profiles and the agent order; agent content and
+ * sessions live in their folders. */
+const documentOf = (data: UserData) => ({
+  profiles: data.profiles.map(({ agents, ...profile }) => ({
+    ...profile,
+    agents: agents.map((a) => a.id),
+  })),
+  activeProfileId: data.activeProfileId,
+});
+
+const agentFolders = (data: UserData): Map<string, Agent> => {
+  const found = new Map<string, Agent>();
+  for (const profile of data.profiles)
+    for (const agent of profile.agents) found.set(agent.id, agent);
+  return found;
+};
+
+/** Write only the agent files that changed, then drop folders for agents that
+ * left the list. The persona is a separate file, so a rename never rewrites
+ * the text the user typed by hand. */
+const syncAgentFolders = async (data: UserData): Promise<void> => {
+  const wanted = agentFolders(data);
+  for (const [id, agent] of wanted) {
+    const doc = stringify(agentDoc(agent));
+    if (persistedAgentDocs.get(id) !== doc) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_DOC_FILE,
+        contents: doc,
+      });
+      persistedAgentDocs.set(id, doc);
+    }
+    const prompt = agent.systemPrompt ?? "";
+    if (persistedPrompts.get(id) !== prompt) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_PROMPT_FILE,
+        contents: prompt,
+      });
+      persistedPrompts.set(id, prompt);
+    }
+  }
+  for (const id of [...persistedAgentDocs.keys()]) {
+    if (wanted.has(id)) continue;
+    await invoke("remove_agent", { agent: id });
+    persistedAgentDocs.delete(id);
+    persistedPrompts.delete(id);
+  }
+};
+
 /** Serialize writes so a burst of setting changes cannot race on disk. */
 let saving: Promise<unknown> = Promise.resolve();
 const persist = () => {
-  const contents = stringify(cache);
+  const contents = stringify(documentOf(cache));
   saving = saving
+    .then(() => syncAgentFolders(cache))
     .then(() => invoke("save_user_data", { contents }))
     .then(() => setSaveFailed(false))
     .catch((e) => {
@@ -221,9 +306,15 @@ const isValidProvider = (p: Provider): boolean =>
   p.models.every((m) => !!m && typeof m.id === "string" && m.id.length > 0) &&
   new Set(p.models.map((m) => m.id)).size === p.models.length;
 
+/** A YAML agent entry: an id in the folder layout, or the whole record from
+ * the single-file era (rewritten into a folder on the next save). */
+type RawAgent = Partial<Agent> & { id: string; name?: unknown };
+type RawProfile = Omit<Profile, "agents"> & { agents: (string | RawAgent)[] };
+type RawUserData = { profiles: RawProfile[]; activeProfileId: string };
+
 /** Structural gate: anything malformed is a broken file, left untouched.
  * Semantic repairs (unknown pref values, dangling ids) happen in normalize. */
-const isValid = (data: UserData | null): data is UserData =>
+const isValid = (data: RawUserData | null): data is RawUserData =>
   !!data &&
   typeof data.activeProfileId === "string" &&
   Array.isArray(data.profiles) &&
@@ -237,14 +328,16 @@ const isValid = (data: UserData | null): data is UserData =>
       typeof p.activeAgentId === "string" &&
       Array.isArray(p.agents) &&
       p.agents.length > 0 &&
-      p.agents.every(
-        (a) =>
-          !!a &&
-          typeof a.id === "string" &&
-          a.id.length > 0 &&
-          typeof a.name === "string",
+      p.agents.every((a) =>
+        typeof a === "string"
+          ? a.length > 0
+          : !!a &&
+            typeof a.id === "string" &&
+            a.id.length > 0 &&
+            (a.name === undefined || typeof a.name === "string"),
       ) &&
-      new Set(p.agents.map((a) => a.id)).size === p.agents.length &&
+      new Set(p.agents.map((a) => (typeof a === "string" ? a : a.id))).size ===
+        p.agents.length &&
       (p.providers === undefined ||
         (Array.isArray(p.providers) &&
           p.providers.every(isValidProvider) &&
@@ -260,6 +353,76 @@ const cleanSelection = (value: unknown): ModelSelection | undefined => {
   return typeof s.effort === "string"
     ? { value: s.value, effort: s.effort }
     : { value: s.value };
+};
+
+/** `agent.yaml` is hand-editable, so a broken one falls back to the folder
+ * id instead of dropping the agent the YAML still lists. */
+const readAgentDoc = (raw: string | null): AgentDoc | null => {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const doc = parsed as Partial<AgentDoc>;
+  if (typeof doc.name !== "string") return null;
+  const next: AgentDoc = { name: doc.name };
+  const model = cleanSelection(doc.defaultModel);
+  if (model) next.defaultModel = model;
+  if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
+    next.activeSessionId = doc.activeSessionId;
+  return next;
+};
+
+/** Load each agent's folder. The single-file era's inline agents come back
+ * as-is and are rewritten into folders on the next save. */
+const hydrateAgents = async (
+  data: RawUserData,
+): Promise<{ data: UserData; rewrite: boolean }> => {
+  let rewrite = false;
+  const profiles = await Promise.all(
+    data.profiles.map(async (profile) => {
+      const agents = await Promise.all(
+        profile.agents.map(async (entry): Promise<Agent> => {
+          if (typeof entry !== "string") {
+            rewrite = true;
+            const agent: Agent = { id: entry.id, name: entry.name ?? entry.id };
+            if (typeof entry.systemPrompt === "string")
+              agent.systemPrompt = entry.systemPrompt;
+            const model = cleanSelection(entry.defaultModel);
+            if (model) agent.defaultModel = model;
+            if (typeof entry.activeSessionId === "string")
+              agent.activeSessionId = entry.activeSessionId;
+            return agent;
+          }
+          const [rawDoc, prompt] = await Promise.all([
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_DOC_FILE,
+            }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_PROMPT_FILE,
+            }),
+          ]);
+          const doc = readAgentDoc(rawDoc);
+          const agent: Agent = { id: entry, name: doc?.name ?? entry };
+          if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
+          if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
+          if (prompt) agent.systemPrompt = prompt;
+          if (doc) {
+            persistedAgentDocs.set(entry, stringify(doc));
+            persistedPrompts.set(entry, prompt ?? "");
+          }
+          return agent;
+        }),
+      );
+      return { ...profile, agents } as Profile;
+    }),
+  );
+  return { data: { ...data, profiles } as UserData, rewrite };
 };
 
 const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
@@ -331,8 +494,8 @@ export const subscribeUserData = (listener: () => void) => {
 };
 const emit = () => listeners.forEach((listener) => listener());
 
-/** Single-file era embedded sessions move into their own folders; the first
- * folder wins an id so session ids stay globally unique. */
+/** Single-file era embedded sessions move into the agent's session folder;
+ * the first folder wins an id so session ids stay globally unique. */
 const migrateSessions = async (data: UserData): Promise<boolean> => {
   let changed = false;
   for (const profile of data.profiles)
@@ -352,6 +515,7 @@ const migrateSessions = async (data: UserData): Promise<boolean> => {
         if (!session?.id || sessions.has(session.id)) continue;
         const { messages, formatted, ...meta } = session;
         await invoke("save_session_file", {
+          agent: agent.id,
           session: session.id,
           name: META_FILE,
           contents: JSON.stringify({
@@ -364,6 +528,7 @@ const migrateSessions = async (data: UserData): Promise<boolean> => {
         });
         if (messages)
           await invoke("append_session_file", {
+            agent: agent.id,
             session: session.id,
             name: MESSAGES_FILE,
             contents:
@@ -377,6 +542,7 @@ const migrateSessions = async (data: UserData): Promise<boolean> => {
           });
         if (formatted)
           await invoke("save_session_file", {
+            agent: agent.id,
             session: session.id,
             name: FORMATTED_FILE,
             contents: JSON.stringify(formatted),
@@ -393,11 +559,42 @@ const migrateSessions = async (data: UserData): Promise<boolean> => {
   return changed;
 };
 
+/** Flat `sessions/<id>` folders predate the agent folders; each one moves
+ * under the agent its sidecar names, so history keeps its owner. */
+const migrateSessionFolders = async (data: UserData): Promise<boolean> => {
+  const legacy = (await invoke<string[] | null>("list_legacy_sessions")) ?? [];
+  if (!legacy.length) return false;
+  const known = new Set(
+    data.profiles.flatMap((p) => p.agents.map((a) => a.id)),
+  );
+  let moved = false;
+  for (const id of legacy) {
+    const raw = await invoke<string | null>("load_legacy_session_file", {
+      session: id,
+      name: META_FILE,
+    });
+    if (!raw) continue;
+    let agentId: unknown;
+    try {
+      agentId = (JSON.parse(raw) as { agentId?: unknown }).agentId;
+    } catch {
+      continue; // Hand-broken sidecar: leave it for the user to fix.
+    }
+    if (typeof agentId !== "string" || !known.has(agentId)) continue;
+    await invoke("move_legacy_session", { agent: agentId, session: id });
+    moved = true;
+  }
+  return moved;
+};
+
 /** Scan the session folders; a hand-broken folder is skipped, not deleted. */
 const loadSessionIndex = async (): Promise<void> => {
   sessions = new Map();
-  for (const id of await invoke<string[]>("list_sessions")) {
+  const pairs =
+    (await invoke<[string, string][] | null>("list_sessions")) ?? [];
+  for (const [agentId, id] of pairs) {
     const raw = await invoke<string | null>("load_session_file", {
+      agent: agentId,
       session: id,
       name: META_FILE,
     });
@@ -406,7 +603,7 @@ const loadSessionIndex = async (): Promise<void> => {
       const meta = JSON.parse(raw) as SessionMeta;
       if (
         meta?.id === id &&
-        typeof meta.agentId === "string" &&
+        meta.agentId === agentId &&
         typeof meta.createdAt === "number"
       )
         sessions.set(id, {
@@ -426,21 +623,26 @@ export const initUserData = async (): Promise<void> => {
   messageCache.clear();
   persistedMessages.clear();
   flushChains.clear();
+  persistedAgentDocs.clear();
+  persistedPrompts.clear();
   for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
     cache = normalize(seed());
     persist();
   } else {
-    let parsed: UserData | null = null;
+    let parsed: RawUserData | null = null;
     try {
-      parsed = parse(raw) as UserData;
+      parsed = parse(raw) as RawUserData;
     } catch {
       // Hand-edited into invalid YAML; fall through to the seed below.
     }
     if (isValid(parsed)) {
-      cache = normalize(parsed);
+      const hydrated = await hydrateAgents(parsed);
+      cache = normalize(hydrated.data);
       loadFailed = false;
+      // Inline agents of the single-file era move into their folders.
+      if (hydrated.rewrite) persist();
     } else {
       // Leave a broken file untouched so the user can fix it; run on seeds
       // until an explicit in-app change writes a valid document over it.
@@ -449,18 +651,45 @@ export const initUserData = async (): Promise<void> => {
     }
   }
   if (await migrateSessions(cache)) persist();
+  if (await migrateSessionFolders(cache)) persist();
   await loadSessionIndex();
 };
 
 export const readUserData = (): UserData => cache;
 
+const agentsChanged = (a: UserData, b: UserData): boolean => {
+  const left = agentFolders(a);
+  const right = agentFolders(b);
+  if (left.size !== right.size) return true;
+  for (const [id, agent] of left) {
+    const other = right.get(id);
+    if (!other || agentFingerprint(other) !== agentFingerprint(agent))
+      return true;
+  }
+  return false;
+};
+
 export const writeUserData = (data: UserData) => {
   const next = normalize(data);
   // Skip no-op writes (e.g. the mount-time prefs echo) so a broken file is
   // not clobbered before the user actually changes something.
-  if (stringify(next) === stringify(cache)) return;
+  if (
+    stringify(documentOf(next)) === stringify(documentOf(cache)) &&
+    !agentsChanged(next, cache)
+  )
+    return;
   cache = next;
   loadFailed = false;
+  // Agents that left the list take their session index entries with them.
+  const known = new Set([...agentFolders(next).keys()]);
+  for (const [id, meta] of sessions)
+    if (!known.has(meta.agentId)) {
+      sessions.delete(id);
+      messageCache.delete(id);
+      persistedMessages.delete(id);
+      clearFlushTimer(id);
+      flushChains.delete(id);
+    }
   persist();
   emit();
 };
@@ -468,9 +697,9 @@ export const writeUserData = (data: UserData) => {
 /** Re-read the file and folders after the user edits them externally. */
 export const reloadUserData = async (): Promise<void> => {
   const raw = await invoke<string | null>("load_user_data");
-  let parsed: UserData | null = null;
+  let parsed: RawUserData | null = null;
   try {
-    parsed = raw ? (parse(raw) as UserData) : null;
+    parsed = raw ? (parse(raw) as RawUserData) : null;
   } catch {
     // Hand-edited into invalid YAML; flagged below, file left untouched.
   }
@@ -479,12 +708,16 @@ export const reloadUserData = async (): Promise<void> => {
     emit();
     throw new Error("not a valid KatCPT data file");
   }
-  cache = normalize(parsed);
+  persistedAgentDocs.clear();
+  persistedPrompts.clear();
+  const hydrated = await hydrateAgents(parsed);
+  cache = normalize(hydrated.data);
   loadFailed = false;
   messageCache.clear();
   persistedMessages.clear();
   flushChains.clear();
   for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
+  if (hydrated.rewrite) persist();
   await loadSessionIndex();
   emit();
 };
@@ -558,6 +791,25 @@ export const writeAgents = (state: AgentState) => {
   );
 };
 
+/** Delete an agent and its whole folder (persona and sessions); the last
+ * agent cannot go, the app always needs one. */
+export const removeAgent = async (id: string): Promise<void> => {
+  const state = readAgents();
+  const rest = state.agents.filter((a) => a.id !== id);
+  if (rest.length === state.agents.length || !rest.length) return;
+  writeAgents({
+    agents: rest,
+    activeAgentId:
+      state.activeAgentId === id ? rest[0].id : state.activeAgentId,
+  });
+  try {
+    await invoke("remove_agent", { agent: id });
+  } catch (e) {
+    console.error("remove agent folder failed", e);
+    setSaveFailed(true);
+  }
+};
+
 /** Rename an agent's id, taking its sessions' ownership with it; ids are
  * referenced by session sidecars, so they move together or not at all. */
 export const renameAgentId = async (
@@ -568,6 +820,24 @@ export const renameAgentId = async (
   if (oldId === newId) return;
   if (!newId || profile.agents.some((a) => a.id === newId))
     throw new Error("agent id already taken");
+  // Move the folder first: its doc and sessions travel together, and the
+  // state write below then points at the folder that exists.
+  await invoke("rename_agent", { from: oldId, to: newId });
+  const doc = persistedAgentDocs.get(oldId);
+  if (doc !== undefined) {
+    persistedAgentDocs.delete(oldId);
+    persistedAgentDocs.set(newId, doc);
+  }
+  const prompt = persistedPrompts.get(oldId);
+  if (prompt !== undefined) {
+    persistedPrompts.delete(oldId);
+    persistedPrompts.set(newId, prompt);
+  }
+  // Re-own the sessions before the state write, whose cleanup drops entries
+  // whose agent no longer exists.
+  const owned = readSessions(oldId);
+  for (const session of owned)
+    await writeSessionMeta({ ...session, agentId: newId });
   writeUserData(
     updateActiveProfile(readUserData(), (p) => ({
       ...p,
@@ -575,8 +845,6 @@ export const renameAgentId = async (
       activeAgentId: p.activeAgentId === oldId ? newId : p.activeAgentId,
     })),
   );
-  for (const session of readSessions(oldId))
-    await writeSessionMeta({ ...session, agentId: newId });
 };
 
 /** The active profile's configured providers; keys stay in the keychain. */
@@ -623,10 +891,16 @@ export const readSessions = (agentId: string): SessionMeta[] =>
 export const readSessionMeta = (id: string): SessionMeta | undefined =>
   sessions.get(id);
 
+/** A session folder lives under its agent; an unmaterialized id belongs to
+ * the active agent, which is where its first run would put it. */
+const agentFor = (id: string): string =>
+  sessions.get(id)?.agentId ?? activeProfile(readUserData()).activeAgentId;
+
 export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
   sessions.set(meta.id, meta);
   try {
     await invoke("save_session_file", {
+      agent: meta.agentId,
       session: meta.id,
       name: META_FILE,
       contents: JSON.stringify(meta),
@@ -705,6 +979,7 @@ export const readSessionMessages = async (
   const cached = messageCache.get(id);
   if (cached) return cached;
   const raw = await invoke<string | null>("load_session_file", {
+    agent: agentFor(id),
     session: id,
     name: MESSAGES_FILE,
   });
@@ -726,6 +1001,7 @@ export const readSessionMessages = async (
       "\n";
     // Awaited so a later append cannot land before the compaction rename.
     await invoke("save_session_file", {
+      agent: agentFor(id),
       session: id,
       name: MESSAGES_FILE,
       contents,
@@ -805,6 +1081,7 @@ const flush = async (id: string): Promise<void> => {
   if (!lines.length) return;
   try {
     await invoke("append_session_file", {
+      agent: agentFor(id),
       session: id,
       name: MESSAGES_FILE,
       contents: `${lines.join("\n")}\n`,
@@ -834,6 +1111,7 @@ export const writeSessionMessages = async (
   let previous = persistedMessages.get(id);
   if (!previous) {
     const raw = await invoke<string | null>("load_session_file", {
+      agent: agentFor(id),
       session: id,
       name: MESSAGES_FILE,
     });
@@ -857,7 +1135,11 @@ export const removeSessionMessages = async (id: string): Promise<void> => {
   persistedMessages.delete(id);
   flushChains.delete(id);
   try {
-    await invoke("remove_session_file", { session: id, name: MESSAGES_FILE });
+    await invoke("remove_session_file", {
+      agent: agentFor(id),
+      session: id,
+      name: MESSAGES_FILE,
+    });
     setSaveFailed(false);
   } catch (e) {
     console.error("remove messages.jsonl failed", e);
@@ -869,6 +1151,7 @@ export const readSessionFormatted = async (
   id: string,
 ): Promise<Record<string, unknown> | null> => {
   const raw = await invoke<string | null>("load_session_file", {
+    agent: agentFor(id),
     session: id,
     name: FORMATTED_FILE,
   });
@@ -886,6 +1169,7 @@ export const writeSessionFormatted = async (
 ): Promise<void> => {
   try {
     await invoke("save_session_file", {
+      agent: agentFor(id),
       session: id,
       name: FORMATTED_FILE,
       contents: JSON.stringify(value),
@@ -898,18 +1182,19 @@ export const writeSessionFormatted = async (
 };
 
 /** Bytes a delete would take with it; confirmations state the loss. */
-export const sessionsSize = (ids: string[]) =>
-  invoke<number>("sessions_size", { sessions: ids });
+export const sessionsSize = (agentId: string, ids: string[]) =>
+  invoke<number>("sessions_size", { agent: agentId, sessions: ids });
 
 /** Delete a whole session folder; the index forgets it immediately. */
 export const removeSession = async (id: string): Promise<void> => {
+  const agentId = agentFor(id);
   clearFlushTimer(id);
   sessions.delete(id);
   messageCache.delete(id);
   persistedMessages.delete(id);
   flushChains.delete(id);
   try {
-    await invoke("remove_session", { session: id });
+    await invoke("remove_session", { agent: agentId, session: id });
     setSaveFailed(false);
   } catch (e) {
     console.error("remove session failed", e);

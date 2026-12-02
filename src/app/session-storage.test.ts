@@ -20,15 +20,17 @@ beforeEach(async () => {
   sessionFiles.clear();
   mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Record<string, unknown>;
-    const key = `${a.session}/${a.name}`;
+    const key = `${a.agent}/${a.session}/${a.name}`;
     switch (cmd) {
       case "load_user_data":
         return yamlDoc;
       case "save_user_data":
         yamlDoc = a.contents as string;
         return null;
+      case "list_legacy_sessions":
+        return [];
       case "list_sessions":
-        return sessionIds;
+        return sessionIds.map((id) => ["kat", id]);
       case "load_session_file":
         return sessionFiles.get(key) ?? null;
       case "save_session_file":
@@ -42,7 +44,7 @@ beforeEach(async () => {
         return null;
       case "remove_session":
         for (const k of [...sessionFiles.keys()])
-          if (k.startsWith(`${a.session}/`)) sessionFiles.delete(k);
+          if (k.startsWith(`${a.agent}/${a.session}/`)) sessionFiles.delete(k);
         return null;
       default:
         return null;
@@ -61,7 +63,7 @@ describe("thread metadata reconciliation", () => {
       search: true,
     };
     sessionIds = ["s1"];
-    sessionFiles.set("s1/session.json", JSON.stringify(stored));
+    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
     await initUserData();
 
     // The adapter rewrites the whole thread list when a title changes.

@@ -1,9 +1,9 @@
 /** Session persistence: assistant-ui's official storage-backed thread list
  * adapter (createLocalStorageAdapter) speaks JSON strings under fixed keys;
  * this shim maps those keys onto the session folders in the user's store
- * (`sessions/<id>/`), so conversations stay human-readable and hand-editable
- * and one session never rewrites another's file. Every document read and
- * write goes through user-data.ts. */
+ * (`agents/<agent>/sessions/<id>/`), so conversations stay human-readable and
+ * hand-editable and one session never rewrites another's file. Every document
+ * read and write goes through user-data.ts. */
 
 import {
   createLocalStorageAdapter,

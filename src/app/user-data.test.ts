@@ -1,6 +1,6 @@
-/** Store regression tests: the write path, transcript replay, flush
- * coalescing, failure retry and compaction, all against a mocked Rust
- * byte-mover. */
+/** Store regression tests: the write path, the agent folders, transcript
+ * replay, flush coalescing, failure retry and compaction, all against a
+ * mocked Rust byte-mover. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -21,6 +21,7 @@ import {
   readUserData,
   rememberSessionModel,
   rememberSessionSearch,
+  removeAgent,
   removeProviderKey,
   renameAgentId,
   searchEnabledFor,
@@ -41,8 +42,12 @@ import {
 const mockInvoke = vi.mocked(invoke);
 
 let yamlDoc: string | null;
-let sessionIds: string[];
+/** `agents/<file>` → contents. */
+const agentFiles = new Map<string, string>();
+/** `agents/<agent>/sessions/<session>/<file>` → contents. */
 const sessionFiles = new Map<string, string>();
+/** Pre-layout flat folders: `sessions/<session>/<file>` → contents. */
+const legacyFiles = new Map<string, string>();
 const keychain = new Map<string, string>();
 let appendFailures = 0;
 const calls: { cmd: string; args: Record<string, unknown> }[] = [];
@@ -51,37 +56,83 @@ const saves = () => calls.filter((c) => c.cmd === "save_user_data");
 const appends = () => calls.filter((c) => c.cmd === "append_session_file");
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const meta = (id: string) =>
-  JSON.stringify({ id, agentId: "kat", title: "T", createdAt: 1 });
+const meta = (id: string, agentId = "kat") =>
+  JSON.stringify({ id, agentId, title: "T", createdAt: 1 });
 
-const repo = (text: string): SessionRepository => ({
-  messages: [
-    {
-      message: { id: "m1", role: "user", content: [{ type: "text", text }] },
-      parentId: null,
-    },
-  ],
-});
+const putSession = (
+  agentId: string,
+  id: string,
+  contents = meta(id, agentId),
+) => sessionFiles.set(`${agentId}/${id}/session.json`, contents);
+
+const pairs = (): [string, string][] => {
+  const found = new Set<string>();
+  for (const key of sessionFiles.keys()) {
+    const [agent, session, name] = key.split("/");
+    if (agent && session && name) found.add(`${agent}/${session}`);
+  }
+  return [...found].sort().map((pair) => pair.split("/") as [string, string]);
+};
+
+const legacyIds = () => [
+  ...new Set([...legacyFiles.keys()].map((key) => key.split("/")[0])),
+];
+
+const within = (dir: string) =>
+  [...sessionFiles.entries()].filter(([key]) => key.startsWith(`${dir}/`));
 
 beforeEach(async () => {
   yamlDoc = null;
-  sessionIds = [];
+  agentFiles.clear();
   sessionFiles.clear();
+  legacyFiles.clear();
   keychain.clear();
   appendFailures = 0;
   calls.length = 0;
   mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Record<string, unknown>;
     calls.push({ cmd, args: a });
-    const key = `${a.session}/${a.name}`;
+    const agent = a.agent as string;
+    const session = a.session as string;
+    const name = a.name as string;
+    const key = `${agent}/${session}/${name}`;
     switch (cmd) {
       case "load_user_data":
         return yamlDoc;
       case "save_user_data":
         yamlDoc = a.contents as string;
         return null;
+      case "load_agent_file":
+        return agentFiles.get(`${agent}/${name}`) ?? null;
+      case "save_agent_file":
+        agentFiles.set(`${agent}/${name}`, a.contents as string);
+        return null;
+      case "remove_agent":
+        for (const k of [...agentFiles.keys()])
+          if (k.startsWith(`${agent}/`)) agentFiles.delete(k);
+        for (const k of [...sessionFiles.keys()])
+          if (k.startsWith(`${agent}/`)) sessionFiles.delete(k);
+        return null;
+      case "rename_agent": {
+        const from = a.from as string;
+        const to = a.to as string;
+        for (const k of [...agentFiles.keys()])
+          if (k.startsWith(`${from}/`)) {
+            agentFiles.set(k.replace(`${from}/`, `${to}/`), agentFiles.get(k)!);
+            agentFiles.delete(k);
+          }
+        for (const k of [...sessionFiles.keys()])
+          if (k.startsWith(`${from}/`)) {
+            sessionFiles.set(
+              k.replace(`${from}/`, `${to}/`),
+              sessionFiles.get(k)!,
+            );
+            sessionFiles.delete(k);
+          }
+        return null;
+      }
       case "list_sessions":
-        return sessionIds;
+        return pairs();
       case "load_session_file":
         return sessionFiles.get(key) ?? null;
       case "save_session_file":
@@ -99,7 +150,23 @@ beforeEach(async () => {
         return null;
       case "remove_session":
         for (const k of [...sessionFiles.keys()])
-          if (k.startsWith(`${a.session}/`)) sessionFiles.delete(k);
+          if (k.startsWith(`${agent}/${session}/`)) sessionFiles.delete(k);
+        return null;
+      case "sessions_size":
+        return within(`${agent}/${session}`).reduce(
+          (total, [, contents]) => total + contents.length,
+          0,
+        );
+      case "list_legacy_sessions":
+        return legacyIds();
+      case "load_legacy_session_file":
+        return legacyFiles.get(`${session}/${name}`) ?? null;
+      case "move_legacy_session":
+        for (const k of [...legacyFiles.keys()])
+          if (k.startsWith(`${session}/`)) {
+            sessionFiles.set(`${agent}/${k}`, legacyFiles.get(k)!);
+            legacyFiles.delete(k);
+          }
         return null;
       case "set_secret":
         keychain.set(a.reference as string, a.secret as string);
@@ -134,11 +201,11 @@ describe("user-data write path", () => {
     unsubscribe();
   });
 
-  it("persists the active session id", async () => {
+  it("persists the active session id in the agent's own file", async () => {
     const baseline = saves().length;
     writeActiveSessionId("kat", "s1");
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
-    expect(yamlDoc).toContain("s1");
+    expect(agentFiles.get("kat/agent.yaml")).toContain("s1");
   });
 
   it("runs on seeds and flags a hand-broken file", async () => {
@@ -156,9 +223,7 @@ describe("user-data write path", () => {
       "    prefs:",
       "      theme: banana",
       "      language: xx",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
+      "    agents: [kat]",
       "    activeAgentId: ghost",
       "activeProfileId: ghost",
     ].join("\n");
@@ -184,6 +249,89 @@ describe("user-data write path", () => {
   });
 });
 
+describe("agent folders", () => {
+  it("writes one folder per agent, the persona in its own text file", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat" ? { ...a, systemPrompt: "# Kat\nBe concise." } : a,
+      ),
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.get("kat/system.txt")).toContain("Be concise."),
+    );
+    expect(agentFiles.get("kat/agent.yaml")).toContain("name: Kat");
+    // The YAML keeps ids and order, never the persona text.
+    expect(yamlDoc).toContain("agents:");
+    expect(yamlDoc).not.toContain("Be concise.");
+    await initUserData();
+    expect(readAgents().agents.find((a) => a.id === "kat")?.systemPrompt).toBe(
+      "# Kat\nBe concise.",
+    );
+  });
+
+  it("loads the name and persona from the agent's folder", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\n");
+    agentFiles.set("kat/system.txt", "Be kind.");
+    await initUserData();
+    expect(readAgents().agents).toEqual([
+      { id: "kat", name: "Kat", systemPrompt: "Be kind." },
+    ]);
+  });
+
+  it("falls back to the folder id when agent.yaml is missing or broken", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "- not\n- a\n- doc\n");
+    await initUserData();
+    expect(readAgents().agents).toEqual([{ id: "kat", name: "kat" }]);
+  });
+
+  it("moves single-file era agents into folders on load", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents:",
+      "      - id: kat",
+      "        name: Kat",
+      "        systemPrompt: Hi",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    await vi.waitFor(() => expect(yamlDoc).toContain("agents:"));
+    expect(yamlDoc).not.toContain("systemPrompt");
+    expect(agentFiles.get("kat/agent.yaml")).toContain("name: Kat");
+    expect(agentFiles.get("kat/system.txt")).toBe("Hi");
+    expect(readAgents().agents[0].systemPrompt).toBe("Hi");
+  });
+
+  it("removes an agent together with its sessions", async () => {
+    putSession("scholar", "s9");
+    await initUserData();
+    await removeAgent("scholar");
+    expect(readAgents().agents.some((a) => a.id === "scholar")).toBe(false);
+    expect(agentFiles.get("scholar/agent.yaml")).toBeUndefined();
+    expect(readSessions("scholar")).toEqual([]);
+  });
+});
+
 describe("font prefs", () => {
   it("fills missing and non-string font slots, keeping valid stacks", async () => {
     yamlDoc = [
@@ -194,9 +342,7 @@ describe("font prefs", () => {
       "      fonts:",
       "        sans: '\"Fira Sans\", sans-serif'",
       "        mono: 42",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
+      "    agents: [kat]",
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
@@ -261,9 +407,7 @@ describe("provider entries", () => {
       "profiles:",
       "  - id: default",
       "    name: Default",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
+      "    agents: [kat]",
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
@@ -277,9 +421,7 @@ describe("provider entries", () => {
       "profiles:",
       "  - id: default",
       "    name: Default",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
+      "    agents: [kat]",
       "    activeAgentId: kat",
       "    providers:",
       "      - id: custom",
@@ -308,9 +450,7 @@ describe("provider entries", () => {
       "profiles:",
       "  - id: default",
       "    name: Default",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
+      "    agents: [kat]",
       "    activeAgentId: kat",
       "    providers:",
       "      - id: dup",
@@ -342,21 +482,6 @@ describe("provider entries", () => {
 });
 
 describe("agent persona", () => {
-  it("round-trips the markdown system prompt through the YAML", async () => {
-    const state = readAgents();
-    writeAgents({
-      ...state,
-      agents: state.agents.map((a) =>
-        a.id === "kat" ? { ...a, systemPrompt: "# Kat\nBe concise." } : a,
-      ),
-    });
-    await vi.waitFor(() => expect(yamlDoc).toContain("Be concise."));
-    await initUserData();
-    expect(readAgents().agents.find((a) => a.id === "kat")?.systemPrompt).toBe(
-      "# Kat\nBe concise.",
-    );
-  });
-
   it("drops a non-string system prompt on read", async () => {
     yamlDoc = [
       "profiles:",
@@ -377,18 +502,19 @@ describe("agent persona", () => {
 
 describe("agent id rename", () => {
   beforeEach(() => {
-    sessionIds = ["s1"];
-    sessionFiles.set("s1/session.json", meta("s1"));
+    putSession("kat", "s1");
   });
 
-  it("moves session ownership and the active id with the rename", async () => {
+  it("moves the folder, session ownership and the active id together", async () => {
     await initUserData();
     await renameAgentId("kat", "kat-2");
     expect(readAgents().activeAgentId).toBe("kat-2");
     expect(readAgents().agents.some((a) => a.id === "kat")).toBe(false);
     expect(readSessions("kat-2").map((s) => s.id)).toEqual(["s1"]);
     expect(readSessions("kat")).toEqual([]);
-    expect(sessionFiles.get("s1/session.json")).toContain("kat-2");
+    expect(agentFiles.get("kat-2/agent.yaml")).toContain("name: Kat");
+    expect(agentFiles.get("kat/agent.yaml")).toBeUndefined();
+    expect(sessionFiles.get("kat-2/s1/session.json")).toContain("kat-2");
   });
 
   it("refuses an id another agent already holds", async () => {
@@ -400,8 +526,7 @@ describe("agent id rename", () => {
 
 describe("model memory", () => {
   beforeEach(() => {
-    sessionIds = ["s1"];
-    sessionFiles.set("s1/session.json", meta("s1"));
+    putSession("kat", "s1");
   });
 
   it("remembers the model on an existing session and materializes new ones", async () => {
@@ -414,13 +539,15 @@ describe("model memory", () => {
       value: "demo/showcase",
       effort: "high",
     });
-    expect(sessionFiles.get("s1/session.json")).toContain("demo/showcase");
+    expect(sessionFiles.get("kat/s1/session.json")).toContain("demo/showcase");
 
     await rememberSessionModel("s2", { value: "deepseek/deepseek-v4-pro" });
     const created = readSessionMeta("s2");
     expect(created?.agentId).toBe("kat");
     expect(created?.model?.value).toBe("deepseek/deepseek-v4-pro");
-    expect(sessionFiles.get("s2/session.json")).toContain("deepseek-v4-pro");
+    expect(sessionFiles.get("kat/s2/session.json")).toContain(
+      "deepseek-v4-pro",
+    );
   });
 
   it("drops a malformed agent default model on read", async () => {
@@ -428,13 +555,11 @@ describe("model memory", () => {
       "profiles:",
       "  - id: default",
       "    name: Default",
-      "    agents:",
-      "      - id: kat",
-      "        name: Kat",
-      "        defaultModel: 42",
+      "    agents: [kat]",
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\ndefaultModel: 42\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readAgents().agents[0].defaultModel).toBeUndefined();
@@ -443,15 +568,14 @@ describe("model memory", () => {
 
 describe("search toggle", () => {
   beforeEach(() => {
-    sessionIds = ["s1"];
-    sessionFiles.set("s1/session.json", meta("s1"));
+    putSession("kat", "s1");
   });
 
   it("remembers the flag per session and materializes new ones", async () => {
     await initUserData();
     await rememberSessionSearch("s1", true);
     expect(readSessionMeta("s1")?.search).toBe(true);
-    expect(sessionFiles.get("s1/session.json")).toContain('"search":true');
+    expect(sessionFiles.get("kat/s1/session.json")).toContain('"search":true');
     await rememberSessionSearch("s2", false);
     expect(readSessionMeta("s2")?.search).toBe(false);
   });
@@ -475,7 +599,9 @@ describe("search toggle", () => {
     setSearchPreference("s1", false);
     expect(searchEnabledFor("s1")).toBe(false);
     await vi.waitFor(() =>
-      expect(sessionFiles.get("s1/session.json")).toContain('"search":false'),
+      expect(sessionFiles.get("kat/s1/session.json")).toContain(
+        '"search":false',
+      ),
     );
     setSearchPreference("s1", true);
     expect(searchEnabledFor("s1")).toBe(true);
@@ -483,7 +609,7 @@ describe("search toggle", () => {
 
   it("drops a malformed search flag on read", async () => {
     sessionFiles.set(
-      "s1/session.json",
+      "kat/s1/session.json",
       JSON.stringify({
         id: "s1",
         agentId: "kat",
@@ -495,6 +621,24 @@ describe("search toggle", () => {
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readSessionMeta("s1")?.search).toBeUndefined();
+  });
+});
+
+describe("legacy session folders", () => {
+  it("moves a flat session under the agent its sidecar names", async () => {
+    legacyFiles.set("s1/session.json", meta("s1"));
+    legacyFiles.set("s1/messages.jsonl", "");
+    await initUserData();
+    expect(legacyFiles.size).toBe(0);
+    expect(sessionFiles.get("kat/s1/session.json")).toContain('"id":"s1"');
+    expect(readSessions("kat").map((s) => s.id)).toEqual(["s1"]);
+  });
+
+  it("leaves a session whose agent no longer exists for the user", async () => {
+    legacyFiles.set("s1/session.json", meta("s1", "ghost"));
+    await initUserData();
+    expect(legacyFiles.has("s1/session.json")).toBe(true);
+    expect(readSessions("ghost")).toEqual([]);
   });
 });
 
@@ -530,13 +674,12 @@ describe("provider keys", () => {
 
 describe("transcript log", () => {
   beforeEach(() => {
-    sessionIds = ["s1"];
-    sessionFiles.set("s1/session.json", meta("s1"));
+    putSession("kat", "s1");
   });
 
   it("replays appends, updates and head markers, skipping a torn tail", async () => {
     sessionFiles.set(
-      "s1/messages.jsonl",
+      "kat/s1/messages.jsonl",
       [
         JSON.stringify({ op: "append", item: repo("a").messages[0] }),
         JSON.stringify({ op: "append", item: repo("b").messages[0] }),
@@ -579,11 +722,11 @@ describe("transcript log", () => {
     appendFailures = 1;
     await writeSessionMessages("s1", repo("a"));
     expect(userDataSaveFailed()).toBe(true);
-    expect(sessionFiles.get("s1/messages.jsonl")).toBeUndefined();
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toBeUndefined();
     await writeSessionMessages("s1", repo("a"));
     expect(appends()).toHaveLength(2);
     expect(userDataSaveFailed()).toBe(false);
-    expect(sessionFiles.get("s1/messages.jsonl")).toContain('"append"');
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toContain('"append"');
   });
 
   it("compacts a log bloated by superseded updates on load", async () => {
@@ -594,13 +737,22 @@ describe("transcript log", () => {
       lines.push(
         JSON.stringify({ op: "update", item: repo(`grow-${i}`).messages[0] }),
       );
-    sessionFiles.set("s1/messages.jsonl", lines.join("\n"));
+    sessionFiles.set("kat/s1/messages.jsonl", lines.join("\n"));
     await initUserData();
     await readSessionMessages("s1");
-    const compacted = sessionFiles.get("s1/messages.jsonl") ?? "";
+    const compacted = sessionFiles.get("kat/s1/messages.jsonl") ?? "";
     const kept = compacted.split("\n").filter((line) => line.trim());
     expect(kept).toHaveLength(2); // one append + one head marker
     expect(kept[0]).toContain('"append"');
     expect(kept[0]).toContain("grow-59");
   });
+});
+
+const repo = (text: string): SessionRepository => ({
+  messages: [
+    {
+      message: { id: "m1", role: "user", content: [{ type: "text", text }] },
+      parentId: null,
+    },
+  ],
 });
