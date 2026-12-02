@@ -93,7 +93,9 @@ while `model-capabilities.ts` holds the picker's current selection so the
 attachment adapter and `ComposerAddAttachment` can read it outside React.
 Unknown providers and models (custom endpoints, Demo, and caches written
 before modalities were mapped) stay permissive, matching the behaviour from
-before the catalog existed.
+before the catalog existed. assistant-ui checks every file against the
+adapter's `accept` string before the adapter sees it, so the adapter only
+delegates to the official image and text adapters.
 
 ## Design
 
@@ -113,23 +115,22 @@ elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
 `web-search.tsx` and `attachment.aui.tsx`. Their diffs are copy-only (plus
-`useTranslation` hooks and the emoji slot, below) and five documented extension points:
-`ComposerAddAttachment` accepts children rendered inside its menu after the
-stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the app,
-`WebSearch` accepts an optional `error` string shown in place of its status
-line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source
-rows under a summary trigger, reusing the registry Collapsible, and
+`useTranslation` hooks and the emoji slot, below) and six documented extension
+points: `ComposerAddAttachment` accepts children rendered inside its menu
+after the stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the
+app, `WebSearch` accepts an optional `error` string shown in place of its
+status line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source
+rows under a summary trigger, reusing the registry Collapsible,
 `WebSearch` results carry an optional `url` and render as anchors opened by
-the app's external-link interceptor. `ComposerAddAttachment` also disables its
+the app's external-link interceptor, and `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
 reading that from `src/app/model-capabilities.ts`. Three maintained
 corrections ride along: `WebSearch` reserves its result height only while
-searching and
-results are still landing (`searching && results.length > 0`), keys result
-rows by index because real providers repeat domains, and shows each source's
-real favicon from Yandex with an initial fallback. Re-apply them after a registry
-upgrade. A newly adopted element with visible copy joins this list;
-everything else stays byte-identical.
+searching and results are still landing (`searching && results.length > 0`),
+keys result rows by index because real providers repeat domains, and shows
+each source's real favicon from Yandex with an initial fallback. Re-apply them
+after a registry upgrade. A newly adopted element with visible copy joins this
+list; everything else stays byte-identical.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the

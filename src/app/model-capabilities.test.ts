@@ -7,11 +7,11 @@ import {
   SimpleImageAttachmentAdapter,
   SimpleTextAttachmentAdapter,
 } from "@assistant-ui/react";
+import { fileMatchesAccept } from "@assistant-ui/core/internal";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
-import i18n from "./i18n";
 import { loadCatalog } from "./model-catalog";
 import {
   attachmentAccept,
@@ -121,12 +121,14 @@ describe("model capabilities", () => {
     expect(attachmentAccept()).toContain("text/plain");
   });
 
-  it("rejects a file the current model cannot take", () => {
-    setCurrentModel("test", "text-only");
+  it("gates files through the accept list the composer core checks", () => {
     const image = { name: "cat.png", type: "image/png" } as File;
-    expect(() => attachmentsAdapter.add({ file: image })).toThrow(
-      i18n.t("attachment.unsupported"),
-    );
+    setCurrentModel("test", "text-only");
+    expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(false);
+    setCurrentModel("test", "vision");
+    expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(true);
+    setCurrentModel("test", "no-files");
+    expect(attachmentsAdapter.accept).toBe("");
   });
 
   it("accepts a file the current model reads", async () => {

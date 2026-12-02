@@ -1,5 +1,7 @@
-/** The composer's attachment adapter: the official image + text pair, gated
- * by the current model's catalog capabilities before a file is read. */
+/** The composer's attachment adapter: the official image + text pair behind
+ * an accept list that follows the current model. assistant-ui validates every
+ * file against `accept` before it calls `add`, so the gate lives in the getter
+ * and this wrapper only delegates. */
 
 import {
   CompositeAttachmentAdapter,
@@ -7,8 +9,6 @@ import {
   SimpleTextAttachmentAdapter,
   type AttachmentAdapter,
 } from "@assistant-ui/react";
-import { fileMatchesAccept } from "@assistant-ui/core/internal";
-import i18n from "./i18n";
 import { attachmentAccept } from "./model-capabilities";
 
 const composite = new CompositeAttachmentAdapter([
@@ -21,12 +21,7 @@ export const attachmentsAdapter: AttachmentAdapter = {
   get accept() {
     return attachmentAccept();
   },
-  add({ file }) {
-    const accept = attachmentAccept();
-    if (!accept || !fileMatchesAccept(file, accept))
-      throw new Error(i18n.t("attachment.unsupported"));
-    return composite.add({ file });
-  },
+  add: (state) => composite.add(state),
   send: (attachment, options) => composite.send(attachment, options),
   remove: (attachment) => composite.remove(attachment),
 };

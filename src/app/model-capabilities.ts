@@ -6,7 +6,11 @@ import {
   SimpleImageAttachmentAdapter,
   SimpleTextAttachmentAdapter,
 } from "@assistant-ui/react";
-import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
+import {
+  modelCapabilities,
+  subscribeCatalog,
+  type ModelCapabilities,
+} from "./model-catalog";
 
 type CurrentModel = { providerId: string; modelId: string };
 
@@ -26,6 +30,17 @@ export const subscribeCurrentModel = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+};
+
+/** Capabilities move with the picker's model and with a catalog refresh, so
+ * a view that renders them subscribes to both. */
+export const subscribeModelCapabilities = (listener: () => void) => {
+  const offModel = subscribeCurrentModel(listener);
+  const offCatalog = subscribeCatalog(listener);
+  return () => {
+    offModel();
+    offCatalog();
   };
 };
 

@@ -42,7 +42,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
   attachmentAccept,
-  subscribeCurrentModel,
+  subscribeModelCapabilities,
 } from "@/app/model-capabilities";
 import { useAttachmentState } from "./attachment-state";
 import { cn } from "@/lib/utils";
@@ -250,7 +250,10 @@ export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation();
   // The composer carries no capability state of its own, so read the picker's
   // current model: one without file support disables uploads entirely.
-  const accept = useSyncExternalStore(subscribeCurrentModel, attachmentAccept);
+  const accept = useSyncExternalStore(
+    subscribeModelCapabilities,
+    attachmentAccept,
+  );
   const disabled = accept === "";
   const tooltip = disabled
     ? t("attachment.unsupportedModel")
