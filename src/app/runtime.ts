@@ -521,40 +521,62 @@ export const chatModel: ChatModelAdapter = {
         : {}),
     });
 
-    let text = "";
-    let reasoning = "";
-    const toolCalls = new Map<string, ToolCallMessagePart>();
-    const snapshot = () => [
-      ...(reasoning ? [{ type: "reasoning" as const, text: reasoning }] : []),
-      ...toolCalls.values(),
-      ...(text ? [{ type: "text" as const, text }] : []),
-    ];
+    // Parts keep their arrival order: a model that writes, searches and then
+    // keeps writing must render exactly that way, not with every tool card
+    // hoisted above the prose.
+    type StreamPart =
+      | { type: "text"; text: string }
+      | { type: "reasoning"; text: string }
+      | ToolCallMessagePart;
+    const parts: StreamPart[] = [];
+    const toolIndex = new Map<string, number>();
+    const snapshot = () =>
+      parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
     for await (const part of result.fullStream) {
       if (options.abortSignal.aborted) return;
-      if (part.type === "text-delta") text += part.text;
-      else if (part.type === "reasoning-delta") reasoning += part.text;
-      else if (part.type === "error")
+      if (part.type === "text-delta") {
+        const last = parts[parts.length - 1];
+        if (last?.type === "text")
+          parts[parts.length - 1] = {
+            type: "text",
+            text: last.text + part.text,
+          };
+        else parts.push({ type: "text", text: part.text });
+      } else if (part.type === "reasoning-delta") {
+        const last = parts[parts.length - 1];
+        if (last?.type === "reasoning")
+          parts[parts.length - 1] = {
+            type: "reasoning",
+            text: last.text + part.text,
+          };
+        else parts.push({ type: "reasoning", text: part.text });
+      } else if (part.type === "error")
         throw new Error(`${provider.name}: ${String(part.error)}`);
-      else if (part.type === "tool-call")
-        toolCalls.set(part.toolCallId, {
+      else if (part.type === "tool-call") {
+        const known = toolIndex.get(part.toolCallId);
+        const call: ToolCallMessagePart = {
           type: "tool-call",
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           // Complete-args meta keeps the query pill readable while running.
           args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
           argsText: JSON.stringify(part.input),
-        });
-      else if (part.type === "tool-result" || part.type === "tool-error") {
-        const call = toolCalls.get(part.toolCallId);
-        if (call)
-          toolCalls.set(part.toolCallId, {
+        };
+        if (known === undefined) {
+          toolIndex.set(part.toolCallId, parts.push(call) - 1);
+        } else parts[known] = call;
+      } else if (part.type === "tool-result" || part.type === "tool-error") {
+        const at = toolIndex.get(part.toolCallId);
+        const call = at === undefined ? undefined : parts[at];
+        if (at !== undefined && call?.type === "tool-call")
+          parts[at] = {
             ...call,
             result:
               part.type === "tool-result"
                 ? part.output
                 : { error: String(part.error) },
             isError: part.type === "tool-error",
-          });
+          };
       } else continue;
       yield { content: snapshot() };
     }

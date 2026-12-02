@@ -472,6 +472,49 @@ describe("chat runtime", () => {
     expect(providerOptions[1]?.openai).toEqual({ reasoningEffort: "high" });
     expect(providerOptions[2]?.openai).toEqual({ reasoningEffort: "max" });
   });
+
+  it("keeps parts where they arrived instead of hoisting tool calls", async () => {
+    writeProviders([localProvider()]);
+    mockStreamText.mockImplementation((() => ({
+      fullStream: (async function* () {
+        yield { type: "reasoning-delta", text: "think" };
+        yield { type: "text-delta", text: "Let me look. " };
+        yield {
+          type: "tool-call",
+          toolCallId: "c1",
+          toolName: "web_search",
+          input: { query: "x" },
+        };
+        yield {
+          type: "tool-result",
+          toolCallId: "c1",
+          toolName: "web_search",
+          output: { results: [] },
+        };
+        yield { type: "text-delta", text: "Found it." };
+      })(),
+    })) as never);
+    try {
+      const updates = [];
+      for await (const update of run({ providerId: "local", modelId: "m" }))
+        updates.push(update);
+      const last = updates[updates.length - 1]?.content ?? [];
+      expect(last.map((part) => part.type)).toEqual([
+        "reasoning",
+        "text",
+        "tool-call",
+        "text",
+      ]);
+      const text = last.filter((part) => part.type === "text");
+      expect(text.map((part) => part.text)).toEqual([
+        "Let me look. ",
+        "Found it.",
+      ]);
+    } finally {
+      const actual = await vi.importActual<typeof import("ai")>("ai");
+      mockStreamText.mockImplementation(actual.streamText);
+    }
+  });
 });
 
 describe("model history conversion", () => {
