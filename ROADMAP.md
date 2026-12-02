@@ -109,6 +109,28 @@ OpenCode instance described above, so search and work share one engine. Its
 UI reuses the registry elements and the Luma system; its runtime reuses the
 same persistence path, so work turns survive restarts exactly like chat ones.
 
+## Attachments: richer input
+
+Image attachments are the first slice: the composer takes them, the transcript
+keeps the data URL and no File handle, and every run replays them as image
+parts. PDF, audio and video come next, each gated by the catalog's input
+modalities the same way images are. They ride inline only up to a ~10MB raw
+cap: history is replayed on every turn, so each attachment is re-sent with
+every request, and Gemini's inline request ceiling is about 20MB total — a
+transcript with a few files would blow past it. Inline also keeps a session
+self-contained, with no upload state to reconcile after a restart.
+
+DeepSeek is the exception that forces a separate upload layer: its document
+input rejects inline file content and needs its Files API (`POST /files` with
+`purpose=text_recognition` or `rich_layout_recognition`, parse up to 120
+seconds, billed per page), after which the run references the returned
+`file_id`. That is a provider-specific upload path, not another inline
+encoding, so it lands as its own step once the inline formats exist. Gemini's
+Files API is the opposite case and stays deferred: file URIs expire, and a
+transcript that referenced one would break on the next replay. DeepSeek images
+can stay inline: base64 `image_url` works there, with a 48MiB request body,
+32MiB per image, and JPEG, PNG, GIF and WebP only.
+
 ## Later
 
 Right-click gets its own interception layer: today a context click falls
