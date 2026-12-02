@@ -18,24 +18,29 @@ export interface WebSearchResult {
   url?: string;
 }
 
-/** A source's real favicon from Yandex; a failed load falls back to its
- * initial so the row never shows a broken image. */
+/** A source's real favicon from Yandex, over its initial: the letter shows
+ * until the image loads, and stays if it never does, so no broken image. */
 function Favicon({ domain }: { domain: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed)
-    return (
-      <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-medium">
-        {domain.charAt(0).toUpperCase()}
-      </span>
-    );
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
+    "loading",
+  );
   return (
-    <img
-      src={`https://favicon.yandex.net/favicon/${domain}`}
-      alt=""
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className="size-4 shrink-0 rounded object-contain"
-    />
+    <span className="bg-foreground/[0.06] text-muted-foreground relative flex size-4 shrink-0 items-center justify-center overflow-hidden rounded text-[9px] font-medium">
+      {status !== "loaded" && domain.charAt(0).toUpperCase()}
+      {status !== "failed" && (
+        <img
+          src={`https://favicon.yandex.net/favicon/${domain}`}
+          alt=""
+          loading="lazy"
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("failed")}
+          className={cn(
+            "absolute inset-0 size-4 object-contain",
+            status === "loading" && "opacity-0",
+          )}
+        />
+      )}
+    </span>
   );
 }
 
