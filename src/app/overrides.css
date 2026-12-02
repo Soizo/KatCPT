@@ -50,6 +50,9 @@ textarea {
 .aui-md-ul li::marker,
 .aui-md-ol li::marker,
 button,
+[data-slot="sidebar-group-label"],
+[data-slot="aui_preferences-section"],
+[data-slot="aui_thread-list-search"] > [data-slot="input"],
 [data-slot="web-search"] > [data-slot="collapsible-content"] {
   user-select: none;
   -webkit-user-select: none;
