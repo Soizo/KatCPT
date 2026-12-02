@@ -451,7 +451,7 @@ fn save_opencode_config(app: tauri::AppHandle, contents: String) -> Result<(), S
 }
 
 /// GUI launches inherit a minimal PATH; a login shell sees the user's real one.
-#[tauri::command]
+#[tauri::command(async)]
 fn opencode_available() -> bool {
   std::process::Command::new("/bin/zsh")
     .args(["-lc", "command -v opencode"])
@@ -464,7 +464,7 @@ fn opencode_available() -> bool {
 
 /// Spawn `opencode serve` on a free loopback port; the password and config
 /// ride as environment, never as arguments or logs.
-#[tauri::command]
+#[tauri::command(async)]
 fn opencode_start(
   app: tauri::AppHandle,
   state: tauri::State<OpenCodeState>,
@@ -587,18 +587,18 @@ fn loopback_request(
   Ok((status, body))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn opencode_info(port: u16, password: String) -> Result<u16, String> {
   Ok(loopback_request(port, &password, "GET", "/api/info", None)?.0)
 }
 
 /// The provider list doubles as the search-readiness signal.
-#[tauri::command]
+#[tauri::command(async)]
 fn opencode_providers(port: u16, password: String) -> Result<(u16, String), String> {
   loopback_request(port, &password, "GET", "/api/websearch/provider", None)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn opencode_search(
   port: u16,
   password: String,
@@ -844,7 +844,7 @@ use keyring_keys as secrets;
 
 /// Secrets live in the OS keychain, never in the YAML or a transcript; the
 /// document holds only the reference these commands resolve.
-#[tauri::command]
+#[tauri::command(async)]
 fn set_secret(reference: String, secret: String) -> Result<(), String> {
   safe_name(&reference)?;
   secrets::set(&reference, &secret)
@@ -852,20 +852,20 @@ fn set_secret(reference: String, secret: String) -> Result<(), String> {
 
 /// The preferences key field is write-only: it asks whether a key is stored,
 /// never what the key is.
-#[tauri::command]
+#[tauri::command(async)]
 fn has_secret(reference: String) -> Result<bool, String> {
   safe_name(&reference)?;
   secrets::has(&reference)
 }
 
 /// The runtime resolves a reference to the key itself for one request.
-#[tauri::command]
+#[tauri::command(async)]
 fn get_secret(reference: String) -> Result<Option<String>, String> {
   safe_name(&reference)?;
   secrets::get(&reference)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_secret(reference: String) -> Result<(), String> {
   safe_name(&reference)?;
   secrets::delete(&reference)
