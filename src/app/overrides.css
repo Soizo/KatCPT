@@ -75,9 +75,9 @@ button,
 }
 
 /* The registry base pins html to font-sans directly, which drops the emoji
-   tail from the preflight chain; re-assert the default chain (sans + emoji). */
+   tail; re-assert the user's Sans preference plus the emoji fallback. */
 html {
-  font-family: var(--default-font-family);
+  font-family: var(--font-sans), var(--font-emoji);
 }
 
 /* Prose slot: assistant markdown reads in the user's serif stack; the emoji
