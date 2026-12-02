@@ -679,11 +679,11 @@ export const rememberSessionSearch = async (
 };
 
 /** What a run reads: the session's stored flag, or the pending pick for a
- * session that has not materialized yet, else off. */
+ * session that has not materialized yet, else on; search is on by default. */
 export const searchEnabledFor = (threadId?: string): boolean =>
   (threadId
     ? (pendingSearch.get(threadId) ?? readSessionMeta(threadId)?.search)
-    : undefined) ?? false;
+    : undefined) ?? true;
 
 export const readSessionMessages = async (
   id: string,

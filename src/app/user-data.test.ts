@@ -425,16 +425,17 @@ describe("search toggle", () => {
     expect(searchEnabledFor("s2")).toBe(false);
   });
 
-  it("reads and writes the stored flag on an established session", async () => {
+  it("defaults to on and follows an explicit stored flag", async () => {
     await initUserData();
-    expect(searchEnabledFor("s1")).toBe(false);
-    setSearchPreference("s1", true);
+    // No stored flag means search is on by default.
     expect(searchEnabledFor("s1")).toBe(true);
-    await vi.waitFor(() =>
-      expect(sessionFiles.get("s1/session.json")).toContain('"search":true'),
-    );
     setSearchPreference("s1", false);
     expect(searchEnabledFor("s1")).toBe(false);
+    await vi.waitFor(() =>
+      expect(sessionFiles.get("s1/session.json")).toContain('"search":false'),
+    );
+    setSearchPreference("s1", true);
+    expect(searchEnabledFor("s1")).toBe(true);
   });
 
   it("drops a malformed search flag on read", async () => {
