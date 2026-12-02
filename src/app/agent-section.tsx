@@ -62,6 +62,7 @@ import {
   writeAgents,
   type Agent,
 } from "./user-data";
+import { EmojiText } from "./emoji-text";
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -128,7 +129,9 @@ function SortableAgentRow({
         </Button>
       </ItemMedia>
       <ItemContent>
-        <ItemTitle>{agent.name}</ItemTitle>
+        <ItemTitle>
+          <EmojiText text={agent.name} />
+        </ItemTitle>
       </ItemContent>
       <ItemActions>
         <Button

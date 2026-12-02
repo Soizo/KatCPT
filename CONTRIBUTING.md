@@ -85,7 +85,7 @@ elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
 `web-search.tsx` and `attachment.aui.tsx`. Their diffs are copy-only (plus
-`useTranslation` hooks) and five documented extension points:
+`useTranslation` hooks and the emoji slot, below) and five documented extension points:
 `ComposerAddAttachment` accepts children rendered inside its menu after the
 stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the app,
 `WebSearch` accepts an optional `error` string shown in place of its status
@@ -106,9 +106,12 @@ user's emoji font only ever applies to the glyph: a COLR emoji font inside a
 text run makes WebKit paint the text after it with the emoji palette
 (webkit.org/b/281739), which also leaves that text on its old color when the
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
-Plain-text render points (user messages, session titles, spoken text) use
+Plain-text render points (user messages, session titles, spoken text, agent
+names, search rows, tool-approval text and the conversation-map card) use
 `EmojiText` (`src/app/emoji-text.tsx`), which splits the same way, so the
-font slot reaches those too.
+font slot reaches those too. `conversation-map.tsx` is registry-owned and the
+card's markup lives inside it, so its title and preview are the one emoji
+correction to re-apply after a registry install.
 
 Editable fields are the exception: a `textarea` or `input` cannot hold a span
 per glyph, so their stack names `--font-emoji` directly. That leaves the

@@ -31,6 +31,7 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
+import { EmojiText } from "@/app/emoji-text";
 import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
@@ -338,7 +339,7 @@ function ToolFallbackError({
         {headerText}
       </p>
       <p className="aui-tool-fallback-error-reason text-muted-foreground break-words whitespace-pre-line">
-        {errorText}
+        <EmojiText text={errorText} />
       </p>
     </div>
   );
@@ -482,14 +483,16 @@ function ToolFallbackApprovalReceipt({
     >
       {approval.prompt ? (
         <p className="aui-tool-fallback-approval-prompt text-muted-foreground whitespace-pre-line">
-          {approval.prompt}
+          <EmojiText text={approval.prompt} />
         </p>
       ) : null}
       <p className="aui-tool-fallback-approval-receipt-label flex items-center gap-1.5">
         <Icon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
         <span className="font-medium">{receipt.label}</span>
         {receipt.option !== undefined ? (
-          <span className="text-muted-foreground">· {receipt.option}</span>
+          <span className="text-muted-foreground">
+            · <EmojiText text={receipt.option} />
+          </span>
         ) : null}
       </p>
       {approval.answers &&
@@ -507,9 +510,9 @@ function ToolFallbackApprovalReceipt({
               className="aui-tool-fallback-approval-receipt-answer whitespace-pre-line"
             >
               <span className="text-muted-foreground">
-                {question.header ?? question.prompt}
+                <EmojiText text={question.header ?? question.prompt} />
               </span>{" "}
-              · {labels.join(", ")}
+              · <EmojiText text={labels.join(", ")} />
             </p>
           );
         })}
@@ -518,7 +521,7 @@ function ToolFallbackApprovalReceipt({
           key={text}
           className="aui-tool-fallback-approval-receipt-note text-muted-foreground whitespace-pre-line"
         >
-          {text}
+          <EmojiText text={text} />
         </p>
       ))}
     </div>
@@ -599,10 +602,10 @@ function ToolFallbackApprovalQuestions({
             <p className="aui-tool-fallback-approval-question-prompt text-foreground whitespace-pre-line">
               {question.header ? (
                 <span className="text-muted-foreground me-1.5 text-xs font-medium uppercase">
-                  {question.header}
+                  <EmojiText text={question.header} />
                 </span>
               ) : null}
-              {question.prompt}
+              <EmojiText text={question.prompt} />
             </p>
             {question.options && question.options.length > 0 ? (
               <div
@@ -629,10 +632,12 @@ function ToolFallbackApprovalQuestions({
                       onClick={() => toggle(question, option.id)}
                       disabled={locked}
                     >
-                      <span>{option.label}</span>
+                      <span>
+                        <EmojiText text={option.label} />
+                      </span>
                       {option.description ? (
                         <span className="text-xs font-normal opacity-80">
-                          {option.description}
+                          <EmojiText text={option.description} />
                         </span>
                       ) : null}
                     </Button>

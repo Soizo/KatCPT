@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sidebar";
 
 import { readAgents, subscribeUserData, writeAgents } from "./user-data";
+import { EmojiText } from "./emoji-text";
 
 /** Sidebar header agent picker: plain-text trigger and menu, stock
  * dropdown-menu. Reads the store directly so external reloads and writes
@@ -48,7 +49,7 @@ export function AgentSelector() {
               data-slot="aui_agent-selector-name"
               className="aui-sidebar-header-title font-semibold group-data-[collapsible=icon]:hidden"
             >
-              {agent.name}
+              <EmojiText text={agent.name} />
             </span>
             <span
               data-slot="aui_agent-selector-initial"
@@ -67,7 +68,7 @@ export function AgentSelector() {
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
               {agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
-                  {a.name}
+                  <EmojiText text={a.name} />
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
