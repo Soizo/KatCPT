@@ -31,8 +31,9 @@ function WebSearchToolUI({
   const error = isError ? t("webSearch.failed") : undefined;
   return (
     <WebSearch
-      // Standalone parts have no outer margin, so space them from neighbours.
-      className="my-2"
+      // Standalone parts have no outer margin, so space them from neighbours;
+      // the stock card caps at max-w-sm, which crowds long sources.
+      className="my-2 max-w-none"
       query={
         propStatus.query === "streaming"
           ? t("webSearch.queryPlaceholder")
