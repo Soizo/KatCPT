@@ -648,10 +648,11 @@ fn save_model_catalog(app: tauri::AppHandle, contents: String) -> Result<(), Str
   atomic_write(&data_dir(&app)?.join(CATALOG_FILE), &contents)
 }
 
-/// macOS secrets: items carry an any-application access list, so reads never
-/// prompt for the login password. The default per-creator ACL would ask on
-/// every dev rebuild (new binary identity); keys stay encrypted at rest in
-/// the login keychain either way.
+/// macOS secrets: items live in the login keychain with an access list that
+/// trusts this app, so another application cannot read them silently. An
+/// ad-hoc dev build gets a new signature every time it is compiled, which the
+/// system treats as a new application, so a rebuild may prompt once; the
+/// session cache in the command layer bounds that to one read per run.
 #[cfg(target_os = "macos")]
 mod macos_keys {
   use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
@@ -696,6 +697,7 @@ mod macos_keys {
       query: CFDictionaryRef,
       result: *mut CFTypeRef,
     ) -> i32;
+    fn SecItemUpdate(query: CFDictionaryRef, changes: CFDictionaryRef) -> i32;
     fn SecItemDelete(query: CFDictionaryRef) -> i32;
   }
 
@@ -719,20 +721,36 @@ mod macos_keys {
   }
 
   pub fn set(reference: &str, secret: &str) -> Result<(), String> {
-    // Replace, so the item always carries the any-app access list; older
-    // per-creator items migrate on the next save.
-    let _ = delete(reference);
     let service = CFString::from(SERVICE);
     let account = CFString::from(reference);
     let value = CFData::from_buffer(secret.as_bytes());
     unsafe {
-      // A NULL path trusts any application: no password prompts on read.
-      let mut any_app: SecTrustedApplicationRef = ptr::null();
-      let status = SecTrustedApplicationCreateFromPath(ptr::null(), &mut any_app);
+      // Update in place so the item keeps its access list: a grant the user
+      // already gave must survive a key edit, and only a missing item is new.
+      let query = base_query(&service, &account);
+      let mut changes = CFMutableDictionary::new();
+      changes.set(
+        kSecValueData as *const c_void,
+        value.as_concrete_TypeRef() as *const c_void,
+      );
+      let status = SecItemUpdate(query.as_concrete_TypeRef(), changes.as_concrete_TypeRef());
+      if status == 0 {
+        return Ok(());
+      }
+      if status != ERR_SEC_ITEM_NOT_FOUND {
+        return Err(format!("keychain update: {status}"));
+      }
+
+      // A NULL path means "this process", not "any application": the access
+      // list trusts KatCPT alone. A rebuild changes the ad-hoc signature, so
+      // the system may ask once for the new binary; the session cache keeps
+      // that to one prompt per run.
+      let mut trusted_self: SecTrustedApplicationRef = ptr::null();
+      let status = SecTrustedApplicationCreateFromPath(ptr::null(), &mut trusted_self);
       if status != 0 {
         return Err(format!("keychain trust: {status}"));
       }
-      let values = [any_app];
+      let values = [trusted_self];
       let apps =
         CFArrayCreate(kCFAllocatorDefault, values.as_ptr(), 1, &kCFTypeArrayCallBacks);
       let label = CFString::from("KatCPT");
@@ -783,10 +801,6 @@ mod macos_keys {
     }
   }
 
-  pub fn has(reference: &str) -> Result<bool, String> {
-    get(reference).map(|value| value.is_some())
-  }
-
   pub fn delete(reference: &str) -> Result<(), String> {
     let service = CFString::from(SERVICE);
     let account = CFString::from(reference);
@@ -822,10 +836,6 @@ mod keyring_keys {
     }
   }
 
-  pub fn has(reference: &str) -> Result<bool, String> {
-    get(reference).map(|value| value.is_some())
-  }
-
   pub fn delete(reference: &str) -> Result<(), String> {
     let entry =
       keyring::Entry::new(SERVICE, reference).map_err(|e| e.to_string())?;
@@ -844,10 +854,42 @@ use keyring_keys as secrets;
 
 /// Secrets live in the OS keychain, never in the YAML or a transcript; the
 /// document holds only the reference these commands resolve.
+///
+/// The keychain is the source of truth, but every read can ask the user to
+/// allow it, and a dev rebuild looks like a new application to the system.
+/// One process therefore reads each reference once and keeps the value for
+/// the rest of the run; writes and removals keep that copy in step.
+static SECRET_CACHE: std::sync::OnceLock<
+  std::sync::Mutex<std::collections::HashMap<String, String>>,
+> = std::sync::OnceLock::new();
+
+fn secret_cache() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+  SECRET_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn read_secret(reference: &str) -> Result<Option<String>, String> {
+  // One lock covers the cache and the read: two commands asking for the same
+  // key cannot both miss and prompt the user.
+  let mut cache = secret_cache().lock().map_err(|e| e.to_string())?;
+  if let Some(cached) = cache.get(reference) {
+    return Ok(Some(cached.clone()));
+  }
+  let value = secrets::get(reference)?;
+  if let Some(secret) = &value {
+    cache.insert(reference.to_string(), secret.clone());
+  }
+  Ok(value)
+}
+
 #[tauri::command(async)]
 fn set_secret(reference: String, secret: String) -> Result<(), String> {
   safe_name(&reference)?;
-  secrets::set(&reference, &secret)
+  secrets::set(&reference, &secret)?;
+  secret_cache()
+    .lock()
+    .map_err(|e| e.to_string())?
+    .insert(reference, secret);
+  Ok(())
 }
 
 /// The preferences key field is write-only: it asks whether a key is stored,
@@ -855,20 +897,25 @@ fn set_secret(reference: String, secret: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn has_secret(reference: String) -> Result<bool, String> {
   safe_name(&reference)?;
-  secrets::has(&reference)
+  read_secret(&reference).map(|value| value.is_some())
 }
 
 /// The runtime resolves a reference to the key itself for one request.
 #[tauri::command(async)]
 fn get_secret(reference: String) -> Result<Option<String>, String> {
   safe_name(&reference)?;
-  secrets::get(&reference)
+  read_secret(&reference)
 }
 
 #[tauri::command(async)]
 fn remove_secret(reference: String) -> Result<(), String> {
   safe_name(&reference)?;
-  secrets::delete(&reference)
+  secrets::delete(&reference)?;
+  secret_cache()
+    .lock()
+    .map_err(|e| e.to_string())?
+    .remove(&reference);
+  Ok(())
 }
 
 /// Keychain selftest, run manually in two phases across a rebuild so the

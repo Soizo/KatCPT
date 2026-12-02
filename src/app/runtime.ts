@@ -297,8 +297,8 @@ export const toModelMessages = (
   });
 
 /** One LanguageModel per run, in the provider's own dialect. HTTP goes
- * through Tauri's plugin so CORS never applies; the key comes from the
- * keychain for this request only. */
+ * through Tauri's plugin so CORS never applies; the key is read from the
+ * keychain once per process and held in the command layer's cache. */
 const modelFor = (
   provider: Provider,
   modelId: string,

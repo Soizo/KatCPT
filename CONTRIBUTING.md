@@ -72,9 +72,14 @@ stored copy is the user's. Preferences → Data shows the path, reveals the
 file, reloads after external edits, and exports a single-file backup.
 
 Provider keys live in the OS keychain; the YAML holds references only and the
-key field is write-only. The models.dev catalog and its cache are app state,
-not user data, like the pending-deletions bookkeeping. Decisions and
-sequencing live in [ROADMAP.md](ROADMAP.md).
+key field is write-only. Reads go through a process-wide cache in the command
+layer, so one grant per run covers every request; writes update the item in
+place instead of recreating it, which keeps the access list the user already
+approved. An ad-hoc dev build gets a new signature on every compile, and the
+system treats that as a new application, so a rebuild can still ask once. The
+models.dev catalog and its cache are app state, not user data, like the
+pending-deletions bookkeeping. Decisions and sequencing live in
+[ROADMAP.md](ROADMAP.md).
 
 ## Prompt caching
 
