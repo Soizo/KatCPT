@@ -63,7 +63,13 @@ body {
   font-weight: 500;
 }
 
-[data-slot="aui_app-toolbar-title"] {
+[data-slot="aui_app-toolbar-title"],
+[data-slot="conversation-map-rail"],
+[data-slot="conversation-map-rail"] *,
+.aui-md-ul li::marker,
+.aui-md-ol li::marker,
+button,
+[data-slot="web-search"]>[data-slot="collapsible-content"]{
   user-select: none;
   -webkit-user-select: none;
 }
