@@ -242,7 +242,14 @@ export const toModelMessages = (
   messages.flatMap((message): ModelMessage[] => {
     if (message.role === "system") return [];
     if (message.role === "user") {
-      const content = message.content.flatMap<UserPart>((part) => {
+      // The composer keeps attachments beside the message text, not inside
+      // it; both halves have to reach the model, on the live run and on
+      // every replay of the stored history.
+      const parts = [
+        ...message.content,
+        ...message.attachments.flatMap((attachment) => attachment.content),
+      ];
+      const content = parts.flatMap<UserPart>((part) => {
         if (part.type === "text") return [{ type: "text", text: part.text }];
         if (part.type === "image")
           return [{ type: "image", image: part.image }];

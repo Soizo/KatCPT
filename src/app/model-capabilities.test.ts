@@ -3,10 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  SimpleImageAttachmentAdapter,
-  SimpleTextAttachmentAdapter,
-} from "@assistant-ui/react";
 import { fileMatchesAccept } from "@assistant-ui/core/internal";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -60,14 +56,8 @@ const models = [
   },
 ];
 
-// The accepted path hands the file to an official adapter; keep the spy's
-// promise so no real FileReader runs on a minimal File stand-in.
-vi.spyOn(SimpleImageAttachmentAdapter.prototype, "add").mockResolvedValue({
-  id: "pending",
-} as never);
-vi.spyOn(SimpleTextAttachmentAdapter.prototype, "add").mockResolvedValue({
-  id: "pending",
-} as never);
+// The accepted path hands the file to an official adapter; its add only reads
+// the file's name, type and size, so a minimal stand-in stays enough.
 
 beforeEach(async () => {
   mockInvoke.mockImplementation(async (cmd: string) => {
@@ -116,17 +106,24 @@ describe("model capabilities", () => {
   it("adds images only when the model reads them", () => {
     setCurrentModel("test", "vision");
     expect(attachmentAccept()).toContain("image/*");
+    expect(attachmentAccept()).toContain(".png");
     setCurrentModel("test", "text-only");
     expect(attachmentAccept()).not.toContain("image/*");
+    expect(attachmentAccept()).not.toContain(".png");
     expect(attachmentAccept()).toContain("text/plain");
   });
 
   it("gates files through the accept list the composer core checks", () => {
     const image = { name: "cat.png", type: "image/png" } as File;
+    const untyped = { name: "cat.png", type: "" } as File;
+    const nameless = { name: "notes", type: "" } as File;
     setCurrentModel("test", "text-only");
     expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(false);
+    expect(fileMatchesAccept(untyped, attachmentsAdapter.accept)).toBe(false);
     setCurrentModel("test", "vision");
     expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(true);
+    expect(fileMatchesAccept(untyped, attachmentsAdapter.accept)).toBe(true);
+    expect(fileMatchesAccept(nameless, attachmentsAdapter.accept)).toBe(false);
     setCurrentModel("test", "no-files");
     expect(attachmentsAdapter.accept).toBe("");
   });
@@ -134,8 +131,39 @@ describe("model capabilities", () => {
   it("accepts a file the current model reads", async () => {
     setCurrentModel("test", "vision");
     const image = { name: "cat.png", type: "image/png" } as File;
-    await expect(attachmentsAdapter.add({ file: image })).resolves.toEqual({
-      id: "pending",
+    await expect(
+      attachmentsAdapter.add({ file: image }),
+    ).resolves.toMatchObject({
+      type: "image",
+      name: "cat.png",
+      contentType: "image/png",
     });
+  });
+
+  it("takes an image whose MIME type the OS left empty", async () => {
+    setCurrentModel("test", "vision");
+    const file = new File([Uint8Array.from([1, 2, 3])], "cat.png", {
+      type: "",
+    });
+    expect(fileMatchesAccept(file, attachmentsAdapter.accept)).toBe(true);
+    const pending = await attachmentsAdapter.add({ file });
+    const complete = await attachmentsAdapter.send(pending as never, {});
+    expect(complete.content).toEqual([
+      {
+        type: "image",
+        image: "data:image/png;base64,AQID",
+        filename: "cat.png",
+      },
+    ]);
+  });
+
+  it("keeps sending text files through the text adapter", async () => {
+    setCurrentModel("test", "vision");
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" });
+    const pending = await attachmentsAdapter.add({ file });
+    const complete = await attachmentsAdapter.send(pending as never, {});
+    const part = complete.content?.[0] as { type: string; text: string };
+    expect(part.type).toBe("text");
+    expect(part.text).toContain("hello");
   });
 });

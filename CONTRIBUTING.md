@@ -97,6 +97,19 @@ before the catalog existed. assistant-ui checks every file against the
 adapter's `accept` string before the adapter sees it, so the adapter only
 delegates to the official image and text adapters.
 
+## Attachments
+
+Dropped and picked files reach the composer through assistant-ui's dropzone
+and file input; `tauri.conf.json` keeps `dragDropEnabled` off so Tauri's
+native handler does not consume OS file drops before HTML5 sees them. The
+adapter in `attachments.ts` hands image and text files to the official
+adapters, guessing an image's MIME type from its name when the OS leaves the
+File without one, and the accept list carries image extensions alongside the
+MIME types for the same reason. A transcript never stores the File handle:
+JSON turns it into `{}`, which reads back as a truthy non-Blob and makes the
+preview call `createObjectURL` on it, so `user-data.ts` strips the handle on
+write and on read while the attachment's content keeps the data URL.
+
 ## Design
 
 The visual system is documented in [DESIGN.md](DESIGN.md). Never restyle

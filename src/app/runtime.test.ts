@@ -20,6 +20,7 @@ vi.mock("ai", async (importOriginal) => {
 
 import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
+import { attachmentsAdapter } from "./attachments";
 import { loadCatalog } from "./model-catalog";
 import {
   initUserData,
@@ -129,17 +130,32 @@ const loadSyntheticCatalog = async (
   await loadCatalog();
 };
 
-/** Minimal message shape; the conversion only reads role and content. */
+/** Minimal message shape; the conversion reads role, content and the user
+ * message's attachments. */
 const message = (
   role: "assistant" | "user" | "system",
   content: unknown[],
+  attachments: unknown[] = [],
 ): ThreadMessage =>
   ({
     id: "m",
     role,
     content,
+    attachments,
     createdAt: new Date(0),
   }) as unknown as ThreadMessage;
+
+/** A settled image attachment as the composer hands it to the message. */
+const imageAttachment = (image: string) => [
+  {
+    id: "att-1",
+    type: "image",
+    name: "cat.png",
+    contentType: "image/png",
+    status: { type: "complete" },
+    content: [{ type: "image", image, filename: "cat.png" }],
+  },
+];
 
 const webSearchCall = (overrides: Record<string, unknown> = {}) => ({
   type: "tool-call",
@@ -568,6 +584,70 @@ describe("model history conversion", () => {
           { type: "text", text: "Hello" },
         ],
       },
+    ]);
+  });
+
+  it("replays an image attachment with the message text", () => {
+    const image = "data:image/png;base64,AQID";
+    const converted = toModelMessages([
+      message("user", [{ type: "text", text: "Look" }], imageAttachment(image)),
+    ]);
+    expect(converted).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Look" },
+          { type: "image", image },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the image in the prompt a run assembles", async () => {
+    writeProviders([localProvider()]);
+    const image = "data:image/png;base64,AQID";
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        {
+          messages: [
+            message(
+              "user",
+              [{ type: "text", text: "Look" }],
+              imageAttachment(image),
+            ),
+          ],
+        },
+      ).next(),
+    );
+    const messages = prompt.messages as {
+      role: string;
+      content: { type: string; image?: string }[];
+    }[];
+    expect(messages[0]?.content).toEqual([
+      { type: "text", text: "Look" },
+      { type: "image", image },
+    ]);
+  });
+
+  it("carries a picked image from the adapter into the run's prompt", async () => {
+    writeProviders([localProvider()]);
+    const file = new File([Uint8Array.from([1, 2, 3])], "cat.png", {
+      type: "",
+    });
+    const pending = await attachmentsAdapter.add({ file });
+    const complete = await attachmentsAdapter.send(pending as never, {});
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [], [complete])] },
+      ).next(),
+    );
+    const messages = prompt.messages as {
+      content: { type: string; image?: string }[];
+    }[];
+    expect(messages[0]?.content).toEqual([
+      { type: "image", image: "data:image/png;base64,AQID" },
     ]);
   });
 });

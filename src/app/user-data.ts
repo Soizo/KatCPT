@@ -166,6 +166,28 @@ type MessageLogEntry = {
   id?: string | null;
 };
 
+type StoredMessage = SessionRepository["messages"][number];
+
+/** A File cannot round-trip through JSON: it lands as `{}`, which reads back
+ * as a truthy non-Blob and makes the preview call createObjectURL on it. The
+ * attachment's content already carries the data URL, so transcripts keep no
+ * file reference, in either direction. */
+const withoutAttachmentFiles = (item: StoredMessage): StoredMessage => {
+  const attachments = (item.message as { attachments?: unknown }).attachments;
+  if (!Array.isArray(attachments)) return item;
+  let changed = false;
+  const cleaned = attachments.map((attachment: unknown) => {
+    if (typeof attachment !== "object" || attachment === null)
+      return attachment;
+    if (!("file" in attachment)) return attachment;
+    changed = true;
+    const { file: _file, ...rest } = attachment as { file: unknown };
+    return rest;
+  });
+  if (!changed) return item;
+  return { ...item, message: { ...item.message, attachments: cleaned } };
+};
+
 const replayMessageLog = (raw: string): SessionRepository => {
   const messages: SessionRepository["messages"] = [];
   const index = new Map<string, number>();
@@ -185,12 +207,13 @@ const replayMessageLog = (raw: string): SessionRepository => {
     const item = entry.item;
     const id = item?.message?.id;
     if (!item || typeof id !== "string") continue;
+    const stored = withoutAttachmentFiles(item);
     const at = index.get(id);
     if (at === undefined) {
       index.set(id, messages.length);
-      messages.push(item);
+      messages.push(stored);
     } else {
-      messages[at] = item;
+      messages[at] = stored;
     }
     if (entry.op === "append") headId = id;
   }
@@ -1026,13 +1049,16 @@ const diffLog = (
   let settled = false;
   let lastAppend: string | undefined;
   for (const item of next.messages) {
-    const old = before.get(item.message.id);
+    const stored = withoutAttachmentFiles(item);
+    const old = before.get(stored.message.id);
     if (!old) {
-      lines.push(JSON.stringify({ op: "append", item }));
+      lines.push(JSON.stringify({ op: "append", item: stored }));
       settled = true;
-      lastAppend = item.message.id as string;
-    } else if (JSON.stringify(old) !== JSON.stringify(item))
-      lines.push(JSON.stringify({ op: "update", item }));
+      lastAppend = stored.message.id as string;
+    } else if (
+      JSON.stringify(withoutAttachmentFiles(old)) !== JSON.stringify(stored)
+    )
+      lines.push(JSON.stringify({ op: "update", item: stored }));
   }
   // An append already carries the head; only branch switches need a marker.
   if (

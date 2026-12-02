@@ -4,24 +4,52 @@
  * and this wrapper only delegates. */
 
 import {
-  CompositeAttachmentAdapter,
   SimpleImageAttachmentAdapter,
   SimpleTextAttachmentAdapter,
+  type Attachment,
   type AttachmentAdapter,
 } from "@assistant-ui/react";
-import { attachmentAccept } from "./model-capabilities";
+import {
+  attachmentAccept,
+  imageMimeType,
+  isImageFileName,
+} from "./model-capabilities";
 
-const composite = new CompositeAttachmentAdapter([
-  new SimpleImageAttachmentAdapter(),
-  new SimpleTextAttachmentAdapter(),
-]);
+const image = new SimpleImageAttachmentAdapter();
+const text = new SimpleTextAttachmentAdapter();
+
+/** OS surfaces can hand over a File with an empty or generic MIME type; the
+ * name's extension decides what it is, and the guessed type keeps the image
+ * data URL readable by the model. */
+const isImageFile = (file: { name: string; type: string }): boolean =>
+  file.type.startsWith("image/") || isImageFileName(file.name);
+
+const withImageType = (file: File): File => {
+  if (file.type.startsWith("image/")) return file;
+  const type = imageMimeType(file.name);
+  return type ? new File([file], file.name, { type }) : file;
+};
+
+const isImageAttachment = (attachment: Attachment): boolean => {
+  if ((attachment.contentType ?? "").startsWith("image/")) return true;
+  if (attachment.file) return isImageFile(attachment.file);
+  return isImageFileName(attachment.name);
+};
 
 export const attachmentsAdapter: AttachmentAdapter = {
   // A getter keeps the accept list in step with the picker's model.
   get accept() {
     return attachmentAccept();
   },
-  add: (state) => composite.add(state),
-  send: (attachment, options) => composite.send(attachment, options),
-  remove: (attachment) => composite.remove(attachment),
+  add: (state) =>
+    isImageFile(state.file)
+      ? image.add({ file: withImageType(state.file) })
+      : text.add(state),
+  send: (attachment, options) => {
+    if (!isImageAttachment(attachment)) return text.send(attachment, options);
+    const file = attachment.file ? withImageType(attachment.file) : undefined;
+    return image.send(file ? { ...attachment, file } : attachment, options);
+  },
+  remove: (attachment) =>
+    isImageAttachment(attachment) ? image.remove() : text.remove(),
 };

@@ -746,6 +746,48 @@ describe("transcript log", () => {
     expect(kept[0]).toContain('"append"');
     expect(kept[0]).toContain("grow-59");
   });
+
+  it("keeps the File handle out of the transcript in both directions", async () => {
+    const storedAttachment = {
+      id: "a1",
+      type: "image",
+      name: "cat.png",
+      contentType: "image/png",
+      status: { type: "complete" },
+      content: [{ type: "image", image: "data:image/png;base64,eA==" }],
+    };
+    const withFile = (file: unknown): SessionRepository => ({
+      messages: [
+        {
+          message: {
+            id: "m1",
+            role: "user",
+            content: [{ type: "text", text: "hi" }],
+            attachments: [{ ...storedAttachment, file }],
+          },
+          parentId: null,
+        },
+      ],
+    });
+
+    await writeSessionMessages("s1", withFile({ name: "cat.png" }));
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).not.toContain('"file"');
+
+    // A transcript written before the fix holds `{}` where the File was; a
+    // truthy non-Blob there is what made the preview call createObjectURL.
+    sessionFiles.set(
+      "kat/s1/messages.jsonl",
+      JSON.stringify({ op: "append", item: withFile({}).messages[0] }),
+    );
+    await initUserData();
+    const restored = await readSessionMessages("s1");
+    expect(
+      (
+        restored?.messages[0]?.message as
+          { attachments?: unknown[] } | undefined
+      )?.attachments,
+    ).toEqual([storedAttachment]);
+  });
 });
 
 const repo = (text: string): SessionRepository => ({
