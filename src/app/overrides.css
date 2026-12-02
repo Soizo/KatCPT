@@ -21,9 +21,7 @@ html,
   font-family: var(--font-sans);
 }
 
-[data-slot="aui_thread-welcome"],
-[data-slot="model-selector-value"],
-[data-slot="model-selector-item"] {
+[data-slot="aui_thread-welcome"]{
   font-family: var(--font-serif);
 }
 
