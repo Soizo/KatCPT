@@ -15,7 +15,7 @@ import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-ic
 import { DEFAULT_PREFS } from "./defaults";
 import type { Prefs } from "./user-data";
 
-const SLOTS = ["sans", "mono", "serif", "latex"] as const;
+const SLOTS = ["sans", "mono", "serif", "latex", "emoji"] as const;
 
 export function FontsSection({
   prefs,

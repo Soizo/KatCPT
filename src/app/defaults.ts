@@ -11,10 +11,11 @@ export const DEFAULT_PREFS: Prefs = {
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-    // Serif/latex slots default to the current effective fonts so nothing
-    // changes visually until the user picks a different stack.
-    serif: '"Geist Variable", sans-serif',
+    // Serif and emoji seed to genuine short stacks (a real serif, the
+    // platform color-emoji families); latex seeds to KaTeX_Main.
+    serif: "ui-serif, Georgia, serif",
     latex: 'KaTeX_Main, "Times New Roman", serif',
+    emoji: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
   },
 };
 

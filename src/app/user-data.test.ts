@@ -207,6 +207,7 @@ describe("font prefs", () => {
     expect(fonts.mono).toBe(DEFAULT_PREFS.fonts.mono);
     expect(fonts.serif).toBe(DEFAULT_PREFS.fonts.serif);
     expect(fonts.latex).toBe(DEFAULT_PREFS.fonts.latex);
+    expect(fonts.emoji).toBe(DEFAULT_PREFS.fonts.emoji);
   });
 
   it("round-trips a fully valid fonts object through the YAML", async () => {
@@ -215,6 +216,7 @@ describe("font prefs", () => {
       mono: "var(--font-mono)",
       serif: "Georgia, serif",
       latex: "Latin Modern Math, serif",
+      emoji: '"Noto Color Emoji", sans-serif',
     };
     const baseline = saves().length;
     writePrefs({ ...readPrefs(), fonts: custom });

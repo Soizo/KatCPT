@@ -32,6 +32,7 @@ const en = {
   "preferences.fonts.mono": "Mono",
   "preferences.fonts.serif": "Serif",
   "preferences.fonts.latex": "LaTeX",
+  "preferences.fonts.emoji": "Emoji",
   "preferences.fonts.reset": "Reset to default",
   "preferences.data.title": "User data",
   "preferences.data.reveal": "Reveal",

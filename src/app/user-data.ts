@@ -22,7 +22,13 @@ export type Prefs = {
   /** UI locale; only English ships today. */
   language: Locale;
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
-  fonts: { sans: string; mono: string; serif: string; latex: string };
+  fonts: {
+    sans: string;
+    mono: string;
+    serif: string;
+    latex: string;
+    emoji: string;
+  };
 };
 
 /** assistant-ui's stored message repository, kept as plain YAML nodes so the
