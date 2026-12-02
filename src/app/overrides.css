@@ -1,18 +1,11 @@
-/* Project overrides, imported after the registry css so official files stay
-   untouched. Keep this file for looks only; behavior belongs in src/app/. */
+/* Project overrides, loaded after the registry css. Looks only. */
 
-/* The app is one window-sized surface: the shell already clips itself, so the
-   document itself should never scroll or rubber-band behind it. */
 html,
 body {
   overflow: hidden;
   -webkit-overflow: hidden;
 }
 
-/* Every top strip — session list header, app toolbar, preferences header —
-   shares one height so the chrome reads as a single band and the native
-   traffic lights stay centered (tauri.conf trafficLightPosition y=28).
-   Single source of truth: change the token, not the components. */
 :root {
   --aui-header-height: 3.25rem;
 }
@@ -23,46 +16,32 @@ body {
   height: var(--aui-header-height);
 }
 
-/* Selected text inverts the theme: white-on-black in light, black-on-white in
-   dark. The hairline alpha dodges WebKit's wash (csswg#6853), which blends
-   fully opaque author highlight backgrounds into a lifted gray. */
+html {
+  font-family: var(--font-sans);
+}
+
+.aui-md {
+  font-family: var(--font-serif);
+}
+
+.aui-emoji {
+  font-family: var(--font-emoji);
+}
+
+input,
+textarea {
+  font-family: var(--font-sans), var(--font-emoji);
+}
+
+.katex {
+  font-family: var(--font-latex);
+}
+
 ::selection {
   background: var(--foreground);
+  /* hairline alpha: invisible, but avoids WebKit's lifted-gray wash */
   background: color-mix(in srgb, var(--foreground) 99%, transparent);
   color: var(--background);
-}
-
-/* Inline rename reads as ghost text, not a field: no fill, no border, no ring.
-   The field fills the slot it replaces (the trigger and toolbar title both
-   flex to fill), so the text keeps the room it had as a title instead of
-   scrolling inside a content-hugging box. The start padding plus the 1px
-   border adds up to the trigger's px-2.5, so the text stays put when the swap
-   happens; the end padding reserves the more button's corner. */
-[data-slot="aui_thread-list-item-rename"] {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  padding-inline-start: calc(0.625rem - 1px);
-  padding-inline-end: 2.25rem;
-}
-
-[data-slot="aui_thread-list-item-rename"]:focus-visible {
-  border-color: transparent;
-  box-shadow: none;
-}
-
-/* In the toolbar the rename replaces a bare text-sm font-medium span: drop
-   the field's border, padding and fixed height so the text neither shifts
-   sideways nor grows the header. */
-[data-slot="aui_app-toolbar"] [data-slot="aui_thread-list-item-rename"] {
-  height: 1.25rem; /* the span's text-sm line box */
-  border-width: 0;
-  border-radius: 0;
-  padding: 0;
-  font-weight: 500;
 }
 
 [data-slot="aui_app-toolbar-title"],
@@ -76,35 +55,26 @@ button,
   -webkit-user-select: none;
 }
 
-/* The registry base pins html to font-sans directly, which drops the user's
-   Sans choice; re-assert it. Emoji never ride in this stack: a COLR emoji font
-   in a text run makes WebKit paint the following text with the emoji's palette
-   color (webkit.org/b/281739), so emoji get their own element instead. */
-html {
-  font-family: var(--font-sans);
+[data-slot="aui_thread-list-item-rename"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-inline-start: calc(0.625rem - 1px); /* trigger px-2.5 minus border */
+  padding-inline-end: 2.25rem; /* room for the more button */
 }
 
-/* Prose slot: assistant markdown reads in the user's serif stack. */
-.aui-md {
-  font-family: var(--font-serif);
+[data-slot="aui_thread-list-item-rename"]:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
 }
 
-/* Emoji slot, scoped to the glyphs so the surrounding text stays on the text
-   stack; keeps the user's emoji font without the WebKit color bleed. */
-.aui-emoji {
-  font-family: var(--font-emoji);
-}
-
-/* Editable fields can't carry per-glyph spans, so the emoji slot rides the
-   field stack instead. WebKit keeps the previous paint of text after a color
-   glyph when only the theme changes; theme-init.js re-shapes the field once to
-   clear it. */
-input,
-textarea {
-  font-family: var(--font-sans), var(--font-emoji);
-}
-
-/* Math slot: root override is best-effort, KaTeX sets families on its spans. */
-.katex {
-  font-family: var(--font-latex);
+[data-slot="aui_app-toolbar"] [data-slot="aui_thread-list-item-rename"] {
+  height: 1.25rem; /* the title span's text-sm line box */
+  border-width: 0;
+  border-radius: 0;
+  padding: 0;
+  font-weight: 500;
 }
