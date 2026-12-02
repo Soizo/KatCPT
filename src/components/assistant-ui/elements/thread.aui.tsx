@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import { EmojiText } from "@/app/emoji-text";
 import {
   ComposerAddAttachment,
   ComposerAttachments,
@@ -334,7 +335,17 @@ const useVoiceRunPosition = (): VoiceRunPosition =>
   });
 
 const SpokenText: TextMessagePartComponent = ({ text }) => (
-  <p className="aui-spoken-message-text m-0">{text}</p>
+  <p className="aui-spoken-message-text m-0">
+    <EmojiText text={text} />
+  </p>
+);
+
+/** User text is plain prose, not markdown: keep the default `pre-line` layout
+ *  and only add the emoji slots so a color glyph never paints the rest. */
+const UserText: TextMessagePartComponent = ({ text }) => (
+  <p style={{ whiteSpace: "pre-line" }}>
+    <EmojiText text={text} />
+  </p>
 );
 
 const SpokenMessage: FC = () => {
@@ -807,7 +818,11 @@ const UserMessage: FC = () => {
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
         <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
-            components={{ File: UserFilePart, Image: UserImagePart }}
+            components={{
+              File: UserFilePart,
+              Image: UserImagePart,
+              Text: UserText,
+            }}
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">

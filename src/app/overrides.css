@@ -95,6 +95,15 @@ html {
   font-family: var(--font-emoji);
 }
 
+/* Editable fields can't carry per-glyph spans, so the emoji slot rides the
+   field stack instead. WebKit keeps the previous paint of text after a color
+   glyph when only the theme changes; theme-init.js re-shapes the field once to
+   clear it. */
+input,
+textarea {
+  font-family: var(--font-sans), var(--font-emoji);
+}
+
 /* Math slot: root override is best-effort, KaTeX sets families on its spans. */
 .katex {
   font-family: var(--font-latex);

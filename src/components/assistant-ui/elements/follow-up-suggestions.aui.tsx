@@ -3,6 +3,8 @@
 import { AuiIf, useAuiState, ThreadPrimitive } from "@assistant-ui/react";
 import { useCallback, useEffect, useRef, useState, type FC } from "react";
 
+import { EmojiText } from "@/app/emoji-text";
+
 const FollowupSuggestionsRow: FC = () => {
   const suggestions = useAuiState((s) => s.thread.suggestions);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -56,10 +58,10 @@ const FollowupSuggestionsRow: FC = () => {
             prompt={suggestion.prompt}
             send
           >
-            {suggestion.title ?? suggestion.prompt}
+            <EmojiText text={suggestion.title ?? suggestion.prompt} />
             {suggestion.label && (
               <span className="aui-thread-followup-suggestion-label text-muted-foreground ms-1">
-                {suggestion.label}
+                <EmojiText text={suggestion.label} />
               </span>
             )}
           </ThreadPrimitive.Suggestion>

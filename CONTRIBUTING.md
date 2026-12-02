@@ -106,6 +106,16 @@ user's emoji font only ever applies to the glyph: a COLR emoji font inside a
 text run makes WebKit paint the text after it with the emoji palette
 (webkit.org/b/281739), which also leaves that text on its old color when the
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
+Plain-text render points (user messages, session titles, spoken text) use
+`EmojiText` (`src/app/emoji-text.tsx`), which splits the same way, so the
+font slot reaches those too.
+
+Editable fields are the exception: a `textarea` or `input` cannot hold a span
+per glyph, so their stack names `--font-emoji` directly. That leaves the
+stale-paint half of the bug, so `public/theme-init.js` re-shapes each field
+once after a theme change (the emoji font drops for one frame) and WebKit
+records the glyphs again with the new color. Both halves are needed; keep
+them in sync.
 
 `src/index.css` carries one maintained edit of its own: the palette is plain
 sRGB instead of the registry's `oklch()`. When a COLR emoji glyph is painted,

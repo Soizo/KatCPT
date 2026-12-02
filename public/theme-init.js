@@ -4,11 +4,27 @@
 // 'self'; it runs synchronously in <head>, before the first paint.
 const mq = matchMedia("(prefers-color-scheme: dark)");
 let pref = "system";
-const apply = () =>
+
+// WebKit keeps the previous paint of the text after a COLR emoji glyph when
+// only the theme changes (webkit.org/b/281739). Prose isolates the glyph in its
+// own element, but a textarea or input cannot. Re-shaping the field one time
+// without the emoji font records its glyphs again with the current color.
+const repaintFields = () => {
+  for (const field of document.querySelectorAll("textarea, input")) {
+    field.style.fontFamily = "var(--font-sans)";
+    requestAnimationFrame(() => {
+      field.style.fontFamily = "";
+    });
+  }
+};
+
+const apply = () => {
   document.documentElement.classList.toggle(
     "dark",
     pref === "dark" || (pref === "system" && mq.matches),
   );
+  repaintFields();
+};
 apply();
 mq.addEventListener("change", apply);
 addEventListener("katcpt:theme", (e) => {

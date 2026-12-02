@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import { EmojiText } from "@/app/emoji-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -320,6 +321,12 @@ const ThreadListSkeleton: FC = () => {
   );
 };
 
+/** Session title in the sidebar; emoji get their own element like any prose. */
+const ThreadTitle: FC<{ fallback: string }> = ({ fallback }) => {
+  const title = useAuiState((s) => s.threadListItem.title);
+  return <EmojiText text={title || fallback} />;
+};
+
 export const ThreadListItem: FC = () => {
   const { t } = useTranslation();
   const isRunning = useAuiState((s) => s.threadListItem.isRunning);
@@ -363,7 +370,7 @@ export const ThreadListItem: FC = () => {
             className="min-w-0 flex-1 truncate"
             onDoubleClick={() => setIsRenaming(true)}
           >
-            <ThreadListItemPrimitive.Title fallback={t("session.new")} />
+            <ThreadTitle fallback={t("session.new")} />
           </span>
           {isRunning && <span className="sr-only">{t("session.running")}</span>}
         </ThreadListItemPrimitive.Trigger>

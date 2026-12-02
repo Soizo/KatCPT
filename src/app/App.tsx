@@ -18,6 +18,7 @@ import {
 import { useTranslation } from "react-i18next";
 import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
+import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
 import { openExternal } from "./external-link";
 import { applyFonts } from "./fonts";
@@ -67,7 +68,7 @@ const SessionTitle = () => {
       className="min-w-0 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
-      {title || t("session.new")}
+      <EmojiText text={title || t("session.new")} />
     </span>
   );
 };
