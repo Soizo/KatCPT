@@ -21,7 +21,7 @@ html {
 }
 
 .aui-md {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
 }
 
 .aui-emoji {
@@ -34,7 +34,7 @@ textarea {
 }
 
 .katex {
-  font-family: var(--font-latex);
+  font: normal 1.21em var(--font-latex) !important;
 }
 
 ::selection {
