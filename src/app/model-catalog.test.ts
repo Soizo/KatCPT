@@ -43,7 +43,7 @@ const raw = {
         reasoning_options: [{ type: "effort", values: ["low", "high"] }],
         tool_call: true,
         attachment: true,
-        modalities: { input: ["text"], output: ["text"] },
+        modalities: { input: ["text", "image", "telepathy"], output: ["text"] },
       },
       "embed-x": {
         id: "embed-x",
@@ -101,6 +101,7 @@ describe("model catalog", () => {
         efforts: ["low", "high"],
         toolCall: true,
         attachment: true,
+        inputs: ["text", "image"],
       },
     ]);
 
@@ -113,6 +114,7 @@ describe("model catalog", () => {
       reasoning: false,
       toolCall: false,
       attachment: false,
+      inputs: ["text"],
     });
 
     await vi.waitFor(() => expect(cached).toContain("claude-x"));
@@ -137,14 +139,56 @@ describe("model catalog", () => {
               toolCall: false,
               attachment: false,
             },
+            {
+              id: "image",
+              name: "Image",
+              reasoning: false,
+              toolCall: true,
+              attachment: true,
+            },
           ],
         },
       ],
     });
-    const { loadCatalog, readCatalog } = await import("./model-catalog");
+    const { loadCatalog, readCatalog, modelCapabilities } =
+      await import("./model-catalog");
     await loadCatalog();
     expect(readCatalog().fetchedAt).toBe(123);
     expect(readCatalog().providers[0].id).toBe("custom");
+    // Old entries carry no inputs: attachment stands in for modalities.
+    expect(modelCapabilities("custom", "image")).toEqual({
+      toolCall: true,
+      attachment: true,
+      inputs: ["text", "image"],
+      efforts: [],
+    });
+    expect(modelCapabilities("custom", "local")).toEqual({
+      toolCall: false,
+      attachment: false,
+      inputs: ["text"],
+      efforts: [],
+    });
+  });
+
+  it("stays permissive for providers and models it cannot find", async () => {
+    const { modelCapabilities } = await import("./model-catalog");
+    expect(modelCapabilities("ghost", "m")).toEqual({
+      toolCall: true,
+      attachment: true,
+      inputs: ["text", "image"],
+    });
+    expect(modelCapabilities("openai", "ghost")).toEqual({
+      toolCall: true,
+      attachment: true,
+      inputs: ["text", "image"],
+    });
+    // The curated seed is known, so its own capabilities answer.
+    expect(modelCapabilities("openai", "gpt-4o-mini")).toEqual({
+      toolCall: true,
+      attachment: true,
+      inputs: ["text", "image"],
+      efforts: [],
+    });
   });
 
   it("keeps the previous catalog when a fetch fails", async () => {

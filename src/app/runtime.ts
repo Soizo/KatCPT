@@ -1,7 +1,4 @@
 import {
-  CompositeAttachmentAdapter,
-  SimpleImageAttachmentAdapter,
-  SimpleTextAttachmentAdapter,
   type ChatModelAdapter,
   type ChatModelRunOptions,
   type ThreadMessage,
@@ -27,7 +24,9 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import i18n from "./i18n";
+import { attachmentsAdapter } from "./attachments";
 import { DEMO } from "./defaults";
+import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
 import {
   getProviderKey,
@@ -363,15 +362,23 @@ const effortOptions = (
   }
 };
 
-/** Native OpenAI routes its cache by a per-session key, so the same
- * conversation keeps landing on the same warm prompt prefix. Effort and the
- * key share the one options bag; other dialects ignore it. */
+/** Effort rides in each dialect's own provider options; dialects without an
+ * effort knob ignore the picker's choice. Native OpenAI also routes its cache
+ * by a per-session key, so the same conversation keeps landing on the same
+ * warm prompt prefix; effort and the key share that one options bag. */
 const providerOptionsFor = (
   provider: Provider,
   effort: unknown,
   threadId: string | undefined,
+  capabilities: ModelCapabilities,
 ): Record<string, Record<string, string | Record<string, string>>> => {
-  const base = effortOptions(provider, effort);
+  // A known model lists the effort levels it takes; an unknown one has no
+  // list, so the picker's choice stays untouched for custom endpoints.
+  const allowed =
+    typeof effort !== "string" ||
+    capabilities.efforts === undefined ||
+    capabilities.efforts.includes(effort);
+  const base = allowed ? effortOptions(provider, effort) : {};
   if (provider.format !== "openai" || !threadId) return base;
   return {
     ...base,
@@ -433,6 +440,7 @@ export const chatModel: ChatModelAdapter = {
     const modelId = pickedModelId ?? provider.models.find((m) => m.enabled)?.id;
     if (!modelId)
       throw new Error(i18n.t("runtime.noModel", { provider: provider.name }));
+    const capabilities = modelCapabilities(providerId, modelId);
     const key = provider.keyRef
       ? ((await getProviderKey(provider.keyRef)) ?? undefined)
       : undefined;
@@ -470,33 +478,40 @@ export const chatModel: ChatModelAdapter = {
         provider,
         config?.reasoningEffort,
         options.unstable_threadId,
+        capabilities,
       ),
-      // Search executes on the managed OpenCode instance, so every dialect
-      // gets it. The tool block is always sent so the prompt prefix never
-      // changes between turns; the toggle only gates execution. The loop
-      // feeds results back until the model answers.
-      tools: {
-        web_search: tool({
-          description:
-            "Search the web for current information. Returns sources with title, url and content.",
-          inputSchema: jsonSchema<{ query: string }>({
-            type: "object",
-            properties: {
-              query: { type: "string", description: "The search query" },
+      // The tool block depends only on the model's tool capability, never on
+      // the session's search toggle, so a given model always caches the same
+      // prefix; a model without tool calling gets no block at all. Search
+      // executes on the managed OpenCode instance, so every dialect that
+      // supports tools gets it; the loop feeds results back until the model
+      // answers.
+      ...(capabilities.toolCall
+        ? {
+            tools: {
+              web_search: tool({
+                description:
+                  "Search the web for current information. Returns sources with title, url and content.",
+                inputSchema: jsonSchema<{ query: string }>({
+                  type: "object",
+                  properties: {
+                    query: { type: "string", description: "The search query" },
+                  },
+                  required: ["query"],
+                }),
+                execute: async ({ query }) => {
+                  if (!searchEnabledFor(options.unstable_threadId))
+                    return {
+                      error:
+                        "Web search is disabled for this session. Answer from what you already know.",
+                    };
+                  return { results: await searchWeb(query) };
+                },
+              }),
             },
-            required: ["query"],
-          }),
-          execute: async ({ query }) => {
-            if (!searchEnabledFor(options.unstable_threadId))
-              return {
-                error:
-                  "Web search is disabled for this session. Answer from what you already know.",
-              };
-            return { results: await searchWeb(query) };
-          },
-        }),
-      },
-      stopWhen: stepCountIs(6),
+            stopWhen: stepCountIs(6),
+          }
+        : {}),
     });
 
     let text = "";
@@ -539,12 +554,10 @@ export const chatModel: ChatModelAdapter = {
   },
 };
 
-/** Without an attachment adapter the composer accepts files and silently drops them. */
+/** The attachment adapter gates files by the current model's capabilities,
+ * so the composer never offers a model what it cannot read. */
 export const runtimeOptions = {
   adapters: {
-    attachments: new CompositeAttachmentAdapter([
-      new SimpleImageAttachmentAdapter(),
-      new SimpleTextAttachmentAdapter(),
-    ]),
+    attachments: attachmentsAdapter,
   },
 };

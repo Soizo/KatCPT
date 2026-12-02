@@ -20,6 +20,7 @@ vi.mock("ai", async (importOriginal) => {
 
 import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
+import { loadCatalog } from "./model-catalog";
 import {
   initUserData,
   rememberSessionSearch,
@@ -100,6 +101,33 @@ const localProvider = (id = "local") => ({
   enabled: true,
   models: [{ id: "m", enabled: true }],
 });
+
+/** Point the catalog at one synthetic provider; loadCatalog replaces the
+ * module state that modelCapabilities reads. */
+const loadSyntheticCatalog = async (
+  providerId: string,
+  models: Record<string, unknown>[],
+) => {
+  mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd === "load_user_data") return null;
+    if (cmd === "list_sessions") return [];
+    if (cmd === "load_model_catalog")
+      return JSON.stringify({
+        fetchedAt: 1,
+        providers: [
+          {
+            id: providerId,
+            name: providerId,
+            format: "openai",
+            env: [],
+            models,
+          },
+        ],
+      });
+    return null;
+  });
+  await loadCatalog();
+};
 
 /** Minimal message shape; the conversion only reads role and content. */
 const message = (
@@ -341,6 +369,92 @@ describe("chat runtime", () => {
     });
     expect(providerOptions[1]?.openai).toEqual({ reasoningEffort: "high" });
     expect(providerOptions[2]?.openai).toBeUndefined();
+  });
+
+  it("sends no tool block to a model without tool calling", async () => {
+    await loadSyntheticCatalog("toolfree", [
+      {
+        id: "m",
+        name: "M",
+        reasoning: false,
+        toolCall: false,
+        attachment: false,
+        inputs: ["text"],
+      },
+    ]);
+    writeProviders([
+      {
+        id: "toolfree",
+        name: "Toolfree",
+        format: "openai-compatible",
+        baseUrl: "https://example.test/v1",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      localProvider(),
+    ]);
+    const prompts = await capturePrompts(async () => {
+      await run({ providerId: "toolfree", modelId: "m" }).next();
+      await run({ providerId: "local", modelId: "m" }).next();
+    });
+    expect(prompts[0]?.tools).toBeUndefined();
+    expect(prompts[0]?.stopWhen).toBeUndefined();
+    // An unknown model keeps the previous permissive behaviour.
+    expect(prompts[1]?.tools).toHaveProperty("web_search");
+    expect(prompts[1]?.stopWhen).toBeDefined();
+  });
+
+  it("drops an effort the model does not offer", async () => {
+    await loadSyntheticCatalog("tuned", [
+      {
+        id: "m",
+        name: "M",
+        reasoning: true,
+        efforts: ["low", "high"],
+        toolCall: true,
+        attachment: false,
+        inputs: ["text"],
+      },
+    ]);
+    writeProviders([
+      {
+        id: "tuned",
+        name: "Tuned",
+        format: "openai",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      {
+        id: "unknown-oai",
+        name: "Unknown",
+        format: "openai",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+    ]);
+    const prompts = await capturePrompts(async () => {
+      await run({
+        providerId: "tuned",
+        modelId: "m",
+        reasoningEffort: "max",
+      }).next();
+      await run({
+        providerId: "tuned",
+        modelId: "m",
+        reasoningEffort: "high",
+      }).next();
+      await run({
+        providerId: "unknown-oai",
+        modelId: "m",
+        reasoningEffort: "max",
+      }).next();
+    });
+    const providerOptions = prompts.map(
+      (prompt) => prompt.providerOptions as { openai?: Record<string, string> },
+    );
+    expect(providerOptions[0]?.openai).toBeUndefined();
+    expect(providerOptions[1]?.openai).toEqual({ reasoningEffort: "high" });
+    expect(providerOptions[2]?.openai).toEqual({ reasoningEffort: "max" });
   });
 });
 

@@ -72,15 +72,28 @@ sequencing live in [ROADMAP.md](ROADMAP.md).
 ## Prompt caching
 
 A cache hit needs a byte-stable prompt prefix, so the `web_search` tool block
-goes out on every non-Demo run whether the session's toggle is on or off; the
-toggle only gates the tool's execution, which returns a plain error result
-when search is disabled. Anthropic caches nothing implicitly, so that dialect
-gets two ephemeral cache breakpoints, one on the system persona and one on the
-last message, at the default five-minute TTL (no `ttl` field). Native OpenAI
-providers route the cache by `promptCacheKey` set to the thread id, merged
-into the same options bag as the effort choice. The tool description and
-schema stay untouched and the history stays append-only: both are part of the
-prefix being cached.
+goes out on every non-Demo run to every model that supports tool calling,
+whether the session's toggle is on or off; the toggle only gates the tool's
+execution, which returns a plain error result when search is disabled. Models
+without tool calling get no tool block at all, and that too is fixed per
+model. Anthropic caches nothing implicitly, so that dialect gets two ephemeral
+cache breakpoints, one on the system persona and one on the last message, at
+the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
+cache by `promptCacheKey` set to the thread id, merged into the same options
+bag as the effort choice. The tool description and schema stay untouched and
+the history stays append-only: both are part of the prefix being cached.
+
+## Model capabilities
+
+The catalog's `toolCall`, `attachment` and input modalities decide what a run
+sends and what the composer offers: tools only where the model calls them,
+effort only at the levels it lists, and attachments only for the kinds of file
+it reads. `modelCapabilities` in `model-catalog.ts` answers for one model,
+while `model-capabilities.ts` holds the picker's current selection so the
+attachment adapter and `ComposerAddAttachment` can read it outside React.
+Unknown providers and models (custom endpoints, Demo, and caches written
+before modalities were mapped) stay permissive, matching the behaviour from
+before the catalog existed.
 
 ## Design
 
@@ -107,8 +120,11 @@ stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the app,
 line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source
 rows under a summary trigger, reusing the registry Collapsible, and
 `WebSearch` results carry an optional `url` and render as anchors opened by
-the app's external-link interceptor. Three maintained corrections ride
-along: `WebSearch` reserves its result height only while searching and
+the app's external-link interceptor. `ComposerAddAttachment` also disables its
+trigger and its stock add-files item when the current model accepts no files,
+reading that from `src/app/model-capabilities.ts`. Three maintained
+corrections ride along: `WebSearch` reserves its result height only while
+searching and
 results are still landing (`searching && results.length > 0`), keys result
 rows by index because real providers repeat domains, and shows each source's
 real favicon from Yandex with an initial fallback. Re-apply them after a registry

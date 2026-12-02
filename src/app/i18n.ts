@@ -66,6 +66,8 @@ const en = {
   "attachment.failedSuffix": ", upload failed",
   "attachment.uploadingSuffix": ", uploading",
   "attachment.remove": "Remove {{name}}",
+  "attachment.unsupported": "This model can't take that kind of file.",
+  "attachment.unsupportedModel": "This model doesn't accept files.",
   "action.copy": "Copy",
   "action.edit": "Edit",
   "action.helpful": "Helpful",

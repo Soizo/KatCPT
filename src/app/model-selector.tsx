@@ -26,6 +26,7 @@ import {
 } from "@/components/assistant-ui/elements/model-selector";
 import { DEMO } from "./defaults";
 import { readCatalog, subscribeCatalog, type Catalog } from "./model-catalog";
+import { setCurrentModel } from "./model-capabilities";
 import {
   readAgents,
   readProviders,
@@ -181,6 +182,9 @@ function ModelContextRegistration() {
     const slash = value.indexOf("/");
     const providerId = value.slice(0, slash);
     const modelId = value.slice(slash + 1);
+    // The attachment adapter reads this outside React; the context below
+    // carries the same pick to the run adapter.
+    setCurrentModel(providerId, modelId);
     const config = {
       config: {
         providerId,

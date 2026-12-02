@@ -5,6 +5,7 @@ import {
   useState,
   type FC,
   isValidElement,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -39,6 +40,10 @@ import {
 } from "@/components/ui/dialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import {
+  attachmentAccept,
+  subscribeCurrentModel,
+} from "@/app/model-capabilities";
 import { useAttachmentState } from "./attachment-state";
 import { cn } from "@/lib/utils";
 
@@ -243,12 +248,20 @@ export const ComposerAttachments: FC = () => {
 
 export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation();
+  // The composer carries no capability state of its own, so read the picker's
+  // current model: one without file support disables uploads entirely.
+  const accept = useSyncExternalStore(subscribeCurrentModel, attachmentAccept);
+  const disabled = accept === "";
+  const tooltip = disabled
+    ? t("attachment.unsupportedModel")
+    : t("attachment.trigger");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        disabled={disabled}
         render={
           <TooltipIconButton
-            tooltip={t("attachment.trigger")}
+            tooltip={tooltip}
             side="bottom"
             variant="ghost"
             size="icon"
@@ -264,6 +277,7 @@ export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
         <ComposerPrimitive.AddAttachment
           render={
             <DropdownMenuItem
+              disabled={disabled}
               data-slot="aui_composer-add-attachment-item"
               className="aui-composer-add-attachment-item"
             />

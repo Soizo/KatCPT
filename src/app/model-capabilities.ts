@@ -1,0 +1,48 @@
+/** The composer's current model, published by the picker so non-React code
+ * (the attachment adapter) can read its capabilities. Undefined until a
+ * picker mounts; reads then stay permissive. */
+
+import {
+  SimpleImageAttachmentAdapter,
+  SimpleTextAttachmentAdapter,
+} from "@assistant-ui/react";
+import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
+
+type CurrentModel = { providerId: string; modelId: string };
+
+let current: CurrentModel | undefined;
+const listeners = new Set<() => void>();
+
+export const setCurrentModel = (providerId: string, modelId: string): void => {
+  if (current?.providerId === providerId && current?.modelId === modelId)
+    return;
+  current = { providerId, modelId };
+  listeners.forEach((listener) => listener());
+};
+
+export const readCurrentModel = (): CurrentModel | undefined => current;
+
+export const subscribeCurrentModel = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+export const currentCapabilities = (): ModelCapabilities =>
+  modelCapabilities(current?.providerId ?? "", current?.modelId ?? "");
+
+// The official adapters own the accept strings; one instance each, read once.
+const textAccept = new SimpleTextAttachmentAdapter().accept;
+const imageAccept = new SimpleImageAttachmentAdapter().accept;
+
+/** What the composer may offer: nothing for a model without file support,
+ * otherwise the text list plus images when the model reads them. PDF, audio
+ * and video stay out until an adapter can actually send them. */
+export const attachmentAccept = (): string => {
+  const capabilities = currentCapabilities();
+  if (!capabilities.attachment) return "";
+  return capabilities.inputs.includes("image")
+    ? `${imageAccept},${textAccept}`
+    : textAccept;
+};

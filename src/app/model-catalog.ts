@@ -16,6 +16,8 @@ export type CatalogModel = {
   efforts?: string[];
   toolCall: boolean;
   attachment: boolean;
+  /** Input modalities the model reads, from models.dev's vocabulary. */
+  inputs: string[];
 };
 
 export type CatalogProvider = {
@@ -86,6 +88,17 @@ const isChatModel = (m: {
   (m.modalities.input?.includes("text") === true &&
     m.modalities.output?.includes("text") === true);
 
+/** The input vocabulary models.dev uses today; anything else is dropped. */
+const INPUT_MODALITIES = ["text", "image", "pdf", "video", "audio"] as const;
+
+/** A chat model always reads text, so it is added back if an entry lost it. */
+const knownInputs = (inputs: readonly string[] | undefined): string[] => {
+  const known = (inputs ?? []).filter((input) =>
+    (INPUT_MODALITIES as readonly string[]).includes(input),
+  );
+  return known.includes("text") ? known : ["text", ...known];
+};
+
 const mapCatalog = (raw: RawCatalog): CatalogProvider[] =>
   Object.entries(raw)
     .map(([id, p]) => {
@@ -102,6 +115,7 @@ const mapCatalog = (raw: RawCatalog): CatalogProvider[] =>
             ...(efforts?.length ? { efforts } : {}),
             toolCall: m.tool_call === true,
             attachment: m.attachment === true,
+            inputs: knownInputs(m.modalities?.input),
           };
         })
         .filter((m) => m.id.length > 0);
@@ -132,6 +146,40 @@ export const subscribeCatalog = (listener: () => void) => {
 const emit = () => listeners.forEach((listener) => listener());
 
 export const readCatalog = (): Catalog => catalog;
+
+export type ModelCapabilities = {
+  toolCall: boolean;
+  attachment: boolean;
+  inputs: string[];
+  /** Absent for an unknown model so callers stay permissive; empty means the
+   * model has no effort control. */
+  efforts?: string[];
+};
+
+/** What the catalog says a model accepts. Unknown providers and models
+ * (custom endpoints, Demo, a stale cache) stay permissive, exactly like the
+ * pre-catalog behaviour: the catalog is a hint, not a gate. */
+export const modelCapabilities = (
+  providerId: string,
+  modelId: string,
+): ModelCapabilities => {
+  const model = readCatalog()
+    .providers.find((p) => p.id === providerId)
+    ?.models.find((m) => m.id === modelId);
+  if (!model)
+    return { toolCall: true, attachment: true, inputs: ["text", "image"] };
+  return {
+    toolCall: model.toolCall,
+    attachment: model.attachment,
+    // Entries cached before modalities were mapped fall back to attachment.
+    inputs: model.inputs?.length
+      ? knownInputs(model.inputs)
+      : model.attachment
+        ? ["text", "image"]
+        : ["text"],
+    efforts: model.efforts ?? [],
+  };
+};
 
 /** Restore the cached fetch at startup; the curated seed stands until then. */
 export const loadCatalog = async (): Promise<void> => {
