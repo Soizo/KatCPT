@@ -76,8 +76,9 @@ export const transcriptForSummary = (
     : transcript;
 };
 
-/** Build the replacement branch: one checkpoint followed by the newest
- * messages, each re-parented into a single chain. */
+/** Build the replacement branch: the newest messages followed by the
+ * checkpoint, so the card lands where the command was issued. Every message
+ * is a new append and the checkpoint is the head. */
 export const buildCompactedRepository = (
   messages: readonly ThreadMessage[],
   summary: string,
@@ -105,8 +106,8 @@ export const buildCompactedRepository = (
     metadata: { custom: { compacted: true } },
   };
 
-  const repository = ExportedMessageRepository.fromArray([checkpoint, ...kept]);
-  repository.headId = repository.messages.at(-1)?.message.id ?? null;
+  const repository = ExportedMessageRepository.fromArray([...kept, checkpoint]);
+  repository.headId = checkpoint.id ?? repository.messages.at(-1)?.message.id;
   return { summarizedCount: summarized.length, repository };
 };
 
@@ -117,6 +118,7 @@ export type CompactResult =
  * conversation untouched; the command palette shows the returned receipt. */
 export const compactConversation = async (
   aui: AssistantClient,
+  instructions = "",
 ): Promise<CompactResult> => {
   const before = aui.thread.getState();
   if (before.isRunning)
@@ -141,8 +143,11 @@ export const compactConversation = async (
 
   try {
     const transcript = transcriptForSummary(messages.slice(0, -COMPACT_KEEP));
+    const extra = instructions.trim()
+      ? `\n\nAdditional instructions for the summary:\n${instructions.trim()}`
+      : "";
     const summary = await summarizeText(
-      `Conversation transcript:\n\n${transcript}`,
+      `Conversation transcript:\n\n${transcript}${extra}`,
       config,
     );
     if (!summary)

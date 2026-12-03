@@ -148,17 +148,18 @@ The commands menu uses the assistant-ui
 [composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands):
 `src/app/commands.tsx` keeps the command list and the composer draft, filters
 it with `useSlashMatches`, and renders the element's `ComposerMenu` and
-`ComposerCommandItem` directly. The row is the official one: icon, `/name`
-and the ↵ hint on the highlighted item; commands carry no description. The
-composer passes change events to the hook and the hook owns the keys: arrows
-move the highlight, Tab completes the command name, Enter runs it and Escape
-dismisses the menu. There is no second search field. Adding a command is one
+`ComposerCommandItem` directly. The row is icon, `/name` and the ⇥ hint on the
+highlighted item; commands carry no description. A `/` token is detected at
+the caret anywhere at a word boundary. Click, Tab and Enter all attach the
+chosen command as a composer chip and remove its `/token`; the remaining
+draft is that command's arguments. Send or Enter with a chip runs the command
+with the draft as args instead of sending a normal user message; Escape
+dismisses the menu and leaves the slash text alone. Adding a command is one
 entry in that file. The first command is `/compact`: it asks the session's
-current model
-for a continuation brief over every message except the newest two,
-replaces the active branch with one checkpoint user message
-(`metadata.custom.compacted`) followed by fresh copies of those kept
-messages, renders the checkpoint as a card, and writes the new repository
+current model for a continuation brief over every message except the newest
+two, replaces the active branch with fresh copies of those kept messages
+followed by one checkpoint user message (`metadata.custom.compacted`), so the
+card lands where the command was issued, and writes the new repository
 through `writeSessionMessages` before importing it into the runtime. It
 refuses while a run is active and aborts if the thread changed while the
 summary was being generated.
@@ -228,8 +229,8 @@ rows under a summary trigger, reusing the registry Collapsible,
 `WebSearch` results carry an optional `url` and render as anchors opened by
 the app's external-link interceptor, and `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
-reading that from `src/app/model-capabilities.ts`. Seven maintained
-corrections ride along: `WebSearch` reserves its result height only while
+reading that from `src/app/model-capabilities.ts`. Maintained corrections
+ride along: `WebSearch` reserves its result height only while
 searching and results are still landing (`searching && results.length > 0`);
 keys result rows by index because real providers repeat domains; shows
 each source's real favicon from Yandex with an initial fallback;
@@ -237,20 +238,22 @@ each source's real favicon from Yandex with an initial fallback;
 run falls back to the model's default; `UserActionBar` offers Copy next to
 Edit so a sent message can be copied without reopening the composer;
 `AssistantActionBar` offers Edit too, so a reply can be corrected in place
-while keeping its reasoning and tool parts; and `EditComposer` edits the whole
+while keeping its reasoning and tool parts; `EditComposer` edits the whole
 message source instead of just its text. The composer textarea carries
 markdown plus `<katcpt:…>` blocks for thinking and tool calls, and Save or
 Update parse it back before appending. Save forks and re-appends the old reply
 and everything after it with `startRun: false`; Update, which only user
 messages get, starts a run. An assistant edit has no reply to regenerate, so
 its composer offers Cancel and Save only; the chat composer renders the
-slash menu and forwards its key/change handlers to it; and `ThreadMessage`
+slash menu, the command chip and the send interception; and `ThreadMessage`
 renders a message whose `custom.compacted` is set as the checkpoint card.
 Re-apply them after a registry upgrade. A newly adopted element with visible
 copy joins this list; everything else stays byte-identical.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
-`ComposerCommandItem` and `useSlashMatches` exports are used, as shipped.
+`ComposerCommandItem` and `useSlashMatches` exports are used. One extension:
+`ComposerCommandItem` accepts a `hint` prop so the app can show `⇥` instead of
+the stock return glyph.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the

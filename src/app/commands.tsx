@@ -1,18 +1,24 @@
-/** Slash commands with the official composer element rows: icon, /name and
- * the ↵ hint on the highlighted row. The draft is the query; the composer
- * menu is purely visual, while this hook owns the highlight and the
- * arrow/Tab/Enter/Escape keys. */
+/** Slash commands as a composer draft, not text parsed out of the message:
+ * choosing a command (click, Tab or Enter in the menu) removes its /token
+ * and attaches a chip. The remaining draft is the command's arguments, and
+ * Send/Enter runs the command instead of sending a normal message. */
 
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
+  type FormEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
-import { useAui, useAuiState } from "@assistant-ui/react";
-import { Minimize2Icon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useAui } from "@assistant-ui/react";
+import { Minimize2Icon, XIcon } from "lucide-react";
 import {
   ComposerCommandItem,
   ComposerMenu,
@@ -21,53 +27,143 @@ import {
 } from "@/components/assistant-ui/elements/composer";
 import { compactConversation } from "./compact";
 
-export function useSlashCommands(): {
-  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
+type SlashToken = { start: number; end: number; query: string };
+
+export type ComposerCommandController = {
+  hasCommand: boolean;
+  submit: () => void;
+  chip: ReactNode;
   node: ReactNode;
-} {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
+  onKeyUp: () => void;
+  onSelect: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+};
+
+const ComposerCommandContext = createContext<ComposerCommandController | null>(
+  null,
+);
+
+export const useComposerCommandController = () =>
+  useContext(ComposerCommandContext);
+
+export const ComposerCommandProvider = ComposerCommandContext.Provider;
+
+/** The word around the caret, only when it starts a slash token at a word
+ * boundary. `/foo` in a URL or path mid-word stays plain text. */
+const findToken = (value: string, caret: number): SlashToken | null => {
+  let start = caret;
+  while (start > 0 && !/\s/.test(value[start - 1])) start--;
+  let end = caret;
+  while (end < value.length && !/\s/.test(value[end])) end++;
+  const word = value.slice(start, end);
+  if (!word.startsWith("/")) return null;
+  if (start > 0 && !/\s/.test(value[start - 1])) return null;
+  return { start, end, query: word.slice(1) };
+};
+
+export function useSlashCommands(): ComposerCommandController {
+  const { t } = useTranslation();
   const aui = useAui();
-  const text = useAuiState((s) => s.composer.text);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const tokenRef = useRef<SlashToken | null>(null);
+  const [command, setCommand] = useState<ComposerCommand | null>(null);
+  const [token, setToken] = useState<SlashToken | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [dismissed, setDismissed] = useState(false);
 
   const commands = useMemo<ComposerCommand[]>(
-    () => [
-      {
-        name: "compact",
-        description: "",
-        icon: Minimize2Icon,
-      },
-    ],
+    () => [{ name: "compact", description: "", icon: Minimize2Icon }],
     [],
   );
-  const matches = useSlashMatches(text, commands);
-  const open = !dismissed && matches.length > 0;
+  const matches = useSlashMatches(token ? `/${token.query}` : "", commands);
+  const open = !command && !dismissed && token !== null && matches.length > 0;
   const active = matches.length
     ? ((highlighted % matches.length) + matches.length) % matches.length
     : 0;
 
-  const complete = useCallback(
-    (command: ComposerCommand) => {
+  const syncToken = useCallback(
+    (value: string, caret: number) => {
+      const previous = tokenRef.current;
+      const next = command ? null : findToken(value, caret);
+      if (
+        previous?.start === next?.start &&
+        previous?.end === next?.end &&
+        previous?.query === next?.query
+      )
+        return;
+      tokenRef.current = next;
+      setToken(next);
+      if (!next || next.query !== previous?.query) setHighlighted(0);
+    },
+    [command],
+  );
+
+  const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setDismissed(false);
+    const input = event.currentTarget;
+    syncToken(input.value, input.selectionStart ?? input.value.length);
+  };
+
+  const syncFromInput = () => {
+    const input = inputRef.current;
+    if (input)
+      syncToken(input.value, input.selectionStart ?? input.value.length);
+  };
+
+  /** Click, Tab and Enter in the menu all attach the command here. */
+  const attach = useCallback(
+    (chosen: ComposerCommand) => {
+      const found = tokenRef.current;
+      if (!found) return;
+      const value = inputRef.current?.value ?? aui.composer.getState().text;
+      const before = value.slice(0, found.start);
+      const after = value.slice(found.end);
+      const joiner =
+        before && after && !/\s$/.test(before) && !/^\s/.test(after) ? " " : "";
+      aui.composer.setText(before + joiner + after);
+      setCommand(chosen);
+      setToken(null);
+      tokenRef.current = null;
       setDismissed(false);
       setHighlighted(0);
-      aui.composer.setText(`/${command.name}`);
+      requestAnimationFrame(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.focus();
+        const caret = before.length + joiner.length;
+        input.setSelectionRange(caret, caret);
+      });
     },
     [aui],
   );
 
-  const run = useCallback(
-    (command: ComposerCommand) => {
-      aui.composer.setText("");
-      setDismissed(true);
-      if (command.name !== "compact") return;
-      void compactConversation(aui)
-        .then((result) => {
-          if (!result.ok) console.error("compact failed", result.message);
-        })
-        .catch((error) => console.error("compact failed", error));
-    },
-    [aui],
-  );
+  /** Send/Enter with a chip executes the command with the draft as args. */
+  const submit = useCallback(() => {
+    const chosen = command;
+    if (!chosen) return;
+    const args = (
+      inputRef.current?.value ?? aui.composer.getState().text
+    ).trim();
+    setCommand(null);
+    setToken(null);
+    tokenRef.current = null;
+    aui.composer.setText("");
+    if (chosen.name !== "compact") return;
+    void compactConversation(aui, args)
+      .then((result) => {
+        if (!result.ok) console.error("compact failed", result.message);
+      })
+      .catch((error) => console.error("compact failed", error));
+  }, [aui, command]);
+
+  const removeCommand = () => {
+    setCommand(null);
+    setToken(null);
+    tokenRef.current = null;
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +171,7 @@ export function useSlashCommands(): {
       const target = event.target;
       if (!(target instanceof Element) || !target.closest(".aui-composer-root"))
         return;
-      const command = matches[active];
+      const chosen = matches[active];
       const consume = () => {
         event.preventDefault();
         event.stopPropagation();
@@ -91,46 +187,64 @@ export function useSlashCommands(): {
         setDismissed(true);
         return;
       }
-      if (!command) return;
-      if (event.key === "Tab") {
+      if (!chosen) return;
+      if (event.key === "Tab" || event.key === "Enter") {
         consume();
-        complete(command);
-        return;
-      }
-      if (event.key === "Enter") {
-        consume();
-        run(command);
+        attach(chosen);
       }
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [aui, active, complete, matches, open, run]);
+  }, [active, attach, matches, open]);
 
-  const onChange = (_event: ChangeEvent<HTMLTextAreaElement>) => {
-    setDismissed(false);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (!command) return;
+    event.preventDefault();
+    submit();
   };
+
+  const chip = command ? (
+    <div
+      data-slot="aui_command-chip"
+      className="border-foreground/10 bg-muted/40 inline-flex w-fit items-center gap-1.5 rounded-lg border px-2 py-1 text-xs"
+    >
+      <command.icon className="text-muted-foreground size-3.5 shrink-0" />
+      <span className="font-medium">/{command.name}</span>
+      <button
+        type="button"
+        onClick={removeCommand}
+        aria-label={t("commands.remove")}
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-1"
+      >
+        <XIcon className="size-3" />
+      </button>
+    </div>
+  ) : null;
 
   const node = (
     <ComposerMenu open={open} style={{ width: "max-content" }}>
-      {matches.map((command, index) => (
+      {matches.map((item, index) => (
         <ComposerCommandItem
-          key={command.name}
-          command={command}
+          key={item.name}
+          command={item}
           active={index === active}
+          hint="⇥"
           onMouseMove={() => setHighlighted(index)}
-          onClick={(event) => {
-            complete(command);
-            event.currentTarget
-              .closest(".aui-composer-root")
-              ?.querySelector<HTMLTextAreaElement>(
-                '[data-slot="aui_composer-input"]',
-              )
-              ?.focus();
-          }}
+          onClick={() => attach(item)}
         />
       ))}
     </ComposerMenu>
   );
 
-  return { onChange, node };
+  return {
+    hasCommand: command !== null,
+    submit,
+    chip,
+    node,
+    inputRef,
+    onChange,
+    onKeyUp: syncFromInput,
+    onSelect: syncFromInput,
+    onSubmit,
+  };
 }

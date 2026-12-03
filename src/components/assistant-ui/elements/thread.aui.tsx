@@ -2,7 +2,11 @@
 
 import { useTranslation } from "react-i18next";
 
-import { useSlashCommands } from "@/app/commands";
+import {
+  ComposerCommandProvider,
+  useComposerCommandController,
+  useSlashCommands,
+} from "@/app/commands";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -574,24 +578,36 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const slash = useSlashCommands();
 
   return (
-    <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
-      <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><ComposerPrimitive.Input
-                    placeholder={t("thread.placeholder")}
-                    data-slot="aui_composer-input"
-                    className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-                    rows={1}
-                    autoFocus={autoFocus}
-                    enterKeyHint="send"
-                    aria-label={t("thread.input")}
-                    onChange={slash.onChange}
-                  /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-      {slash.node}
-    </ComposerPrimitive.Root>
+    <ComposerCommandProvider value={slash}>
+      <ComposerPrimitive.Root
+        onSubmit={slash.onSubmit}
+        className="aui-composer-root relative flex w-full flex-col"
+      >
+        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
+                      ref={slash.inputRef}
+                      placeholder={t("thread.placeholder")}
+                      data-slot="aui_composer-input"
+                      className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+                      rows={1}
+                      autoFocus={autoFocus}
+                      enterKeyHint="send"
+                      aria-label={t("thread.input")}
+                      onChange={slash.onChange}
+                      onKeyUp={slash.onKeyUp}
+                      onSelect={slash.onSelect}
+                    /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+        {slash.node}
+      </ComposerPrimitive.Root>
+    </ComposerCommandProvider>
   );
 };
 
 const ComposerAction: FC = () => {
   const { t } = useTranslation();
+  const commands = useComposerCommandController();
+  const sendLabel = commands?.hasCommand
+    ? t("action.runCommand")
+    : t("action.send");
   const { ComposerExtra, ComposerMenuExtra } = useContext(ThreadComponentsContext);
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
@@ -634,7 +650,14 @@ const ComposerAction: FC = () => {
             !shouldShowComposerResume(s)
           }
         >
-          <ComposerPrimitive.Send render={<TooltipIconButton tooltip={t("action.send")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={t("action.send")} />}><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
+          <ComposerPrimitive.Send
+            onClick={(event) => {
+              if (!commands?.hasCommand) return;
+              event.preventDefault();
+              commands.submit();
+            }}
+            render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
+          ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
         </AuiIf>
         <AuiIf condition={shouldShowComposerResume}>
           <ComposerPrimitive.Resume render={<TooltipIconButton tooltip={t("action.resume")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-resume size-7 rounded-full" aria-label={t("action.resume")} />}><PlayIcon className="aui-composer-resume-icon size-4" /></ComposerPrimitive.Resume>

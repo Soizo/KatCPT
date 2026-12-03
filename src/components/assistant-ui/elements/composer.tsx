@@ -3,6 +3,7 @@
 import {
   forwardRef,
   type ComponentProps,
+  type ReactNode,
   type ComponentPropsWithoutRef,
   type RefObject,
   useCallback,
@@ -255,10 +256,12 @@ export function ComposerMenuItem({
 export function ComposerCommandItem({
   command,
   active,
+  hint = "↵",
   ...props
 }: Omit<ComponentProps<"button">, "children"> & {
   command: ComposerCommand;
   active: boolean;
+  hint?: ReactNode;
 }) {
   return (
     <ComposerMenuItem active={active} {...props}>
@@ -269,7 +272,7 @@ export function ComposerCommandItem({
       </span>
       {active && (
         <kbd className="bg-foreground/[0.06] text-muted-foreground rounded px-1 font-mono text-[10px]">
-          ↵
+          {hint}
         </kbd>
       )}
     </ComposerMenuItem>

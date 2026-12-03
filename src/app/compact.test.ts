@@ -88,17 +88,8 @@ describe("compact", () => {
     expect(repository.messages).toHaveLength(3);
     expect(repository.headId).toBe(repository.messages.at(-1)?.message.id);
 
-    const [checkpoint, kept1, kept2] = repository.messages;
-    expect(checkpoint.parentId).toBeNull();
-    expect(checkpoint.message.role).toBe("user");
-    expect(checkpoint.message.metadata.custom).toMatchObject({
-      compacted: true,
-    });
-    expect(JSON.stringify(checkpoint.message.content)).toContain(
-      "Earlier conversation summary (compacted):",
-    );
-
-    expect(kept1.parentId).toBe(checkpoint.message.id);
+    const [kept1, kept2, checkpoint] = repository.messages;
+    expect(kept1.parentId).toBeNull();
     expect(kept1.message.id).not.toBe("a2");
     expect(kept1.message.role).toBe("assistant");
     expect(JSON.stringify(kept1.message.content)).toContain("four");
@@ -106,5 +97,15 @@ describe("compact", () => {
     expect(kept2.message.id).not.toBe("u3");
     expect(kept2.message.role).toBe("user");
     expect(JSON.stringify(kept2.message.content)).toContain("five");
+
+    expect(checkpoint.parentId).toBe(kept2.message.id);
+    expect(checkpoint.message.id).toBe(repository.headId);
+    expect(checkpoint.message.role).toBe("user");
+    expect(checkpoint.message.metadata.custom).toMatchObject({
+      compacted: true,
+    });
+    expect(JSON.stringify(checkpoint.message.content)).toContain(
+      "Earlier conversation summary (compacted):",
+    );
   });
 });
