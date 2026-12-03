@@ -211,6 +211,15 @@ JSON turns it into `{}`, which reads back as a truthy non-Blob and makes the
 preview call `createObjectURL` on it, so `user-data.ts` strips the handle on
 write and on read while the attachment's content keeps the data URL.
 
+## Fonts
+
+`applyFonts` writes the five slots onto the root as `--font-*`. Keep the
+font tokens in a non-inline `@theme` block: `@theme inline` bakes the seeded
+Geist stack into every `font-sans` utility, so the user's Sans slot never
+reaches chrome or prose. Code blocks follow the Mono slot through the
+`.aui-md pre` / `.aui-shiki-base pre` override; inline code already uses
+`font-mono`. The emoji split rules are under registry maintenance below.
+
 ## Math rendering
 
 The Markdown renderer is `rehype-katex`; its KaTeX must be the same version as
@@ -317,8 +326,11 @@ once after a theme change (the emoji font drops for one frame) and WebKit
 records the glyphs again with the new color. Both halves are needed; keep
 them in sync.
 
-`src/index.css` carries one maintained edit of its own: the palette is plain
-sRGB instead of the registry's `oklch()`. When a COLR emoji glyph is painted,
+`src/index.css` carries two maintained edits of its own. The font tokens sit
+in a non-inline `@theme` block so `font-sans` resolves through the runtime
+slot; `@theme inline` would freeze the seeded Geist stack into the utility.
+The palette is plain sRGB instead of the registry's `oklch()`. When a COLR
+emoji glyph is painted,
 WebKit draws the text after it with a colour derived from the emoji palette
 (webkit.org/b/281739): `oklch()` tokens come out as a dark olive or blue
 instead of the theme colour, while sRGB values survive. Reverting the

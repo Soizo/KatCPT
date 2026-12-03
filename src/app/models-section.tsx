@@ -168,8 +168,8 @@ export function ModelsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_models-section">
-      <section className="flex flex-col gap-2">
+    <div className="flex flex-col gap-5" data-slot="aui_models-section">
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-medium">
             {t("preferences.section.providers")}
@@ -184,7 +184,7 @@ export function ModelsSection() {
           </Button>
         </div>
         {adding && (
-          <div className="flex flex-col gap-2" data-slot="aui_models-add-panel">
+          <div className="flex flex-col gap-3" data-slot="aui_models-add-panel">
             <Command className="rounded-2xl border">
               <CommandInput
                 aria-label={t("models.searchProviders")}
@@ -401,7 +401,7 @@ function ProviderEditor({
   const canFetch = provider.format !== "azure" && provider.format !== "bedrock";
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_models-editor">
+    <div className="flex flex-col gap-5" data-slot="aui_models-editor">
       <div className="flex items-center gap-2">
         <Button
           variant="ghost"
@@ -417,9 +417,7 @@ function ProviderEditor({
       {error && <p className="text-destructive text-sm">{error}</p>}
 
       <FieldSet className="gap-3">
-        <FieldLegend className="mb-0">
-          {t("preferences.section.connection")}
-        </FieldLegend>
+        <FieldLegend>{t("preferences.section.connection")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-models-name">
@@ -492,9 +490,7 @@ function ProviderEditor({
       </FieldSet>
 
       <FieldSet className="gap-3">
-        <FieldLegend className="mb-0">
-          {t("preferences.section.credentials")}
-        </FieldLegend>
+        <FieldLegend>{t("preferences.section.credentials")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-models-key">{t("models.key")}</FieldLabel>
@@ -531,7 +527,7 @@ function ProviderEditor({
         </FieldGroup>
       </FieldSet>
 
-      <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-medium">
             {t("preferences.section.models")}
@@ -575,7 +571,7 @@ function ProviderEditor({
             {t("models.emptyModels")}
           </p>
         ) : (
-          <ItemGroup className="max-h-48 gap-2 overflow-y-auto">
+          <ItemGroup className="max-h-44 gap-2 overflow-y-auto">
             {provider.models.map((model) => (
               <Item
                 key={model.id}

@@ -22,8 +22,13 @@ for controls, `mono` for micro-labels, `pressable` for the shared press feel.
 Hover and active states use foreground opacity, not separate hues. Surfaces
 round at `xl` and up; pills and avatars are `full`.
 
-Typography is Geist Variable. Micro-labels are small lowercase mono; row
-text is 13px with muted `text-xs` detail lines.
+Typography comes from the five user font slots: sans is the base UI and
+prose, mono is identifiers, code and mono labels, serif is the welcome text
+and CJK inside math, latex is KaTeX, and emoji is split onto its own spans.
+`applyFonts` writes the slots onto the root; the Tailwind font tokens stay
+non-inline so `font-sans` and `font-mono` read those runtime variables
+instead of the seeded stack. Row text is 14px; sidebar group labels are
+12px.
 
 ## Theme
 

@@ -31,6 +31,13 @@ html,
   font-family: var(--font-serif);
 }
 
+/* Code blocks are prose containers in the registry; point their text at the
+   Mono slot. Inline code already uses `font-mono`. */
+.aui-md pre,
+.aui-shiki-base pre {
+  font-family: var(--font-mono);
+}
+
 .aui-emoji {
   font-family: var(--font-emoji);
 }

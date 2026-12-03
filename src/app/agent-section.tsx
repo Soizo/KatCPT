@@ -162,11 +162,9 @@ export function ThisAgentSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_this-agent-section">
+    <div className="flex flex-col gap-5" data-slot="aui_this-agent-section">
       <FieldSet className="gap-3">
-        <FieldLegend className="mb-0">
-          {t("preferences.section.agent")}
-        </FieldLegend>
+        <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldContent>
@@ -270,9 +268,7 @@ export function ThisAgentSection() {
       </FieldSet>
 
       <FieldSet className="gap-3">
-        <FieldLegend className="mb-0">
-          {t("preferences.section.tools")}
-        </FieldLegend>
+        <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal" className="justify-between">
             <FieldLabel htmlFor="aui-agent-websearch">
@@ -308,9 +304,7 @@ export function ThisAgentSection() {
       </FieldSet>
 
       <FieldSet className="gap-3">
-        <FieldLegend className="mb-0">
-          {t("preferences.section.persona")}
-        </FieldLegend>
+        <FieldLegend>{t("preferences.section.persona")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field>
             <Textarea
@@ -483,7 +477,7 @@ export function AllAgentsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_all-agents-section">
+    <div className="flex flex-col gap-5" data-slot="aui_all-agents-section">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-medium">
           {t("preferences.section.agents")}

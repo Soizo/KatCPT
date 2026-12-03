@@ -121,13 +121,11 @@ export function PreferencesPage({
         </header>
         <div
           data-slot="aui_preferences-body"
-          className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 pt-4 pb-6"
+          className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-4 pb-6"
         >
           {section === "general" && (
             <FieldSet className="gap-3">
-              <FieldLegend className="mb-0">
-                {t("preferences.section.interface")}
-              </FieldLegend>
+              <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
               <FieldGroup className="gap-3">
                 <Field orientation="horizontal">
                   <FieldContent>
@@ -213,7 +211,7 @@ export function PreferencesPage({
           {section === "models" && <ModelsSection />}
           {section === "data" && (
             <>
-              <section className="flex flex-col gap-2">
+              <section className="flex flex-col gap-3">
                 <h2 className="text-base font-medium">
                   {t("preferences.section.location")}
                 </h2>
@@ -264,7 +262,7 @@ export function PreferencesPage({
                   </p>
                 )}
               </section>
-              <section className="flex flex-col gap-2">
+              <section className="flex flex-col gap-3">
                 <h2 className="text-base font-medium">
                   {t("preferences.section.backup")}
                 </h2>
@@ -290,7 +288,7 @@ export function PreferencesPage({
           )}
           {section === "about" && (
             <>
-              <section className="flex flex-col gap-2">
+              <section className="flex flex-col gap-3">
                 <h2 className="text-base font-medium">
                   {t("preferences.section.application")}
                 </h2>
@@ -309,7 +307,7 @@ export function PreferencesPage({
               </section>
               {DEV_BUILD && (
                 <FieldSet className="gap-3">
-                  <FieldLegend className="mb-0">
+                  <FieldLegend>
                     {t("preferences.section.developer")}
                   </FieldLegend>
                   <FieldGroup className="gap-3">

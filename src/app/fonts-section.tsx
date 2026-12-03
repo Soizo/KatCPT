@@ -43,10 +43,10 @@ export function FontsSection({
     onPrefsChange({ ...prefs, fonts: { ...prefs.fonts, [slot]: stack } });
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_fonts-section">
+    <div className="flex flex-col gap-5" data-slot="aui_fonts-section">
       {GROUPS.map((group) => (
         <FieldSet key={group.sectionKey} className="gap-3">
-          <FieldLegend className="mb-0">{t(group.sectionKey)}</FieldLegend>
+          <FieldLegend>{t(group.sectionKey)}</FieldLegend>
           <FieldGroup className="gap-3">
             {group.slots.map((slot) => (
               <Field key={slot} orientation="horizontal">
