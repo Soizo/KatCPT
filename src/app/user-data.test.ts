@@ -768,6 +768,38 @@ describe("transcript log", () => {
     expect(stored?.headId).toBe("m1");
   });
 
+  it("normalizes a legacy compacted checkpoint on read", async () => {
+    sessionFiles.set(
+      "kat/s1/messages.jsonl",
+      JSON.stringify({
+        op: "append",
+        item: {
+          message: {
+            id: "m1",
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Earlier conversation summary (compacted):\n\nthe summary",
+              },
+            ],
+            metadata: { custom: { compacted: true } },
+          },
+          parentId: null,
+        },
+      }),
+    );
+    await initUserData();
+    const stored = await readSessionMessages("s1");
+    const message = stored?.messages[0].message as {
+      content: unknown;
+      metadata: { custom: Record<string, unknown> };
+    };
+
+    expect(message.content).toEqual([{ type: "text", text: "the summary" }]);
+    expect(message.metadata.custom.summary).toBe("the summary");
+  });
+
   it("flushes settled appends now and coalesces streaming updates", async () => {
     vi.useFakeTimers();
     try {

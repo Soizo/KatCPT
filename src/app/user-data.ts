@@ -202,6 +202,50 @@ const withoutAttachmentFiles = (item: StoredMessage): StoredMessage => {
   return { ...item, message: { ...item.message, attachments: cleaned } };
 };
 
+/** Old checkpoints stored the label in the message text. Normalize them on
+ * read so cards and model history never show it again; the stored line can
+ * stay as it was written. */
+const LEGACY_CHECKPOINT_PREFIX = "Earlier conversation summary (compacted):";
+
+const normalizeCheckpoint = (item: StoredMessage): StoredMessage => {
+  const message = item.message as {
+    metadata?: { custom?: Record<string, unknown> };
+    content?: unknown;
+  };
+  const custom = message.metadata?.custom;
+  if (!custom || custom.compacted !== true) return item;
+  if (typeof custom.summary === "string") return item;
+  if (!Array.isArray(message.content)) return item;
+
+  let summary: string | undefined;
+  const content = message.content.map((part: unknown) => {
+    if (summary !== undefined) return part;
+    if (typeof part !== "object" || part === null) return part;
+    const text = (part as { type?: unknown; text?: unknown }).text;
+    if (
+      (part as { type?: unknown }).type !== "text" ||
+      typeof text !== "string"
+    )
+      return part;
+    summary = text.startsWith(LEGACY_CHECKPOINT_PREFIX)
+      ? text.slice(LEGACY_CHECKPOINT_PREFIX.length).trimStart()
+      : text;
+    return { ...part, text: summary };
+  });
+  if (summary === undefined) return item;
+  return {
+    ...item,
+    message: {
+      ...message,
+      content,
+      metadata: {
+        ...message.metadata,
+        custom: { ...custom, summary },
+      },
+    },
+  };
+};
+
 const replayMessageLog = (raw: string): SessionRepository => {
   const messages: SessionRepository["messages"] = [];
   const index = new Map<string, number>();
@@ -221,7 +265,7 @@ const replayMessageLog = (raw: string): SessionRepository => {
     const item = entry.item;
     const id = item?.message?.id;
     if (!item || typeof id !== "string") continue;
-    const stored = withoutAttachmentFiles(item);
+    const stored = normalizeCheckpoint(withoutAttachmentFiles(item));
     const at = index.get(id);
     if (at === undefined) {
       index.set(id, messages.length);
