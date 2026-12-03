@@ -20,7 +20,11 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEV_BUILD } from "./defaults";
@@ -29,6 +33,7 @@ import { AgentSection } from "./agent-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
+import { ToolbarTrafficLights } from "./traffic-lights";
 import {
   exportUserData,
   reloadUserData,
@@ -90,14 +95,17 @@ export function PreferencesPage({
         data-slot="aui_preferences-detail"
         className="overflow-y-auto"
       >
-        {/* The sidebar has its drag header; this strip gives the detail side
-            the same full-width title-bar area. */}
-        <div
+        {/* Same title bar as the chat window: traffic-light room when the
+            sidebar is out of the way, the sidebar toggle, and a draggable
+            rest. */}
+        <header
           data-slot="aui_preferences-detail-header"
-          data-tauri-drag-region
-          aria-hidden="true"
-          className="bg-background sticky top-0 z-10 h-(--aui-header-height) shrink-0"
-        />
+          data-tauri-drag-region="deep"
+          className="bg-background sticky top-0 z-10 flex h-(--aui-header-height) shrink-0 items-center gap-0 px-2"
+        >
+          <ToolbarTrafficLights />
+          <SidebarTrigger className="text-muted-foreground shrink-0" />
+        </header>
         <div
           data-slot="aui_preferences-section"
           className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 pb-8"

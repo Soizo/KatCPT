@@ -17,6 +17,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { TrafficLightRegion } from "./traffic-lights";
 
@@ -61,6 +62,7 @@ export function PreferencesSidebar({
   onSelect: (id: SectionId) => void;
 }) {
   const { t } = useTranslation();
+  const { isMobile, setOpenMobile } = useSidebar();
   return (
     <Sidebar data-slot="aui_preferences-nav">
       <SidebarHeader
@@ -90,7 +92,10 @@ export function PreferencesSidebar({
                   <SidebarMenuItem key={item.id}>
                     <SidebarMenuButton
                       isActive={section === item.id}
-                      onClick={() => onSelect(item.id)}
+                      onClick={() => {
+                        onSelect(item.id);
+                        if (isMobile) setOpenMobile(false);
+                      }}
                       data-slot={`aui_preferences-nav-${item.id}`}
                     >
                       {t(item.labelKey)}
