@@ -174,9 +174,11 @@ reading that from `src/app/model-capabilities.ts`. Four maintained
 corrections ride along: `WebSearch` reserves its result height only while
 searching and results are still landing (`searching && results.length > 0`),
 keys result rows by index because real providers repeat domains, shows
-each source's real favicon from Yandex with an initial fallback, and
+each source's real favicon from Yandex with an initial fallback,
 `ModelSelectorEffort` clears the picked level when it is clicked again so the
-run falls back to the model's default. Re-apply them after a registry upgrade.
+run falls back to the model's default, and `UserActionBar` offers Copy next to
+Edit so a sent message can be copied without reopening the composer.
+Re-apply them after a registry upgrade.
 A newly adopted element with visible copy joins this list; everything else
 stays byte-identical.
 
