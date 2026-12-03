@@ -45,6 +45,7 @@ import {
   type FileMessagePartComponent,
   type ImageMessagePartComponent,
   type TextMessagePartComponent,
+  type ThreadMessage,
   type ToolCallMessagePartComponent,
   useAui,
   useAuiState,
@@ -880,12 +881,58 @@ const EditComposer: FC = () => {
   );
 };
 
+/** Resolves once the active branch's tail changes. The runtime's append API is
+ * fire-and-forget, so this is how Save knows the next copy can follow. */
+const waitForHeadChange = (
+  aui: ReturnType<typeof useAui>,
+  previous: string | undefined,
+) =>
+  new Promise<void>((resolve) => {
+    let unsubscribe = () => {};
+    const check = () => {
+      if (aui.thread.getState().messages.at(-1)?.id === previous) return;
+      unsubscribe();
+      resolve();
+    };
+    unsubscribe = aui.subscribe(check);
+    check();
+  });
+
 /** Commits the edit without asking for a reply: the thread moves onto the
- * edited message, so the next send continues from this history. */
+ * edited message, then the old reply and everything after it are copied onto
+ * the new branch so the next send continues from the edited history. */
 const SaveEdit: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
   const canSend = useAuiState((s) => s.composer.canSend);
+  const messageId = useAuiState((s) => s.message.id);
+
+  /** Copy the messages that followed the original onto the new branch. */
+  const copyTail = async (tail: readonly ThreadMessage[]) => {
+    for (const message of tail) {
+      const head = aui.thread.getState().messages.at(-1)?.id;
+      const landed = waitForHeadChange(aui, head);
+      aui.thread.append({
+        role: message.role,
+        content: message.content,
+        attachments: message.attachments,
+        metadata: message.metadata,
+        createdAt: message.createdAt,
+        startRun: false,
+      });
+      await landed;
+    }
+  };
+
+  const save = () => {
+    if (!canSend) return;
+    const messages = aui.thread.getState().messages;
+    const index = messages.findIndex((message) => message.id === messageId);
+    const tail = index === -1 ? [] : messages.slice(index + 1);
+    const fork = waitForHeadChange(aui, messages.at(-1)?.id);
+    aui.composer.send({ startRun: false });
+    void fork.then(() => copyTail(tail));
+  };
 
   return (
     <Button
@@ -896,7 +943,7 @@ const SaveEdit: FC = () => {
       disabled={!canSend}
       aria-label={t("action.saveHint")}
       title={t("action.saveHint")}
-      onClick={() => aui.composer.send({ startRun: false })}
+      onClick={save}
     >
       {t("action.save")}
     </Button>
