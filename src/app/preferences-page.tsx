@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -71,9 +71,14 @@ export function PreferencesPage({
     onBack: () => void;
   } | null>(null);
   const [path, setPath] = useState("");
-  const pagePath = subpath
-    ? `${t(sectionKey(section))} / ${subpath.label}`
-    : t(sectionKey(section));
+  const pathItems = [
+    {
+      label: t(sectionKey(section)),
+      onSelect: subpath?.onBack,
+    },
+    ...(subpath ? [{ label: subpath.label }] : []),
+  ];
+  const pagePath = pathItems.map((item) => item.label).join(" > ");
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -119,42 +124,41 @@ export function PreferencesPage({
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
-          {subpath ? (
-            <nav
-              aria-label={t("preferences.breadcrumb")}
-              data-slot="aui_preferences-path"
-              className="flex min-w-0 items-center gap-1"
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={subpath.onBack}
-                className="text-muted-foreground h-7 shrink-0 px-2 font-normal"
-              >
-                {t(sectionKey(section))}
-              </Button>
-              <span aria-hidden className="text-muted-foreground text-sm">
-                &gt;
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-current="page"
-                className="h-7 max-w-64 px-2 font-normal"
-              >
-                <span className="truncate">{subpath.label}</span>
-              </Button>
-            </nav>
-          ) : (
-            <h1
-              data-slot="aui_preferences-page-title"
-              className="min-w-0 truncate text-sm font-normal"
-            >
-              {pagePath}
-            </h1>
-          )}
+          <h1 data-slot="aui_preferences-page-title" className="sr-only">
+            {pagePath}
+          </h1>
+          <nav
+            aria-label={t("preferences.breadcrumb")}
+            data-slot="aui_preferences-path"
+            className="flex min-w-0 items-center gap-1"
+          >
+            {pathItems.map((item, index) => {
+              const current = index === pathItems.length - 1;
+              return (
+                <Fragment key={`${item.label}-${index}`}>
+                  {index > 0 && (
+                    <span aria-hidden className="text-muted-foreground text-sm">
+                      &gt;
+                    </span>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={item.onSelect}
+                    aria-current={current ? "page" : undefined}
+                    tabIndex={current ? -1 : undefined}
+                    className={cn(
+                      "h-7 max-w-64 px-2 font-normal",
+                      current ? "pointer-events-none" : "text-muted-foreground",
+                    )}
+                  >
+                    <span className="truncate">{item.label}</span>
+                  </Button>
+                </Fragment>
+              );
+            })}
+          </nav>
         </header>
         <div
           data-slot="aui_preferences-body"
