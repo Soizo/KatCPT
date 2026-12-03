@@ -492,7 +492,12 @@ function ModelSelectorEffort({
             value={option.id}
             // A second click on the active level clears it: the run then
             // sends no effort and the model uses its own default. Capture
-            // stops Base UI's hidden input click from reselecting it.
+            // stops Base UI's hidden input click from reselecting it, and
+            // holding focus back keeps its focus handler from re-clicking
+            // the input after we clear.
+            onPointerDownCapture={(event) => {
+              if (effort === option.id) event.preventDefault();
+            }}
             onClickCapture={(event) => {
               if (effort !== option.id) return;
               event.preventDefault();
