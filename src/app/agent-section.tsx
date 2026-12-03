@@ -341,7 +341,7 @@ export function AgentSection() {
           <ItemGroup>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle className={mono}>web_search</ItemTitle>
+                <ItemTitle>web_search</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
@@ -358,7 +358,7 @@ export function AgentSection() {
             </Item>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle className={mono}>webfetch</ItemTitle>
+                <ItemTitle>webfetch</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
