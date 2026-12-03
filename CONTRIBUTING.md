@@ -146,15 +146,12 @@ because that path can only carry a single text part.
 
 The commands menu uses the assistant-ui
 [composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands):
-`src/app/commands.tsx` keeps the command list and the composer draft, filters
-it with `useSlashMatches`, and renders the element's `ComposerMenu` and
-`ComposerCommandItem` directly. The row is the official one: icon, `/name`
-and the ↵ hint on the highlighted item; commands carry no description. The
-composer passes change events to the hook and the hook owns the keys: arrows
-move the highlight, Tab completes the command name, Enter runs it and Escape
-dismisses the menu. There is no second search field. Adding a command is one
-entry in that file. The first command is `/compact`: it asks the session's
-current model
+`src/app/commands.tsx` declares the commands and icon map, and the pre-built
+`ComposerTriggerPopover` element owns detection, clicks, arrows, Enter/Tab
+and Escape. Its menu row is adjusted to icon, `/name` and the ↵ hint on the
+highlighted item only; commands carry no description, and the menu takes its
+intrinsic width up to a small cap. Adding a command is one entry in that
+file. The first command is `/compact`: it asks the session's current model
 for a continuation brief over every message except the newest two,
 replaces the active branch with one checkpoint user message
 (`metadata.custom.compacted`) followed by fresh copies of those kept
@@ -244,13 +241,16 @@ Update parse it back before appending. Save forks and re-appends the old reply
 and everything after it with `startRun: false`; Update, which only user
 messages get, starts a run. An assistant edit has no reply to regenerate, so
 its composer offers Cancel and Save only; the chat composer renders the
-slash menu and forwards its key/change handlers to it; and `ThreadMessage`
+slash command popover inside `TriggerPopoverRoot`; and `ThreadMessage`
 renders a message whose `custom.compacted` is set as the checkpoint card.
 Re-apply them after a registry upgrade. A newly adopted element with visible
 copy joins this list; everything else stays byte-identical.
 
-`composer.tsx` is the official composer element. Only its `ComposerMenu`,
-`ComposerCommandItem` and `useSlashMatches` exports are used, as shipped.
+`composer-trigger-popover.aui.tsx` is the official pre-built picker element.
+Its trigger owns selection and keyboard behavior; the maintained tweaks make
+the menu row inline (icon, `/name`, ↵ on the highlighted item), drop the
+description line and size the panel to its content. Re-apply those after a
+registry upgrade.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the
