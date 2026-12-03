@@ -38,8 +38,10 @@ import { cn } from "@/lib/utils";
 import { DEV_BUILD } from "./defaults";
 import { LOCALES } from "./i18n";
 import { AllAgentsSection, ThisAgentSection } from "./agent-section";
+import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
+import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
 import { ToolbarTrafficLights } from "./traffic-lights";
@@ -254,6 +256,8 @@ export function PreferencesPage({
           {section === "this-agent" && <ThisAgentSection />}
           {section === "all-agents" && <AllAgentsSection />}
           {section === "models" && <ModelsSection onPathChange={setSubpath} />}
+          {section === "connect" && <ConnectSection />}
+          {section === "services" && <ServiceAgentsSection />}
           {section === "data" && (
             <>
               <section className="flex flex-col gap-3">

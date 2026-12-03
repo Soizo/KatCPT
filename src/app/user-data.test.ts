@@ -502,6 +502,75 @@ describe("shortcut prefs", () => {
   });
 });
 
+describe("service prefs", () => {
+  it("fills a missing Namer switch and drops a malformed model", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      services:",
+      "        namer:",
+      "          auto: maybe",
+      "          model: 42",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readPrefs().services.namer).toEqual({
+      auto: DEFAULT_PREFS.services.namer.auto,
+    });
+  });
+
+  it("round-trips the Namer model and switch through the YAML", async () => {
+    const baseline = saves().length;
+    writePrefs({
+      ...readPrefs(),
+      services: {
+        namer: { auto: false, model: { value: "local/m", effort: "low" } },
+      },
+    });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(yamlDoc).toContain("namer:");
+    await initUserData();
+    expect(readPrefs().services.namer).toEqual({
+      auto: false,
+      model: { value: "local/m", effort: "low" },
+    });
+  });
+});
+
+describe("connect prefs", () => {
+  it("defaults GitHub off and repairs a hand-edited switch", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      connect:",
+      "        github:",
+      "          enabled: maybe",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readPrefs().connect.github).toEqual({ enabled: false });
+  });
+
+  it("round-trips the GitHub connector flag through the YAML", async () => {
+    const baseline = saves().length;
+    writePrefs({ ...readPrefs(), connect: { github: { enabled: true } } });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(yamlDoc).toContain("connect:");
+    await initUserData();
+    expect(readPrefs().connect.github).toEqual({ enabled: true });
+  });
+});
+
 describe("provider entries", () => {
   const provider: Provider = {
     id: "deepseek",

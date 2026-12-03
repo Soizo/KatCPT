@@ -25,6 +25,7 @@ log = "0.4"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 git2 = { version = "0.21", default-features = false }
+wait-timeout = "0.2"
 tauri = { version = "2.12.7", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"

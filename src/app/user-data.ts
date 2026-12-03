@@ -33,6 +33,25 @@ export type Prefs = {
   devMode: boolean;
   /** Rebindable app shortcuts, as canonical key combos. */
   shortcuts: Shortcuts;
+  /** Background helpers that run outside a conversation. */
+  services: {
+    /** Names new sessions from their first exchange. */
+    namer: {
+      /** Automatically name every new session. */
+      auto: boolean;
+      /** Model used for titles; unset leaves the simple first-message title. */
+      model?: ModelSelection;
+    };
+  };
+  /** CLI connectors. The token itself lives in the OS keychain; the document
+   * only remembers whether the connector is on. */
+  connect: {
+    /** GitHub through the gh CLI, with a read-only token. */
+    github: {
+      /** Offer the model the github tool. */
+      enabled: boolean;
+    };
+  };
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
   fonts: {
     sans: string;
@@ -473,6 +492,37 @@ const normalizeAgentTools = (value: unknown): AgentTools => {
   };
 };
 
+/** Service agents predate nothing yet, but a hand edit can still drop a key:
+ * the Namer keeps its own switch and model. */
+const normalizeServices = (value: unknown): Prefs["services"] => {
+  const services = (value ?? {}) as Partial<Prefs["services"]>;
+  const raw = (services.namer ?? {}) as Partial<Prefs["services"]["namer"]>;
+  const namer: Prefs["services"]["namer"] = {
+    auto:
+      typeof raw.auto === "boolean"
+        ? raw.auto
+        : DEFAULT_PREFS.services.namer.auto,
+  };
+  const model = cleanSelection(raw.model);
+  if (model) namer.model = model;
+  return { namer };
+};
+
+/** A hand-edited connector flag falls back to off; the keychain remains the
+ * source of truth for whether a token exists. */
+const normalizeConnect = (value: unknown): Prefs["connect"] => {
+  const connect = (value ?? {}) as Partial<Prefs["connect"]>;
+  const github = (connect.github ?? {}) as Partial<Prefs["connect"]["github"]>;
+  return {
+    github: {
+      enabled:
+        typeof github.enabled === "boolean"
+          ? github.enabled
+          : DEFAULT_PREFS.connect.github.enabled,
+    },
+  };
+};
+
 /** `agent.yaml` is hand-editable, so a broken one falls back to the folder
  * id instead of dropping the agent the YAML still lists. */
 const readAgentDoc = (raw: string | null): AgentDoc | null => {
@@ -580,6 +630,8 @@ const normalize = (data: UserData): UserData => {
         ? prefs.devMode
         : DEV_BUILD;
     prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
+    prefs.services = normalizeServices(prefs.services);
+    prefs.connect = normalizeConnect(prefs.connect);
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,
@@ -1086,6 +1138,17 @@ export const getProviderKey = (reference: string) =>
   invoke<string | null>("get_secret", { reference });
 
 export const removeProviderKey = (reference: string) =>
+  invoke<void>("remove_secret", { reference });
+
+/** Connector secrets are scoped like provider keys, so two profiles can use
+ * different GitHub accounts. The token never enters the document. */
+export const githubConnectRef = (): string =>
+  `connect-${activeProfile(readUserData()).id}-github`;
+
+export const setGithubConnectToken = (reference: string, secret: string) =>
+  invoke<void>("set_secret", { reference, secret });
+
+export const removeGithubConnectToken = (reference: string) =>
   invoke<void>("remove_secret", { reference });
 
 const findAgent = (data: UserData, agentId: string): Agent | undefined =>

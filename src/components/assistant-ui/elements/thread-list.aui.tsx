@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import { EmojiText } from "@/app/emoji-text";
+import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ import {
   PencilIcon,
   PlusIcon,
   SearchIcon,
+  SparklesIcon,
   TrashIcon,
 } from "lucide-react";
 import {
@@ -455,6 +457,23 @@ export const ThreadListItemRename: FC<{
 
 const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
   const { t } = useTranslation();
+  const aui = useAui();
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+
+  /** Ask the Namer for a title even when automatic naming is off. */
+  const autoRename = async () => {
+    if (!sessionId) return;
+    try {
+      await autoRenameSession(sessionId, async (title) => {
+        await aui.threadListItem.rename(title);
+      });
+    } catch (error) {
+      console.error("auto rename failed", error);
+    }
+  };
+
   return (
     <ThreadListItemMorePrimitive.Root sharedFocusGroup>
       <ThreadListItemMorePrimitive.Trigger render={<Button variant="ghost" size="icon" data-slot="aui_thread-list-item-more" className="data-[state=open]:bg-accent absolute end-1.5 top-1/2 size-6 -translate-y-1/2 p-0 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-active:opacity-100 data-[state=open]:opacity-100" />}><MoreHorizontalIcon className="size-3.5" /><span className="sr-only">{t("session.more")}</span></ThreadListItemMorePrimitive.Trigger>
@@ -472,6 +491,14 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
         >
           <PencilIcon className="size-4" />
           {t("action.rename")}
+        </ThreadListItemMorePrimitive.Item>
+        <ThreadListItemMorePrimitive.Item
+          data-slot="aui_thread-list-item-more-item"
+          className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+          onSelect={() => void autoRename()}
+        >
+          <SparklesIcon className="size-4" />
+          {t("session.autoRename")}
         </ThreadListItemMorePrimitive.Item>
         <ThreadListItemPrimitive.Archive render={<ThreadListItemMorePrimitive.Item data-slot="aui_thread-list-item-more-item" className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><ArchiveIcon className="size-4" />{t("action.archive")}
                         </ThreadListItemPrimitive.Archive>

@@ -21,11 +21,23 @@ vi.mock("ai", async (importOriginal) => {
 });
 
 import { streamText } from "ai";
-import { chatModel, toModelMessages } from "./runtime";
+import {
+  chatModel,
+  cleanSessionTitle,
+  sessionTitleTranscript,
+  toModelMessages,
+} from "./runtime";
+import { fallbackSessionTitle } from "./session-title";
 import { attachmentsAdapter } from "./attachments";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { loadCatalog } from "./model-catalog";
-import { initUserData, writeAgents, writeProviders } from "./user-data";
+import {
+  initUserData,
+  readPrefs,
+  writeAgents,
+  writePrefs,
+  writeProviders,
+} from "./user-data";
 
 const mockStreamText = vi.mocked(streamText);
 
@@ -346,6 +358,32 @@ describe("chat runtime", () => {
     expect(prompt.stopWhen).toBeUndefined();
   });
 
+  it("offers the GitHub tool only while the connector is on", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: false, fetch: false, python: false },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const config = { providerId: "local", modelId: "m" };
+
+    const [off] = await capturePrompts(() => run(config).next());
+    expect(off.tools).toBeUndefined();
+
+    writePrefs({
+      ...readPrefs(),
+      connect: { github: { enabled: true } },
+    });
+    const [on] = await capturePrompts(() => run(config).next());
+    expect(toolNames(on)).toEqual(["github"]);
+    expect(on.stopWhen).toBeDefined();
+  });
+
   it("enables every tool when the agent has no tools setting", async () => {
     writeAgents({
       agents: [{ id: "kat", name: "Kat" }],
@@ -646,6 +684,53 @@ describe("chat runtime", () => {
       const actual = await vi.importActual<typeof import("ai")>("ai");
       mockStreamText.mockImplementation(actual.streamText);
     }
+  });
+});
+
+describe("session titles", () => {
+  it("cleans labels, quotes, spacing and trailing punctuation", () => {
+    expect(cleanSessionTitle('  Title: "React Hook Debugging." ')).toBe(
+      "React Hook Debugging",
+    );
+    expect(cleanSessionTitle("## Fixing   the Build Pipeline!!")).toBe(
+      "Fixing the Build Pipeline",
+    );
+  });
+
+  it("caps a long title without an empty result", () => {
+    const title = cleanSessionTitle(`${"Vocabulary ".repeat(20)}end`);
+    expect(title.length).toBeLessThanOrEqual(64);
+    expect(title.length).toBeGreaterThan(0);
+  });
+
+  it("flattens text parts and labels the speakers", () => {
+    const transcript = sessionTitleTranscript([
+      message("system", [{ type: "text", text: "persona" }]),
+      message("user", [{ type: "text", text: "Hello" }]),
+      message("assistant", [
+        { type: "reasoning", text: "thinking" },
+        webSearchCall(),
+        { type: "text", text: "Hi there" },
+      ]),
+    ]);
+    expect(transcript).toBe("User: Hello\n\nAssistant: Hi there");
+  });
+
+  it("caps the transcript sent to the namer", () => {
+    const transcript = sessionTitleTranscript(
+      [message("user", [{ type: "text", text: "x".repeat(100) }])],
+      20,
+    );
+    expect(transcript).toHaveLength(20);
+  });
+
+  it("falls back to the first user message", () => {
+    expect(
+      fallbackSessionTitle([
+        message("assistant", [{ type: "text", text: "Hi" }]),
+        message("user", [{ type: "text", text: "Explain closures" }]),
+      ]),
+    ).toBe("Explain closures");
   });
 });
 

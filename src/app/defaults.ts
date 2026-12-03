@@ -16,6 +16,16 @@ export const DEFAULT_PREFS: Prefs = {
   // Dev builds, including vitest, keep the demo; release builds do not.
   devMode: DEV_BUILD,
   shortcuts: { ...DEFAULT_SHORTCUTS },
+  // Background helpers are separate from chat agents; the Namer names new
+  // sessions until its owner turns it off.
+  services: {
+    namer: { auto: true },
+  },
+  // CLI connectors stay off until the user connects one; the GitHub tool is
+  // offered to the model only while its connector is on.
+  connect: {
+    github: { enabled: false },
+  },
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',

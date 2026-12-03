@@ -52,6 +52,12 @@ src/
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
     agent-section.tsx    Preferences → This Agent / All Agents: persona, catalog
+    service-agents-section.tsx  Preferences → Service Agents: Namer model and switch
+    session-title.ts     Namer titles: automatic and sidebar Auto Rename
+    session-title.test.ts  Namer switch, fallback and on-demand rename
+    connect-section.tsx  Preferences → Connect: GitHub CLI status and read-only token
+    github.ts     model-facing gh tool (argv, read-only token)
+    github-tool.tsx  GitHub tool card
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
     provider-icon.tsx    SVG wrapper for a provider sprite symbol
@@ -96,8 +102,8 @@ its `system.txt` persona as plain text, and its sessions under
 `sessions/<id>/` with a `session.json` sidecar and an append-only
 `messages.jsonl` transcript — settled messages append, a crash-torn tail line
 is skipped on read, and bloated logs compact on load. `agent.yaml` also carries
-the per-agent `websearch` and `fetch` switches; both default to on, including
-for newly added agents.
+the per-agent `websearch`, `fetch` and `python` switches; all default to on,
+including for newly added agents.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time, though it may host two
 webviews. The Rust commands only move bytes; `src/app/user-data.ts` parses,
@@ -106,6 +112,12 @@ validates, caches and writes, and
 folders. The sidebar orders sessions by last activity (`updatedAt`, falling
 back to `createdAt`), and because assistant-ui keeps the order it loaded, the
 chat reloads the thread-list metadata when a write moves a session to the top.
+Session names come from the profile's Namer service (`prefs.services.namer`):
+its chosen model writes a short title from the transcript after a run, and its
+switch decides whether that happens automatically for every new session. The
+sidebar's Auto Rename runs the same namer on demand, including on a session
+that is not open, and still works while automatic naming is off. With no model
+chosen, titles fall back to the first user message.
 Software owns only the seeds in `defaults.ts` — once seeded, the
 stored copy is the user's. Preferences → Data shows the path, reveals the
 file, reloads after external edits, and exports a single-file backup.
@@ -146,13 +158,15 @@ with no runtime branch. Decisions and sequencing live in
 ## Prompt caching
 
 A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
-agent: `web_search`, `webfetch`, `python` and `git` appear only when that agent
-enables them, independent of any session state, and their descriptions and
-schemas stay untouched. The Python and git tools capture the current agent and
+agent and profile: `web_search`, `webfetch`, `python` and `git` appear only
+when that agent enables them, the profile-level `github` connector appears only
+while it is on, and every description and schema stays untouched independent of
+any session state. The Python and git tools capture the current agent and
 session in their `execute` closure, never in the schema, so opening another
 conversation does not invalidate the prefix. Models without tool calling get
-no tool block at all, and an agent with every switch off sends none either;
-that too is fixed per model and agent. Anthropic caches nothing implicitly, so
+no tool block at all, and an agent with every switch off and no connector sends
+none either; that too is fixed per model, agent and profile. Anthropic caches
+nothing implicitly, so
 that dialect gets two ephemeral
 cache breakpoints, one on the system persona and one on the last message, at
 the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
@@ -224,6 +238,25 @@ deliberate: the model commits when it has something worth keeping, and the
 description tells it to commit before restoring changes it needs. The
 per-agent Python switch turns the tool, the git tool and the workspace off
 together; it defaults on for new and existing agents.
+
+## Connect
+
+Connectors stay CLI-first: the app runs the tool the person already has instead
+of reimplementing a provider API. GitHub is the first one and runs `gh`. The
+Connect page links to a fine-grained token form; the token is stored in the OS
+keychain under a profile-scoped reference and the YAML keeps only
+`prefs.connect.github.enabled`. The Rust runner starts `gh` with that token in
+its environment, a private `GH_CONFIG_DIR` so user aliases and extensions never
+enter a model call, a neutral working directory, no interactive pager or editor,
+a 60 second ceiling and a 32 KB output cap.
+
+The read-only boundary is the token's GitHub permissions, not an argv allowlist
+in the app: a fine-grained token with read metadata, contents, issues and pull
+requests lets `gh` read and makes GitHub itself reject writes. Chat therefore
+reads repositories, issues and pull requests but cannot create or change them.
+The model-facing `github` tool takes gh's arguments as an array, so no shell
+parses them; `toolkit.ts` mounts the card, and the runtime offers the tool only
+while the connector is on.
 
 ## Message source editing
 

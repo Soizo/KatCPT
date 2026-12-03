@@ -30,11 +30,15 @@ import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
 import { webFetchTool } from "./webfetch-tool";
 import { gitTool, pythonTool } from "./python";
+import { githubTool } from "./github";
 import {
   getProviderKey,
+  githubConnectRef,
   readAgents,
+  readPrefs,
   readProviders,
   rememberSessionModel,
+  type ModelSelection,
   type Provider,
 } from "./user-data";
 
@@ -323,6 +327,82 @@ const resolveModel = async (
   return { provider, modelId, key, capabilities };
 };
 
+const NAMER_SYSTEM = `You name chat sessions. Reply with only a short title for the conversation.
+Rules:
+- 2 to 6 words, in Title Case.
+- Use the language the conversation is written in.
+- Capture the concrete topic, not a generic label like "Conversation" or "Help".
+- No quotes, no markdown, no trailing punctuation.`;
+
+/** The namer's transcript: text only, opening exchange first, capped so a
+ * long chat does not send its whole history just to be named. */
+export const sessionTitleTranscript = (
+  messages: readonly ThreadMessage[],
+  limit = 4000,
+): string => {
+  const blocks: string[] = [];
+  let used = 0;
+  for (const message of messages) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    const text = message.content
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n")
+      .trim();
+    if (!text) continue;
+    const block = `${message.role === "user" ? "User" : "Assistant"}: ${text}`;
+    if (used + block.length > limit) {
+      const room = Math.max(0, limit - used);
+      if (room) blocks.push(block.slice(0, room));
+      break;
+    }
+    blocks.push(block);
+    used += block.length + 2;
+  }
+  return blocks.join("\n\n").trim();
+};
+
+/** Models wrap titles in quotes, add a label, or end a sentence; the sidebar
+ * wants one bare line. */
+export const cleanSessionTitle = (raw: string): string => {
+  let title = raw.trim().replace(/^#+\s*/, "");
+  title = title.replace(/^(?:session\s+title|title)\s*:\s*/i, "");
+  title = title.replace(/^["'`“‘]+|["'`”’]+$/g, "").trim();
+  title = title
+    .replace(/\s+/g, " ")
+    .replace(/[.!?;:,]+$/, "")
+    .trim();
+  if (title.length > 64)
+    title =
+      title
+        .slice(0, 64)
+        .replace(/\s+\S*$/, "")
+        .trim() || title.slice(0, 64);
+  return title;
+};
+
+/** One Namer run against its own model, independent of the chat model. */
+export const generateSessionTitle = async (
+  selection: ModelSelection,
+  messages: readonly ThreadMessage[],
+  signal?: AbortSignal,
+): Promise<string> => {
+  const slash = selection.value.indexOf("/");
+  const { provider, modelId, key } = await resolveModel({
+    providerId: selection.value.slice(0, slash),
+    modelId: selection.value.slice(slash + 1),
+    ...(selection.effort ? { reasoningEffort: selection.effort } : {}),
+  });
+  const { text } = await generateText({
+    model: modelFor(provider, modelId, key),
+    system: NAMER_SYSTEM,
+    prompt: `Conversation:\n\n${sessionTitleTranscript(messages)}\n\nTitle:`,
+    ...(signal ? { abortSignal: signal } : {}),
+  });
+  const title = cleanSessionTitle(text);
+  if (!title) throw new Error(i18n.t("session.titleEmpty"));
+  return title;
+};
+
 const SUMMARY_TEMPLATE = `## Objective
 - [one or two brief sentences describing what the user is trying to accomplish]
 
@@ -455,6 +535,7 @@ export const chatModel: ChatModelAdapter = {
     );
     const system = agent?.systemPrompt?.trim();
     const tools = agent?.tools ?? DEFAULT_AGENT_TOOLS;
+    const githubEnabled = readPrefs().connect.github.enabled;
     const instructions = system
       ? provider.format === "anthropic"
         ? {
@@ -482,16 +563,17 @@ export const chatModel: ChatModelAdapter = {
         options.unstable_threadId,
         capabilities,
       ),
-      // The tool block is fixed per agent and the model's tool capability,
-      // never per session: each tool appears only when that agent enables it,
-      // so the same agent always caches the same prefix. A model without tool
-      // calling, or an agent with every switch off, gets no block at all.
+      // The tool block is fixed per agent and profile, never per session:
+      // each agent tool appears only when that agent enables it, and the
+      // profile-level connector appears while it is on, so the same setup
+      // always caches the same prefix. A model without tool calling, or an
+      // agent with every switch off and no connector, gets no block at all.
       // Search executes on the managed OpenCode instance, page reads go
-      // through Tauri's HTTP plugin, and Python runs in a worker over the
-      // session's workspace; the loop feeds results back until the model
-      // answers.
+      // through Tauri's HTTP plugin, Python runs in a worker over the
+      // session's workspace, and GitHub runs the user's gh; the loop feeds
+      // results back until the model answers.
       ...(capabilities.toolCall &&
-      (tools.websearch || tools.fetch || tools.python)
+      (tools.websearch || tools.fetch || tools.python || githubEnabled)
         ? {
             tools: {
               ...(tools.websearch
@@ -528,6 +610,9 @@ export const chatModel: ChatModelAdapter = {
                       session: options.unstable_threadId ?? "",
                     }),
                   }
+                : {}),
+              ...(githubEnabled
+                ? { github: githubTool(githubConnectRef()) }
                 : {}),
             },
             stopWhen: stepCountIs(6),

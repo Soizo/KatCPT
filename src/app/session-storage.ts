@@ -7,11 +7,11 @@
 
 import {
   createLocalStorageAdapter,
-  createSimpleTitleAdapter,
   type AsyncStorageLike,
 } from "@assistant-ui/core/react";
 import type { RemoteThreadListAdapter } from "@assistant-ui/react";
 import { invoke } from "@tauri-apps/api/core";
+import { generateThreadTitle } from "./session-title";
 import {
   readSessionFormatted,
   readSessionMeta,
@@ -185,11 +185,16 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
  * makes the runtime reload the list when the picker switches agents. */
 export const createSessionAdapter = (
   agentId: string,
-): RemoteThreadListAdapter => ({
-  ...createLocalStorageAdapter({
+): RemoteThreadListAdapter => {
+  const base = createLocalStorageAdapter({
     storage: createSessionStorage(agentId),
     prefix: PREFIX,
-    titleGenerator: createSimpleTitleAdapter(),
-  }),
-  storeKey: `katcpt:${readUserData().activeProfileId}:${agentId}`,
-});
+  });
+  return {
+    ...base,
+    // Titles come from the Namer service, not the registry's truncation.
+    generateTitle: (remoteId, messages) =>
+      generateThreadTitle(remoteId, messages),
+    storeKey: `katcpt:${readUserData().activeProfileId}:${agentId}`,
+  };
+};
