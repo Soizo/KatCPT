@@ -33,6 +33,13 @@ All visible copy lives in `src/app/i18n.ts`; the copy-bearing registry
 elements we render are maintained i18n copies (list in CONTRIBUTING.md),
 everything else stays byte-identical to upstream.
 
+## Check before changing
+
+Read the request against the code first. If the behaviour already exists as
+asked for, report that with the file and line that proves it and change
+nothing — an empty diff is a valid answer. Do not add a second implementation
+or reshuffle working code to look busy.
+
 ## Don't make it hard for yourself
 
 Hard to automate, easy for the person is the person's job. Hover states,
