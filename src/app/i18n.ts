@@ -9,6 +9,7 @@ export type Locale = (typeof LOCALES)[number]["id"];
 /** App-layer copy only; registry components own their strings. */
 const en = {
   "preferences.title": "Preferences",
+  "preferences.breadcrumb": "Breadcrumb",
   "preferences.group.application": "application",
   "preferences.group.assistant": "assistant",
   "preferences.group.about": "about",
@@ -207,7 +208,6 @@ const en = {
   "models.removeTitle": "Remove {{name}}?",
   "models.removeDescription":
     "Deletes the provider configuration and its stored key. Cannot be undone.",
-  "models.back": "Back to Providers",
   "models.name": "Name",
   "models.enabled": "Enabled",
   "models.format": "Request Format",

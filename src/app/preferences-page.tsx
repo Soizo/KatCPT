@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -120,24 +119,42 @@ export function PreferencesPage({
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
-          {subpath && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={subpath.onBack}
-              aria-label={t("models.back")}
-              className="text-muted-foreground shrink-0"
-              data-slot="aui_preferences-back"
+          {subpath ? (
+            <nav
+              aria-label={t("preferences.breadcrumb")}
+              data-slot="aui_preferences-path"
+              className="flex min-w-0 items-center gap-1"
             >
-              <ArrowLeft />
-            </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={subpath.onBack}
+                className="text-muted-foreground h-7 shrink-0 px-2 font-normal"
+              >
+                {t(sectionKey(section))}
+              </Button>
+              <span aria-hidden className="text-muted-foreground text-sm">
+                &gt;
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-current="page"
+                className="h-7 max-w-64 px-2 font-normal"
+              >
+                <span className="truncate">{subpath.label}</span>
+              </Button>
+            </nav>
+          ) : (
+            <h1
+              data-slot="aui_preferences-page-title"
+              className="min-w-0 truncate text-sm font-normal"
+            >
+              {pagePath}
+            </h1>
           )}
-          <h1
-            data-slot="aui_preferences-page-title"
-            className="min-w-0 truncate text-sm font-normal"
-          >
-            {pagePath}
-          </h1>
         </header>
         <div
           data-slot="aui_preferences-body"

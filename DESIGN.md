@@ -46,8 +46,9 @@ registry grouped-sidebar (shadcn sidebar-01, the create-page sidebar)
 verbatim — plain group labels, stock menu buttons, rail — and its detail
 pane follows one hierarchy: sidebar group → page → section → control. The
 shared header carries the page path as plain text; a subpage appends its
-name and a back control. Form sections are `FieldSet` with a
-`FieldLegend` over `Field` rows; content lists are `ItemGroup`/`Item`.
+name as another path button, and the parent segment navigates back.
+Form sections are `FieldSet` with a `FieldLegend` over `Field` rows;
+content lists are `ItemGroup`/`Item`.
 Settings pages use horizontal `Field` rows, `Select` for enumerated
 choices, and `InputGroup` when a button sits inside an input. Rows stay
 close to one line; only multi-line editors and long lists grow the page.
