@@ -1027,17 +1027,13 @@ const EditComposer: FC = () => {
           }}
           className="aui-edit-composer-input text-foreground min-h-14 max-h-[72vh] w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 text-base outline-none"
         />
-        {error ? (
+        {error && (
           <p
             role="alert"
             className="text-destructive mx-2.5 mb-1 flex items-start gap-1.5 text-xs"
           >
             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
             <span>{describeError(error)}</span>
-          </p>
-        ) : (
-          <p className="text-muted-foreground mx-2.5 mb-1 text-xs">
-            {t("editor.hint")}
           </p>
         )}
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">

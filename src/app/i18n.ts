@@ -92,7 +92,6 @@ const en = {
   "action.save": "Save",
   "action.saveHint": "Save without resending",
   "action.update": "Update",
-  "editor.hint": "Enter adds a line; Ctrl/Cmd+Enter submits.",
   "editor.error.invalidJson":
     "Line {{line}}: tool arguments or results must be valid JSON.",
   "editor.error.unclosedTag": "Line {{line}}: <katcpt:{{tag}}> is not closed.",
