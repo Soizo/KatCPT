@@ -23,6 +23,7 @@ import {
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { DEV_BUILD } from "./defaults";
 import { LOCALES } from "./i18n";
 import { AgentSection } from "./agent-section";
 import { FontsSection } from "./fonts-section";
@@ -269,24 +270,26 @@ export function PreferencesPage({
                   </span>
                 </ItemActions>
               </Item>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{t("preferences.devMode")}</ItemTitle>
-                  <ItemDescription>
-                    {t("preferences.devModeHint")}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Switch
-                    checked={prefs.devMode}
-                    onCheckedChange={(value) =>
-                      onPrefsChange({ ...prefs, devMode: value })
-                    }
-                    aria-label={t("preferences.devMode")}
-                    data-slot="aui_preferences-dev-mode"
-                  />
-                </ItemActions>
-              </Item>
+              {DEV_BUILD && (
+                <Item variant="outline">
+                  <ItemContent>
+                    <ItemTitle>{t("preferences.devMode")}</ItemTitle>
+                    <ItemDescription>
+                      {t("preferences.devModeHint")}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Switch
+                      checked={prefs.devMode}
+                      onCheckedChange={(value) =>
+                        onPrefsChange({ ...prefs, devMode: value })
+                      }
+                      aria-label={t("preferences.devMode")}
+                      data-slot="aui_preferences-dev-mode"
+                    />
+                  </ItemActions>
+                </Item>
+              )}
             </ItemGroup>
           )}
         </div>

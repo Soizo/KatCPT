@@ -16,6 +16,7 @@ import {
   DEFAULT_AGENT_TOOLS,
   DEFAULT_PREFS,
   DEMO_PROVIDER,
+  DEV_BUILD,
   seed,
 } from "./defaults";
 
@@ -511,8 +512,11 @@ const normalize = (data: UserData): UserData => {
       prefs.language = DEFAULT_PREFS.language;
     if (typeof prefs.sidebarCollapsed !== "boolean")
       prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
-    if (typeof prefs.devMode !== "boolean")
-      prefs.devMode = DEFAULT_PREFS.devMode;
+    // Release builds never show the Demo, whatever a dev profile stored.
+    prefs.devMode =
+      DEV_BUILD && typeof prefs.devMode === "boolean"
+        ? prefs.devMode
+        : DEV_BUILD;
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,

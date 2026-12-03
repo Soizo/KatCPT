@@ -89,9 +89,12 @@ that identity the runner launches the ad-hoc binary and a rebuild asks again.
 Release builds need a real signing identity for the same reason. The
 models.dev catalog and its cache are app state, not user data, like the
 pending-deletions bookkeeping. The Demo is a normal provider shown only while
-Preferences → About → Dev mode is on — on by default in dev builds, off in
-releases — and its canned replies live in `demo-provider.ts`, with no runtime
-branch. Decisions and sequencing live in [ROADMAP.md](ROADMAP.md).
+Preferences → About → Dev mode is on. That switch and the setting itself exist
+only in dev builds: a release bakes `DEV_BUILD` to false, hides the row and
+forces the stored value back to false, so a profile carried over from a dev
+build cannot surface the Demo. Its canned replies live in `demo-provider.ts`,
+with no runtime branch. Decisions and sequencing live in
+[ROADMAP.md](ROADMAP.md).
 
 ## Prompt caching
 

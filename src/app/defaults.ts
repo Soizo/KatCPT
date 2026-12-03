@@ -4,12 +4,16 @@
 import type { CatalogProvider } from "./model-catalog";
 import type { AgentTools, Prefs, Provider, UserData } from "./user-data";
 
+/** A release build has no Demo and no Dev mode switch; the stored value is
+ * ignored there, so a profile carried over from a dev build stays clean. */
+export const DEV_BUILD = import.meta.env.DEV;
+
 export const DEFAULT_PREFS: Prefs = {
   sidebarCollapsed: false,
   theme: "system",
   language: "en",
   // Dev builds, including vitest, keep the demo; release builds do not.
-  devMode: import.meta.env.DEV,
+  devMode: DEV_BUILD,
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
