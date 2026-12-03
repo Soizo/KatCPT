@@ -298,6 +298,7 @@ describe("agent folders", () => {
         name: "Kat",
         systemPrompt: "Be kind.",
         tools: { websearch: true, fetch: true, python: true },
+        connectors: { github: true },
       },
     ]);
   });
@@ -322,6 +323,52 @@ describe("agent folders", () => {
       fetch: true,
       python: false,
     });
+  });
+
+  it("round-trips the agent connector switches through agent.yaml", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat" ? { ...a, connectors: { github: false } } : a,
+      ),
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.get("kat/agent.yaml")).toContain("github: false"),
+    );
+
+    await initUserData();
+    expect(readAgents().agents.find((a) => a.id === "kat")?.connectors).toEqual(
+      { github: false },
+    );
+  });
+
+  it("fills the connector block on an agent stored without one", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\n");
+    await initUserData();
+    expect(readAgents().agents[0].connectors).toEqual({ github: true });
+  });
+
+  it("repairs a non-boolean connector value to the default", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\nconnectors:\n  github: 42\n");
+    await initUserData();
+    expect(readAgents().agents[0].connectors).toEqual({ github: true });
   });
 
   it("fills every tool on an agent stored without a tools block", async () => {
@@ -379,6 +426,7 @@ describe("agent folders", () => {
         id: "kat",
         name: "kat",
         tools: { websearch: true, fetch: true, python: true },
+        connectors: { github: true },
       },
     ]);
   });

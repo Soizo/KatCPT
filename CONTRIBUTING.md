@@ -103,7 +103,9 @@ its `system.txt` persona as plain text, and its sessions under
 `messages.jsonl` transcript — settled messages append, a crash-torn tail line
 is skipped on read, and bloated logs compact on load. `agent.yaml` also carries
 the per-agent `websearch`, `fetch` and `python` switches; all default to on,
-including for newly added agents.
+including for newly added agents. Its `connectors` block holds the matching
+per-agent switch for each connected CLI (today `github`), also defaulting on;
+the profile-level connection still has to exist before the tool is offered.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time, though it may host two
 webviews. The Rust commands only move bytes; `src/app/user-data.ts` parses,
@@ -160,13 +162,13 @@ with no runtime branch. Decisions and sequencing live in
 A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
 agent and profile: `web_search`, `webfetch`, `python` and `git` appear only
 when that agent enables them, the profile-level `github` connector appears only
-while it is on, and every description and schema stays untouched independent of
-any session state. The Python and git tools capture the current agent and
-session in their `execute` closure, never in the schema, so opening another
-conversation does not invalidate the prefix. Models without tool calling get
-no tool block at all, and an agent with every switch off and no connector sends
-none either; that too is fixed per model, agent and profile. Anthropic caches
-nothing implicitly, so
+while it is on and the agent's connectors block allows it, and every description
+and schema stays untouched independent of any session state. The Python and git
+tools capture the current agent and session in their `execute` closure, never in
+the schema, so opening another conversation does not invalidate the prefix.
+Models without tool calling get no tool block at all, and an agent with every
+switch off and no connector sends none either; that too is fixed per model,
+agent and profile. Anthropic caches nothing implicitly, so
 that dialect gets two ephemeral
 cache breakpoints, one on the system persona and one on the last message, at
 the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
@@ -256,7 +258,8 @@ requests lets `gh` read and makes GitHub itself reject writes. Chat therefore
 reads repositories, issues and pull requests but cannot create or change them.
 The model-facing `github` tool takes gh's arguments as an array, so no shell
 parses them; `toolkit.ts` mounts the card, and the runtime offers the tool only
-while the connector is on.
+while the connector is on and the active agent's Connect switch allows it. The
+Connect switch sits in This Agent beside Tools and defaults on.
 
 ## Message source editing
 

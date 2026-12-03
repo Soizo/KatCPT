@@ -15,6 +15,7 @@ import { LOCALES, type Locale } from "./i18n";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import { notifyUserDataChanged } from "./window-sync";
 import {
+  DEFAULT_AGENT_CONNECTORS,
   DEFAULT_AGENT_TOOLS,
   DEFAULT_PREFS,
   DEMO_PROVIDER,
@@ -101,6 +102,12 @@ export type AgentTools = {
   python: boolean;
 };
 
+/** Per-agent switches for connected CLIs; the profile still owns the
+ * connection and its token. */
+export type AgentConnectors = {
+  github: boolean;
+};
+
 export type Agent = {
   id: string;
   name: string;
@@ -110,6 +117,8 @@ export type Agent = {
   defaultModel?: ModelSelection;
   /** Which web tools this agent may use. */
   tools?: AgentTools;
+  /** Which connected CLIs this agent may use. */
+  connectors?: AgentConnectors;
   /** Reopened on launch; cleared when the user starts a fresh session. */
   activeSessionId?: string;
 };
@@ -120,6 +129,7 @@ type AgentDoc = {
   name: string;
   defaultModel?: ModelSelection;
   tools?: AgentTools;
+  connectors?: AgentConnectors;
   activeSessionId?: string;
 };
 
@@ -321,6 +331,7 @@ const agentDoc = (agent: Agent): AgentDoc => {
   const doc: AgentDoc = {
     name: agent.name,
     tools: { ...(agent.tools ?? DEFAULT_AGENT_TOOLS) },
+    connectors: { ...(agent.connectors ?? DEFAULT_AGENT_CONNECTORS) },
   };
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
@@ -335,6 +346,7 @@ const agentFingerprint = (agent: Agent): string =>
     agent.systemPrompt ?? "",
     agent.defaultModel ?? null,
     agent.tools ?? null,
+    agent.connectors ?? null,
     agent.activeSessionId ?? null,
   ]);
 
@@ -492,6 +504,17 @@ const normalizeAgentTools = (value: unknown): AgentTools => {
   };
 };
 
+/** A missing connector block means the agent predates it, so it starts on. */
+const normalizeAgentConnectors = (value: unknown): AgentConnectors => {
+  const connectors = (value ?? {}) as Partial<AgentConnectors>;
+  return {
+    github:
+      typeof connectors.github === "boolean"
+        ? connectors.github
+        : DEFAULT_AGENT_CONNECTORS.github,
+  };
+};
+
 /** Service agents predate nothing yet, but a hand edit can still drop a key:
  * the Namer keeps its own switch and model. */
 const normalizeServices = (value: unknown): Prefs["services"] => {
@@ -539,6 +562,7 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
   const next: AgentDoc = {
     name: doc.name,
     tools: normalizeAgentTools(doc.tools),
+    connectors: normalizeAgentConnectors(doc.connectors),
   };
   const model = cleanSelection(doc.defaultModel);
   if (model) next.defaultModel = model;
@@ -565,6 +589,8 @@ const hydrateAgents = async (
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
             if (entry.tools) agent.tools = normalizeAgentTools(entry.tools);
+            if (entry.connectors)
+              agent.connectors = normalizeAgentConnectors(entry.connectors);
             if (typeof entry.activeSessionId === "string")
               agent.activeSessionId = entry.activeSessionId;
             return agent;
@@ -583,6 +609,7 @@ const hydrateAgents = async (
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
           if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
           if (doc?.tools) agent.tools = doc.tools;
+          if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (prompt) agent.systemPrompt = prompt;
           if (doc) {
@@ -650,6 +677,7 @@ const normalize = (data: UserData): UserData => {
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;
       next.tools = normalizeAgentTools(next.tools);
+      next.connectors = normalizeAgentConnectors(next.connectors);
       return next;
     });
     return {

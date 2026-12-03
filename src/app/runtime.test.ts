@@ -382,6 +382,22 @@ describe("chat runtime", () => {
     const [on] = await capturePrompts(() => run(config).next());
     expect(toolNames(on)).toEqual(["github"]);
     expect(on.stopWhen).toBeDefined();
+
+    // The profile connection is not enough: the agent's Connects switch gates
+    // the tool too.
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: false, fetch: false, python: false },
+          connectors: { github: false },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    const [blocked] = await capturePrompts(() => run(config).next());
+    expect(blocked.tools).toBeUndefined();
   });
 
   it("enables every tool when the agent has no tools setting", async () => {

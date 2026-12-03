@@ -43,6 +43,7 @@ import {
 import {
   Field,
   FieldContent,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -68,7 +69,7 @@ import {
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-import { DEFAULT_AGENT_TOOLS } from "./defaults";
+import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
@@ -116,6 +117,7 @@ export function ThisAgentSection() {
   const [error, setError] = useState<string | null>(null);
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
   const tools = current.tools ?? DEFAULT_AGENT_TOOLS;
+  const connectors = current.connectors ?? DEFAULT_AGENT_CONNECTORS;
   const providers = useSyncExternalStore(subscribeUserData, readProviders);
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const groups = useMemo(
@@ -314,6 +316,32 @@ export function ThisAgentSection() {
                 })
               }
               data-slot="aui_agent-tool-python"
+            />
+          </Field>
+        </FieldGroup>
+      </FieldSet>
+
+      <FieldSet className="gap-3">
+        <FieldLegend>{t("preferences.section.connectors")}</FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="aui-agent-github">
+                {t("agent.connector.github")}
+              </FieldLabel>
+              <FieldDescription>
+                {t("agent.connector.githubHint")}
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="aui-agent-github"
+              checked={connectors.github}
+              onCheckedChange={(value) =>
+                updateAgent(current.id, {
+                  connectors: { ...connectors, github: value },
+                })
+              }
+              data-slot="aui_agent-connector-github"
             />
           </Field>
         </FieldGroup>

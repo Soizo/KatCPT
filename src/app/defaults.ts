@@ -3,7 +3,13 @@
 
 import type { CatalogProvider } from "./model-catalog";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
-import type { AgentTools, Prefs, Provider, UserData } from "./user-data";
+import type {
+  AgentConnectors,
+  AgentTools,
+  Prefs,
+  Provider,
+  UserData,
+} from "./user-data";
 
 /** A release build has no Demo and no Dev mode switch; the stored value is
  * ignored there, so a profile carried over from a dev build stays clean. */
@@ -43,6 +49,12 @@ export const DEFAULT_AGENT_TOOLS: AgentTools = {
   websearch: true,
   fetch: true,
   python: true,
+};
+
+/** A connected CLI starts available to every agent; its owner can turn it
+ * off per agent. The profile-level connection still has to exist. */
+export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
+  github: true,
 };
 
 /** Software-seeded catalog; the stored copy is the user's own from then on. */

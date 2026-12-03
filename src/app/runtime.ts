@@ -24,7 +24,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
-import { DEFAULT_AGENT_TOOLS } from "./defaults";
+import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
@@ -535,7 +535,9 @@ export const chatModel: ChatModelAdapter = {
     );
     const system = agent?.systemPrompt?.trim();
     const tools = agent?.tools ?? DEFAULT_AGENT_TOOLS;
-    const githubEnabled = readPrefs().connect.github.enabled;
+    const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
+    const githubEnabled =
+      readPrefs().connect.github.enabled && connectors.github;
     const instructions = system
       ? provider.format === "anthropic"
         ? {
@@ -565,9 +567,10 @@ export const chatModel: ChatModelAdapter = {
       ),
       // The tool block is fixed per agent and profile, never per session:
       // each agent tool appears only when that agent enables it, and the
-      // profile-level connector appears while it is on, so the same setup
-      // always caches the same prefix. A model without tool calling, or an
-      // agent with every switch off and no connector, gets no block at all.
+      // profile-level connector appears while it is on and the agent allows
+      // it, so the same setup always caches the same prefix. A model without
+      // tool calling, or an agent with every switch off and no connector,
+      // gets no block at all.
       // Search executes on the managed OpenCode instance, page reads go
       // through Tauri's HTTP plugin, Python runs in a worker over the
       // session's workspace, and GitHub runs the user's gh; the loop feeds
