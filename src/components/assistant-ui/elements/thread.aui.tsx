@@ -757,6 +757,7 @@ const AssistantActionBar: FC = () => {
                     </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
                       <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
                     </AuiIf></ActionBarPrimitive.Copy>
+      <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="aui-assistant-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
       <AuiIf condition={(s) => s.thread.capabilities.feedback}>
         <ActionBarPrimitive.FeedbackPositive render={<TooltipIconButton tooltip={t("action.helpful")} className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground" />}><ThumbsUpIcon /></ActionBarPrimitive.FeedbackPositive>
         <ActionBarPrimitive.FeedbackNegative render={<TooltipIconButton tooltip={t("action.notHelpful")} className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground" />}><ThumbsDownIcon /></ActionBarPrimitive.FeedbackNegative>
@@ -859,12 +860,20 @@ const UserActionBar: FC = () => {
 };
 
 const EditComposer: FC = () => {
+  const role = useAuiState((s) => s.message.role);
+  const isUser = role === "user";
+
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
       className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
-      <ComposerPrimitive.Root className="aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]">
+      <ComposerPrimitive.Root
+        className={cn(
+          "aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]",
+          isUser ? "ms-auto" : "me-auto",
+        )}
+      >
         <ComposerPrimitive.Input
           className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
           autoFocus
@@ -873,8 +882,10 @@ const EditComposer: FC = () => {
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 px-3" />}>Cancel
                               </ComposerPrimitive.Cancel>
           <SaveEdit />
-          <ComposerPrimitive.Send render={<Button size="sm" className="h-8 px-3" />}>Update
+          {isUser && (
+            <ComposerPrimitive.Send render={<Button size="sm" className="h-8 px-3" />}>Update
                               </ComposerPrimitive.Send>
+          )}
         </div>
       </ComposerPrimitive.Root>
     </MessagePrimitive.Root>
