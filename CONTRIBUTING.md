@@ -22,7 +22,9 @@ src/
     python.ts     model-facing python and git tool definitions
     python-tool.tsx  renderers for the Python and git cards
     workspace.ts  session workspace reads/writes over the Tauri commands
-    workspace.test.ts  MIME and base64 helpers
+    workspace.test.ts  MIME, base64 and workspace-path helpers
+    workspace-blob.ts  blob URL hook for one workspace file
+    workspace-image.tsx  markdown images that resolve /workspace/ paths
     toolkit.ts    tool renderers mounted by the chat
     defaults.ts   software seeds: prefs, agents, Demo, offline catalog
     demo-provider.ts  dev-mode Demo provider and its canned replies
@@ -199,6 +201,13 @@ card reads bytes on demand through `workspace_read`. matplotlib ships DejaVu
 only, so Chinese labels currently render as boxes; the tool description asks
 for English labels until a small CJK font is bundled.
 
+The assistant can put a generated image in its reply with
+`![description](/workspace/path.png)`. `MarkdownText`'s image renderer maps
+that prefix (and a bare `workspace/`) to the open session's workspace, reads
+the file through `workspace_read`, and swaps in a blob URL; a missing file
+shows its alt text instead of a broken-image icon. The tool description tells
+the model to save an image first and reference it this way.
+
 The git tool is not a shell: the model picks `status`, `diff`, `log`, `commit`
 or `restore`, and Rust maps that to libgit2 calls whose paths are validated
 first. The repository lives in the workspace, is configured with a local
@@ -369,16 +378,18 @@ elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
 `web-search.tsx`, `file.tsx` and `attachment.aui.tsx`. Their diffs are copy-only
-(plus `useTranslation` hooks and the emoji slot, below) and six documented
+(plus `useTranslation` hooks and the emoji slot, below) and seven documented
 extension points: `ComposerAddAttachment` accepts children rendered inside its menu
 after the stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the
 app, `WebSearch` accepts an optional `error` string shown in place of its
 status line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source
 rows under a summary trigger, reusing the registry Collapsible,
 `WebSearch` results carry an optional `url` and render as anchors opened by
-the app's external-link interceptor, and `ComposerAddAttachment` disables its
+the app's external-link interceptor, `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
-reading that from `src/app/model-capabilities.ts`. Maintained corrections
+reading that from `src/app/model-capabilities.ts`, and `MarkdownText`'s image
+renderer resolves `/workspace/<path>` sources through the open session's
+workspace. Maintained corrections
 ride along: `WebSearch` reserves its result height only while
 searching and results are still landing (`searching && results.length > 0`);
 keys result rows by index because real providers repeat domains; shows

@@ -159,6 +159,7 @@ const en = {
   "file.generic": "File",
   "file.type": "{{type}} file",
   "file.download": "Download {{name}}",
+  "workspaceImage.placeholder": "Image",
   "python.title": "Python",
   "python.running": "Running Python…",
   "python.ran": "Ran in {{duration}}",

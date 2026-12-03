@@ -48,6 +48,31 @@ export const mimeFor = (path: string): string => {
 export const isImage = (file: WorkspaceFile): boolean =>
   file.mime.startsWith("image/");
 
+/** `/workspace/foo.png` (and the bare `workspace/foo.png`) addresses the open
+ * session's workspace in model-written markdown. Everything else keeps its
+ * ordinary URL semantics, and traversal never reaches the filesystem. */
+export const workspacePathFromSrc = (
+  src: string | undefined,
+): string | null => {
+  if (!src) return null;
+  let value = src.split(/[?#]/, 1)[0] ?? src;
+  try {
+    value = decodeURIComponent(value);
+  } catch {
+    // A malformed escape stays an ordinary URL; the read would reject it.
+  }
+  const prefix = ["/workspace/", "workspace/"].find((candidate) =>
+    value.startsWith(candidate),
+  );
+  if (!prefix) return null;
+  const path = value.slice(prefix.length).replace(/^\/+/, "");
+  if (!path) return null;
+  if (path.split("/").some((part) => part === "." || part === "..")) {
+    return null;
+  }
+  return path;
+};
+
 export const decodeBase64 = (value: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);

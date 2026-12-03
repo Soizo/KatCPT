@@ -4,6 +4,7 @@ import {
   encodeBase64,
   isImage,
   mimeFor,
+  workspacePathFromSrc,
   type WorkspaceFile,
 } from "./workspace";
 
@@ -32,5 +33,26 @@ describe("workspace helpers", () => {
     const bytes = new Uint8Array([0, 1, 2, 127, 128, 254, 255]);
     expect(decodeBase64(encodeBase64(bytes))).toEqual(bytes);
     expect(encodeBase64(new Uint8Array())).toBe("");
+  });
+
+  it("recognises workspace image sources and decodes their paths", () => {
+    expect(workspacePathFromSrc("/workspace/quadratic_2var_conics.png")).toBe(
+      "quadratic_2var_conics.png",
+    );
+    expect(workspacePathFromSrc("workspace/plots/a%20b.png")).toBe(
+      "plots/a b.png",
+    );
+    expect(workspacePathFromSrc("/workspace/%E5%9C%86.png?raw=1#top")).toBe(
+      "圆.png",
+    );
+  });
+
+  it("leaves ordinary image URLs and traversal alone", () => {
+    expect(workspacePathFromSrc("https://example.com/a.png")).toBeNull();
+    expect(workspacePathFromSrc("data:image/png;base64,AAAA")).toBeNull();
+    expect(workspacePathFromSrc("a.png")).toBeNull();
+    expect(workspacePathFromSrc("/workspace/")).toBeNull();
+    expect(workspacePathFromSrc("/workspace/../etc/passwd")).toBeNull();
+    expect(workspacePathFromSrc("/workspace/./a.png")).toBeNull();
   });
 });

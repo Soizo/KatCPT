@@ -4,7 +4,6 @@
  * assistant-ui File element, fed a blob URL read from the session workspace.
  * The git card folds the command's text under a summary line. */
 
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useToolArgsStatus,
@@ -30,43 +29,10 @@ import type {
   PythonArgs,
   PythonToolResult,
 } from "./python";
-import {
-  decodeBase64,
-  isImage,
-  readWorkspaceFile,
-  type WorkspaceFile,
-} from "./workspace";
+import { isImage, type WorkspaceFile } from "./workspace";
+import { useWorkspaceBlob } from "./workspace-blob";
 
-/** A blob URL for one workspace file, read on mount. The URL is revoked with
- * the card; a missing file leaves the row without a download. */
-const useWorkspaceBlob = (
-  agent: string,
-  session: string,
-  path: string,
-  mime: string,
-): string | undefined => {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let alive = true;
-    let current: string | undefined;
-    void readWorkspaceFile(agent, session, path)
-      .then((base64) => {
-        if (!alive || !base64) return;
-        current = URL.createObjectURL(
-          new Blob([decodeBase64(base64)], { type: mime }),
-        );
-        setUrl(current);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      if (current) URL.revokeObjectURL(current);
-    };
-  }, [agent, session, path, mime]);
-  return url;
-};
-
-function WorkspaceImage({
+function PythonFileImage({
   agent,
   session,
   file,
@@ -250,7 +216,7 @@ function PythonToolUI({
           {images.length > 0 && (
             <div className="flex flex-col gap-2">
               {images.map((file) => (
-                <WorkspaceImage
+                <PythonFileImage
                   key={file.path}
                   agent={result?.agent ?? ""}
                   session={result?.session ?? ""}

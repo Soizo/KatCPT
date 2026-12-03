@@ -20,6 +20,7 @@ import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { rehypeEmoji } from "@/app/emoji-rehype";
+import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
 import { SyntaxHighlighter } from "@/components/assistant-ui/elements/shiki-highlighter.aui";
@@ -288,7 +289,7 @@ const defaultComponents = memoizeMarkdownComponents({
       />
     ),
   img: ({ className, alt, ...props }) => (
-    <img
+    <WorkspaceImage
       alt={alt}
       className={cn(
         "aui-md-img my-3 h-auto max-w-full rounded-xl border border-border/60",
