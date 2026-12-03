@@ -87,7 +87,10 @@ previous document; one app instance runs at a time, though it may host two
 webviews. The Rust commands only move bytes; `src/app/user-data.ts` parses,
 validates, caches and writes, and
 `src/app/session-storage.ts` maps assistant-ui's thread-list adapter onto the
-folders. Software owns only the seeds in `defaults.ts` — once seeded, the
+folders. The sidebar orders sessions by last activity (`updatedAt`, falling
+back to `createdAt`), and because assistant-ui keeps the order it loaded, the
+chat reloads the thread-list metadata when a write moves a session to the top.
+Software owns only the seeds in `defaults.ts` — once seeded, the
 stored copy is the user's. Preferences → Data shows the path, reveals the
 file, reloads after external edits, and exports a single-file backup.
 Because the chat and Preferences webviews keep separate caches, each write

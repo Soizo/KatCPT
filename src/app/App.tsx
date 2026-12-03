@@ -1,8 +1,15 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AssistantRuntimeProvider,
   AuiConfig,
   Tools,
+  useAui,
   useAuiState,
   useLocalRuntime,
   useRemoteThreadListRuntime,
@@ -38,6 +45,29 @@ import {
 /** Suppress the registry's pulsing dot entirely; the streaming text's own
  * caret carries the "generating" cue once words start arriving. */
 const NoIndicator = () => null;
+
+/** The thread list keeps the order it loaded with. When a session's latest
+ * activity moves it, reload the metadata so the sidebar follows the new
+ * order; the store's own order is already newest activity first. */
+const SessionOrderSync = ({ agentId }: { agentId: string }) => {
+  const aui = useAui();
+  const order = useSyncExternalStore(subscribeUserData, () =>
+    readSessions(agentId)
+      .map((session) => session.id)
+      .join("|"),
+  );
+  const previous = useRef({ agentId, order });
+
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = { agentId, order };
+    // The runtime already reloads when the adapter's agent changes.
+    if (last.agentId !== agentId || last.order === order) return;
+    void aui.threads.reload().catch(() => {});
+  }, [agentId, aui, order]);
+
+  return null;
+};
 
 /** Tool renderers; the model-facing tool definitions arrive with work mode. */
 const auiConfig = AuiConfig({ tools: Tools({ toolkit: appToolkit }) });
@@ -155,6 +185,7 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
 
   return (
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
+      <SessionOrderSync agentId={agentId} />
       <ChatShell prefs={prefs} onPreferences={openPreferencesWindow} />
     </AssistantRuntimeProvider>
   );
