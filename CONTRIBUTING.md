@@ -174,7 +174,9 @@ cache breakpoints, one on the system persona and one on the last message, at
 the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
 cache by `promptCacheKey` set to the thread id, merged into the same options
 bag as the effort choice. The history stays append-only: it is part of the
-prefix being cached. Page extraction runs in the app: `@mozilla/readability`
+prefix being cached. A short persona anchor rides on every user turn as a
+deterministic `<system-reminder>` suffix, so it stays near the newest message
+while the prefix stays byte-stable. Page extraction runs in the app: `@mozilla/readability`
 finds the article and `turndown` converts it to markdown, and both track their
 latest releases through `^` ranges in `package.json`. When local extraction
 fails, the page is retried through Jina Reader (`r.jina.ai`, anonymous 20

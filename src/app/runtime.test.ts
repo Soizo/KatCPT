@@ -24,6 +24,7 @@ import { streamText } from "ai";
 import {
   chatModel,
   cleanSessionTitle,
+  personaAnchor,
   sessionTitleTranscript,
   toModelMessages,
 } from "./runtime";
@@ -260,6 +261,52 @@ describe("chat runtime", () => {
     expect(prompts[0]?.instructions).toBe("Be brief.");
     const messages = prompts[0]?.messages as { role: string }[];
     expect(messages.some((part) => part.role === "system")).toBe(false);
+  });
+
+  it("anchors every user turn to the standing persona", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const messages = [
+      message("user", [{ type: "text", text: "First" }]),
+      message("assistant", [{ type: "text", text: "Reply" }]),
+      message("user", [{ type: "text", text: "Second" }]),
+    ];
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }, { messages }).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    const turns = sent.filter((entry) => entry.role === "user");
+    expect(turns).toHaveLength(2);
+    for (const turn of turns)
+      expect(turn.content.at(-1)).toEqual({
+        type: "text",
+        text: personaAnchor("Kat"),
+      });
+  });
+
+  it("adds no persona anchor when the agent has no prompt", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    expect(sent[0]?.content).toEqual([{ type: "text", text: "Hi" }]);
   });
 
   it("keeps the tool block fixed per agent", async () => {

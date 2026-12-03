@@ -93,14 +93,29 @@ export const checkpointBlock = (summary: string): string =>
     "</conversation-checkpoint>",
   ].join("\n");
 
+/** A short recency cue for the standing persona. It rides on every user turn,
+ * so the system prompt stays close to the newest message in a long session
+ * without resending the whole thing. Because the same text is appended to
+ * stored turns deterministically, the history stays byte-stable and prompt
+ * caches keep their prefix. */
+export const personaAnchor = (name: string): string =>
+  [
+    "<system-reminder>",
+    `The System Prompt above is authoritative for every reply. Continue as ${name} and follow it over conflicting habits or earlier turns.`,
+    "</system-reminder>",
+  ].join("\n");
+
 /** assistant-ui history → AI SDK messages. Settled tool calls replay with
  * their results so search answers stay in context on later turns. System text
  * is dropped: the SDK rejects system messages in `messages` and takes them as
- * the run's `instructions` instead. */
+ * the run's `instructions` instead. The optional anchor is appended to every
+ * user turn for recency. */
 export const toModelMessages = (
   messages: readonly ThreadMessage[],
-): ModelMessage[] =>
-  messages.flatMap((message): ModelMessage[] => {
+  anchor?: string,
+): ModelMessage[] => {
+  const reminder = anchor?.trim();
+  return messages.flatMap((message): ModelMessage[] => {
     if (message.role === "system") return [];
     if (isCompactionCheckpoint(message)) {
       const summary = checkpointSummary(message).trim();
@@ -108,7 +123,12 @@ export const toModelMessages = (
         ? [
             {
               role: "user",
-              content: [{ type: "text", text: checkpointBlock(summary) }],
+              content: [
+                { type: "text", text: checkpointBlock(summary) },
+                ...(reminder
+                  ? [{ type: "text" as const, text: reminder }]
+                  : []),
+              ],
             },
           ]
         : [];
@@ -129,6 +149,7 @@ export const toModelMessages = (
           return [{ type: "file", data: part.data, mediaType: part.mimeType }];
         return [];
       });
+      if (reminder) content.push({ type: "text", text: reminder });
       return content.length ? [{ role: "user", content }] : [];
     }
     if (message.role === "assistant") {
@@ -167,6 +188,7 @@ export const toModelMessages = (
     }
     return [];
   });
+};
 
 /** One LanguageModel per run, in the provider's own dialect. HTTP goes
  * through Tauri's plugin so CORS never applies; the key is read from the
@@ -527,7 +549,8 @@ export const chatModel: ChatModelAdapter = {
 
     // The active agent's persona leads every run; markdown is plain text
     // to the model, so it rides as-is. The SDK takes it as `instructions`,
-    // never as a system message inside the history. Anthropic alone needs an
+    // never as a system message inside the history. A short anchor on every
+    // user turn keeps it near the newest message. Anthropic alone needs an
     // explicit breakpoint there to cache the prefix.
     const agentState = readAgents();
     const agent = agentState.agents.find(
@@ -549,7 +572,10 @@ export const chatModel: ChatModelAdapter = {
           }
         : system
       : undefined;
-    const messages = toModelMessages(messagesSinceCompaction(options.messages));
+    const messages = toModelMessages(
+      messagesSinceCompaction(options.messages),
+      system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
+    );
 
     const result = streamText({
       model: modelFor(provider, modelId, key),
