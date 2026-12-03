@@ -44,7 +44,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemHeader,
   ItemMedia,
@@ -342,10 +341,7 @@ export function AgentSection() {
           <ItemGroup>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle>{t("agent.tool.websearch")}</ItemTitle>
-                <ItemDescription>
-                  {t("agent.tool.websearchHint")}
-                </ItemDescription>
+                <ItemTitle className={mono}>web_search</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
@@ -355,15 +351,14 @@ export function AgentSection() {
                       tools: { ...tools, websearch: value },
                     })
                   }
-                  aria-label={t("agent.tool.websearch")}
+                  aria-label="web_search"
                   data-slot="aui_agent-tool-websearch"
                 />
               </ItemActions>
             </Item>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle>{t("agent.tool.fetch")}</ItemTitle>
-                <ItemDescription>{t("agent.tool.fetchHint")}</ItemDescription>
+                <ItemTitle className={mono}>webfetch</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
@@ -373,7 +368,7 @@ export function AgentSection() {
                       tools: { ...tools, fetch: value },
                     })
                   }
-                  aria-label={t("agent.tool.fetch")}
+                  aria-label="webfetch"
                   data-slot="aui_agent-tool-fetch"
                 />
               </ItemActions>
