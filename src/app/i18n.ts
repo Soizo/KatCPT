@@ -133,7 +133,7 @@ const en = {
   "agents.label": "Agents",
   "agent.tab.current": "Agent",
   "agent.name": "Name",
-  "agent.id": "Id",
+  "agent.id": "ID",
   "agent.defaultModel": "Default model",
   "agent.tools": "Tools",
   "agent.tool.websearch": "Web Search",
