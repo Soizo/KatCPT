@@ -99,7 +99,7 @@ const en = {
     "The conversation changed while compacting; try again.",
   "commands.compact.emptySummary": "The model returned an empty summary.",
   "commands.compact.stopped": "Compacting stopped.",
-  "commands.compact.cardTitle": "Conversation compacted",
+  "commands.compact.cardTitle": "Compaction",
   "commands.remove": "Remove command",
   "editor.error.invalidJson":
     "Line {{line}}: tool arguments or results must be valid JSON.",
