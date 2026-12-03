@@ -98,6 +98,8 @@ const en = {
   "commands.compact.changed":
     "The conversation changed while compacting; try again.",
   "commands.compact.emptySummary": "The model returned an empty summary.",
+  "commands.compact.invalidSummary":
+    "The model did not return a summary; the conversation is unchanged.",
   "commands.compact.stopped": "Compacting stopped.",
   "commands.compact.cardTitle": "Compaction",
   "commands.remove": "Remove command",

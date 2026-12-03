@@ -193,7 +193,7 @@ const showcase = new MockLanguageModelV4({
     content: [
       {
         type: "text",
-        text: "The demo conversation covered the chat UI, draft persistence and how search results arrive.",
+        text: "## Objective\n- The demo conversation covered the chat UI, draft persistence and how search results arrive.",
       },
     ],
     finishReason: { unified: "stop", raw: "stop" },

@@ -1,7 +1,9 @@
-/** The /compact command: summarize every message before the command into one
- * checkpoint, append that checkpoint at the command's position, and leave the
- * whole transcript visible. Future model runs start their history at the
- * newest checkpoint, so only the summary (plus later turns) reaches the model. */
+/** The /compact command: summarize the conversation into one checkpoint and
+ * append it at the command's position, leaving the whole transcript visible.
+ * Future model runs start their history at the newest checkpoint, so only the
+ * summary (plus later turns) reaches the model. With an existing checkpoint it
+ * updates that checkpoint from the messages after it instead of summarizing
+ * the raw history again. */
 
 import type {
   AssistantClient,
@@ -9,7 +11,14 @@ import type {
   ThreadMessageLike,
 } from "@assistant-ui/react";
 import i18n from "./i18n";
-import { summarizeText, type ModelRunConfig } from "./runtime";
+import {
+  checkpointSummary,
+  hasSummaryTemplate,
+  isCompactionCheckpoint,
+  summarizeText,
+  summaryPrompt,
+  type ModelRunConfig,
+} from "./runtime";
 
 /** Tool results can be whole pages; the summary only needs their gist. */
 const CLIP = 2000;
@@ -34,6 +43,9 @@ export const transcriptForSummary = (
   messages: readonly ThreadMessage[],
 ): string => {
   const blocks = messages.flatMap((message) => {
+    // A previous checkpoint is passed separately as the existing summary;
+    // replaying its card text as a user turn confuses the summarizer.
+    if (isCompactionCheckpoint(message)) return [];
     if (message.role === "user") {
       const text = message.content
         .flatMap((part) => (part.type === "text" ? [part.text] : []))
@@ -73,15 +85,46 @@ export const transcriptForSummary = (
 
 /** The checkpoint keeps the model-written summary as data, not as a sentence
  * glued onto the transcript. The card renders the content; the run adapter
- * wraps it in the conventional continuation preamble when the summary is sent
- * to the model. Older checkpoints only carry the marker and keep their
- * prewrapped text, so they still read correctly. */
+ * wraps it in the OpenCode-style `<conversation-checkpoint>` frame when the
+ * summary is sent to the model. */
 export const compactCheckpoint = (summary: string): ThreadMessageLike => ({
   role: "user",
   content: [{ type: "text", text: summary }],
   attachments: [],
   metadata: { custom: { compacted: true, summary } },
 });
+
+/** The newest checkpoint is the base, so only the messages after it are new.
+ * A checkpoint that is not a real template summary (an older bad reply) is
+ * ignored and the whole visible transcript is summarized instead. */
+export const compactSource = (
+  messages: readonly ThreadMessage[],
+): { previousSummary?: string; messages: readonly ThreadMessage[] } => {
+  let index = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (isCompactionCheckpoint(messages[i])) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return { messages };
+  const previousSummary = checkpointSummary(messages[index]);
+  if (!hasSummaryTemplate(previousSummary)) return { messages };
+  return { previousSummary, messages: messages.slice(index + 1) };
+};
+
+/** A checkpoint at the end already covers the conversation; only explicit
+ * instructions or an old checkpoint that is not a template summary justify
+ * another pass (the latter repairs the bad checkpoint). */
+export const shouldCompact = (
+  messages: readonly ThreadMessage[],
+  instructions: string,
+): boolean => {
+  if (instructions.trim()) return true;
+  const last = messages.at(-1);
+  if (!last || !isCompactionCheckpoint(last)) return true;
+  return !hasSummaryTemplate(checkpointSummary(last));
+};
 
 export type CompactResult =
   { ok: true; count: number } | { ok: false; message: string };
@@ -103,6 +146,12 @@ export const compactConversation = async (
   const messages = before.messages;
   if (messages.length === 0) return { ok: true, count: 0 };
 
+  const source = compactSource(messages);
+  const extra = instructions.trim();
+  // The newest checkpoint already covers everything and nothing was said
+  // since; another card would just duplicate it.
+  if (!shouldCompact(messages, instructions)) return { ok: true, count: 0 };
+
   const head = messages.at(-1)?.id;
   const count = messages.length;
   const rawConfig = aui.modelContext.getModelContext().config as
@@ -115,12 +164,17 @@ export const compactConversation = async (
     : undefined;
 
   try {
-    const transcript = transcriptForSummary(messages);
-    const extra = instructions.trim()
-      ? `\n\nAdditional instructions for the summary:\n${instructions.trim()}`
+    const transcript = transcriptForSummary(source.messages);
+    const previous = source.previousSummary
+      ? `<existing-checkpoint>\n<summary>\n${source.previousSummary}\n</summary>\n</existing-checkpoint>\n\n`
       : "";
+    const extraBlock = extra
+      ? `\n\nAdditional instructions for the summary:\n${extra}`
+      : "";
+    // The instruction goes after the transcript so recency works for the
+    // summary task instead of making the model answer the last turn.
     const summary = await summarizeText(
-      `Conversation transcript:\n\n${transcript}${extra}`,
+      `${previous}<conversation>\n${transcript}\n</conversation>\n\n${summaryPrompt(source.previousSummary !== undefined)}${extraBlock}`,
       config,
       signal,
     );

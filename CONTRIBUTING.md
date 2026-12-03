@@ -156,21 +156,33 @@ draft is that command's arguments. Send or Enter with a chip runs the command
 with the draft as args instead of sending a normal user message; Escape
 dismisses the menu and leaves the slash text alone. Adding a command is one
 entry in that file. The first command is `/compact`: it asks the session's
-current model for a structured continuation brief over every message before
-the command, then appends one checkpoint user message at the command's
-position. The checkpoint keeps the summary as data
-(`metadata.custom.compacted` and `metadata.custom.summary`) and its content is
-the summary alone; `toModelMessages` in `runtime.ts` wraps it in the standard
-continuation preamble ("This session is being continued…") only when the
-history is sent to a model, so no label is glued onto the visible card. The
-full transcript stays visible; the runtime's model history starts at the
-newest checkpoint, so older turns exist in the UI but only the summary (plus
-later turns) goes to the model. It refuses while a run is active and aborts if
-the thread changed while the summary was being generated. While it runs, the
-composer shows the official `ThinkingIndicator` with the label "Compacting
-conversation…" and a live elapsed badge, and the send control becomes a Stop
-button. Stopping aborts the summary and keeps the command chip and draft for a
-retry; a running model turn uses the same stop control.
+current model for a structured continuation checkpoint of the conversation
+before the command, then appends one checkpoint user message at that position.
+The summarizer follows OpenCode's shape: the transcript is wrapped in
+`<conversation>` tags, the instruction and template come after it, and the
+reply must use the sections Objective, Requirements, Decisions, Work State,
+Next Move, Relevant Files and Important Context. A reply that skips the
+template gets one nudge and then fails, so a chat reply is never stored as a
+summary. With an existing checkpoint, only the messages after it are new and
+the prompt asks for an updated checkpoint instead of re-summarizing the raw
+history; running compact with nothing new and no arguments is a no-op, unless
+the newest checkpoint is not a template summary, in which case the command
+rebuilds it from the visible transcript. The
+checkpoint keeps the summary as data (`metadata.custom.compacted` and
+`metadata.custom.summary`) and its content is the summary alone.
+`toModelMessages` in `runtime.ts` wraps it in the OpenCode-style
+`<conversation-checkpoint><summary>…</summary></conversation-checkpoint>`
+frame only when the history is sent to a model, and legacy
+`Earlier conversation summary (compacted):` labels are stripped on read and at
+the model boundary. The full transcript stays visible; the runtime's model
+history starts at the newest checkpoint, so older turns exist in the UI but
+only the summary (plus later turns) goes to the model. It refuses while a run
+is active and aborts if the thread changed while the summary was being
+generated. While it runs, the composer shows the official `ThinkingIndicator`
+with the label "Compacting conversation…" and a live elapsed badge, and the
+send control becomes a Stop button. Stopping aborts the summary and keeps the
+command chip and draft for a retry; a running model turn uses the same stop
+control.
 
 ## Model capabilities
 

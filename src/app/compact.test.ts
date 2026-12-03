@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
-import { compactCheckpoint, transcriptForSummary } from "./compact";
 import {
-  COMPACTION_PREAMBLE,
+  compactCheckpoint,
+  compactSource,
+  shouldCompact,
+  transcriptForSummary,
+} from "./compact";
+import {
+  checkpointSummary,
+  hasSummaryTemplate,
   messagesSinceCompaction,
   toModelMessages,
 } from "./runtime";
@@ -95,22 +101,96 @@ describe("compact", () => {
     );
   });
 
-  it("frames the checkpoint with the continuation preamble for the model", () => {
+  it("frames the checkpoint with the OpenCode conversation frame", () => {
     const converted = toModelMessages([checkpoint("c1", "the summary")]);
     const text = JSON.stringify(converted);
 
-    expect(text).toContain(COMPACTION_PREAMBLE);
-    expect(text).toContain("Summary:\\nthe summary");
+    expect(text).toContain("<conversation-checkpoint>");
+    expect(text).toContain("<summary>\\nthe summary\\n</summary>");
+    expect(text).toContain("Treat it as historical context");
     expect(converted[0]?.role).toBe("user");
+  });
+
+  it("strips the old glued-on label from a legacy checkpoint", () => {
+    const legacy = {
+      ...user(
+        "c1",
+        "Earlier conversation summary (compacted):\n\nthe legacy summary",
+      ),
+      metadata: { custom: { compacted: true } },
+    } as unknown as ThreadMessage;
+    const text = JSON.stringify(toModelMessages([legacy]));
+
+    expect(checkpointSummary(legacy)).toBe("the legacy summary");
+    expect(text).toContain("the legacy summary");
+    expect(text).not.toContain("Earlier conversation summary");
+  });
+
+  it("drops checkpoint cards from the transcript being summarized", () => {
+    const transcript = transcriptForSummary([
+      user("u1", "first"),
+      checkpoint("c1", "## Objective\n- earlier summary"),
+      user("u2", "second"),
+    ]);
+
+    expect(transcript).toContain("first");
+    expect(transcript).toContain("second");
+    expect(transcript).not.toContain("earlier summary");
+  });
+
+  it("uses the newest checkpoint as the base and keeps only newer messages", () => {
+    const source = compactSource([
+      user("u1", "one"),
+      checkpoint("c1", "## Objective\n- old summary"),
+      user("u2", "two"),
+      checkpoint("c2", "## Objective\n- new summary"),
+      user("u3", "three"),
+    ]);
+
+    expect(source.previousSummary).toBe("## Objective\n- new summary");
+    expect(source.messages.map((message) => message.id)).toEqual(["u3"]);
+  });
+
+  it("ignores a checkpoint that is not a template summary", () => {
+    const source = compactSource([
+      user("u1", "one"),
+      checkpoint("c1", "刚才我又跑偏了，回了表格和公式。"),
+      user("u2", "two"),
+    ]);
+
+    expect(source.previousSummary).toBeUndefined();
+    expect(source.messages).toHaveLength(3);
+    expect(hasSummaryTemplate("刚才我又跑偏了")).toBe(false);
+    expect(hasSummaryTemplate("## Objective\n- keep going")).toBe(true);
+  });
+
+  it("skips a compact with nothing new after a valid checkpoint", () => {
+    const messages = [
+      user("u1", "one"),
+      checkpoint("c1", "## Objective\n- old summary"),
+    ];
+
+    expect(shouldCompact(messages, "")).toBe(false);
+    expect(shouldCompact(messages, "focus on the API")).toBe(true);
+    expect(shouldCompact([...messages, user("u2", "two")], "")).toBe(true);
+  });
+
+  it("re-runs compact to repair a checkpoint that is not a summary", () => {
+    const messages = [
+      user("u1", "one"),
+      checkpoint("c1", "刚才我又跑偏了，回了表格和公式。"),
+    ];
+
+    expect(shouldCompact(messages, "")).toBe(true);
   });
 
   it("starts model history at the newest checkpoint", () => {
     const messages = [
       user("u1", "one"),
       assistant("a1", [{ type: "text", text: "two" }]),
-      checkpoint("c1", "old summary"),
+      checkpoint("c1", "## Objective\n- old summary"),
       user("u2", "three"),
-      checkpoint("c2", "new summary"),
+      checkpoint("c2", "## Objective\n- new summary"),
       user("u3", "four"),
     ];
 
