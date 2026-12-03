@@ -117,3 +117,29 @@ textarea,
   padding: 0;
   font-weight: 500;
 }
+
+/* The chat sidebar's own frame holds still: the search field and New Session
+   stay pinned, and only the session list below them scrolls. */
+[data-slot="sidebar-content"].aui-sidebar-content {
+  overflow: hidden;
+}
+
+[data-slot="sidebar-content"].aui-sidebar-content
+  > [data-slot="aui_thread-list-root"] {
+  flex: 1;
+  min-height: 0;
+}
+
+[data-slot="aui_thread-list-root"] > [data-slot="aui_thread-list-items"] {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none; /* the "no-scrollbar" look, without a rail */
+}
+
+[data-slot="aui_thread-list-root"]
+  > [data-slot="aui_thread-list-items"]::-webkit-scrollbar {
+  display: none;
+}
