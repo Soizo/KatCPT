@@ -78,7 +78,7 @@ const en = {
   "thread.speaking": "Assistant is speaking",
   "thread.working": "Assistant is working",
   "thread.input": "Message input",
-  "thread.placeholder": "Send a message... type / for commands",
+  "thread.placeholder": "Message",
   "attachment.trigger": "Upload and tools",
   "attachment.addFiles": "Add photos & files",
   "attachment.previewOf": "Preview of {{name}}",
