@@ -244,7 +244,7 @@ they are.
 `main` is the chat. Preferences is created on demand as the `preferences`
 webview (`?window=preferences`) and focused if it is already open, so settings
 never replaces the conversation. The second window renders the settings page
-alone; its detail header carries the page title next to the sidebar toggle,
+alone; its detail header carries the page path next to the sidebar toggle,
 while the sidebar header stays the app title. Both labels share one capability
 in `src-tauri/capabilities/default.json`;
 a new runtime window label has to be added there. Window creation lives in

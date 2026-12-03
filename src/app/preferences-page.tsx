@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { ArrowLeft } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,7 +67,14 @@ export function PreferencesPage({
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("general");
+  const [subpath, setSubpath] = useState<{
+    label: string;
+    onBack: () => void;
+  } | null>(null);
   const [path, setPath] = useState("");
+  const pagePath = subpath
+    ? `${t(sectionKey(section))} / ${subpath.label}`
+    : t(sectionKey(section));
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -112,11 +120,23 @@ export function PreferencesPage({
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
+          {subpath && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={subpath.onBack}
+              aria-label={t("models.back")}
+              className="text-muted-foreground shrink-0"
+              data-slot="aui_preferences-back"
+            >
+              <ArrowLeft />
+            </Button>
+          )}
           <h1
             data-slot="aui_preferences-page-title"
-            className="min-w-0 truncate text-lg font-semibold"
+            className="min-w-0 truncate text-sm font-normal"
           >
-            {t(sectionKey(section))}
+            {pagePath}
           </h1>
         </header>
         <div
@@ -208,7 +228,7 @@ export function PreferencesPage({
           )}
           {section === "this-agent" && <ThisAgentSection />}
           {section === "all-agents" && <AllAgentsSection />}
-          {section === "models" && <ModelsSection />}
+          {section === "models" && <ModelsSection onPathChange={setSubpath} />}
           {section === "data" && (
             <>
               <section className="flex flex-col gap-3">

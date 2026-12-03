@@ -2,9 +2,9 @@
  * flow searching the catalog, and a per-provider editor. Form rows use
  * Field; keys are write-only and ride an InputGroup beside their actions. */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -90,7 +90,16 @@ const FORMAT_NAMES: Record<ProviderFormat, string> = {
 
 const FORMATS = PROVIDER_FORMATS.filter((format) => format !== "demo");
 
-export function ModelsSection() {
+export function ModelsSection({
+  onPathChange,
+}: {
+  onPathChange?: (
+    subpath: {
+      label: string;
+      onBack: () => void;
+    } | null,
+  ) => void;
+}) {
   const { t } = useTranslation();
   const allProviders = useSyncExternalStore(subscribeUserData, readProviders);
   // The demo is read-only and lives only in memory while dev mode is on.
@@ -105,10 +114,15 @@ export function ModelsSection() {
     void loadCatalog().catch(() => {});
   }, []);
 
+  const closeEditor = useCallback(() => setEditingId(null), []);
   const editing = providers.find((p) => p.id === editingId);
   if (editing)
     return (
-      <ProviderEditor provider={editing} onBack={() => setEditingId(null)} />
+      <ProviderEditor
+        provider={editing}
+        onBack={closeEditor}
+        onPathChange={onPathChange}
+      />
     );
 
   const update = (id: string, patch: Partial<Provider>) =>
@@ -313,9 +327,16 @@ export function ModelsSection() {
 function ProviderEditor({
   provider,
   onBack,
+  onPathChange,
 }: {
   provider: Provider;
   onBack: () => void;
+  onPathChange?: (
+    subpath: {
+      label: string;
+      onBack: () => void;
+    } | null,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
@@ -332,6 +353,13 @@ function ProviderEditor({
       .then(setHasKey)
       .catch(() => {});
   }, [provider.keyRef]);
+
+  // The shared header owns the back control and the path while this editor
+  // is mounted; the label follows a name edit without clearing in between.
+  useEffect(() => {
+    onPathChange?.({ label: provider.name || provider.id, onBack });
+  }, [onBack, onPathChange, provider.name]);
+  useEffect(() => () => onPathChange?.(null), [onPathChange]);
 
   // Read the live store so a write never lands on a stale prop.
   const update = (patch: Partial<Provider>) =>
@@ -402,18 +430,6 @@ function ProviderEditor({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_models-editor">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label={t("models.back")}
-          className="text-muted-foreground"
-        >
-          <ArrowLeft />
-        </Button>
-        <span className="text-sm font-medium">{provider.name}</span>
-      </div>
       {error && <p className="text-destructive text-sm">{error}</p>}
 
       <FieldSet className="gap-3">
