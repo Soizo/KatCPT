@@ -80,9 +80,11 @@ Exact pixel values live in the code and config, not in this file.
 ## Copy
 
 A title plus its control is the whole row. Settings rows never add a
-second description line; only error lines may sit below a row. Examples
-belong in placeholders; prose that restates the title or explains the
-obvious is cut. Sidebar group labels stay lowercase mono; page titles,
+second description line; only error lines may sit below a row. No hints:
+unless the person explicitly asks for one, never add helper text, hints,
+captions, or explanatory prose under a control or at the end of a section.
+Examples belong in placeholders; prose that restates the title or explains
+the obvious is cut. Sidebar group labels stay lowercase mono; page titles,
 section legends, control labels and actions use Title Case (`System Prompt`,
 `Add Provider`); sentences and placeholders keep sentence case. The domain
 vocabulary is session (a conversation) and preferences (the settings view);

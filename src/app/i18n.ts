@@ -240,7 +240,6 @@ const en = {
   "agent.tool.webfetch": "Web Fetch",
   "agent.tool.python": "Python",
   "agent.connector.github": "GitHub",
-  "agent.connector.githubHint": "Set up gh in Preferences → Connect.",
   "agent.prompt": "System Prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.reorder": "Reorder Agent",

@@ -43,7 +43,6 @@ import {
 import {
   Field,
   FieldContent,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -324,15 +323,10 @@ export function ThisAgentSection() {
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.connectors")}</FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="aui-agent-github">
-                {t("agent.connector.github")}
-              </FieldLabel>
-              <FieldDescription>
-                {t("agent.connector.githubHint")}
-              </FieldDescription>
-            </FieldContent>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-github">
+              {t("agent.connector.github")}
+            </FieldLabel>
             <Switch
               id="aui-agent-github"
               checked={connectors.github}
