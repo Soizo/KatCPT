@@ -104,7 +104,7 @@ export function useSlashCommands(): {
   };
 
   const node = (
-    <ComposerMenu open={open}>
+    <ComposerMenu open={open} style={{ width: "max-content" }}>
       {matches.map((command, index) => (
         <ComposerCommandItem
           key={command.name}
