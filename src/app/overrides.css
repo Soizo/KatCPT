@@ -16,6 +16,12 @@ body {
   height: var(--aui-header-height);
 }
 
+/* A tooltip is a label, not a surface: let the pointer through so the bubble
+   never steals the hover from the small button that opened it. */
+[data-slot="tooltip-content"] {
+  pointer-events: none;
+}
+
 html,
 .aui-md {
   font-family: var(--font-sans);
