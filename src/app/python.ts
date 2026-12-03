@@ -15,7 +15,7 @@ export type PythonToolResult = PythonResult & {
   session: string;
 };
 
-const PYTHON_DESCRIPTION = `Run Python 3.14 in this conversation's workspace. Use it for exact text generation (for example repeating a word a hundred times), arithmetic, statistics, simulations, date math, data parsing and plots. The interpreter is sandboxed: no internet, and only the workspace exists as files. print() output and the value of the final expression are returned. Open matplotlib figures are saved automatically as PNG files. numpy, matplotlib and sympy are installed; pandas and scipy are not. Files you write persist in the workspace for later turns; use relative paths.`;
+const PYTHON_DESCRIPTION = `Run Python 3.14 in this conversation's workspace. Use it for exact text generation (for example repeating a word a hundred times), arithmetic, statistics, simulations, date math, data parsing and plots. The interpreter is sandboxed: no internet, and only the workspace exists as files. print() output and the value of the final expression are returned. Open matplotlib figures are saved automatically as PNG files. numpy, matplotlib and sympy are installed; pandas and scipy are not. Use English text in plot labels: the bundled font has no CJK glyphs. Files you write persist in the workspace for later turns; use relative paths.`;
 
 const PYTHON_SCHEMA = jsonSchema<PythonArgs>({
   type: "object",
