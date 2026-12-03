@@ -26,12 +26,6 @@ npm run tauri dev
 `npm run tauri build` bundles the desktop app. Packaged builds live on
 [Releases](https://github.com/soizo/KatCPT/releases).
 
-## Docs
-
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the layout and code style,
-[ROADMAP.md](ROADMAP.md) the phases, and [DESIGN.md](DESIGN.md) the visual
-system.
-
 ## License
 
 [Apache-2.0](LICENSE) © 2026 soizoktantas.
