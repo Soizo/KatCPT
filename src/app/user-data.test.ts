@@ -297,7 +297,7 @@ describe("agent folders", () => {
         id: "kat",
         name: "Kat",
         systemPrompt: "Be kind.",
-        tools: { websearch: true, fetch: true },
+        tools: { websearch: true, fetch: true, python: true },
       },
     ]);
   });
@@ -307,7 +307,9 @@ describe("agent folders", () => {
     writeAgents({
       ...state,
       agents: state.agents.map((a) =>
-        a.id === "kat" ? { ...a, tools: { websearch: false, fetch: true } } : a,
+        a.id === "kat"
+          ? { ...a, tools: { websearch: false, fetch: true, python: false } }
+          : a,
       ),
     });
     await vi.waitFor(() =>
@@ -318,10 +320,11 @@ describe("agent folders", () => {
     expect(readAgents().agents.find((a) => a.id === "kat")?.tools).toEqual({
       websearch: false,
       fetch: true,
+      python: false,
     });
   });
 
-  it("fills both tools on an agent stored without a tools block", async () => {
+  it("fills every tool on an agent stored without a tools block", async () => {
     yamlDoc = [
       "profiles:",
       "  - id: default",
@@ -335,6 +338,7 @@ describe("agent folders", () => {
     expect(readAgents().agents[0].tools).toEqual({
       websearch: true,
       fetch: true,
+      python: true,
     });
   });
 
@@ -355,6 +359,7 @@ describe("agent folders", () => {
     expect(readAgents().agents[0].tools).toEqual({
       websearch: true,
       fetch: false,
+      python: true,
     });
   });
 
@@ -370,7 +375,11 @@ describe("agent folders", () => {
     agentFiles.set("kat/agent.yaml", "- not\n- a\n- doc\n");
     await initUserData();
     expect(readAgents().agents).toEqual([
-      { id: "kat", name: "kat", tools: { websearch: true, fetch: true } },
+      {
+        id: "kat",
+        name: "kat",
+        tools: { websearch: true, fetch: true, python: true },
+      },
     ]);
   });
 

@@ -27,10 +27,12 @@ export const DEFAULT_PREFS: Prefs = {
   },
 };
 
-/** A new agent may search and read pages until its owner turns one off. */
+/** A new agent may search, read pages and run Python until its owner turns
+ * one off. */
 export const DEFAULT_AGENT_TOOLS: AgentTools = {
   websearch: true,
   fetch: true,
+  python: true,
 };
 
 /** Software-seeded catalog; the stored copy is the user's own from then on. */

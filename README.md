@@ -70,6 +70,9 @@ Early. The chat interface works end to end: Demo runs without a key, and
 configured providers stream real replies through the AI SDK. Conversations
 persist: each session owns a folder under the app data directory with an
 append-only transcript, so restarting the app reopens the last conversation.
+Each session can also run Python in a sandboxed workspace with numpy,
+matplotlib and sympy, keep the files it creates, and version them with local
+git.
 
 Not there yet: the Chinese locale and work mode. See [ROADMAP.md](ROADMAP.md)
 for the phases.
@@ -83,3 +86,7 @@ and the code style.
 ## License
 
 [Apache-2.0](LICENSE) © 2026 soizoktantas
+
+The Python sandbox runs [Pyodide](https://pyodide.org) (MPL-2.0). Provider
+marks are drawn from opencode's MIT-licensed sprite; see
+[src/app/provider-icons/README.md](src/app/provider-icons/README.md).

@@ -75,10 +75,11 @@ export type ModelSelection = {
   effort?: string;
 };
 
-/** Per-agent switches for the web tools the runtime may offer. */
+/** Per-agent switches for the tools the runtime may offer. */
 export type AgentTools = {
   websearch: boolean;
   fetch: boolean;
+  python: boolean;
 };
 
 export type Agent = {
@@ -465,6 +466,10 @@ const normalizeAgentTools = (value: unknown): AgentTools => {
       typeof tools.fetch === "boolean"
         ? tools.fetch
         : DEFAULT_AGENT_TOOLS.fetch,
+    python:
+      typeof tools.python === "boolean"
+        ? tools.python
+        : DEFAULT_AGENT_TOOLS.python,
   };
 };
 

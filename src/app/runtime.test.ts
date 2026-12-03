@@ -277,7 +277,7 @@ describe("chat runtime", () => {
           id: "scholar",
           name: "Scholar",
           systemPrompt: "Be brief.",
-          tools: { websearch: true, fetch: false },
+          tools: { websearch: true, fetch: false, python: false },
         },
       ],
       activeAgentId: "scholar",
@@ -295,7 +295,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: true },
+          tools: { websearch: false, fetch: true, python: false },
         },
       ],
       activeAgentId: "kat",
@@ -314,7 +314,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: true, fetch: false },
+          tools: { websearch: true, fetch: false, python: false },
         },
       ],
       activeAgentId: "kat",
@@ -333,7 +333,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: false },
+          tools: { websearch: false, fetch: false, python: false },
         },
       ],
       activeAgentId: "kat",
@@ -346,7 +346,7 @@ describe("chat runtime", () => {
     expect(prompt.stopWhen).toBeUndefined();
   });
 
-  it("enables both tools when the agent has no tools setting", async () => {
+  it("enables every tool when the agent has no tools setting", async () => {
     writeAgents({
       agents: [{ id: "kat", name: "Kat" }],
       activeAgentId: "kat",
@@ -355,7 +355,31 @@ describe("chat runtime", () => {
     const [prompt] = await capturePrompts(() =>
       run({ providerId: "local", modelId: "m" }).next(),
     );
-    expect(toolNames(prompt)).toEqual(["web_search", "webfetch"]);
+    expect(toolNames(prompt)).toEqual([
+      "git",
+      "python",
+      "web_search",
+      "webfetch",
+    ]);
+    expect(prompt.stopWhen).toBeDefined();
+  });
+
+  it("sends Python and git when only the web tools are off", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: false, fetch: false, python: true },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    expect(toolNames(prompt)).toEqual(["git", "python"]);
     expect(prompt.stopWhen).toBeDefined();
   });
 

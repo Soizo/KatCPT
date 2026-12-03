@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, type FC } from "react";
+import { useTranslation } from "react-i18next";
 import { cva, type VariantProps } from "class-variance-authority";
 import {
   FileIcon,
@@ -12,6 +13,7 @@ import {
   DownloadIcon,
 } from "lucide-react";
 import type { FileMessagePartComponent } from "@assistant-ui/react";
+import i18n from "@/app/i18n";
 import { cn } from "@/lib/utils";
 import { AudioPlayer, VideoPlayer } from "./media-player";
 
@@ -142,9 +144,9 @@ function getFileLabel(mimeType: string): string {
   const subtype = /^[^/;]+\/(?:x-)?(?:[^;+]*\.)?([^;+.\s]+)/.exec(
     mimeType.toLowerCase(),
   )?.[1];
-  if (!subtype || subtype === "octet-stream") return "File";
-  if (subtype === "plain") return "Text file";
-  return `${subtype.toUpperCase()} file`;
+  if (!subtype || subtype === "octet-stream") return i18n.t("file.generic");
+  if (subtype === "plain") return i18n.t("file.text");
+  return i18n.t("file.type", { type: subtype.toUpperCase() });
 }
 
 function formatFileSize(bytes: number): string {
@@ -209,13 +211,14 @@ function FileName({
   children,
   ...props
 }: React.ComponentProps<"span">) {
+  const { t } = useTranslation();
   return (
     <span
       data-slot="file-name"
       className={cn("min-w-0 flex-1 truncate font-medium", className)}
       {...props}
     >
-      {children || "Unnamed file"}
+      {children || t("file.unnamed")}
     </span>
   );
 }
@@ -252,6 +255,7 @@ function FileDownload({
   children,
   ...props
 }: FileDownloadProps) {
+  const { t } = useTranslation();
   if (typeof data !== "string") return null;
   const kind = getFileDataKind(data, sourceType);
   const href = getFileHref(data, mimeType, sourceType);
@@ -267,7 +271,13 @@ function FileDownload({
         "text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 rounded-md p-1 transition-colors",
         className,
       )}
-      aria-label={!children ? `Download ${filename || "file"}` : undefined}
+      aria-label={
+        !children
+          ? t("file.download", {
+              name: filename || t("file.generic"),
+            })
+          : undefined
+      }
       {...props}
     >
       {children || <DownloadIcon className="size-4" />}

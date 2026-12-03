@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "postinstall": "node scripts/fetch-pyodide.mjs",
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
@@ -43,6 +44,7 @@
     "i18next": "^27.2.10",
     "katex": "^0.19.1",
     "lucide-react": "^1.82.0",
+    "pyodide": "314.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",

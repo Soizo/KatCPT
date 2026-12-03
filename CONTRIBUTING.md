@@ -17,6 +17,13 @@ src/
     App.tsx       app shell: chat and preferences views swap in place
     runtime.ts    chat adapter: AI SDK providers, attachments
     runtime.test.ts  adapter dispatch and configuration guards
+    python-sandbox.ts  worker client: snapshots, timeouts, workspace sync
+    python-worker.ts   Pyodide runtime and the Python import boundary
+    python.ts     model-facing python and git tool definitions
+    python-tool.tsx  renderers for the Python and git cards
+    workspace.ts  session workspace reads/writes over the Tauri commands
+    workspace.test.ts  MIME and base64 helpers
+    toolkit.ts    tool renderers mounted by the chat
     defaults.ts   software seeds: prefs, agents, Demo, offline catalog
     demo-provider.ts  dev-mode Demo provider and its canned replies
     user-data.ts  the user's store: profiles, agents, prefs, providers, sessions
@@ -65,6 +72,7 @@ src-tauri/        desktop shell (Rust)
   tauri.conf.json window, bundle, CSP and dev-server config
   capabilities/   plugin permissions
   scripts/        dev-only: one-time signing identity, cargo runner that uses it
+scripts/          install-time helpers (the Pyodide wheel cache)
 ```
 
 Branding: `src-tauri/icons/source.png` is the master app icon (1024px, with
@@ -103,6 +111,13 @@ without touching session message caches or in-flight flushes. Catalog
 refreshes broadcast `katcpt:catalog-changed` so the model picker in the chat
 window picks up new names and capabilities.
 
+Each session may also carry a `workspace/` directory: the files its Python
+runs and its git history. It is created on the first Python or git call, so
+sessions that never use the sandbox stay as small as before. Deleting a
+session removes the workspace with it, and the delete confirmation's size
+counts the workspace recursively. The single-file export carries the
+transcript, not the workspace bytes; the folder is the durable copy.
+
 Provider keys live in the OS keychain; the YAML holds references only and the
 key field is write-only. Reads go through a process-wide cache in the command
 layer, so one grant per run covers every request; writes update the item in
@@ -127,11 +142,14 @@ with no runtime branch. Decisions and sequencing live in
 ## Prompt caching
 
 A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
-agent: `web_search` and `webfetch` appear only when that agent enables them,
-independent of any session state, and their descriptions and schemas stay
-untouched. Models without tool calling get no tool block at all, and an agent
-with both switches off sends none either; that too is fixed per model and
-agent. Anthropic caches nothing implicitly, so that dialect gets two ephemeral
+agent: `web_search`, `webfetch`, `python` and `git` appear only when that agent
+enables them, independent of any session state, and their descriptions and
+schemas stay untouched. The Python and git tools capture the current agent and
+session in their `execute` closure, never in the schema, so opening another
+conversation does not invalidate the prefix. Models without tool calling get
+no tool block at all, and an agent with every switch off sends none either;
+that too is fixed per model and agent. Anthropic caches nothing implicitly, so
+that dialect gets two ephemeral
 cache breakpoints, one on the system persona and one on the last message, at
 the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
 cache by `promptCacheKey` set to the thread id, merged into the same options
@@ -143,6 +161,53 @@ fails, the page is retried through Jina Reader (`r.jina.ai`, anonymous 20
 requests per minute), which sends the URL to a third-party service only on that
 fallback path, and if the reader fails too the tool reports the page as
 unreadable.
+
+## Python workspace
+
+The Python tool runs CPython 3.14 compiled to WebAssembly (Pyodide 314) in a
+module worker, not on the host. The worker has no DOM and no host file system;
+during user code the client removes the worker's `fetch`, `XMLHttpRequest`,
+`WebSocket` and `EventSource` globals, and a Python `sys.meta_path` finder
+refuses `js`, `pyodide_js`, `pyodide`, `micropip`, `pyodide_http`, `webbrowser`
+and the package installers. `numpy`, `matplotlib` and `sympy` are installed;
+`pandas` and `scipy` are not, so the tool description says so and the model
+falls back to the standard library. Network globals return between runs so
+Pyodide can load the wheels an import needs.
+
+The npm package carries the core runtime; the optional wheels are fetched once
+by `scripts/fetch-pyodide.mjs` into `node_modules/.cache/katcpt-pyodide`
+(`postinstall`) from the version's own lock file. `vite.config.ts` serves that
+directory at `/pyodide/` in dev and copies it into `dist/pyodide` for the
+bundle, so the installed app never reaches the CDN. The CSP therefore allows
+`'wasm-unsafe-eval'`: it permits WebAssembly compilation and does not re-enable
+JavaScript `eval`.
+
+A run copies the session's `workspace/` into the worker's in-memory
+`/workspace`, executes, and sends back only added, modified and deleted files;
+the main window writes them through Tauri. Python variables do not survive a
+run, so multi-step work travels through files, which is also what makes the
+git history useful. Limits: 8 MB per file, a 16 MB snapshot, a 30 second run,
+and a 24 MB write-back; a file over the limit is reported to the model instead
+of silently dropped. Missing files, `..`, absolute paths, `.git` and symlinks
+are rejected in Rust before a write or read leaves the session folder.
+
+matplotlib uses the Agg backend, so figures are saved as PNGs under
+`workspace/.katcpt/plots/` after the run even if the code never calls
+`savefig`. The card previews image files and renders every produced file with
+the assistant-ui File element; the transcript stores paths and sizes, and the
+card reads bytes on demand through `workspace_read`. matplotlib ships DejaVu
+only, so Chinese labels currently render as boxes; the tool description asks
+for English labels until a small CJK font is bundled.
+
+The git tool is not a shell: the model picks `status`, `diff`, `log`, `commit`
+or `restore`, and Rust maps that to libgit2 calls whose paths are validated
+first. The repository lives in the workspace, is configured with a local
+`KatCPT <katcpt@localhost>` identity and a `.gitignore` for `__pycache__`,
+`*.pyc`, `.katcpt/` and `.mplconfig/`, and has no remotes. Auto-commits are
+deliberate: the model commits when it has something worth keeping, and the
+description tells it to commit before restoring changes it needs. The
+per-agent Python switch turns the tool, the git tool and the workspace off
+together; it defaults on for new and existing agents.
 
 ## Message source editing
 
@@ -303,9 +368,9 @@ Exception: assistant-ui ships no localization hook, so the copy-bearing
 elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
-`web-search.tsx` and `attachment.aui.tsx`. Their diffs are copy-only (plus
-`useTranslation` hooks and the emoji slot, below) and six documented extension
-points: `ComposerAddAttachment` accepts children rendered inside its menu
+`web-search.tsx`, `file.tsx` and `attachment.aui.tsx`. Their diffs are copy-only
+(plus `useTranslation` hooks and the emoji slot, below) and six documented
+extension points: `ComposerAddAttachment` accepts children rendered inside its menu
 after the stock item, `ThreadComponents.ComposerMenuExtra` feeds them from the
 app, `WebSearch` accepts an optional `error` string shown in place of its
 status line, `WebSearch` accepts `collapsible`/`defaultOpen` to fold its source

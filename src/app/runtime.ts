@@ -29,6 +29,7 @@ import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
 import { webFetchTool } from "./webfetch-tool";
+import { gitTool, pythonTool } from "./python";
 import {
   getProviderKey,
   readAgents,
@@ -484,11 +485,13 @@ export const chatModel: ChatModelAdapter = {
       // The tool block is fixed per agent and the model's tool capability,
       // never per session: each tool appears only when that agent enables it,
       // so the same agent always caches the same prefix. A model without tool
-      // calling, or an agent with both switches off, gets no block at all.
-      // Search executes on the managed OpenCode instance and page reads go
-      // through Tauri's HTTP plugin; the loop feeds results back until the
-      // model answers.
-      ...(capabilities.toolCall && (tools.websearch || tools.fetch)
+      // calling, or an agent with every switch off, gets no block at all.
+      // Search executes on the managed OpenCode instance, page reads go
+      // through Tauri's HTTP plugin, and Python runs in a worker over the
+      // session's workspace; the loop feeds results back until the model
+      // answers.
+      ...(capabilities.toolCall &&
+      (tools.websearch || tools.fetch || tools.python)
         ? {
             tools: {
               ...(tools.websearch
@@ -514,6 +517,18 @@ export const chatModel: ChatModelAdapter = {
                   }
                 : {}),
               ...(tools.fetch ? { webfetch: webFetchTool } : {}),
+              ...(tools.python
+                ? {
+                    python: pythonTool({
+                      agent: agent?.id ?? agentState.activeAgentId,
+                      session: options.unstable_threadId ?? "",
+                    }),
+                    git: gitTool({
+                      agent: agent?.id ?? agentState.activeAgentId,
+                      session: options.unstable_threadId ?? "",
+                    }),
+                  }
+                : {}),
             },
             stopWhen: stepCountIs(6),
           }

@@ -7,7 +7,7 @@
 //! OpenCode child process, whose lifecycle ends with the app.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -289,7 +289,8 @@ fn remove_session(app: tauri::AppHandle, agent: String, session: String) -> Resu
 }
 
 /// Total bytes of the given session folders: what a delete would take with
-/// it, so the confirmation can state the loss. Folders hold flat files.
+/// it, so the confirmation can state the loss. Workspaces nest under a session
+/// folder, so the count is recursive.
 #[tauri::command]
 fn sessions_size(
   app: tauri::AppHandle,
@@ -298,19 +299,606 @@ fn sessions_size(
 ) -> Result<u64, String> {
   let mut total = 0u64;
   for session in sessions {
-    let entries = match fs::read_dir(session_dir(&app, &agent, &session)?) {
-      Ok(entries) => entries,
+    let dir = match session_dir(&app, &agent, &session) {
+      Ok(dir) => dir,
       Err(_) => continue,
     };
-    for entry in entries.flatten() {
+    total += directory_size(&dir);
+  }
+  Ok(total)
+}
+
+fn directory_size(path: &Path) -> u64 {
+  let mut total = 0;
+  let entries = match fs::read_dir(path) {
+    Ok(entries) => entries,
+    Err(_) => return 0,
+  };
+  for entry in entries.flatten() {
+    let file_type = match entry.file_type() {
+      Ok(file_type) => file_type,
+      Err(_) => continue,
+    };
+    if file_type.is_symlink() {
+      continue;
+    }
+    let entry_path = entry.path();
+    if file_type.is_dir() {
+      total += directory_size(&entry_path);
+    } else if file_type.is_file() {
       if let Ok(meta) = entry.metadata() {
-        if meta.is_file() {
-          total += meta.len();
-        }
+        total += meta.len();
       }
     }
   }
-  Ok(total)
+  total
+}
+
+const WORKSPACE_DIR: &str = "workspace";
+const WORKSPACE_SNAPSHOT_LIMIT: u64 = 16 * 1024 * 1024;
+const WORKSPACE_FILE_LIMIT: u64 = 8 * 1024 * 1024;
+const GIT_OUTPUT_LIMIT: usize = 60_000;
+
+#[derive(serde::Serialize)]
+struct WorkspaceFile {
+  path: String,
+  data: String,
+}
+
+#[derive(serde::Serialize)]
+struct WorkspaceSnapshot {
+  files: Vec<WorkspaceFile>,
+  skipped: Vec<String>,
+  total: u64,
+}
+
+fn workspace_dir(
+  app: &tauri::AppHandle,
+  agent: &str,
+  session: &str,
+) -> Result<PathBuf, String> {
+  Ok(session_dir(app, agent, session)?.join(WORKSPACE_DIR))
+}
+
+/// A workspace path is relative, contains no `.`/`..`, and never reaches into
+/// the app-managed repository metadata.
+fn workspace_relative(value: &str) -> Result<PathBuf, String> {
+  if value.is_empty() || value.len() > 1024 {
+    return Err("invalid workspace path".into());
+  }
+  let path = Path::new(value);
+  if path.is_absolute() {
+    return Err("workspace paths are relative".into());
+  }
+  for component in path.components() {
+    match component {
+      Component::Normal(name) => {
+        if name == ".git" {
+          return Err("the workspace repository is managed by the app".into());
+        }
+      }
+      _ => return Err("workspace paths cannot leave the workspace".into()),
+    }
+  }
+  Ok(path.to_path_buf())
+}
+
+/// Canonicalize the existing parent so a symlink cannot redirect a write or a
+/// read outside the session's workspace.
+fn ensure_inside(dir: &Path, target: &Path) -> Result<(), String> {
+  let root = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+  let parent = target.parent().unwrap_or(dir);
+  let resolved = fs::canonicalize(parent).map_err(|e| e.to_string())?;
+  if !resolved.starts_with(&root) {
+    return Err("path escapes the workspace".into());
+  }
+  if let Ok(meta) = fs::symlink_metadata(target) {
+    if meta.file_type().is_symlink() {
+      return Err("workspace symlinks are not writable".into());
+    }
+  }
+  Ok(())
+}
+
+fn ignored_workspace_path(path: &str) -> bool {
+  let root = path.split('/').next().unwrap_or("");
+  root == ".git"
+    || root == "__pycache__"
+    || root == ".mplconfig"
+    || path.starts_with(".katcpt/mpl/")
+}
+
+fn ensure_workspace(
+  app: &tauri::AppHandle,
+  agent: &str,
+  session: &str,
+) -> Result<PathBuf, String> {
+  let dir = workspace_dir(app, agent, session)?;
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let ignore = dir.join(".gitignore");
+  if !ignore.exists() {
+    fs::write(
+      &ignore,
+      "__pycache__/\n*.pyc\n.katcpt/\n.mplconfig/\n",
+    )
+    .map_err(|e| e.to_string())?;
+  }
+  if !dir.join(".git").exists() {
+    // Best effort: Python must still work if libgit2 cannot initialize, and
+    // the git tool reports the failure on its own.
+    if let Ok(repo) = git2::Repository::init(&dir) {
+      if let Ok(mut config) = repo.config() {
+        let _ = config.set_str("user.name", "KatCPT");
+        let _ = config.set_str("user.email", "katcpt@localhost");
+      }
+    }
+  }
+  Ok(dir)
+}
+
+/// Read the workspace into memory for the sandbox. Files over the per-file
+/// cap and whatever would cross the total cap are reported as skipped rather
+/// than silently dropped.
+#[tauri::command]
+fn workspace_snapshot(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  limit: u64,
+) -> Result<WorkspaceSnapshot, String> {
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  let cap = if limit == 0 {
+    WORKSPACE_SNAPSHOT_LIMIT
+  } else {
+    limit.min(WORKSPACE_SNAPSHOT_LIMIT)
+  };
+  let mut snapshot = WorkspaceSnapshot {
+    files: Vec::new(),
+    skipped: Vec::new(),
+    total: 0,
+  };
+  collect_workspace(&dir, &dir, &mut snapshot, cap)?;
+  snapshot.files.sort_by(|a, b| a.path.cmp(&b.path));
+  snapshot.skipped.sort();
+  Ok(snapshot)
+}
+
+fn collect_workspace(
+  dir: &Path,
+  base: &Path,
+  snapshot: &mut WorkspaceSnapshot,
+  limit: u64,
+) -> Result<(), String> {
+  use base64::Engine as _;
+  let entries = match fs::read_dir(dir) {
+    Ok(entries) => entries,
+    Err(_) => return Ok(()),
+  };
+  for entry in entries.flatten() {
+    let file_type = match entry.file_type() {
+      Ok(file_type) => file_type,
+      Err(_) => continue,
+    };
+    if file_type.is_symlink() {
+      continue;
+    }
+    let path = entry.path();
+    let relative = path
+      .strip_prefix(base)
+      .unwrap_or(&path)
+      .to_string_lossy()
+      .replace('\\', "/");
+    if ignored_workspace_path(&relative) {
+      continue;
+    }
+    if file_type.is_dir() {
+      collect_workspace(&path, base, snapshot, limit)?;
+    } else if file_type.is_file() {
+      let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+      if size > WORKSPACE_FILE_LIMIT || snapshot.total + size > limit {
+        snapshot.skipped.push(relative);
+        continue;
+      }
+      let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(_) => continue,
+      };
+      snapshot.total += bytes.len() as u64;
+      snapshot.files.push(WorkspaceFile {
+        path: relative,
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+      });
+    }
+  }
+  Ok(())
+}
+
+#[tauri::command]
+fn workspace_write(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+  data: String,
+) -> Result<(), String> {
+  use base64::Engine as _;
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  let relative = workspace_relative(&path)?;
+  let target = dir.join(&relative);
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  ensure_inside(&dir, &target)?;
+  let bytes = base64::engine::general_purpose::STANDARD
+    .decode(data)
+    .map_err(|e| e.to_string())?;
+  if bytes.len() as u64 > WORKSPACE_FILE_LIMIT {
+    return Err(format!("file is larger than {} MB", WORKSPACE_FILE_LIMIT / 1024 / 1024));
+  }
+  let name = target
+    .file_name()
+    .and_then(|name| name.to_str())
+    .ok_or("invalid workspace file name")?;
+  let temp = target.with_file_name(format!("{name}.tmp"));
+  fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
+  fs::rename(&temp, &target).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn workspace_remove(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+) -> Result<(), String> {
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  let relative = workspace_relative(&path)?;
+  let target = dir.join(&relative);
+  let meta = match fs::symlink_metadata(&target) {
+    Ok(meta) => meta,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+    Err(e) => return Err(e.to_string()),
+  };
+  ensure_inside(&dir, &target)?;
+  if meta.is_dir() {
+    fs::remove_dir_all(&target).map_err(|e| e.to_string())
+  } else {
+    fs::remove_file(&target).map_err(|e| e.to_string())
+  }
+}
+
+/// Read one workspace file for the transcript's file cards. Missing files are
+/// not an error: the workspace is the source of truth and may have moved on.
+#[tauri::command]
+fn workspace_read(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+) -> Result<Option<String>, String> {
+  use base64::Engine as _;
+  let dir = workspace_dir(&app, &agent, &session)?;
+  let relative = workspace_relative(&path)?;
+  let target = dir.join(&relative);
+  let meta = match fs::symlink_metadata(&target) {
+    Ok(meta) => meta,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    Err(e) => return Err(e.to_string()),
+  };
+  if !meta.is_file() || meta.len() > WORKSPACE_FILE_LIMIT {
+    return Ok(None);
+  }
+  ensure_inside(&dir, &target)?;
+  let bytes = fs::read(&target).map_err(|e| e.to_string())?;
+  Ok(Some(base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+fn git_open(dir: &Path) -> Result<git2::Repository, String> {
+  if !dir.join(".git").exists() {
+    let repo = git2::Repository::init(dir).map_err(|e| e.to_string())?;
+    if let Ok(mut config) = repo.config() {
+      let _ = config.set_str("user.name", "KatCPT");
+      let _ = config.set_str("user.email", "katcpt@localhost");
+    }
+  }
+  git2::Repository::open(dir).map_err(|e| e.to_string())
+}
+
+fn status_code(status: git2::Status) -> &'static str {
+  if status.contains(git2::Status::CONFLICTED) {
+    "UU"
+  } else if status.contains(git2::Status::WT_NEW) && !status.contains(git2::Status::INDEX_NEW) {
+    "??"
+  } else {
+    let index = if status.contains(git2::Status::INDEX_NEW) {
+      'A'
+    } else if status.contains(git2::Status::INDEX_MODIFIED) {
+      'M'
+    } else if status.contains(git2::Status::INDEX_DELETED) {
+      'D'
+    } else if status.contains(git2::Status::INDEX_RENAMED) {
+      'R'
+    } else if status.contains(git2::Status::INDEX_TYPECHANGE) {
+      'T'
+    } else {
+      ' '
+    };
+    let worktree = if status.contains(git2::Status::WT_MODIFIED) {
+      'M'
+    } else if status.contains(git2::Status::WT_DELETED) {
+      'D'
+    } else if status.contains(git2::Status::WT_RENAMED) {
+      'R'
+    } else if status.contains(git2::Status::WT_TYPECHANGE) {
+      'T'
+    } else {
+      ' '
+    };
+    // The caller formats the two columns; a static str cannot express both.
+    match (index, worktree) {
+      ('A', ' ') => "A ",
+      ('M', ' ') => "M ",
+      ('D', ' ') => "D ",
+      ('R', ' ') => "R ",
+      ('T', ' ') => "T ",
+      (' ', 'M') => " M",
+      (' ', 'D') => " D",
+      (' ', 'R') => " R",
+      (' ', 'T') => " T",
+      _ => "  ",
+    }
+  }
+}
+
+fn git_status(repo: &git2::Repository) -> Result<String, String> {
+  let mut options = git2::StatusOptions::new();
+  options
+    .include_untracked(true)
+    .recurse_untracked_dirs(true)
+    .include_ignored(false);
+  let statuses = repo
+    .statuses(Some(&mut options))
+    .map_err(|e| e.to_string())?;
+  let branch = repo
+    .head()
+    .ok()
+    .and_then(|head| head.shorthand().ok().map(str::to_string))
+    .unwrap_or_else(|| "main".into());
+  let mut out = format!("## {branch}\n");
+  let mut any = false;
+  for entry in statuses.iter() {
+    if let Ok(path) = entry.path() {
+      any = true;
+      out.push_str(&format!("{} {}\n", status_code(entry.status()), path));
+    }
+  }
+  if !any {
+    out.push_str("Working tree clean\n");
+  }
+  Ok(out)
+}
+
+fn git_diff(
+  repo: &git2::Repository,
+  paths: &[String],
+  staged: bool,
+) -> Result<String, String> {
+  let mut options = git2::DiffOptions::new();
+  for path in paths {
+    options.pathspec(path);
+  }
+  let index = repo.index().map_err(|e| e.to_string())?;
+  let diff = if staged {
+    let head_tree = match repo.head() {
+      Ok(head) => Some(head.peel_to_tree().map_err(|e| e.to_string())?),
+      Err(_) => None,
+    };
+    repo.diff_tree_to_index(head_tree.as_ref(), Some(&index), Some(&mut options))
+  } else {
+    repo.diff_index_to_workdir(Some(&index), Some(&mut options))
+  }
+  .map_err(|e| e.to_string())?;
+
+  let mut out = String::new();
+  diff
+    .print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
+      if matches!(line.origin(), '+' | '-' | ' ') {
+        out.push(line.origin());
+      }
+      if let Ok(text) = std::str::from_utf8(line.content()) {
+        out.push_str(text);
+      }
+      true
+    })
+    .map_err(|e| e.to_string())?;
+  if out.is_empty() {
+    return Ok("No changes.\n".into());
+  }
+  Ok(out)
+}
+
+fn git_log(repo: &git2::Repository, limit: u32) -> Result<String, String> {
+  let mut walk = repo.revwalk().map_err(|e| e.to_string())?;
+  if walk.push_head().is_err() {
+    return Ok("No commits yet.\n".into());
+  }
+  let _ = walk.set_sorting(git2::Sort::TIME | git2::Sort::TOPOLOGICAL);
+  let mut out = String::new();
+  for oid in walk.take(limit as usize) {
+    let oid = oid.map_err(|e| e.to_string())?;
+    let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
+    let text = oid.to_string();
+    let short = &text[..7.min(text.len())];
+    let summary = commit.summary().ok().flatten().unwrap_or("");
+    out.push_str(&format!("{short} {summary}\n"));
+  }
+  if out.is_empty() {
+    out.push_str("No commits yet.\n");
+  }
+  Ok(out)
+}
+
+fn git_commit(
+  repo: &git2::Repository,
+  dir: &Path,
+  paths: &[String],
+  message: &str,
+) -> Result<String, String> {
+  let mut index = repo.index().map_err(|e| e.to_string())?;
+  if paths.is_empty() {
+    index
+      .add_all(["*"], git2::IndexAddOption::DEFAULT, None)
+      .map_err(|e| e.to_string())?;
+    index
+      .update_all(["*"], None)
+      .map_err(|e| e.to_string())?;
+  } else {
+    for path in paths {
+      let target = dir.join(path);
+      if target.exists() {
+        index
+          .add_path(Path::new(path))
+          .map_err(|e| e.to_string())?;
+      } else {
+        index
+          .remove_path(Path::new(path))
+          .map_err(|e| e.to_string())?;
+      }
+    }
+  }
+  index.write().map_err(|e| e.to_string())?;
+  let tree_id = index.write_tree().map_err(|e| e.to_string())?;
+  let tree = repo.find_tree(tree_id).map_err(|e| e.to_string())?;
+  if tree.len() == 0 {
+    return Ok("Nothing to commit.\n".into());
+  }
+  let parent = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+  if let Some(parent) = &parent {
+    if parent.tree_id() == tree_id {
+      return Ok("Nothing to commit.\n".into());
+    }
+  }
+  let signature =
+    git2::Signature::now("KatCPT", "katcpt@localhost").map_err(|e| e.to_string())?;
+  let parents: Vec<&git2::Commit> = parent.iter().collect();
+  let message = if message.trim().is_empty() {
+    "Update workspace"
+  } else {
+    message.trim()
+  };
+  let oid = repo
+    .commit(
+      Some("HEAD"),
+      &signature,
+      &signature,
+      message,
+      &tree,
+      &parents,
+    )
+    .map_err(|e| e.to_string())?;
+  let text = oid.to_string();
+  let short = &text[..7.min(text.len())];
+  Ok(format!("{short} {message}\n"))
+}
+
+fn git_restore(
+  repo: &git2::Repository,
+  dir: &Path,
+  paths: &[String],
+  revision: &str,
+) -> Result<String, String> {
+  let revision = if revision.trim().is_empty() {
+    "HEAD"
+  } else {
+    revision.trim()
+  };
+  let object = repo
+    .revparse_single(revision)
+    .map_err(|e| e.to_string())?;
+  let commit = object.peel_to_commit().map_err(|e| e.to_string())?;
+  let tree = commit.tree().map_err(|e| e.to_string())?;
+
+  if paths.is_empty() {
+    let mut builder = git2::build::CheckoutBuilder::new();
+    builder.force();
+    repo.checkout_tree(commit.as_object(), Some(&mut builder))
+      .map_err(|e| e.to_string())?;
+    repo.reset_default(Some(commit.as_object()), ["*"])
+      .map_err(|e| e.to_string())?;
+    return Ok(format!("Restored the workspace to {revision}.\n"));
+  }
+
+  let mut builder = git2::build::CheckoutBuilder::new();
+  builder.force();
+  let mut checkout = false;
+  for path in paths {
+    if tree.get_path(Path::new(path)).is_ok() {
+      checkout = true;
+      builder.path(path);
+    } else {
+      let target = dir.join(path);
+      if target.is_dir() {
+        fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
+      } else if target.is_file() {
+        fs::remove_file(&target).map_err(|e| e.to_string())?;
+      }
+    }
+  }
+  if checkout {
+    repo.checkout_tree(commit.as_object(), Some(&mut builder))
+      .map_err(|e| e.to_string())?;
+  }
+  repo.reset_default(
+    Some(commit.as_object()),
+    paths.iter().map(String::as_str),
+  )
+  .map_err(|e| e.to_string())?;
+  Ok(format!("Restored {} path(s) to {revision}.\n", paths.len()))
+}
+
+fn truncate_output(text: String, limit: usize) -> String {
+  if text.len() <= limit {
+    return text;
+  }
+  let mut end = limit;
+  while end > 0 && !text.is_char_boundary(end) {
+    end -= 1;
+  }
+  format!("{}\n… output truncated …\n", &text[..end])
+}
+
+/// Model-facing git support for one conversation's workspace. The model picks
+/// an action; the argv never comes from the model, and every path is checked
+/// against the workspace before libgit2 sees it.
+#[tauri::command]
+fn workspace_git(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  action: String,
+  message: String,
+  paths: Vec<String>,
+  staged: bool,
+  limit: u32,
+  revision: String,
+) -> Result<String, String> {
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  for path in &paths {
+    workspace_relative(path)?;
+  }
+  let repo = git_open(&dir)?;
+  let text = match action.as_str() {
+    "status" => git_status(&repo)?,
+    "diff" => git_diff(&repo, &paths, staged)?,
+    "log" => git_log(
+      &repo,
+      if limit == 0 { 20 } else { limit.clamp(1, 100) },
+    )?,
+    "commit" => git_commit(&repo, &dir, &paths, &message)?,
+    "restore" => git_restore(&repo, &dir, &paths, &revision)?,
+    other => return Err(format!("unknown git action: {other}")),
+  };
+  Ok(truncate_output(text, GIT_OUTPUT_LIMIT))
 }
 
 /// The single-file era kept every session flat in one root folder; these
@@ -1019,6 +1607,11 @@ pub fn run() {
       remove_session_file,
       remove_session,
       sessions_size,
+      workspace_snapshot,
+      workspace_write,
+      workspace_remove,
+      workspace_read,
+      workspace_git,
       list_legacy_sessions,
       load_legacy_session_file,
       move_legacy_session,
@@ -1050,4 +1643,60 @@ pub fn run() {
         }
       }
     });
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::time::{SystemTime, UNIX_EPOCH};
+
+  fn temp_repo() -> (PathBuf, git2::Repository) {
+    let stamp = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|duration| duration.as_nanos())
+      .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+      "katcpt-git-test-{}-{stamp}",
+      std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let repo = git_open(&dir).unwrap();
+    (dir, repo)
+  }
+
+  #[test]
+  fn workspace_paths_stay_inside() {
+    assert!(workspace_relative("notes/a.txt").is_ok());
+    assert!(workspace_relative("../escape").is_err());
+    assert!(workspace_relative("/etc/passwd").is_err());
+    assert!(workspace_relative(".git/config").is_err());
+  }
+
+  #[test]
+  fn commits_diffs_logs_and_restores() {
+    let (dir, repo) = temp_repo();
+    fs::write(dir.join("a.txt"), "one").unwrap();
+    assert!(git_commit(&repo, &dir, &[], "first").unwrap().contains("first"));
+    assert!(git_status(&repo).unwrap().contains("Working tree clean"));
+
+    fs::write(dir.join("a.txt"), "two").unwrap();
+    assert!(git_status(&repo).unwrap().contains("a.txt"));
+    let diff = git_diff(&repo, &[], false).unwrap();
+    assert!(diff.contains("-one"));
+    assert!(diff.contains("+two"));
+
+    fs::write(dir.join("b.txt"), "new").unwrap();
+    assert!(git_commit(&repo, &dir, &[], "second")
+      .unwrap()
+      .contains("second"));
+    assert!(git_log(&repo, 10).unwrap().contains("second"));
+
+    git_restore(&repo, &dir, &["b.txt".into()], "HEAD~1").unwrap();
+    assert!(!dir.join("b.txt").exists());
+
+    git_restore(&repo, &dir, &[], "HEAD~1").unwrap();
+    assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "one");
+
+    fs::remove_dir_all(&dir).ok();
+  }
 }

@@ -301,6 +301,21 @@ export function ThisAgentSection() {
               data-slot="aui_agent-tool-fetch"
             />
           </Field>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-python">
+              {t("agent.tool.python")}
+            </FieldLabel>
+            <Switch
+              id="aui-agent-python"
+              checked={tools.python}
+              onCheckedChange={(value) =>
+                updateAgent(current.id, {
+                  tools: { ...tools, python: value },
+                })
+              }
+              data-slot="aui_agent-tool-python"
+            />
+          </Field>
         </FieldGroup>
       </FieldSet>
 
