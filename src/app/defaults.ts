@@ -2,12 +2,14 @@
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
 import type { CatalogProvider } from "./model-catalog";
-import type { AgentTools, Prefs, UserData } from "./user-data";
+import type { AgentTools, Prefs, Provider, UserData } from "./user-data";
 
 export const DEFAULT_PREFS: Prefs = {
   sidebarCollapsed: false,
   theme: "system",
   language: "en",
+  // Dev builds, including vitest, keep the demo; release builds do not.
+  devMode: import.meta.env.DEV,
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
@@ -32,13 +34,22 @@ export const DEFAULT_AGENTS = [
   { id: "coder", name: "Coder" },
 ];
 
-/** The built-in mock provider: always in the picker, needs no key, so a
- * fresh install works and markdown rendering stays testable. */
+/** The built-in mock provider: picked only while dev mode is on, needs no
+ * key, so a fresh clone keeps the markdown showcase testable. */
 export const DEMO = {
   providerId: "demo",
   modelId: "showcase",
   name: "Demo",
 } as const;
+
+/** Seeded when dev mode is on; never written into the profile's providers. */
+export const DEMO_PROVIDER: Provider = {
+  id: DEMO.providerId,
+  name: DEMO.name,
+  format: "demo",
+  enabled: true,
+  models: [{ id: DEMO.modelId, enabled: true }],
+};
 
 export const seed = (): UserData => ({
   profiles: [

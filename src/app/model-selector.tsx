@@ -24,7 +24,6 @@ import {
   useModelSelectorContext,
   type ModelSelectorRootProps,
 } from "@/components/assistant-ui/elements/model-selector";
-import { DEMO } from "./defaults";
 import { readCatalog, subscribeCatalog, type Catalog } from "./model-catalog";
 import { setCurrentModel } from "./model-capabilities";
 import {
@@ -39,26 +38,15 @@ import {
 
 export type ModelGroup = { heading: string; models: ModelOption[] };
 
-/** Demo first, then every enabled model of every enabled provider. Option
- * ids are `providerId/modelId` so the same model id on two providers stays
- * distinct; effort levels come from the catalog's capability data. */
+/** Every enabled model of every enabled provider. Option ids are
+ * `providerId/modelId` so the same model id on two providers stays distinct;
+ * effort levels come from the catalog's capability data. */
 export const buildModelGroups = (
   providers: Provider[],
   catalog: Catalog,
   t: TFunction,
-): ModelGroup[] => {
-  const demo = {
-    heading: DEMO.name,
-    models: [
-      {
-        id: `${DEMO.providerId}/${DEMO.modelId}`,
-        name: DEMO.name,
-        description: t("model.desc.demo"),
-        keywords: [DEMO.name],
-      },
-    ] as ModelOption[],
-  };
-  const real = providers
+): ModelGroup[] =>
+  providers
     .filter((p) => p.enabled)
     .map((p) => {
       const known = catalog.providers.find((c) => c.id === p.id);
@@ -81,8 +69,6 @@ export const buildModelGroups = (
       };
     })
     .filter((g) => g.models.length > 0);
-  return [demo, ...real];
-};
 
 /** The stock picker panel, controlled or uncontrolled. Children ride inside
  * the root so context consumers work in both hosts (composer, preferences). */

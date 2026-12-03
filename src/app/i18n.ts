@@ -26,6 +26,8 @@ const en = {
   "preferences.theme.dark": "Dark",
   "preferences.startCollapsed": "Start collapsed",
   "preferences.language": "Language",
+  "preferences.devMode": "Dev mode",
+  "preferences.devModeHint": "Show the built-in Demo provider.",
   "preferences.fonts.hint":
     "A CSS font-family stack per slot; var(...) references and installed local fonts are allowed.",
   "preferences.fonts.sans": "Sans",
@@ -129,7 +131,6 @@ const en = {
   "model.effort.high": "High",
   "model.effort.xhigh": "X-High",
   "model.effort.max": "Max",
-  "model.desc.demo": "Streams a markdown showcase",
   "agents.label": "Agents",
   "agent.tab.current": "Agent",
   "agent.name": "Name",

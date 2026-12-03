@@ -269,6 +269,24 @@ export function PreferencesPage({
                   </span>
                 </ItemActions>
               </Item>
+              <Item variant="outline">
+                <ItemContent>
+                  <ItemTitle>{t("preferences.devMode")}</ItemTitle>
+                  <ItemDescription>
+                    {t("preferences.devModeHint")}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Switch
+                    checked={prefs.devMode}
+                    onCheckedChange={(value) =>
+                      onPrefsChange({ ...prefs, devMode: value })
+                    }
+                    aria-label={t("preferences.devMode")}
+                    data-slot="aui_preferences-dev-mode"
+                  />
+                </ItemActions>
+              </Item>
             </ItemGroup>
           )}
         </div>

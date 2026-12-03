@@ -12,7 +12,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
-import { DEFAULT_AGENT_TOOLS, DEFAULT_PREFS, seed } from "./defaults";
+import {
+  DEFAULT_AGENT_TOOLS,
+  DEFAULT_PREFS,
+  DEMO_PROVIDER,
+  seed,
+} from "./defaults";
 
 export type Prefs = {
   /** Open the chat with the session list hidden. */
@@ -21,6 +26,8 @@ export type Prefs = {
   theme: "system" | "light" | "dark";
   /** UI locale; only English ships today. */
   language: Locale;
+  /** Show the built-in Demo provider; on only in dev builds by default. */
+  devMode: boolean;
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
   fonts: {
     sans: string;
@@ -100,6 +107,7 @@ export const PROVIDER_FORMATS = [
   "google",
   "azure",
   "bedrock",
+  "demo",
 ] as const;
 export type ProviderFormat = (typeof PROVIDER_FORMATS)[number];
 
@@ -503,6 +511,8 @@ const normalize = (data: UserData): UserData => {
       prefs.language = DEFAULT_PREFS.language;
     if (typeof prefs.sidebarCollapsed !== "boolean")
       prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+    if (typeof prefs.devMode !== "boolean")
+      prefs.devMode = DEFAULT_PREFS.devMode;
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,
@@ -902,13 +912,39 @@ export const renameAgentId = async (
   );
 };
 
-/** The active profile's configured providers; keys stay in the keychain. */
-export const readProviders = (): Provider[] =>
-  activeProfile(readUserData()).providers;
+/** The active profile's providers, plus the Demo while dev mode is on. Demo
+ * is ephemeral: it never enters the document and is never editable. The view
+ * stays referentially stable because store subscribers use it as a snapshot. */
+let providersView:
+  | {
+      profile: Profile;
+      devMode: boolean;
+      value: Provider[];
+    }
+  | undefined;
+
+export const readProviders = (): Provider[] => {
+  const profile = activeProfile(readUserData());
+  if (
+    providersView &&
+    providersView.profile === profile &&
+    providersView.devMode === profile.prefs.devMode
+  )
+    return providersView.value;
+  const value = profile.prefs.devMode
+    ? [DEMO_PROVIDER, ...profile.providers]
+    : profile.providers;
+  providersView = { profile, devMode: profile.prefs.devMode, value };
+  return value;
+};
 
 export const writeProviders = (providers: Provider[]) => {
+  const configured = providers.filter((p) => p.format !== "demo");
   writeUserData(
-    updateActiveProfile(readUserData(), (p) => ({ ...p, providers })),
+    updateActiveProfile(readUserData(), (p) => ({
+      ...p,
+      providers: configured,
+    })),
   );
 };
 

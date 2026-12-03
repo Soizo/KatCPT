@@ -74,11 +74,14 @@ const FORMAT_NAMES: Record<ProviderFormat, string> = {
   google: "Google",
   azure: "Azure OpenAI",
   bedrock: "Amazon Bedrock",
+  demo: "Demo",
 };
 
 export function ModelsSection() {
   const { t } = useTranslation();
-  const providers = useSyncExternalStore(subscribeUserData, readProviders);
+  const allProviders = useSyncExternalStore(subscribeUserData, readProviders);
+  // The demo is read-only and lives only in memory while dev mode is on.
+  const providers = allProviders.filter((p) => p.format !== "demo");
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);

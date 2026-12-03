@@ -41,9 +41,11 @@ Preferences gains a Models section: configured providers as rows, an
 add-provider flow searching the catalog, and a per-provider editor (key,
 base URL, fetch models, manual ids, per-model toggles). The composer picker
 reads enabled models from the store, grouped by provider, with effort options
-from the catalog's capability data. The mock survives as a built-in Demo
-provider so fresh installs still work; each session remembers the last model
-it ran and reopens on it, while new sessions start on the agent's default.
+from the catalog's capability data. The mock survives as a dev-mode Demo
+provider behind Preferences → About → Dev mode, so fresh clones still work; a
+release install requires a configured provider. Each session remembers the last
+model it ran and reopens on it, while new sessions start on the agent's
+default.
 
 Requests run through Vercel AI SDK provider packages in the webview, HTTP via
 Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI SDK

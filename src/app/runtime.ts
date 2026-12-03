@@ -1,6 +1,5 @@
 import {
   type ChatModelAdapter,
-  type ChatModelRunOptions,
   type ThreadMessage,
   type ToolCallMessagePart,
 } from "@assistant-ui/react";
@@ -22,10 +21,10 @@ import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
-import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
-import { DEMO, DEFAULT_AGENT_TOOLS } from "./defaults";
+import { DEFAULT_AGENT_TOOLS } from "./defaults";
+import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
 import { webFetchTool } from "./webfetch-tool";
@@ -36,184 +35,6 @@ import {
   rememberSessionModel,
   type Provider,
 } from "./user-data";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Mock web search for the Demo rotation: the query pill appears, the
- * searching shimmer runs, then sample sources land one by one. Preliminary
- * results keep the call open so each yield replaces the last; the final
- * yield settles it. Real search already runs through the managed OpenCode
- * instance; the Demo keeps sample data. */
-async function* demoWebSearch(abortSignal: AbortSignal) {
-  const intro = "Let me look that up.";
-  const argsText = JSON.stringify({ query: "assistant-ui draft persistence" });
-  // Partial-JSON meta marks the args complete, so the pill shows the query
-  // while the call is still running instead of a streaming placeholder.
-  const args = parsePartialJsonObject(argsText) ?? {};
-  const sources: WebSearchResult[] = [
-    {
-      title: "Persisting composer state across threads",
-      domain: "assistant-ui.com",
-    },
-    { title: "Draft autosave patterns in chat UIs", domain: "patterns.dev" },
-    { title: "Streaming tool results into chat", domain: "vercel.com" },
-  ];
-  const outro =
-    "Each source above landed as the search read it. This showcase uses sample data — a real search provider comes later.";
-  const call = (result?: { results: WebSearchResult[] }, final = false) => ({
-    type: "tool-call" as const,
-    toolCallId: "demo-web-search",
-    toolName: "web_search",
-    args,
-    argsText,
-    ...(result ? { result, ...(final ? {} : { isPreliminary: true }) } : {}),
-  });
-  const introPart = { type: "text" as const, text: intro };
-
-  for (let i = 0; i < intro.length; i += 2) {
-    if (abortSignal.aborted) return;
-    await sleep(10);
-    yield { content: [{ type: "text" as const, text: intro.slice(0, i + 2) }] };
-  }
-  if (abortSignal.aborted) return;
-  yield { content: [introPart, call()] };
-  await sleep(1200);
-  for (let n = 1; n <= sources.length; n++) {
-    if (abortSignal.aborted) return;
-    yield {
-      content: [
-        introPart,
-        call({ results: sources.slice(0, n) }, n === sources.length),
-      ],
-    };
-    await sleep(400);
-  }
-  const settled = call({ results: sources }, true);
-  for (let i = 0; i < outro.length; i += 2) {
-    if (abortSignal.aborted) return;
-    await sleep(10);
-    yield {
-      content: [
-        introPart,
-        settled,
-        { type: "text" as const, text: outro.slice(0, i + 2) },
-      ],
-    };
-  }
-}
-
-/** The built-in Demo model: streams a random markdown showcase so a fresh
- * install works without a key and rendering stays testable. */
-const demoModel = {
-  async *run({ abortSignal, context }: ChatModelRunOptions) {
-    const modelName = context.config?.modelName ?? "none";
-    const effort = context.config?.reasoningEffort;
-    const selection = effort ? `${modelName} (${effort})` : modelName;
-
-    const replies = [
-      `## Markdown overview
-
-This reply exercises **bold**, *italic*, ~~strikethrough~~ and \`inline code\`.
-
-### Lists
-
-- Unordered item one
-- Unordered item two
-  - A nested child
-
-1. First step
-2. Second step
-3. Third step
-
-> Blockquotes look like this — useful for callouts and asides.
-
----
-
-That horizontal rule above separates sections. [Links](https://www.assistant-ui.com) render too.`,
-
-      `## Comparison table
-
-| Feature | Status | Notes |
-| --- | :---: | --- |
-| Headings | ✅ | h1 through h6 |
-| Tables | ✅ | with alignment |
-| Code blocks | ✅ | copy button included |
-| KaTeX | ✅ | inline and display |
-| Mermaid | ✅ | diagrams from fences |
-
-> Tables come from remark-gfm, which is enabled by default.
-
-Selected model: ${selection}.`,
-
-      `## Code block
-
-Here is a fenced TypeScript block with a language label and copy button:
-
-\`\`\`ts
-type Stream = AsyncGenerator<string>;
-
-async function* tokens(source: Stream): Stream {
-  for await (const chunk of source) {
-    yield chunk.trim();
-  }
-}
-\`\`\`
-
-Inline mentions like \`tokens()\` stay in monospace with a subtle background.`,
-
-      `## Math rendering
-
-Inline math such as $a^2 + b^2 = c^2$ sits inside the sentence, while display math gets its own centered block:
-
-$$
-\\frac{\\partial u}{\\partial t} = \\alpha \\nabla^2 u
-$$
-
-Matrices work as well: $\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$.`,
-
-      `## Sequence diagram
-
-\`\`\`mermaid
-sequenceDiagram
-  participant U as User
-  participant A as App
-  participant M as Model
-  U->>A: Send message
-  A->>M: Stream request
-  M-->>A: Tokens
-  A-->>U: Rendered markdown
-\`\`\`
-
-The fence above becomes a diagram once it finishes streaming.`,
-
-      `## Task list
-
-- [x] Wire up KaTeX
-- [x] Wire up Mermaid
-- [ ] Try syntax highlighting
-- [ ] Ship it
-
-Nested emphasis also works: ***bold and italic together***, and footnotes are a GFM extra we have not enabled.
-
-Selected model: ${selection}.`,
-    ];
-
-    const pick = Math.floor(Math.random() * (replies.length + 1));
-    if (pick === replies.length) {
-      yield* demoWebSearch(abortSignal);
-      return;
-    }
-    const reply = replies[pick];
-
-    for (let i = 0; i < reply.length; i += 2) {
-      if (abortSignal.aborted) return;
-      await sleep(10);
-      yield {
-        content: [{ type: "text" as const, text: reply.slice(0, i + 2) }],
-      };
-    }
-  },
-};
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
 type UserPart =
@@ -335,6 +156,8 @@ const modelFor = (
         apiKey: key,
         fetch,
       })(modelId);
+    case "demo":
+      return demoModel(modelId);
     default:
       if (!baseURL)
         throw new Error(i18n.t("runtime.noUrl", { provider: provider.name }));
@@ -421,10 +244,8 @@ export const chatModel: ChatModelAdapter = {
     const config = options.context.config as
       | { providerId?: string; modelId?: string; reasoningEffort?: string }
       | undefined;
-    const providerId = config?.providerId ?? DEMO.providerId;
-    const pickedModelId =
-      config?.modelId ??
-      (providerId === DEMO.providerId ? DEMO.modelId : undefined);
+    const providerId = config?.providerId ?? readProviders()[0]?.id;
+    const pickedModelId = config?.modelId;
     // The session reopens on whatever it last ran, Demo included.
     if (options.unstable_threadId && pickedModelId)
       void rememberSessionModel(options.unstable_threadId, {
@@ -433,10 +254,6 @@ export const chatModel: ChatModelAdapter = {
           ? { effort: config.reasoningEffort }
           : undefined),
       });
-    if (providerId === DEMO.providerId) {
-      yield* demoModel.run(options);
-      return;
-    }
     const provider = readProviders().find((p) => p.id === providerId);
     if (!provider || !provider.enabled)
       throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
@@ -510,9 +327,10 @@ export const chatModel: ChatModelAdapter = {
                         },
                         required: ["query"],
                       }),
-                      execute: async ({ query }) => ({
-                        results: await searchWeb(query),
-                      }),
+                      execute: async ({ query }) =>
+                        provider.format === "demo"
+                          ? { results: DEMO_SEARCH_RESULTS }
+                          : { results: await searchWeb(query) },
                     }),
                   }
                 : {}),

@@ -15,9 +15,10 @@ Requires a Rust toolchain; see the [Tauri prerequisites](https://tauri.app/start
 src/
   app/            our code
     App.tsx       app shell: chat and preferences views swap in place
-    runtime.ts    chat adapter: Demo mock + AI SDK providers, attachments
+    runtime.ts    chat adapter: AI SDK providers, attachments
     runtime.test.ts  adapter dispatch and configuration guards
     defaults.ts   software seeds: prefs, agents, Demo, offline catalog
+    demo-provider.ts  dev-mode Demo provider and its canned replies
     user-data.ts  the user's store: profiles, agents, prefs, providers, sessions
     user-data.test.ts  store regression tests (vitest, mocked byte-mover)
     model-catalog.ts  models.dev fetch, dialect mapping, cache, model lists
@@ -87,8 +88,10 @@ signs every dev build with it, which keeps the grant across rebuilds. Without
 that identity the runner launches the ad-hoc binary and a rebuild asks again.
 Release builds need a real signing identity for the same reason. The
 models.dev catalog and its cache are app state, not user data, like the
-pending-deletions bookkeeping. Decisions and sequencing live in
-[ROADMAP.md](ROADMAP.md).
+pending-deletions bookkeeping. The Demo is a normal provider shown only while
+Preferences → About → Dev mode is on — on by default in dev builds, off in
+releases — and its canned replies live in `demo-provider.ts`, with no runtime
+branch. Decisions and sequencing live in [ROADMAP.md](ROADMAP.md).
 
 ## Prompt caching
 

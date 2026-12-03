@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-import { DEFAULT_PREFS } from "./defaults";
+import { DEFAULT_PREFS, DEMO_PROVIDER } from "./defaults";
 import {
   getProviderKey,
   hasProviderKey,
@@ -447,18 +447,22 @@ describe("provider entries", () => {
   };
 
   it("round-trips providers through the YAML and emits", async () => {
-    expect(readProviders()).toEqual([]);
+    expect(readProviders().filter((p) => p.format !== "demo")).toEqual([]);
     const baseline = saves().length;
     let emitted = 0;
     const unsubscribe = subscribeUserData(() => emitted++);
     writeProviders([provider]);
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
     expect(emitted).toBeGreaterThan(0);
-    expect(readProviders()).toEqual([provider]);
+    expect(readProviders().filter((p) => p.format !== "demo")).toEqual([
+      provider,
+    ]);
     expect(yamlDoc).toContain("deepseek-reasoner");
     // A reload from the written document keeps every field.
     await initUserData();
-    expect(readProviders()).toEqual([provider]);
+    expect(readProviders().filter((p) => p.format !== "demo")).toEqual([
+      provider,
+    ]);
     unsubscribe();
   });
 
@@ -473,7 +477,7 @@ describe("provider entries", () => {
     ].join("\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
-    expect(readProviders()).toEqual([]);
+    expect(readProviders().filter((p) => p.format !== "demo")).toEqual([]);
   });
 
   it("repairs unknown dialects and flags, drops non-string fields", async () => {
@@ -497,12 +501,12 @@ describe("provider entries", () => {
     ].join("\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
-    const [repaired] = readProviders();
-    expect(repaired.format).toBe("openai-compatible");
-    expect(repaired.enabled).toBe(true);
-    expect(repaired.baseUrl).toBeUndefined();
-    expect(repaired.keyRef).toBeUndefined();
-    expect(repaired.models).toEqual([{ id: "m1", enabled: true }]);
+    const repaired = readProviders().find((p) => p.id === "custom");
+    expect(repaired?.format).toBe("openai-compatible");
+    expect(repaired?.enabled).toBe(true);
+    expect(repaired?.baseUrl).toBeUndefined();
+    expect(repaired?.keyRef).toBeUndefined();
+    expect(repaired?.models).toEqual([{ id: "m1", enabled: true }]);
   });
 
   it("flags duplicate provider ids and malformed model entries", async () => {
@@ -538,6 +542,59 @@ describe("provider entries", () => {
     );
     await initUserData();
     expect(userDataLoadFailed()).toBe(true);
+  });
+});
+
+describe("dev mode", () => {
+  it("round-trips dev mode through prefs", async () => {
+    expect(readPrefs().devMode).toBe(DEFAULT_PREFS.devMode);
+    writePrefs({ ...readPrefs(), devMode: false });
+    await vi.waitFor(() => expect(yamlDoc).toContain("devMode: false"));
+    await initUserData();
+    expect(readPrefs().devMode).toBe(false);
+
+    writePrefs({ ...readPrefs(), devMode: true });
+    await vi.waitFor(() => expect(yamlDoc).toContain("devMode: true"));
+    await initUserData();
+    expect(readPrefs().devMode).toBe(true);
+  });
+
+  it("repairs a non-boolean dev mode to the default", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      devMode: yes-please",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().devMode).toBe(DEFAULT_PREFS.devMode);
+  });
+
+  it("shows the demo only in dev mode and never stores it", async () => {
+    expect(readProviders().some((p) => p.format === "demo")).toBe(true);
+
+    writePrefs({ ...readPrefs(), devMode: false });
+    expect(readProviders().some((p) => p.format === "demo")).toBe(false);
+
+    writePrefs({ ...readPrefs(), devMode: true });
+    expect(readProviders().find((p) => p.format === "demo")).toEqual(
+      DEMO_PROVIDER,
+    );
+
+    const configured: Provider = {
+      id: "configured",
+      name: "Configured",
+      format: "openai-compatible",
+      enabled: true,
+      models: [{ id: "m", enabled: true }],
+    };
+    writeProviders([DEMO_PROVIDER, configured]);
+    expect(readUserData().profiles[0].providers).toEqual([configured]);
+    await vi.waitFor(() => expect(yamlDoc).not.toContain("format: demo"));
   });
 });
 

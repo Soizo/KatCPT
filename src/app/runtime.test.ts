@@ -23,6 +23,7 @@ vi.mock("ai", async (importOriginal) => {
 import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
 import { attachmentsAdapter } from "./attachments";
+import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { loadCatalog } from "./model-catalog";
 import { initUserData, writeAgents, writeProviders } from "./user-data";
 
@@ -171,35 +172,31 @@ const webSearchCall = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("chat runtime", () => {
-  it("streams the Demo showcase without any provider configured", async () => {
-    const gen = run({ providerId: "demo" });
-    const first = await gen.next();
-    expect(first.done).toBe(false);
-    expect(first.value?.content?.[0]?.type).toBe("text");
-    await gen.return(undefined);
+  it("routes a demo run through the demo provider", async () => {
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "demo", modelId: "showcase" }).next(),
+    );
+
+    expect(prompt.model).toMatchObject({
+      provider: "demo",
+      modelId: "showcase",
+    });
   });
 
-  it("streams the Demo web search with preliminary results, then settles", async () => {
-    // Force the search branch of the rotation (last of replies.length + 1).
-    const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-    try {
-      const gen = run({ providerId: "demo" });
-      const toolCalls = [];
-      for await (const update of gen) {
-        const call = update.content?.find((p) => p.type === "tool-call");
-        if (call) toolCalls.push(call);
-      }
-      expect(toolCalls.length).toBeGreaterThan(3);
-      expect(toolCalls[0].toolName).toBe("web_search");
-      expect(toolCalls[0].result).toBeUndefined();
-      const preliminary = toolCalls.filter((c) => c.isPreliminary === true);
-      expect(preliminary.length).toBe(2);
-      const last = toolCalls[toolCalls.length - 1];
-      expect(last.isPreliminary).toBeUndefined();
-      expect((last.result as { results: unknown[] }).results).toHaveLength(3);
-    } finally {
-      random.mockRestore();
-    }
+  it("answers the demo web_search without touching OpenCode", async () => {
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "demo", modelId: "showcase" }).next(),
+    );
+    const tools = prompt.tools as Record<
+      string,
+      { execute: (input: unknown, options: never) => Promise<unknown> }
+    >;
+
+    const result = await tools.web_search.execute({ query: "x" }, {} as never);
+    expect(result).toEqual({ results: DEMO_SEARCH_RESULTS });
+    expect(
+      mockInvoke.mock.calls.some(([cmd]) => String(cmd).startsWith("opencode")),
+    ).toBe(false);
   });
 
   it("rejects a run for an unconfigured provider", async () => {
