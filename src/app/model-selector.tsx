@@ -148,7 +148,9 @@ function SessionModelPicker({ threadId }: { threadId?: string }) {
       value={selection.value}
       effort={selection.effort}
       onValueChange={(value) => choose({ ...selection, value })}
-      onEffortChange={(effort) => choose({ ...selection, effort })}
+      onEffortChange={(effort) =>
+        choose(effort ? { ...selection, effort } : { value: selection.value })
+      }
     >
       <ModelContextRegistration />
     </ModelPicker>

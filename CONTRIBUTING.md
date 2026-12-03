@@ -170,13 +170,15 @@ rows under a summary trigger, reusing the registry Collapsible,
 `WebSearch` results carry an optional `url` and render as anchors opened by
 the app's external-link interceptor, and `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
-reading that from `src/app/model-capabilities.ts`. Three maintained
+reading that from `src/app/model-capabilities.ts`. Four maintained
 corrections ride along: `WebSearch` reserves its result height only while
 searching and results are still landing (`searching && results.length > 0`),
-keys result rows by index because real providers repeat domains, and shows
-each source's real favicon from Yandex with an initial fallback. Re-apply them
-after a registry upgrade. A newly adopted element with visible copy joins this
-list; everything else stays byte-identical.
+keys result rows by index because real providers repeat domains, shows
+each source's real favicon from Yandex with an initial fallback, and
+`ModelSelectorEffort` clears the picked level when it is clicked again so the
+run falls back to the model's default. Re-apply them after a registry upgrade.
+A newly adopted element with visible copy joins this list; everything else
+stays byte-identical.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the

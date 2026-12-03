@@ -329,7 +329,7 @@ export function AgentSection() {
                           current.defaultModel?.value ??
                           groups.flatMap((g) => g.models)[0]?.id ??
                           "",
-                        effort,
+                        ...(effort ? { effort } : {}),
                       },
                     })
                   }
