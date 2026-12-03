@@ -571,7 +571,7 @@ function ProviderEditor({
             {t("models.emptyModels")}
           </p>
         ) : (
-          <ItemGroup className="max-h-44 gap-2 overflow-y-auto">
+          <ItemGroup>
             {provider.models.map((model) => (
               <Item
                 key={model.id}

@@ -49,10 +49,9 @@ page title stays in the shared header. Form sections are `FieldSet` with a
 `FieldLegend` over `Field` rows; content lists are `ItemGroup`/`Item`.
 Settings pages use horizontal `Field` rows, `Select` for enumerated
 choices, and `InputGroup` when a button sits inside an input. Rows stay
-close to one line, so a page stays close to one screen; only multi-line
-editors grow, and a list that can run long scrolls inside its group. The
-view opens in its own window — one page, no routes. Dialogs appear only as
-destructive confirmations. KatCPT is Tauri-only: no browser target, no
+close to one line; only multi-line editors and long lists grow the page.
+The view opens in its own window — one page, no routes. Dialogs appear only
+as destructive confirmations. KatCPT is Tauri-only: no browser target, no
 browser fallback.
 
 ## Vanilla controls
