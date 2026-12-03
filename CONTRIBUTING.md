@@ -213,11 +213,20 @@ write and on read while the attachment's content keeps the data URL.
 
 ## Math rendering
 
+The Markdown renderer is `rehype-katex`; its KaTeX must be the same version as
+the `katex` stylesheet imported by `markdown-text.tsx`. `package.json` overrides
+`katex` to the direct dependency, so `rehype-katex`, `remark-math` and the CSS
+all resolve to one copy. A nested KaTeX would emit the old `sizing` classes
+while the newer CSS expects `katex-sizing`, leaving scripts and fraction
+numerators at full size.
+
 KaTeX's CJK fallback has no glyph metrics: it measures each CJK glyph as a
 Latin "M", so Chinese can look large relative to the small Latin in scripts.
 `overrides.css` keeps `.katex .cjk_fallback` on `--font-serif` at the normal
 math size, then sets `0.9em` only inside KaTeX's `size3`/`size4` script
-wrappers. `mtight` is spacing, not a size, so it is not targeted. Nothing
+wrappers. `mtight` is spacing, not a size, so it is not targeted. On `.katex`
+itself only `font-family` is overridden: the `font` shorthand would reset
+KaTeX's `line-height: 1.2` to `normal` and misalign inline fractions. Nothing
 else changes: the KaTeX `Size1`–`Size4` families and the page fonts stay as
 they are.
 

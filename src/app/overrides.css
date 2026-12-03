@@ -41,7 +41,9 @@ textarea {
 }
 
 .katex {
-  font: normal 1.21em var(--font-latex) !important;
+  /* Only the family; the `font` shorthand would reset KaTeX's line-height
+     to normal and misalign inline fractions. */
+  font-family: var(--font-latex) !important;
 }
 
 /* KaTeX measures CJK fallback glyphs as a Latin "M". Keep the base CJK at

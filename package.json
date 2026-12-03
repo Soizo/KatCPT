@@ -58,6 +58,9 @@
     "yaml": "^2.9.1",
     "zustand": "^5.1.0"
   },
+  "overrides": {
+    "katex": "$katex"
+  },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^26.6.11",
