@@ -1,17 +1,20 @@
-/** Markdown images that point into the open session's workspace.
+/** Markdown images rendered with the assistant-ui Image element.
  *
  * A model that saves `quadratic.png` can write
  * `![description](/workspace/quadratic.png)` in its reply; the renderer reads
  * the file through the same Tauri command the Python card uses and swaps in a
- * blob URL. Other image sources stay ordinary URLs, and a missing file falls
- * back to its alt text instead of a broken-image icon. */
+ * blob URL. Other image sources stay ordinary URLs. Both go through Image's
+ * preview and zoom, with no filename or source description underneath. */
 
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
+import { Image } from "@/components/assistant-ui/elements/image";
 import { cn } from "@/lib/utils";
 import { readAgents } from "./user-data";
 import { useWorkspaceBlob } from "./workspace-blob";
 import { mimeFor, workspacePathFromSrc } from "./workspace";
+
+const frame = "my-3";
 
 export function WorkspaceImage({
   src,
@@ -32,25 +35,34 @@ export function WorkspaceImage({
     path ? mimeFor(path) : "",
   );
 
+  if (!path && !src) return null;
+
   if (!path) {
-    return <img src={src} alt={alt} className={className} {...props} />;
-  }
-  if (url) {
     return (
-      <img
-        src={url}
-        alt={alt}
-        loading="lazy"
-        className={className}
-        {...props}
-      />
+      <Image.Root size="full" className={cn(frame, className)}>
+        <Image.Zoom src={src ?? ""} alt={alt}>
+          <Image.Preview src={src} alt={alt} {...props} />
+        </Image.Zoom>
+      </Image.Root>
     );
   }
+
+  if (url) {
+    return (
+      <Image.Root size="full" className={cn(frame, className)}>
+        <Image.Zoom src={url} alt={alt}>
+          <Image.Preview src={url} alt={alt} />
+        </Image.Zoom>
+      </Image.Root>
+    );
+  }
+
   return (
     <span
       data-slot="workspace-image-placeholder"
       className={cn(
-        "text-muted-foreground bg-muted/30 flex min-h-32 w-full items-center justify-center rounded-xl border border-border/60 px-4 py-6 text-sm",
+        "text-muted-foreground bg-muted/30 flex min-h-32 w-full items-center justify-center rounded-lg border border-border/60 px-4 py-6 text-sm",
+        frame,
         className,
       )}
     >

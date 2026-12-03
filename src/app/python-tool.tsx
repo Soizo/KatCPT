@@ -29,7 +29,7 @@ import type {
   PythonArgs,
   PythonToolResult,
 } from "./python";
-import { isImage, type WorkspaceFile } from "./workspace";
+import { isImage, revealWorkspaceFile, type WorkspaceFile } from "./workspace";
 import { useWorkspaceBlob } from "./workspace-blob";
 
 function PythonFileImage({
@@ -62,7 +62,6 @@ function WorkspaceFileRow({
   session: string;
   file: WorkspaceFile;
 }) {
-  const url = useWorkspaceBlob(agent, session, file.path, file.mime);
   return (
     <File.Root variant="outline" size="sm" className="w-full">
       <File.Icon mimeType={file.mime} />
@@ -70,14 +69,12 @@ function WorkspaceFileRow({
         <File.Name>{file.path}</File.Name>
         <File.Size bytes={file.bytes} className="text-xs" />
       </div>
-      {url && (
-        <File.Download
-          data={url}
-          mimeType={file.mime}
-          filename={file.path}
-          sourceType="url"
-        />
-      )}
+      <File.Reveal
+        name={file.path}
+        onReveal={() => {
+          void revealWorkspaceFile(agent, session, file.path).catch(() => {});
+        }}
+      />
     </File.Root>
   );
 }

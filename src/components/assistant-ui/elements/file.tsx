@@ -6,6 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import {
   FileIcon,
   FileTextIcon,
+  FolderOpenIcon,
   ImageIcon,
   MusicIcon,
   VideoIcon,
@@ -285,6 +286,35 @@ function FileDownload({
   );
 }
 
+type FileRevealProps = Omit<React.ComponentProps<"button">, "onClick"> & {
+  onReveal: () => void;
+  name?: string;
+};
+
+function FileReveal({
+  onReveal,
+  name,
+  className,
+  ...props
+}: FileRevealProps) {
+  const { t } = useTranslation();
+  return (
+    <button
+      data-slot="file-reveal"
+      type="button"
+      onClick={onReveal}
+      aria-label={t("file.reveal", { name: name || t("file.generic") })}
+      className={cn(
+        "text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 rounded-md p-1 transition-colors",
+        className,
+      )}
+      {...props}
+    >
+      <FolderOpenIcon className="size-4" />
+    </button>
+  );
+}
+
 export interface FilePlayerProps extends Omit<
   React.ComponentProps<"div">,
   "children"
@@ -408,6 +438,7 @@ const File = memo(FileImpl) as unknown as FileMessagePartComponent & {
   Name: typeof FileName;
   Size: typeof FileSize;
   Download: typeof FileDownload;
+  Reveal: typeof FileReveal;
   Player: typeof FilePlayer;
 };
 
@@ -417,6 +448,7 @@ File.Icon = FileIconDisplay;
 File.Name = FileName;
 File.Size = FileSize;
 File.Download = FileDownload;
+File.Reveal = FileReveal;
 File.Player = FilePlayer;
 
 export {
@@ -426,6 +458,7 @@ export {
   FileName,
   FileSize,
   FileDownload,
+  FileReveal,
   FilePlayer,
   fileVariants,
   getMimeTypeIcon,

@@ -593,6 +593,27 @@ fn workspace_read(
   Ok(Some(base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
+/// Select a workspace file in Finder (or the platform's file manager). The
+/// path is checked exactly like a write, so a card can never reveal anything
+/// outside its session's workspace.
+#[tauri::command]
+fn reveal_workspace_file(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+) -> Result<(), String> {
+  let dir = workspace_dir(&app, &agent, &session)?;
+  let relative = workspace_relative(&path)?;
+  let target = dir.join(&relative);
+  let meta = fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
+  if !meta.is_file() {
+    return Err("workspace path is not a file".into());
+  }
+  ensure_inside(&dir, &target)?;
+  tauri_plugin_opener::reveal_item_in_dir(&target).map_err(|e| e.to_string())
+}
+
 fn git_open(dir: &Path) -> Result<git2::Repository, String> {
   if !dir.join(".git").exists() {
     let repo = git2::Repository::init(dir).map_err(|e| e.to_string())?;
@@ -1611,6 +1632,7 @@ pub fn run() {
       workspace_write,
       workspace_remove,
       workspace_read,
+      reveal_workspace_file,
       workspace_git,
       list_legacy_sessions,
       load_legacy_session_file,

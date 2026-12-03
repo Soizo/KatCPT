@@ -25,6 +25,8 @@ src/
     workspace.test.ts  MIME, base64 and workspace-path helpers
     workspace-blob.ts  blob URL hook for one workspace file
     workspace-image.tsx  markdown images that resolve /workspace/ paths
+    rehype-image-paragraphs.ts  keep block images out of <p>
+    rehype-image-paragraphs.test.ts  image paragraph regressions
     toolkit.ts    tool renderers mounted by the chat
     defaults.ts   software seeds: prefs, agents, Demo, offline catalog
     demo-provider.ts  dev-mode Demo provider and its canned replies
@@ -197,7 +199,9 @@ matplotlib uses the Agg backend, so figures are saved as PNGs under
 `workspace/.katcpt/plots/` after the run even if the code never calls
 `savefig`. The card previews image files and renders every produced file with
 the assistant-ui File element; the transcript stores paths and sizes, and the
-card reads bytes on demand through `workspace_read`. matplotlib ships DejaVu
+card reads bytes on demand through `workspace_read`. The File row's folder
+action reveals the file in Finder (`reveal_workspace_file`); File's own
+download link stays for attachments that do not live in a workspace. matplotlib ships DejaVu
 only, so Chinese labels currently render as boxes; the tool description asks
 for English labels until a small CJK font is bundled.
 
@@ -206,7 +210,10 @@ The assistant can put a generated image in its reply with
 that prefix (and a bare `workspace/`) to the open session's workspace, reads
 the file through `workspace_read`, and swaps in a blob URL; a missing file
 shows its alt text instead of a broken-image icon. The tool description tells
-the model to save an image first and reference it this way.
+the model to save an image first and reference it this way. Every markdown
+image renders through the assistant-ui Image element (preview plus fullscreen
+zoom, no caption or filename below it); `rehypeImageParagraphs` turns a
+paragraph that holds one into a styled div, because the element is a block.
 
 The git tool is not a shell: the model picks `status`, `diff`, `log`, `commit`
 or `restore`, and Rust maps that to libgit2 calls whose paths are validated
@@ -389,7 +396,9 @@ the app's external-link interceptor, `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
 reading that from `src/app/model-capabilities.ts`, and `MarkdownText`'s image
 renderer resolves `/workspace/<path>` sources through the open session's
-workspace. Maintained corrections
+workspace. `file.tsx` also adds `File.Reveal`, the folder-button action that
+selects a workspace file in Finder; the rest of that file stays copy-only.
+Maintained corrections
 ride along: `WebSearch` reserves its result height only while
 searching and results are still landing (`searching && results.length > 0`);
 keys result rows by index because real providers repeat domains; shows

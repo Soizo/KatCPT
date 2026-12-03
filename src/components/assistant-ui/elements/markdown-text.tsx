@@ -20,6 +20,7 @@ import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { rehypeEmoji } from "@/app/emoji-rehype";
+import { rehypeImageParagraphs } from "@/app/rehype-image-paragraphs";
 import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
@@ -77,7 +78,7 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
   return (
     <MarkdownTextPrimitive
       remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeEmoji, rehypeKatex]}
+      rehypePlugins={[rehypeImageParagraphs, rehypeEmoji, rehypeKatex]}
       className="aui-md"
       components={markdownComponents}
       componentsByLanguage={markdownComponentsByLanguage}
@@ -288,16 +289,7 @@ const defaultComponents = memoizeMarkdownComponents({
         {...props}
       />
     ),
-  img: ({ className, alt, ...props }) => (
-    <WorkspaceImage
-      alt={alt}
-      className={cn(
-        "aui-md-img my-3 h-auto max-w-full rounded-xl border border-border/60",
-        className,
-      )}
-      {...props}
-    />
-  ),
+  img: (props) => <WorkspaceImage {...props} />,
   del: ({ className, ...props }) => (
     <del
       className={cn("aui-md-del text-muted-foreground line-through", className)}

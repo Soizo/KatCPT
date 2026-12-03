@@ -133,3 +133,12 @@ export const readWorkspaceFile = async (
   path: string,
 ): Promise<string | null> =>
   invoke<string | null>("workspace_read", { agent, session, path });
+
+/** Select the file in Finder (or the platform file manager). */
+export const revealWorkspaceFile = async (
+  agent: string,
+  session: string,
+  path: string,
+): Promise<void> => {
+  await invoke("reveal_workspace_file", { agent, session, path });
+};
