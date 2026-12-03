@@ -145,8 +145,9 @@ because that path can only carry a single text part.
 ## Slash commands
 
 The commands menu follows the assistant-ui
-[slash commands guide](https://www.assistant-ui.com/docs/guides/slash-commands):
-the composer is wrapped in `TriggerPopoverRoot`, and
+[composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands)
+and its [guide](https://www.assistant-ui.com/docs/guides/slash-commands): the
+composer is wrapped in `TriggerPopoverRoot`, and
 `src/app/commands.tsx` bundles each command with
 `unstable_useSlashCommandAdapter` and renders the guide's `TriggerPopover`,
 `Action` and `TriggerPopoverItems` primitives. `removeOnExecute` strips the

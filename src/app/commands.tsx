@@ -1,6 +1,6 @@
-/** Slash commands, wired the way the assistant-ui guide lays them out: a
- * TriggerPopoverRoot around the composer, an action adapter for "/", and the
- * primitive list UI. Adding a command is one entry in `commands`. */
+/** Slash commands, following the official composer-slash-commands element:
+ * TriggerPopoverRoot wraps the whole bar, the trigger and the composer root
+ * sit side by side, and the action adapter runs a command when picked. */
 
 import { useTranslation } from "react-i18next";
 import {
@@ -8,6 +8,8 @@ import {
   useAui,
   unstable_useSlashCommandAdapter,
 } from "@assistant-ui/react";
+import { floating } from "@/components/assistant-ui/elements/surfaces";
+import { cn } from "@/lib/utils";
 import { compactConversation } from "./compact";
 
 export function ComposerSlashCommands() {
@@ -32,35 +34,31 @@ export function ComposerSlashCommands() {
   });
 
   return (
-    <ComposerPrimitive.TriggerPopover
-      char="/"
-      adapter={slash.adapter}
-      className="bg-popover text-popover-foreground absolute start-0 bottom-full z-50 mb-2 w-64 overflow-hidden rounded-xl border"
-    >
+    <ComposerPrimitive.TriggerPopover char="/" adapter={slash.adapter}>
       <ComposerPrimitive.TriggerPopover.Action {...slash.action} />
       <ComposerPrimitive.TriggerPopoverItems>
         {(items) => (
-          <div className="flex flex-col py-1">
+          <div
+            className={cn(
+              floating,
+              "absolute bottom-full z-10 mb-2 w-72 rounded-2xl p-1.5",
+            )}
+          >
             {items.map((item, index) => (
               <ComposerPrimitive.TriggerPopoverItem
                 key={item.id}
                 item={item}
                 index={index}
-                className="hover:bg-accent focus:bg-accent data-[highlighted]:bg-accent flex w-full flex-col items-start gap-0.5 px-3 py-2 text-start transition-colors outline-none"
+                className="data-[highlighted]:bg-foreground/[0.04] flex w-full flex-col items-start gap-0.5 rounded-[10px] px-2.5 py-2 text-start outline-none"
               >
-                <span className="text-sm font-medium">{item.label}</span>
+                <span className="text-[13.5px] font-medium">/{item.id}</span>
                 {item.description && (
-                  <span className="text-muted-foreground text-xs leading-tight">
+                  <span className="text-muted-foreground text-xs">
                     {item.description}
                   </span>
                 )}
               </ComposerPrimitive.TriggerPopoverItem>
             ))}
-            {items.length === 0 && (
-              <div className="text-muted-foreground px-3 py-2 text-sm">
-                {t("commands.empty")}
-              </div>
-            )}
           </div>
         )}
       </ComposerPrimitive.TriggerPopoverItems>
