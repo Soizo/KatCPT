@@ -502,7 +502,7 @@ function ModelSelectorEffort({
               if (effort !== option.id) return;
               event.preventDefault();
               event.stopPropagation();
-              setEffort(undefined);
+              setEffort("");
             }}
             className={cn(
               "focus-visible:ring-ring/50 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-2 py-1 text-xs transition-colors outline-none focus-visible:ring-1",

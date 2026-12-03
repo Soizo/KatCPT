@@ -146,7 +146,7 @@ function SessionModelPicker({ threadId }: { threadId?: string }) {
     <ModelPicker
       groups={groups}
       value={selection.value}
-      effort={selection.effort}
+      effort={selection.effort ?? ""}
       onValueChange={(value) => choose({ ...selection, value })}
       onEffortChange={(effort) =>
         choose(effort ? { ...selection, effort } : { value: selection.value })

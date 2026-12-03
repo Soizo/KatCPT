@@ -311,7 +311,7 @@ export function AgentSection() {
                 <ModelPicker
                   groups={groups}
                   value={current.defaultModel?.value}
-                  effort={current.defaultModel?.effort}
+                  effort={current.defaultModel?.effort ?? ""}
                   onValueChange={(value) =>
                     updateAgent(current.id, {
                       defaultModel: {

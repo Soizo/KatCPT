@@ -107,8 +107,7 @@ type ModelSelectorContextValue = {
   efforts: readonly ModelSelectorEffortOption[] | undefined;
   /** Effort resolved against the selected model's supported levels. */
   effort: string | undefined;
-  /** `undefined` clears the choice, so the model runs with its default. */
-  setEffort: (effort: string | undefined) => void;
+  setEffort: (effort: string) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
 };
@@ -123,7 +122,7 @@ export type ModelSelectorStateProps = {
   onValueChange?: (value: string) => void;
   effort?: string;
   defaultEffort?: string;
-  onEffortChange?: (effort: string | undefined) => void;
+  onEffortChange?: (effort: string) => void;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -146,7 +145,7 @@ export function useModelSelectorState({
     defaultProp: defaultValue ?? models[0]?.id,
     onChange: onValueChange,
   });
-  const [effort, setEffort] = useControllableState<string | undefined>({
+  const [effort, setEffort] = useControllableState({
     prop: effortProp,
     defaultProp: defaultEffort,
     onChange: onEffortChange,
@@ -207,8 +206,7 @@ export function useModelSelectorContext() {
 export function useModelSelectorEfforts(): {
   efforts: readonly ModelSelectorEffortOption[] | undefined;
   effort: string | undefined;
-  /** `undefined` clears the choice, so the model runs with its default. */
-  setEffort: (effort: string | undefined) => void;
+  setEffort: (effort: string) => void;
 } {
   const { efforts, effort, setEffort } = useModelSelectorContext();
   return { efforts, effort, setEffort };
