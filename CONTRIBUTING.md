@@ -144,16 +144,16 @@ because that path can only carry a single text part.
 
 ## Slash commands
 
-The commands menu follows the assistant-ui
-[composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands)
-and its [guide](https://www.assistant-ui.com/docs/guides/slash-commands): the
-composer is wrapped in `TriggerPopoverRoot`, and
-`src/app/commands.tsx` bundles each command with
-`unstable_useSlashCommandAdapter` and renders the guide's `TriggerPopover`,
-`Action` and `TriggerPopoverItems` primitives. `removeOnExecute` strips the
-slash text instead of leaving a directive chip. Adding a command is one entry
-in that file. The first command is `/compact`: it asks the session's current
-model for a continuation brief over every message except the newest two,
+The commands menu uses the assistant-ui
+[composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands):
+`src/app/commands.tsx` keeps the command list and the composer draft, filters
+it with `useSlashMatches`, and renders the element's `ComposerMenu` and
+`ComposerCommandItem` directly. The row is the official one: icon, `/name`,
+an inline description and the ↵ hint on the highlighted item. The composer
+passes its key and change handlers to the hook, so arrows and Enter drive the
+menu without a second search field. Adding a command is one entry in that
+file. The first command is `/compact`: it asks the session's current model
+for a continuation brief over every message except the newest two,
 replaces the active branch with one checkpoint user message
 (`metadata.custom.compacted`) followed by fresh copies of those kept
 messages, renders the checkpoint as a card, and writes the new repository
@@ -241,12 +241,14 @@ markdown plus `<katcpt:…>` blocks for thinking and tool calls, and Save or
 Update parse it back before appending. Save forks and re-appends the old reply
 and everything after it with `startRun: false`; Update, which only user
 messages get, starts a run. An assistant edit has no reply to regenerate, so
-its composer offers Cancel and Save only; the chat composer is wrapped in
-`TriggerPopoverRoot` and renders the slash command popover; and
-`ThreadMessage` renders a message whose `custom.compacted` is set as the
-conversation-checkpoint card. Re-apply them after a registry upgrade. A newly
-adopted element with visible copy joins this list; everything else stays
-byte-identical.
+its composer offers Cancel and Save only; the chat composer renders the
+slash menu and forwards its key/change handlers to it; and `ThreadMessage`
+renders a message whose `custom.compacted` is set as the checkpoint card.
+Re-apply them after a registry upgrade. A newly adopted element with visible
+copy joins this list; everything else stays byte-identical.
+
+`composer.tsx` is the official composer element. Only its `ComposerMenu`,
+`ComposerCommandItem` and `useSlashMatches` exports are used, as shipped.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the

@@ -1,67 +1,100 @@
-/** Slash commands, following the official composer-slash-commands element:
- * TriggerPopoverRoot wraps the whole bar, the trigger and the composer root
- * sit side by side, and the action adapter runs a command when picked. */
+/** Slash commands with the official composer element UI: type "/" in the
+ * draft, filter with useSlashMatches, and render ComposerMenu /
+ * ComposerCommandItem directly. The row carries the icon, /name, an inline
+ * description and the ↵ hint on the highlighted item. */
 
-import { useTranslation } from "react-i18next";
 import {
-  ComposerPrimitive,
-  useAui,
-  unstable_useSlashCommandAdapter,
-} from "@assistant-ui/react";
-import { floating } from "@/components/assistant-ui/elements/surfaces";
-import { cn } from "@/lib/utils";
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { useAui, useAuiState } from "@assistant-ui/react";
+import { Minimize2Icon } from "lucide-react";
+import {
+  ComposerCommandItem,
+  ComposerMenu,
+  useSlashMatches,
+  type ComposerCommand,
+} from "@/components/assistant-ui/elements/composer";
 import { compactConversation } from "./compact";
 
-export function ComposerSlashCommands() {
+export function useSlashCommands(): {
+  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
+  node: ReactNode;
+} {
   const { t } = useTranslation();
   const aui = useAui();
+  const text = useAuiState((s) => s.composer.text);
+  const [highlighted, setHighlighted] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
 
-  const slash = unstable_useSlashCommandAdapter({
-    commands: [
+  const commands = useMemo<ComposerCommand[]>(
+    () => [
       {
-        id: "compact",
+        name: "compact",
         description: t("commands.compact.description"),
-        execute: () => {
-          void compactConversation(aui)
-            .then((result) => {
-              if (!result.ok) console.error("compact failed", result.message);
-            })
-            .catch((error) => console.error("compact failed", error));
-        },
+        icon: Minimize2Icon,
       },
     ],
-    removeOnExecute: true,
-  });
-
-  return (
-    <ComposerPrimitive.TriggerPopover char="/" adapter={slash.adapter}>
-      <ComposerPrimitive.TriggerPopover.Action {...slash.action} />
-      <ComposerPrimitive.TriggerPopoverItems>
-        {(items) => (
-          <div
-            className={cn(
-              floating,
-              "absolute bottom-full z-10 mb-2 w-72 rounded-2xl p-1.5",
-            )}
-          >
-            {items.map((item, index) => (
-              <ComposerPrimitive.TriggerPopoverItem
-                key={item.id}
-                item={item}
-                index={index}
-                className="data-[highlighted]:bg-foreground/[0.04] flex w-full flex-col items-start gap-0.5 rounded-[10px] px-2.5 py-2 text-start outline-none"
-              >
-                <span className="text-[13.5px] font-medium">/{item.id}</span>
-                {item.description && (
-                  <span className="text-muted-foreground text-xs">
-                    {item.description}
-                  </span>
-                )}
-              </ComposerPrimitive.TriggerPopoverItem>
-            ))}
-          </div>
-        )}
-      </ComposerPrimitive.TriggerPopoverItems>
-    </ComposerPrimitive.TriggerPopover>
+    [t],
   );
+  const matches = useSlashMatches(text, commands);
+  const open = !dismissed && matches.length > 0;
+  const active = matches.length
+    ? ((highlighted % matches.length) + matches.length) % matches.length
+    : 0;
+
+  const run = (command: ComposerCommand) => {
+    aui.composer.setText("");
+    setDismissed(true);
+    if (command.name !== "compact") return;
+    void compactConversation(aui)
+      .then((result) => {
+        if (!result.ok) console.error("compact failed", result.message);
+      })
+      .catch((error) => console.error("compact failed", error));
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!open) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlighted(active + (event.key === "ArrowDown" ? 1 : -1));
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const command = matches[active];
+      if (command) run(command);
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDismissed(true);
+    }
+  };
+
+  const onChange = (_event: ChangeEvent<HTMLTextAreaElement>) => {
+    setDismissed(false);
+  };
+
+  const node = (
+    <ComposerMenu open={open} className="w-96">
+      {matches.map((command, index) => (
+        <ComposerCommandItem
+          key={command.name}
+          command={command}
+          active={index === active}
+          onMouseMove={() => setHighlighted(index)}
+          onClick={() => run(command)}
+        />
+      ))}
+    </ComposerMenu>
+  );
+
+  return { onKeyDown, onChange, node };
 }

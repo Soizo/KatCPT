@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
-import { ComposerSlashCommands } from "@/app/commands";
+import { useSlashCommands } from "@/app/commands";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -571,23 +571,23 @@ const ThreadSuggestionItem: FC = () => {
 
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const { t } = useTranslation();
+  const slash = useSlashCommands();
+
   return (
-    <ComposerPrimitive.TriggerPopoverRoot>
-      <div className="relative flex w-full flex-col">
-        <ComposerSlashCommands />
-        <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
-          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><ComposerPrimitive.Input
-                        placeholder={t("thread.placeholder")}
-                        data-slot="aui_composer-input"
-                        className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-                        rows={1}
-                        autoFocus={autoFocus}
-                        enterKeyHint="send"
-                        aria-label={t("thread.input")}
-                      /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-        </ComposerPrimitive.Root>
-      </div>
-    </ComposerPrimitive.TriggerPopoverRoot>
+    <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
+      <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><ComposerPrimitive.Input
+                    placeholder={t("thread.placeholder")}
+                    data-slot="aui_composer-input"
+                    className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+                    rows={1}
+                    autoFocus={autoFocus}
+                    enterKeyHint="send"
+                    aria-label={t("thread.input")}
+                    onKeyDown={slash.onKeyDown}
+                    onChange={slash.onChange}
+                  /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+      {slash.node}
+    </ComposerPrimitive.Root>
   );
 };
 
