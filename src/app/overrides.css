@@ -44,6 +44,22 @@ textarea {
   font: normal 1.21em var(--font-latex) !important;
 }
 
+/* KaTeX measures CJK fallback glyphs as a Latin "M". Keep the base CJK at
+   the math size, but shrink it inside KaTeX's script sizes (size3/size4):
+   those contexts already scale the whole group to 0.7em, and a full-height
+   CJK glyph dominates the small Latin around it. `mtight` is spacing, not a
+   font size, so it is not part of the selector. */
+.katex .cjk_fallback {
+  font-family: var(--font-serif) !important;
+  font-size: 1em;
+  font-style: normal;
+}
+
+.katex .katex-sizing.size3 .cjk_fallback,
+.katex .katex-sizing.size4 .cjk_fallback {
+  font-size: 0.9em;
+}
+
 ::selection {
   background: var(--foreground);
   /* hairline alpha: invisible, but avoids WebKit's lifted-gray wash */

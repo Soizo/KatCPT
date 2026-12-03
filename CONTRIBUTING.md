@@ -211,6 +211,16 @@ JSON turns it into `{}`, which reads back as a truthy non-Blob and makes the
 preview call `createObjectURL` on it, so `user-data.ts` strips the handle on
 write and on read while the attachment's content keeps the data URL.
 
+## Math rendering
+
+KaTeX's CJK fallback has no glyph metrics: it measures each CJK glyph as a
+Latin "M", so Chinese can look large relative to the small Latin in scripts.
+`overrides.css` keeps `.katex .cjk_fallback` on `--font-serif` at the normal
+math size, then sets `0.9em` only inside KaTeX's `size3`/`size4` script
+wrappers. `mtight` is spacing, not a size, so it is not targeted. Nothing
+else changes: the KaTeX `Size1`–`Size4` families and the page fonts stay as
+they are.
+
 ## Windows
 
 `main` is the chat. Preferences is created on demand as the `preferences`
