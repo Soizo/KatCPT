@@ -1,16 +1,16 @@
-/** Slash commands with the official composer element UI: type "/" in the
- * draft, filter with useSlashMatches, and render ComposerMenu /
- * ComposerCommandItem directly. The row carries the icon, /name, an inline
- * description and the ↵ hint on the highlighted item. */
+/** Slash commands with the official composer element rows: icon, /name and
+ * the ↵ hint on the highlighted row. The draft is the query; the composer
+ * menu is purely visual, while this hook owns the highlight and the
+ * arrow/Tab/Enter/Escape keys. */
 
 import {
+  useCallback,
+  useEffect,
   useMemo,
   useState,
   type ChangeEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import { Minimize2Icon } from "lucide-react";
 import {
@@ -22,11 +22,9 @@ import {
 import { compactConversation } from "./compact";
 
 export function useSlashCommands(): {
-  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
   node: ReactNode;
 } {
-  const { t } = useTranslation();
   const aui = useAui();
   const text = useAuiState((s) => s.composer.text);
   const [highlighted, setHighlighted] = useState(0);
@@ -36,11 +34,11 @@ export function useSlashCommands(): {
     () => [
       {
         name: "compact",
-        description: t("commands.compact.description"),
+        description: "",
         icon: Minimize2Icon,
       },
     ],
-    [t],
+    [],
   );
   const matches = useSlashMatches(text, commands);
   const open = !dismissed && matches.length > 0;
@@ -48,42 +46,65 @@ export function useSlashCommands(): {
     ? ((highlighted % matches.length) + matches.length) % matches.length
     : 0;
 
-  const run = (command: ComposerCommand) => {
-    aui.composer.setText("");
-    setDismissed(true);
-    if (command.name !== "compact") return;
-    void compactConversation(aui)
-      .then((result) => {
-        if (!result.ok) console.error("compact failed", result.message);
-      })
-      .catch((error) => console.error("compact failed", error));
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!open) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setHighlighted(active + (event.key === "ArrowDown" ? 1 : -1));
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const command = matches[active];
-      if (command) run(command);
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
+  const run = useCallback(
+    (command: ComposerCommand) => {
+      aui.composer.setText("");
       setDismissed(true);
-    }
-  };
+      if (command.name !== "compact") return;
+      void compactConversation(aui)
+        .then((result) => {
+          if (!result.ok) console.error("compact failed", result.message);
+        })
+        .catch((error) => console.error("compact failed", error));
+    },
+    [aui],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest(".aui-composer-root"))
+        return;
+      const command = matches[active];
+      const consume = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        consume();
+        setHighlighted(active + (event.key === "ArrowDown" ? 1 : -1));
+        return;
+      }
+      if (event.key === "Escape") {
+        consume();
+        setDismissed(true);
+        return;
+      }
+      if (!command) return;
+      if (event.key === "Tab") {
+        consume();
+        setDismissed(false);
+        setHighlighted(0);
+        aui.composer.setText(`/${command.name}`);
+        return;
+      }
+      if (event.key === "Enter") {
+        consume();
+        run(command);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [aui, active, matches, open, run]);
 
   const onChange = (_event: ChangeEvent<HTMLTextAreaElement>) => {
     setDismissed(false);
   };
 
   const node = (
-    <ComposerMenu open={open} className="w-96">
+    <ComposerMenu open={open}>
       {matches.map((command, index) => (
         <ComposerCommandItem
           key={command.name}
@@ -96,5 +117,5 @@ export function useSlashCommands(): {
     </ComposerMenu>
   );
 
-  return { onKeyDown, onChange, node };
+  return { onChange, node };
 }

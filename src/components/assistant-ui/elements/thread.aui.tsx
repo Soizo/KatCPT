@@ -583,7 +583,6 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
                     autoFocus={autoFocus}
                     enterKeyHint="send"
                     aria-label={t("thread.input")}
-                    onKeyDown={slash.onKeyDown}
                     onChange={slash.onChange}
                   /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
       {slash.node}

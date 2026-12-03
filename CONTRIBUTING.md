@@ -148,11 +148,13 @@ The commands menu uses the assistant-ui
 [composer slash commands element](https://www.assistant-ui.com/elements/composer-slash-commands):
 `src/app/commands.tsx` keeps the command list and the composer draft, filters
 it with `useSlashMatches`, and renders the element's `ComposerMenu` and
-`ComposerCommandItem` directly. The row is the official one: icon, `/name`,
-an inline description and the ↵ hint on the highlighted item. The composer
-passes its key and change handlers to the hook, so arrows and Enter drive the
-menu without a second search field. Adding a command is one entry in that
-file. The first command is `/compact`: it asks the session's current model
+`ComposerCommandItem` directly. The row is the official one: icon, `/name`
+and the ↵ hint on the highlighted item; commands carry no description. The
+composer passes change events to the hook and the hook owns the keys: arrows
+move the highlight, Tab completes the command name, Enter runs it and Escape
+dismisses the menu. There is no second search field. Adding a command is one
+entry in that file. The first command is `/compact`: it asks the session's
+current model
 for a continuation brief over every message except the newest two,
 replaces the active branch with one checkpoint user message
 (`metadata.custom.compacted`) followed by fresh copies of those kept
