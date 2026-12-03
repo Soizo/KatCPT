@@ -237,8 +237,8 @@ const withCacheBreakpoint = (messages: ModelMessage[]): ModelMessage[] => {
   ];
 };
 
-/** The run adapter: Demo stays local; everything else streams from the
- * configured provider through the AI SDK. */
+/** The run adapter: every provider, Demo included, streams through the AI
+ * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
   async *run(options) {
     const config = options.context.config as

@@ -436,15 +436,18 @@ function ProviderEditor({
                     update({ format: value as ProviderFormat })
                   }
                 >
-                  {PROVIDER_FORMATS.map((format) => (
-                    <DropdownMenuRadioItem
-                      key={format}
-                      value={format}
-                      closeOnClick
-                    >
-                      {FORMAT_NAMES[format]}
-                    </DropdownMenuRadioItem>
-                  ))}
+                  {/* Demo is not a dialect a user provider can pick. */}
+                  {PROVIDER_FORMATS.filter((format) => format !== "demo").map(
+                    (format) => (
+                      <DropdownMenuRadioItem
+                        key={format}
+                        value={format}
+                        closeOnClick
+                      >
+                        {FORMAT_NAMES[format]}
+                      </DropdownMenuRadioItem>
+                    ),
+                  )}
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
