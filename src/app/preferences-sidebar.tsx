@@ -24,6 +24,7 @@ import { TrafficLightRegion } from "./traffic-lights";
 export type SectionId =
   | "general"
   | "fonts"
+  | "shortcuts"
   | "this-agent"
   | "all-agents"
   | "models"
@@ -42,6 +43,7 @@ export const NAV: {
     items: [
       { id: "general", labelKey: "preferences.item.general" },
       { id: "fonts", labelKey: "preferences.item.fonts" },
+      { id: "shortcuts", labelKey: "preferences.item.shortcuts" },
       { id: "data", labelKey: "preferences.item.data" },
     ],
   },

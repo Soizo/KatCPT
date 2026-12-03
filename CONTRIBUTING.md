@@ -31,9 +31,12 @@ src/
     compact.test.ts  summary prompt and checkpoint regressions
     windows.ts    chat window and the pre-warmed Preferences webview
     window-sync.ts  cross-window change broadcasts
-    window-effects.ts  document, catalog and link effects shared by both entries
+    window-effects.ts  document, catalog, link and shortcut effects shared by both entries
     window-ready.tsx   reveal a created window after React commits
     preferences-app.tsx  settings root for the separate preferences entry
+    shortcuts.ts  rebindable app shortcuts: canonical combos and key events
+    shortcuts.test.ts  binding parsing, display and modifier regressions
+    shortcuts-section.tsx  Preferences → Shortcuts: key recorder rows
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
@@ -268,6 +271,13 @@ the hidden settings window when the chat window closes so the app can exit.
 
 Preferences skips the session index (`initUserData({ sessions: false })`)
 because it never lists sessions; removing an agent asks for it on demand.
+
+Shortcuts are preferences, not a native menu: the profile's YAML stores each
+binding as a canonical `meta+shift+k` string, and both entries match it in the
+same keydown listener (`window-effects.ts`), so a rebind takes effect in every
+window. A binding must include meta, ctrl or alt; without one, ordinary typing
+would fire it. `Preferences → Shortcuts` records the next key press, Escape
+cancels, and a hand-edited or unusable combo falls back to the seed.
 
 ## Design
 

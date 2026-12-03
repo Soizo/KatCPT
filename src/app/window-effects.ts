@@ -7,6 +7,8 @@ import i18n from "./i18n";
 import { openExternal } from "./external-link";
 import { applyFonts } from "./fonts";
 import { loadCatalog } from "./model-catalog";
+import { comboFromEvent } from "./shortcuts";
+import { openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
   onOtherWindowUserDataChange,
@@ -33,6 +35,19 @@ export const useWindowEffects = (prefs: Prefs) => {
   useEffect(() => {
     void loadCatalog().catch(() => {});
   }, []);
+
+  // Shortcuts are user preferences, so they are matched on the page rather
+  // than in a native menu. Both windows share the stored binding.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (comboFromEvent(event) !== prefs.shortcuts.openPreferences) return;
+      event.preventDefault();
+      openPreferencesWindow();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [prefs.shortcuts.openPreferences]);
 
   // The webview CSP blocks navigation, so external links ride the opener.
   useEffect(() => {

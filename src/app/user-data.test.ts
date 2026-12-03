@@ -444,6 +444,55 @@ describe("font prefs", () => {
   });
 });
 
+describe("shortcut prefs", () => {
+  it("fills missing bindings and canonicalizes a hand-edited combo", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      shortcuts:",
+      "        openPreferences: shift+meta+k",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(userDataLoadFailed()).toBe(false);
+    expect(readPrefs().shortcuts.openPreferences).toBe("meta+shift+k");
+  });
+
+  it("falls back to the default for an unusable binding", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      shortcuts:",
+      "        openPreferences: k",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().shortcuts.openPreferences).toBe(
+      DEFAULT_PREFS.shortcuts.openPreferences,
+    );
+  });
+
+  it("round-trips a rebound shortcut through the YAML", async () => {
+    const baseline = saves().length;
+    writePrefs({
+      ...readPrefs(),
+      shortcuts: { ...readPrefs().shortcuts, openPreferences: "alt+space" },
+    });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(yamlDoc).toContain("openPreferences: alt+space");
+    await initUserData();
+    expect(readPrefs().shortcuts.openPreferences).toBe("alt+space");
+  });
+});
+
 describe("provider entries", () => {
   const provider: Provider = {
     id: "deepseek",

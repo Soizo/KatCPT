@@ -12,6 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
+import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import { notifyUserDataChanged } from "./window-sync";
 import {
   DEFAULT_AGENT_TOOLS,
@@ -30,6 +31,8 @@ export type Prefs = {
   language: Locale;
   /** Show the built-in Demo provider; on only in dev builds by default. */
   devMode: boolean;
+  /** Rebindable app shortcuts, as canonical key combos. */
+  shortcuts: Shortcuts;
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
   fonts: {
     sans: string;
@@ -571,6 +574,7 @@ const normalize = (data: UserData): UserData => {
       DEV_BUILD && typeof prefs.devMode === "boolean"
         ? prefs.devMode
         : DEV_BUILD;
+    prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,

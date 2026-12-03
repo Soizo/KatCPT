@@ -2,6 +2,7 @@
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
 import type { CatalogProvider } from "./model-catalog";
+import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import type { AgentTools, Prefs, Provider, UserData } from "./user-data";
 
 /** A release build has no Demo and no Dev mode switch; the stored value is
@@ -14,6 +15,7 @@ export const DEFAULT_PREFS: Prefs = {
   language: "en",
   // Dev builds, including vitest, keep the demo; release builds do not.
   devMode: DEV_BUILD,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',

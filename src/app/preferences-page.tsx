@@ -40,6 +40,7 @@ import { LOCALES } from "./i18n";
 import { AllAgentsSection, ThisAgentSection } from "./agent-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
+import { ShortcutsSection } from "./shortcuts-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
@@ -246,6 +247,9 @@ export function PreferencesPage({
           )}
           {section === "fonts" && (
             <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+          )}
+          {section === "shortcuts" && (
+            <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
           {section === "this-agent" && <ThisAgentSection />}
           {section === "all-agents" && <AllAgentsSection />}
