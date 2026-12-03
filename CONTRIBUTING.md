@@ -24,6 +24,8 @@ src/
     model-catalog.ts  models.dev fetch, dialect mapping, cache, model lists
     model-catalog.test.ts  catalog mapping and fallback regressions
     session-storage.ts  thread-list adapter backed by the session folders
+    message-source.ts  whole-message edit buffer: markdown plus tagged parts
+    message-source.test.ts  source round-trip and validation regressions
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
@@ -116,6 +118,19 @@ requests per minute), which sends the URL to a third-party service only on that
 fallback path, and if the reader fails too the tool reports the page as
 unreadable.
 
+## Message source editing
+
+Editing any message opens its whole source as plain text. Markdown text stays
+raw; thinking and tool calls are `<katcpt:reasoning>` and
+`<katcpt:tool-call>` blocks with nested `<katcpt:args>` and
+`<katcpt:result>`. JSON blocks are pretty-printed and must parse back; a
+structural tag is only recognized at the start of a line outside a fenced code
+block, and a literal one is escaped with a leading backslash. Parts that have
+no text form keep their place as `<katcpt:preserved index="…" />`.
+`src/app/message-source.ts` owns the serialization, parsing and validation;
+the edit composer keeps the upstream textarea but bypasses its send path,
+because that path can only carry a single text part.
+
 ## Model capabilities
 
 The catalog's `toolCall`, `attachment` and input modalities decide what a run
@@ -179,12 +194,14 @@ each source's real favicon from Yandex with an initial fallback;
 run falls back to the model's default; `UserActionBar` offers Copy next to
 Edit so a sent message can be copied without reopening the composer;
 `AssistantActionBar` offers Edit too, so a reply can be corrected in place
-while keeping its reasoning and tool parts; and `EditComposer` adds Save,
-which commits the edit with `startRun: false`, then re-appends the old reply
-and everything after it onto the new branch so the next send continues from
-the edited history without asking for a reply. An assistant edit has no reply
-to regenerate, so its composer offers Cancel and Save only. Re-apply them
-after a registry upgrade.
+while keeping its reasoning and tool parts; and `EditComposer` edits the whole
+message source instead of just its text. The composer textarea carries
+markdown plus `<katcpt:…>` blocks for thinking and tool calls, and Save or
+Update parse it back before appending. Save forks and re-appends the old reply
+and everything after it with `startRun: false`; Update, which only user
+messages get, starts a run. An assistant edit has no reply to regenerate, so
+its composer offers Cancel and Save only. Re-apply them after a registry
+upgrade.
 A newly adopted element with visible copy joins this list; everything else
 stays byte-identical.
 

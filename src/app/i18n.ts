@@ -91,6 +91,23 @@ const en = {
   "action.cancel": "Cancel",
   "action.save": "Save",
   "action.saveHint": "Save without resending",
+  "action.update": "Update",
+  "editor.hint": "Enter adds a line; Ctrl/Cmd+Enter submits.",
+  "editor.error.invalidJson":
+    "Line {{line}}: tool arguments or results must be valid JSON.",
+  "editor.error.unclosedTag": "Line {{line}}: <katcpt:{{tag}}> is not closed.",
+  "editor.error.unexpectedTag": "Line {{line}}: unexpected <katcpt:{{tag}}>.",
+  "editor.error.unexpectedText":
+    "Line {{line}}: only <katcpt:args> and <katcpt:result> belong inside a tool call.",
+  "editor.error.missingName": "Line {{line}}: a tool call needs a name.",
+  "editor.error.badFormat": "Line {{line}}: format must be json or text.",
+  "editor.error.badAttribute":
+    "Line {{line}}: the tag's attributes are malformed.",
+  "editor.error.missingPreserved":
+    "Line {{line}}: the preserved part was not found.",
+  "editor.error.wrongRole":
+    "Line {{line}}: only model replies can contain thinking or tool calls.",
+  "editor.error.generic": "Line {{line}}: the message source is not valid.",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",
   "diagram.zoomIn": "Zoom in",

@@ -4,6 +4,11 @@ import { useTranslation } from "react-i18next";
 
 import { EmojiText } from "@/app/emoji-text";
 import {
+  parseMessageSource,
+  serializeMessageSource,
+  type MessageSourceError,
+} from "@/app/message-source";
+import {
   ComposerAddAttachment,
   ComposerAttachments,
   UserMessageAttachments,
@@ -35,6 +40,7 @@ import {
   ActionBarPrimitive,
   AuiIf,
   type AssistantState,
+  type CreateAppendMessage,
   BranchPickerPrimitive,
   ComposerPrimitive,
   ErrorPrimitive,
@@ -859,41 +865,8 @@ const UserActionBar: FC = () => {
   );
 };
 
-const EditComposer: FC = () => {
-  const role = useAuiState((s) => s.message.role);
-  const isUser = role === "user";
-
-  return (
-    <MessagePrimitive.Root
-      data-slot="aui_edit-composer-wrapper"
-      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
-    >
-      <ComposerPrimitive.Root
-        className={cn(
-          "aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]",
-          isUser ? "ms-auto" : "me-auto",
-        )}
-      >
-        <ComposerPrimitive.Input
-          className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
-          autoFocus
-        />
-        <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
-          <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 px-3" />}>Cancel
-                              </ComposerPrimitive.Cancel>
-          <SaveEdit />
-          {isUser && (
-            <ComposerPrimitive.Send render={<Button size="sm" className="h-8 px-3" />}>Update
-                              </ComposerPrimitive.Send>
-          )}
-        </div>
-      </ComposerPrimitive.Root>
-    </MessagePrimitive.Root>
-  );
-};
-
 /** Resolves once the active branch's tail changes. The runtime's append API is
- * fire-and-forget, so this is how Save knows the next copy can follow. */
+ * fire-and-forget, so this is how an edit knows the next copy can follow. */
 const waitForHeadChange = (
   aui: ReturnType<typeof useAui>,
   previous: string | undefined,
@@ -909,55 +882,192 @@ const waitForHeadChange = (
     check();
   });
 
-/** Commits the edit without asking for a reply: the thread moves onto the
- * edited message, then the old reply and everything after it are copied onto
- * the new branch so the next send continues from the edited history. */
-const SaveEdit: FC = () => {
+/** Copies the messages after an edited one onto the new branch, in order. */
+const copyTail = async (
+  aui: ReturnType<typeof useAui>,
+  tail: readonly ThreadMessage[],
+) => {
+  for (const message of tail) {
+    const head = aui.thread.getState().messages.at(-1)?.id;
+    const landed = waitForHeadChange(aui, head);
+    aui.thread.append({
+      role: message.role,
+      content: message.content,
+      attachments: message.attachments,
+      metadata: message.metadata,
+      createdAt: message.createdAt,
+      startRun: false,
+    });
+    await landed;
+  }
+};
+
+const EditComposer: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
+  const message = useAuiState((s) => s.message);
   const canSend = useAuiState((s) => s.composer.canSend);
-  const messageId = useAuiState((s) => s.message.id);
+  const [error, setError] = useState<MessageSourceError | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const initializedFor = useRef<string | null>(null);
+  const isUser = message.role === "user";
 
-  /** Copy the messages that followed the original onto the new branch. */
-  const copyTail = async (tail: readonly ThreadMessage[]) => {
-    for (const message of tail) {
-      const head = aui.thread.getState().messages.at(-1)?.id;
-      const landed = waitForHeadChange(aui, head);
-      aui.thread.append({
-        role: message.role,
-        content: message.content,
-        attachments: message.attachments,
-        metadata: message.metadata,
-        createdAt: message.createdAt,
-        startRun: false,
-      });
-      await landed;
+  // The stock edit composer starts from the text parts only. Replace that
+  // with the whole message source once, then leave the buffer to the user.
+  useLayoutEffect(() => {
+    if (initializedFor.current === message.id) return;
+    initializedFor.current = message.id;
+    aui.composer.setText(serializeMessageSource(message));
+  }, [aui, message]);
+
+  const describeError = (error: MessageSourceError) => {
+    switch (error.code) {
+      case "invalid-json":
+        return t("editor.error.invalidJson", { line: error.line });
+      case "unclosed-tag":
+        return t("editor.error.unclosedTag", {
+          line: error.line,
+          tag: error.tag,
+        });
+      case "unexpected-tag":
+        return t("editor.error.unexpectedTag", {
+          line: error.line,
+          tag: error.tag,
+        });
+      case "unexpected-text":
+        return t("editor.error.unexpectedText", { line: error.line });
+      case "missing-name":
+        return t("editor.error.missingName", { line: error.line });
+      case "bad-format":
+        return t("editor.error.badFormat", { line: error.line });
+      case "bad-attribute":
+        return t("editor.error.badAttribute", { line: error.line });
+      case "missing-preserved":
+        return t("editor.error.missingPreserved", { line: error.line });
+      case "wrong-role":
+        return t("editor.error.wrongRole", { line: error.line });
+      default:
+        return t("editor.error.generic", { line: error.line });
     }
   };
 
-  const save = () => {
-    if (!canSend) return;
+  /** Put the caret on the reported line; the textarea scrolls it into view. */
+  const revealLine = (line: number) => {
+    const textarea = inputRef.current;
+    if (!textarea) return;
+    const lines = textarea.value.split("\n");
+    const index = Math.min(
+      Math.max(line - 1, 0),
+      Math.max(lines.length - 1, 0),
+    );
+    let start = 0;
+    for (let i = 0; i < index; i++) start += lines[i].length + 1;
+    textarea.focus();
+    textarea.setSelectionRange(start, start + (lines[index]?.length ?? 0));
+  };
+
+  const submit = (startRun: boolean) => {
+    if (!aui.composer.getState().canSend) return;
+    const source = aui.composer.getState().text;
+    const parsed = parseMessageSource(source, message);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      if (import.meta.env.DEV) console.error("[message-source]", parsed.error);
+      requestAnimationFrame(() => revealLine(parsed.error.line));
+      return;
+    }
+    setError(null);
+
     const messages = aui.thread.getState().messages;
-    const index = messages.findIndex((message) => message.id === messageId);
-    const tail = index === -1 ? [] : messages.slice(index + 1);
-    const fork = waitForHeadChange(aui, messages.at(-1)?.id);
-    aui.composer.send({ startRun: false });
-    void fork.then(() => copyTail(tail));
+    const at = messages.findIndex((item) => item.id === message.id);
+    const tail = startRun || at === -1 ? [] : messages.slice(at + 1);
+    const previousHead = messages.at(-1)?.id;
+
+    const landed = startRun ? null : waitForHeadChange(aui, previousHead);
+    aui.composer.cancel();
+    aui.thread.append({
+      parentId: message.parentId,
+      role: message.role,
+      content: parsed.content,
+      attachments: message.attachments,
+      metadata: {
+        custom: message.metadata.custom,
+        ...(message.metadata.modality
+          ? { modality: message.metadata.modality }
+          : {}),
+      },
+      startRun,
+    } as CreateAppendMessage);
+
+    if (!landed) return;
+    void landed.then(() => copyTail(aui, tail));
   };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="h-8 px-3"
-      disabled={!canSend}
-      aria-label={t("action.saveHint")}
-      title={t("action.saveHint")}
-      onClick={save}
+    <MessagePrimitive.Root
+      data-slot="aui_edit-composer-wrapper"
+      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
-      {t("action.save")}
-    </Button>
+      <ComposerPrimitive.Root
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(isUser);
+        }}
+        className={cn(
+          "aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]",
+          isUser ? "ms-auto" : "me-auto",
+        )}
+      >
+        <ComposerPrimitive.Input
+          ref={inputRef}
+          submitMode="ctrlEnter"
+          autoFocus
+          onChange={() => {
+            if (error) setError(null);
+          }}
+          className="aui-edit-composer-input text-foreground min-h-14 max-h-[72vh] w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 text-base outline-none"
+        />
+        {error ? (
+          <p
+            role="alert"
+            className="text-destructive mx-2.5 mb-1 flex items-start gap-1.5 text-xs"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+            <span>{describeError(error)}</span>
+          </p>
+        ) : (
+          <p className="text-muted-foreground mx-2.5 mb-1 text-xs">
+            {t("editor.hint")}
+          </p>
+        )}
+        <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
+          <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 px-3" />}>{t("action.cancel")}
+                              </ComposerPrimitive.Cancel>
+          <Button
+            type="button"
+            variant={isUser ? "outline" : "default"}
+            size="sm"
+            className="h-8 px-3"
+            disabled={!canSend}
+            title={t("action.saveHint")}
+            onClick={() => submit(false)}
+          >
+            {t("action.save")}
+          </Button>
+          {isUser && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 px-3"
+              disabled={!canSend}
+              onClick={() => submit(true)}
+            >
+              {t("action.update")}
+            </Button>
+          )}
+        </div>
+      </ComposerPrimitive.Root>
+    </MessagePrimitive.Root>
   );
 };
 
