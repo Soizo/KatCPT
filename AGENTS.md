@@ -32,3 +32,18 @@ wrappers, or `src/app/overrides.css`; do not restyle registry copies by hand.
 All visible copy lives in `src/app/i18n.ts`; the copy-bearing registry
 elements we render are maintained i18n copies (list in CONTRIBUTING.md),
 everything else stays byte-identical to upstream.
+
+## Don't make it hard for yourself
+
+Hard to automate, easy for the person is the person's job. Hover states,
+window chrome, drag and drop, native dialogs and anything that needs a real
+pointer or a human eye: ask for a screenshot or a yes/no instead of building
+GUI automation around it.
+
+Prefer mature open-source projects and the infrastructure already at hand
+over a custom implementation: a small well-maintained dependency, an existing
+service, or a tool that already runs on the machine beats code we would own
+and debug. Hand-rolled is the last resort, not the first instinct.
+
+Simple, mechanical work — especially command-line work — is the agent's own;
+do that directly rather than asking.
