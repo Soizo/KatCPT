@@ -40,14 +40,15 @@ preferences window is separate: its nav is its own component mirroring the
 registry grouped-sidebar (shadcn sidebar-01, the create-page sidebar)
 verbatim — plain group labels, stock menu buttons, rail — and its detail
 pane follows one hierarchy: sidebar group → page → section → control. The
-page title stays in the shared header; each section is a lowercase mono
-micro-label over one bordered card of rows. Control rows keep the label in
-a fixed left column and the control on one line, so a page stays close to
-one screen; only multi-line editors grow, and a list that can run long
-scrolls inside its card. Official shadcn Luma parts (`Item`, `Switch`,
-`Tabs`) compose the page. The view opens in its own window — one page, no
-routes. Dialogs appear only as destructive confirmations. KatCPT is
-Tauri-only: no browser target, no browser fallback.
+page title stays in the shared header. Form sections are `FieldSet` with a
+`FieldLegend` over `Field` rows; content lists are `ItemGroup`/`Item`.
+Settings pages use horizontal `Field` rows, `Select` for enumerated
+choices, and `InputGroup` when a button sits inside an input. Rows stay
+close to one line, so a page stays close to one screen; only multi-line
+editors grow, and a list that can run long scrolls inside its group. The
+view opens in its own window — one page, no routes. Dialogs appear only as
+destructive confirmations. KatCPT is Tauri-only: no browser target, no
+browser fallback.
 
 ## Vanilla controls
 
@@ -72,13 +73,12 @@ Exact pixel values live in the code and config, not in this file.
 
 ## Copy
 
-A title plus its control is usually the whole row. Hints and description
-lines are the exception: keep them only for state or facts the title and
-control cannot carry — error lines, whether a key is stored, identifiers,
-endpoints. Examples belong in placeholders; prose that restates the title
-or explains the obvious is cut. Control labels and actions use Title Case
-(`System Prompt`, `Add Provider`); section micro-labels stay lowercase;
-sentences and placeholders keep sentence case. The domain
+A title plus its control is the whole row. Settings rows never add a
+second description line; only error lines may sit below a row. Examples
+belong in placeholders; prose that restates the title or explains the
+obvious is cut. Sidebar group labels stay lowercase mono; page titles,
+section legends, control labels and actions use Title Case (`System Prompt`,
+`Add Provider`); sentences and placeholders keep sentence case. The domain
 vocabulary is session (a conversation) and preferences (the settings view);
 "thread" survives only at the assistant-ui boundary — library APIs, registry
 component names and their data-slots. Fixed product names, keys and paths

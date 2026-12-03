@@ -37,7 +37,6 @@ src/
     agent-section.tsx    Preferences → This Agent / All Agents: persona, catalog
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
-    settings-section.tsx preferences section, card and row primitives
     preferences-page.tsx    preferences view, opens as its own window
     preferences-sidebar.tsx  preferences nav: registry grouped-sidebar copy
     overrides.css project looks, layered over the registry css

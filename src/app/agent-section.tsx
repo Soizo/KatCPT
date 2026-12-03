@@ -1,6 +1,6 @@
 /** Preferences → This Agent and All Agents. This Agent is the active agent's
  * settings, picked from a selector at the top; All Agents is the separate
- * catalog page. Rows stay compact and grouped so neither page grows tall. */
+ * catalog page. Form rows use Field; the catalog is an ItemGroup list. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,13 +40,29 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Field,
+  FieldContent,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Item,
   ItemActions,
   ItemContent,
+  ItemGroup,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -67,7 +83,6 @@ import {
   type Agent,
 } from "./user-data";
 import { EmojiText } from "./emoji-text";
-import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section";
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -147,10 +162,16 @@ export function ThisAgentSection() {
   };
 
   return (
-    <div className="flex flex-col gap-3" data-slot="aui_this-agent-section">
-      <SettingsSection title={t("preferences.section.agent")}>
-        <SettingsCard>
-          <SettingsRow label={t("agent.current")}>
+    <div className="flex flex-col gap-4" data-slot="aui_this-agent-section">
+      <FieldSet className="gap-3">
+        <FieldLegend className="mb-0">
+          {t("preferences.section.agent")}
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldTitle>{t("agent.current")}</FieldTitle>
+            </FieldContent>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -158,6 +179,7 @@ export function ThisAgentSection() {
                     variant="ghost"
                     size="sm"
                     className="max-w-64"
+                    aria-label={t("agent.current")}
                     data-slot="aui_agent-current-trigger"
                   />
                 }
@@ -184,19 +206,23 @@ export function ThisAgentSection() {
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-          </SettingsRow>
-          <SettingsRow label={t("agent.name")}>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
             <Input
+              id="aui-agent-name"
               value={current.name}
               onChange={(e) =>
                 updateAgent(current.id, { name: e.target.value })
               }
-              className="h-8 w-full max-w-sm"
+              className="w-full max-w-sm"
               data-slot="aui_agent-name"
             />
-          </SettingsRow>
-          <SettingsRow label={t("agent.id")}>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>
             <Input
+              id="aui-agent-id"
               value={idDraft}
               onChange={(e) => setIdDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -204,18 +230,14 @@ export function ThisAgentSection() {
                 if (e.key === "Escape") setIdDraft(current.id);
               }}
               onBlur={() => void commitId()}
-              className={cn(mono, "h-8 w-full max-w-sm text-xs")}
-              aria-label={t("agent.id")}
+              className={cn(mono, "w-full max-w-sm text-xs")}
               data-slot="aui_agent-id"
             />
-          </SettingsRow>
-        </SettingsCard>
-        {error && <p className="text-destructive text-xs">{error}</p>}
-      </SettingsSection>
-
-      <SettingsSection title={t("preferences.section.model")}>
-        <SettingsCard>
-          <SettingsRow label={t("agent.defaultModel")}>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
+            </FieldContent>
             <ModelPicker
               groups={groups}
               value={current.defaultModel?.value}
@@ -242,67 +264,74 @@ export function ThisAgentSection() {
                 })
               }
             />
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+          </Field>
+          {error && <p className="text-destructive text-sm">{error}</p>}
+        </FieldGroup>
+      </FieldSet>
 
-      <SettingsSection title={t("preferences.section.tools")}>
-        <SettingsCard>
-          <SettingsRow label={t("agent.tool.websearch")}>
+      <FieldSet className="gap-3">
+        <FieldLegend className="mb-0">
+          {t("preferences.section.tools")}
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-websearch">
+              {t("agent.tool.websearch")}
+            </FieldLabel>
             <Switch
+              id="aui-agent-websearch"
               checked={tools.websearch}
               onCheckedChange={(value) =>
                 updateAgent(current.id, {
                   tools: { ...tools, websearch: value },
                 })
               }
-              aria-label={t("agent.tool.websearch")}
               data-slot="aui_agent-tool-websearch"
             />
-          </SettingsRow>
-          <SettingsRow label={t("agent.tool.webfetch")}>
+          </Field>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-webfetch">
+              {t("agent.tool.webfetch")}
+            </FieldLabel>
             <Switch
+              id="aui-agent-webfetch"
               checked={tools.fetch}
               onCheckedChange={(value) =>
                 updateAgent(current.id, {
                   tools: { ...tools, fetch: value },
                 })
               }
-              aria-label={t("agent.tool.webfetch")}
               data-slot="aui_agent-tool-fetch"
             />
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+          </Field>
+        </FieldGroup>
+      </FieldSet>
 
-      <SettingsSection title={t("preferences.section.persona")}>
-        <SettingsCard>
-          <Item
-            variant="default"
-            size="sm"
-            className="items-start py-2.5"
-            data-slot="aui_agent-prompt-row"
-          >
-            <ItemContent>
-              <ItemTitle>{t("agent.prompt")}</ItemTitle>
-              <Textarea
-                value={current.systemPrompt ?? ""}
-                onChange={(e) =>
-                  updateAgent(current.id, {
-                    systemPrompt: e.target.value || undefined,
-                  })
-                }
-                placeholder={t("agent.promptPlaceholder")}
-                className={cn(
-                  mono,
-                  "mt-2 field-sizing-fixed max-h-48 min-h-28 resize-y text-xs",
-                )}
-                data-slot="aui_agent-prompt"
-              />
-            </ItemContent>
-          </Item>
-        </SettingsCard>
-      </SettingsSection>
+      <FieldSet className="gap-3">
+        <FieldLegend className="mb-0">
+          {t("preferences.section.persona")}
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field>
+            <Textarea
+              id="aui-agent-prompt"
+              aria-label={t("agent.prompt")}
+              value={current.systemPrompt ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPrompt: e.target.value || undefined,
+                })
+              }
+              placeholder={t("agent.promptPlaceholder")}
+              className={cn(
+                mono,
+                "field-sizing-fixed max-h-48 min-h-28 resize-y text-xs",
+              )}
+              data-slot="aui_agent-prompt"
+            />
+          </Field>
+        </FieldGroup>
+      </FieldSet>
     </div>
   );
 }
@@ -332,11 +361,11 @@ function SortableAgentRow({
     <Item
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      variant="default"
+      variant="outline"
       size="sm"
       data-active={current || undefined}
       className={cn(
-        "min-h-[48px] py-2 data-active:bg-sidebar-accent/60",
+        "data-active:bg-sidebar-accent/60",
         isDragging && "opacity-50",
       )}
       data-slot="aui_agent-item"
@@ -454,76 +483,78 @@ export function AllAgentsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-3" data-slot="aui_all-agents-section">
-      <SettingsSection
-        title={t("preferences.section.agents")}
-        action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => setAdding((open) => !open)}
-            data-slot="aui_agent-add"
-          >
-            {t("agent.add")}
-          </Button>
-        }
-      >
-        {adding && (
-          <div className="flex gap-2">
-            <Input
+    <div className="flex flex-col gap-4" data-slot="aui_all-agents-section">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-medium">
+          {t("preferences.section.agents")}
+        </h2>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => setAdding((open) => !open)}
+          data-slot="aui_agent-add"
+        >
+          {t("agent.add")}
+        </Button>
+      </div>
+      {adding && (
+        <div className="flex items-center gap-2">
+          <InputGroup className="max-w-sm">
+            <InputGroupInput
               autoFocus
               value={newName}
+              aria-label={t("agent.addPlaceholder")}
               placeholder={t("agent.addPlaceholder")}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") add();
               }}
-              className="h-8"
               data-slot="aui_agent-add-name"
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={add}
-              disabled={!newName.trim()}
-            >
-              {t("action.add")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setAdding(false);
-                setNewName("");
-              }}
-            >
-              {t("action.cancel")}
-            </Button>
-          </div>
-        )}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={onDragEnd}
-        >
-          <SortableContext
-            items={agents.map((a) => a.id)}
-            strategy={verticalListSortingStrategy}
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="sm"
+                onClick={add}
+                disabled={!newName.trim()}
+              >
+                {t("action.add")}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setAdding(false);
+              setNewName("");
+            }}
           >
-            <SettingsCard>
-              {agents.map((agent) => (
-                <SortableAgentRow
-                  key={agent.id}
-                  agent={agent}
-                  current={agent.id === activeAgentId}
-                  lastOne={agents.length <= 1}
-                  onRemove={(a) => void askRemove(a)}
-                />
-              ))}
-            </SettingsCard>
-          </SortableContext>
-        </DndContext>
-      </SettingsSection>
+            {t("action.cancel")}
+          </Button>
+        </div>
+      )}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext
+          items={agents.map((a) => a.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          <ItemGroup>
+            {agents.map((agent) => (
+              <SortableAgentRow
+                key={agent.id}
+                agent={agent}
+                current={agent.id === activeAgentId}
+                lastOne={agents.length <= 1}
+                onRemove={(a) => void askRemove(a)}
+              />
+            ))}
+          </ItemGroup>
+        </SortableContext>
+      </DndContext>
       <AlertDialog
         open={removing !== null}
         onOpenChange={(open) => {

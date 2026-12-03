@@ -1,7 +1,6 @@
-/** Preferences → Models: configured providers as rows, an add-provider
- * flow searching the catalog, and a per-provider editor. Keys are
- * write-only here — the field shows whether one is stored, never its value.
- * Sections keep each view to one screen; the model list scrolls in its card. */
+/** Preferences → Models: configured providers as Item rows, an add-provider
+ * flow searching the catalog, and a per-provider editor. Form rows use
+ * Field; keys are write-only and ride an InputGroup beside their actions. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,8 +16,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   Command,
   CommandEmpty,
@@ -28,17 +25,32 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
+  ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -64,7 +76,6 @@ import {
   type Provider,
   type ProviderFormat,
 } from "./user-data";
-import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section";
 
 /** Fixed product names stay literal, per the copy rule. */
 const FORMAT_NAMES: Record<ProviderFormat, string> = {
@@ -76,6 +87,8 @@ const FORMAT_NAMES: Record<ProviderFormat, string> = {
   bedrock: "Amazon Bedrock",
   demo: "Demo",
 };
+
+const FORMATS = PROVIDER_FORMATS.filter((format) => format !== "demo");
 
 export function ModelsSection() {
   const { t } = useTranslation();
@@ -155,10 +168,12 @@ export function ModelsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-3" data-slot="aui_models-section">
-      <SettingsSection
-        title={t("preferences.section.providers")}
-        action={
+    <div className="flex flex-col gap-4" data-slot="aui_models-section">
+      <section className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-medium">
+            {t("preferences.section.providers")}
+          </h2>
           <Button
             variant="ghost"
             size="xs"
@@ -167,12 +182,14 @@ export function ModelsSection() {
           >
             {t("models.add")}
           </Button>
-        }
-      >
+        </div>
         {adding && (
           <div className="flex flex-col gap-2" data-slot="aui_models-add-panel">
             <Command className="rounded-2xl border">
-              <CommandInput placeholder={t("models.searchProviders")} />
+              <CommandInput
+                aria-label={t("models.searchProviders")}
+                placeholder={t("models.searchProviders")}
+              />
               <CommandList className="max-h-56">
                 <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
                 <CommandGroup>
@@ -208,27 +225,23 @@ export function ModelsSection() {
               >
                 {t("action.close")}
               </Button>
-              {error && <p className="text-destructive text-xs">{error}</p>}
+              {error && <p className="text-destructive text-sm">{error}</p>}
             </div>
           </div>
         )}
         {providers.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
         ) : (
-          <SettingsCard>
+          <ItemGroup>
             {providers.map((provider) => (
               <Item
                 key={provider.id}
-                variant="default"
+                variant="outline"
                 size="sm"
-                className="min-h-[56px] py-2"
                 data-slot="aui_models-provider"
               >
                 <ItemContent>
                   <ItemTitle>{provider.name}</ItemTitle>
-                  <ItemDescription className={cn(mono, "text-xs")}>
-                    {provider.baseUrl ?? FORMAT_NAMES[provider.format]}
-                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Switch
@@ -260,9 +273,9 @@ export function ModelsSection() {
                 </ItemActions>
               </Item>
             ))}
-          </SettingsCard>
+          </ItemGroup>
         )}
-      </SettingsSection>
+      </section>
       <AlertDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -388,7 +401,7 @@ function ProviderEditor({
   const canFetch = provider.format !== "azure" && provider.format !== "bedrock";
 
   return (
-    <div className="flex flex-col gap-3" data-slot="aui_models-editor">
+    <div className="flex flex-col gap-4" data-slot="aui_models-editor">
       <div className="flex items-center gap-2">
         <Button
           variant="ghost"
@@ -401,63 +414,67 @@ function ProviderEditor({
         </Button>
         <span className="text-sm font-medium">{provider.name}</span>
       </div>
-      {error && <p className="text-destructive text-xs">{error}</p>}
+      {error && <p className="text-destructive text-sm">{error}</p>}
 
-      <SettingsSection title={t("preferences.section.connection")}>
-        <SettingsCard>
-          <SettingsRow label={t("models.name")}>
+      <FieldSet className="gap-3">
+        <FieldLegend className="mb-0">
+          {t("preferences.section.connection")}
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-models-name">
+              {t("models.name")}
+            </FieldLabel>
             <Input
+              id="aui-models-name"
               value={provider.name}
               onChange={(e) => update({ name: e.target.value })}
-              className="h-8 w-full max-w-sm"
+              className="w-full max-w-sm"
               data-slot="aui_models-name"
             />
-          </SettingsRow>
-          <SettingsRow label={t("models.enabled")}>
+          </Field>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-models-enabled">
+              {t("models.enabled")}
+            </FieldLabel>
             <Switch
+              id="aui-models-enabled"
               checked={provider.enabled}
               onCheckedChange={(value) => update({ enabled: value })}
-              aria-label={t("models.enabled")}
             />
-          </SettingsRow>
-          <SettingsRow label={t("models.format")}>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-slot="aui_models-format-trigger"
-                  />
-                }
-              >
-                {FORMAT_NAMES[provider.format]}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuRadioGroup
-                  value={provider.format}
-                  onValueChange={(value) =>
-                    update({ format: value as ProviderFormat })
-                  }
-                >
-                  {/* Demo is not a dialect a user provider can pick. */}
-                  {PROVIDER_FORMATS.filter((format) => format !== "demo").map(
-                    (format) => (
-                      <DropdownMenuRadioItem
-                        key={format}
-                        value={format}
-                        closeOnClick
-                      >
-                        {FORMAT_NAMES[format]}
-                      </DropdownMenuRadioItem>
-                    ),
-                  )}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SettingsRow>
-          <SettingsRow label={t("models.baseUrl")}>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-models-format">
+              {t("models.format")}
+            </FieldLabel>
+            <Select
+              value={provider.format}
+              onValueChange={(value) =>
+                update({ format: value as ProviderFormat })
+              }
+              items={FORMATS.map((format) => ({
+                value: format,
+                label: FORMAT_NAMES[format],
+              }))}
+            >
+              <SelectTrigger id="aui-models-format" className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {FORMATS.map((format) => (
+                  <SelectItem key={format} value={format}>
+                    {FORMAT_NAMES[format]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-models-base-url">
+              {t("models.baseUrl")}
+            </FieldLabel>
             <Input
+              id="aui-models-base-url"
               value={provider.baseUrl ?? ""}
               placeholder={known?.baseUrl}
               onChange={(e) =>
@@ -467,56 +484,59 @@ function ProviderEditor({
                     : { baseUrl: undefined },
                 )
               }
-              className="h-8 min-w-0 flex-1"
+              className="w-full max-w-md"
               data-slot="aui_models-base-url"
             />
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+          </Field>
+        </FieldGroup>
+      </FieldSet>
 
-      <SettingsSection title={t("preferences.section.credentials")}>
-        <SettingsCard>
-          <SettingsRow
-            label={t("models.key")}
-            description={
-              hasKey ? t("models.keyStored") : t("models.keyMissing")
-            }
-          >
-            <Input
-              type="password"
-              value={keyInput}
-              placeholder={t("models.keyPlaceholder")}
-              onChange={(e) => setKeyInput(e.target.value)}
-              className="h-8 min-w-0 flex-1"
-              data-slot="aui_models-key"
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void saveKey()}
-              disabled={!keyInput.trim()}
-              data-slot="aui_models-save-key"
-            >
-              {t("models.saveKey")}
-            </Button>
-            {hasKey && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void removeKey()}
-                data-slot="aui_models-remove-key"
-              >
-                {t("models.removeKey")}
-              </Button>
-            )}
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+      <FieldSet className="gap-3">
+        <FieldLegend className="mb-0">
+          {t("preferences.section.credentials")}
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-models-key">{t("models.key")}</FieldLabel>
+            <InputGroup className="w-full max-w-md">
+              <InputGroupInput
+                id="aui-models-key"
+                type="password"
+                value={keyInput}
+                placeholder={t("models.keyPlaceholder")}
+                onChange={(e) => setKeyInput(e.target.value)}
+                data-slot="aui_models-key"
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="sm"
+                  onClick={() => void saveKey()}
+                  disabled={!keyInput.trim()}
+                  data-slot="aui_models-save-key"
+                >
+                  {t("models.saveKey")}
+                </InputGroupButton>
+                {hasKey && (
+                  <InputGroupButton
+                    size="sm"
+                    onClick={() => void removeKey()}
+                    data-slot="aui_models-remove-key"
+                  >
+                    {t("models.removeKey")}
+                  </InputGroupButton>
+                )}
+              </InputGroupAddon>
+            </InputGroup>
+          </Field>
+        </FieldGroup>
+      </FieldSet>
 
-      <SettingsSection
-        title={t("preferences.section.models")}
-        action={
-          canFetch ? (
+      <section className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-medium">
+            {t("preferences.section.models")}
+          </h2>
+          {canFetch && (
             <Button
               variant="ghost"
               size="xs"
@@ -526,41 +546,41 @@ function ProviderEditor({
             >
               {t("models.fetch")}
             </Button>
-          ) : null
-        }
-      >
-        <div className="flex gap-2">
-          <Input
+          )}
+        </div>
+        <InputGroup className="max-w-sm">
+          <InputGroupInput
             value={modelInput}
+            aria-label={t("models.addModel")}
             placeholder={t("models.addModel")}
             onChange={(e) => setModelInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") addModel();
             }}
-            className={cn(mono, "h-8 text-xs")}
+            className={cn(mono, "text-xs")}
             data-slot="aui_models-add-model"
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={addModel}
-            disabled={!modelInput.trim()}
-          >
-            {t("models.addModelButton")}
-          </Button>
-        </div>
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="sm"
+              onClick={addModel}
+              disabled={!modelInput.trim()}
+            >
+              {t("models.addModelButton")}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
         {provider.models.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-sm">
             {t("models.emptyModels")}
           </p>
         ) : (
-          <SettingsCard className="max-h-48 overflow-y-auto">
+          <ItemGroup className="max-h-48 gap-2 overflow-y-auto">
             {provider.models.map((model) => (
               <Item
                 key={model.id}
-                variant="default"
+                variant="outline"
                 size="sm"
-                className="min-h-[48px] py-2"
                 data-slot="aui_models-model"
               >
                 <ItemContent>
@@ -601,9 +621,9 @@ function ProviderEditor({
                 </ItemActions>
               </Item>
             ))}
-          </SettingsCard>
+          </ItemGroup>
         )}
-      </SettingsSection>
+      </section>
     </div>
   );
 }

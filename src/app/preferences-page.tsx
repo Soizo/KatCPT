@@ -3,27 +3,36 @@ import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Field,
+  FieldContent,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/components/ui/field";
 import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
+  ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEV_BUILD } from "./defaults";
@@ -32,7 +41,6 @@ import { AllAgentsSection, ThisAgentSection } from "./agent-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
-import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
   exportUserData,
@@ -48,7 +56,7 @@ import {
 const sectionKey = (id: SectionId) =>
   NAV.flatMap((group) => group.items).find((item) => item.id === id)!.labelKey;
 
-/** Standalone preferences view: sidebar nav left, compact sections right. */
+/** Standalone preferences view: sidebar nav left, sections right. */
 export function PreferencesPage({
   prefs,
   onPrefsChange,
@@ -106,100 +114,96 @@ export function PreferencesPage({
           <SidebarTrigger className="text-muted-foreground shrink-0" />
           <h1
             data-slot="aui_preferences-page-title"
-            className="min-w-0 truncate text-sm font-semibold"
+            className="min-w-0 truncate text-lg font-semibold"
           >
             {t(sectionKey(section))}
           </h1>
         </header>
         <div
           data-slot="aui_preferences-body"
-          className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-6 pt-3 pb-4"
+          className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 pt-4 pb-6"
         >
           {section === "general" && (
-            <>
-              <SettingsSection title={t("preferences.section.appearance")}>
-                <SettingsCard>
-                  <SettingsRow label={t("preferences.theme")}>
-                    <Tabs
-                      value={prefs.theme}
-                      onValueChange={(value) =>
-                        onPrefsChange({
-                          ...prefs,
-                          theme: value as Prefs["theme"],
-                        })
-                      }
-                      data-slot="aui_preferences-theme"
+            <FieldSet className="gap-3">
+              <FieldLegend className="mb-0">
+                {t("preferences.section.interface")}
+              </FieldLegend>
+              <FieldGroup className="gap-3">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>{t("preferences.theme")}</FieldTitle>
+                  </FieldContent>
+                  <Tabs
+                    value={prefs.theme}
+                    aria-label={t("preferences.theme")}
+                    onValueChange={(value) =>
+                      onPrefsChange({
+                        ...prefs,
+                        theme: value as Prefs["theme"],
+                      })
+                    }
+                    data-slot="aui_preferences-theme"
+                  >
+                    <TabsList>
+                      <TabsTrigger value="system">
+                        {t("preferences.theme.system")}
+                      </TabsTrigger>
+                      <TabsTrigger value="light">
+                        {t("preferences.theme.light")}
+                      </TabsTrigger>
+                      <TabsTrigger value="dark">
+                        {t("preferences.theme.dark")}
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </Field>
+                <Field orientation="horizontal" className="justify-between">
+                  <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
+                    {t("preferences.startCollapsed")}
+                  </FieldLabel>
+                  <Switch
+                    id="aui-preferences-sidebar-collapsed"
+                    checked={prefs.sidebarCollapsed}
+                    onCheckedChange={(value) =>
+                      onPrefsChange({ ...prefs, sidebarCollapsed: value })
+                    }
+                    data-slot="aui_preferences-switch"
+                  />
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="aui-preferences-language">
+                    {t("preferences.language")}
+                  </FieldLabel>
+                  <Select
+                    value={prefs.language}
+                    onValueChange={(value) =>
+                      onPrefsChange({
+                        ...prefs,
+                        language: value as Prefs["language"],
+                      })
+                    }
+                    items={LOCALES.map((locale) => ({
+                      value: locale.id,
+                      label: locale.name,
+                    }))}
+                  >
+                    <SelectTrigger
+                      id="aui-preferences-language"
+                      className="w-44"
                     >
-                      <TabsList>
-                        <TabsTrigger value="system">
-                          {t("preferences.theme.system")}
-                        </TabsTrigger>
-                        <TabsTrigger value="light">
-                          {t("preferences.theme.light")}
-                        </TabsTrigger>
-                        <TabsTrigger value="dark">
-                          {t("preferences.theme.dark")}
-                        </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title={t("preferences.section.sidebar")}>
-                <SettingsCard>
-                  <SettingsRow label={t("preferences.startCollapsed")}>
-                    <Switch
-                      checked={prefs.sidebarCollapsed}
-                      onCheckedChange={(value) =>
-                        onPrefsChange({ ...prefs, sidebarCollapsed: value })
-                      }
-                      aria-label={t("preferences.startCollapsed")}
-                      data-slot="aui_preferences-switch"
-                    />
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title={t("preferences.section.language")}>
-                <SettingsCard>
-                  <SettingsRow label={t("preferences.language")}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            data-slot="aui_preferences-language-trigger"
-                          />
-                        }
-                      >
-                        {LOCALES.find((l) => l.id === prefs.language)?.name}
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuRadioGroup
-                          value={prefs.language}
-                          onValueChange={(value) =>
-                            onPrefsChange({
-                              ...prefs,
-                              language: value as Prefs["language"],
-                            })
-                          }
-                        >
-                          {LOCALES.map((locale) => (
-                            <DropdownMenuRadioItem
-                              key={locale.id}
-                              value={locale.id}
-                              closeOnClick
-                            >
-                              {locale.name}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
-            </>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      {LOCALES.map((locale) => (
+                        <SelectItem key={locale.id} value={locale.id}>
+                          {locale.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
           )}
           {section === "fonts" && (
             <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
@@ -209,24 +213,26 @@ export function PreferencesPage({
           {section === "models" && <ModelsSection />}
           {section === "data" && (
             <>
-              <SettingsSection title={t("preferences.section.location")}>
-                <SettingsCard>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-base font-medium">
+                  {t("preferences.section.location")}
+                </h2>
+                <ItemGroup>
                   <Item
-                    variant="default"
+                    variant="outline"
                     size="sm"
-                    className="min-h-[48px] py-2"
                     data-slot="aui_preferences-data-row"
                   >
-                    <ItemContent>
-                      <ItemTitle>{t("preferences.data.title")}</ItemTitle>
-                      {path && (
-                        <ItemDescription
-                          className={cn(mono, "text-xs break-all")}
-                          data-slot="aui_preferences-data-path"
-                        >
-                          {path}
-                        </ItemDescription>
-                      )}
+                    <ItemContent className="min-w-0">
+                      <ItemTitle
+                        className={cn(
+                          mono,
+                          "w-full truncate text-xs font-normal",
+                        )}
+                        data-slot="aui_preferences-data-path"
+                      >
+                        {path || t("preferences.data.title")}
+                      </ItemTitle>
                     </ItemContent>
                     <ItemActions>
                       <Button
@@ -247,9 +253,9 @@ export function PreferencesPage({
                       </Button>
                     </ItemActions>
                   </Item>
-                </SettingsCard>
+                </ItemGroup>
                 {dataError && (
-                  <p className="text-destructive text-xs">
+                  <p className="text-destructive text-sm">
                     {t(
                       dataError === "invalid"
                         ? "preferences.data.invalid"
@@ -257,52 +263,71 @@ export function PreferencesPage({
                     )}
                   </p>
                 )}
-              </SettingsSection>
-              <SettingsSection title={t("preferences.section.backup")}>
-                <SettingsCard>
-                  <SettingsRow label={t("preferences.data.exportLabel")}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void handleExport()}
-                      data-slot="aui_preferences-export"
-                    >
-                      {t("preferences.data.export")}
-                    </Button>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-base font-medium">
+                  {t("preferences.section.backup")}
+                </h2>
+                <ItemGroup>
+                  <Item variant="outline" size="sm">
+                    <ItemContent>
+                      <ItemTitle>{t("preferences.data.exportLabel")}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleExport()}
+                        data-slot="aui_preferences-export"
+                      >
+                        {t("preferences.data.export")}
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                </ItemGroup>
+              </section>
             </>
           )}
           {section === "about" && (
             <>
-              <SettingsSection title={t("preferences.section.application")}>
-                <SettingsCard>
-                  <SettingsRow label="KatCPT">
-                    <span className={cn(mono, "text-muted-foreground")}>
-                      {t("preferences.demo")}
-                    </span>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-base font-medium">
+                  {t("preferences.section.application")}
+                </h2>
+                <ItemGroup>
+                  <Item variant="outline" size="sm">
+                    <ItemContent>
+                      <ItemTitle>KatCPT</ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <span className={cn(mono, "text-muted-foreground")}>
+                        {t("preferences.demo")}
+                      </span>
+                    </ItemActions>
+                  </Item>
+                </ItemGroup>
+              </section>
               {DEV_BUILD && (
-                <SettingsSection title={t("preferences.section.developer")}>
-                  <SettingsCard>
-                    <SettingsRow
-                      label={t("preferences.devMode")}
-                      description={t("preferences.devModeHint")}
-                    >
+                <FieldSet className="gap-3">
+                  <FieldLegend className="mb-0">
+                    {t("preferences.section.developer")}
+                  </FieldLegend>
+                  <FieldGroup className="gap-3">
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel htmlFor="aui-preferences-dev-mode">
+                        {t("preferences.devMode")}
+                      </FieldLabel>
                       <Switch
+                        id="aui-preferences-dev-mode"
                         checked={prefs.devMode}
                         onCheckedChange={(value) =>
                           onPrefsChange({ ...prefs, devMode: value })
                         }
-                        aria-label={t("preferences.devMode")}
                         data-slot="aui_preferences-dev-mode"
                       />
-                    </SettingsRow>
-                  </SettingsCard>
-                </SettingsSection>
+                    </Field>
+                  </FieldGroup>
+                </FieldSet>
               )}
             </>
           )}
