@@ -76,6 +76,7 @@ textarea {
   color: var(--background);
 }
 
+::marker,
 [data-slot="aui_app-toolbar-title"],
 [data-slot="conversation-map-rail"],
 [data-slot="conversation-map-rail"] *,
@@ -86,10 +87,15 @@ button,
 [data-slot="aui_preferences-section"],
 input,
 textarea,
+legend,
+[data-slot="field"],
 .katex,
+[role="list"],
 [data-slot="web-search"] > [data-slot="collapsible-content"],
 [role="radio"],
-[data-slot="command"] {
+[data-slot="command"],
+img,
+[data-slot="aui_preferences-header"] {
   user-select: none;
   -webkit-user-select: none;
 }
