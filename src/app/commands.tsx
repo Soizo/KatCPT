@@ -33,7 +33,9 @@ type SlashToken = { start: number; end: number; query: string };
 
 export type ComposerCommandController = {
   hasCommand: boolean;
+  compacting: boolean;
   submit: () => void;
+  stop: () => void;
   chip: ReactNode;
   indicator: ReactNode;
   node: ReactNode;
@@ -95,6 +97,7 @@ export function useSlashCommands(): ComposerCommandController {
   const aui = useAui();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const tokenRef = useRef<SlashToken | null>(null);
+  const compactingRef = useRef<AbortController | null>(null);
   const [command, setCommand] = useState<ComposerCommand | null>(null);
   const [token, setToken] = useState<SlashToken | null>(null);
   const [highlighted, setHighlighted] = useState(0);
@@ -170,23 +173,40 @@ export function useSlashCommands(): ComposerCommandController {
   /** Send/Enter with a chip executes the command with the draft as args. */
   const submit = useCallback(() => {
     const chosen = command;
-    if (!chosen) return;
+    if (!chosen || compactingRef.current) return;
+    if (chosen.name !== "compact") return;
     const args = (
       inputRef.current?.value ?? aui.composer.getState().text
     ).trim();
-    setCommand(null);
-    setToken(null);
-    tokenRef.current = null;
-    aui.composer.setText("");
-    if (chosen.name !== "compact") return;
+    const controller = new AbortController();
+    compactingRef.current = controller;
     setCompacting(true);
-    void compactConversation(aui, args)
+    void compactConversation(aui, args, controller.signal)
       .then((result) => {
-        if (!result.ok) console.error("compact failed", result.message);
+        if (controller.signal.aborted) return;
+        if (!result.ok) {
+          console.error("compact failed", result.message);
+          return;
+        }
+        setCommand(null);
+        setToken(null);
+        tokenRef.current = null;
+        aui.composer.setText("");
       })
-      .catch((error) => console.error("compact failed", error))
-      .finally(() => setCompacting(false));
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("compact failed", error);
+      })
+      .finally(() => {
+        if (compactingRef.current !== controller) return;
+        compactingRef.current = null;
+        setCompacting(false);
+      });
   }, [aui, command]);
+
+  const stop = useCallback(() => {
+    compactingRef.current?.abort();
+  }, []);
 
   const removeCommand = () => {
     setCommand(null);
@@ -228,6 +248,11 @@ export function useSlashCommands(): ComposerCommandController {
   }, [active, attach, matches, open]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (compactingRef.current) {
+      event.preventDefault();
+      stop();
+      return;
+    }
     if (!command) return;
     event.preventDefault();
     submit();
@@ -243,8 +268,9 @@ export function useSlashCommands(): ComposerCommandController {
       <button
         type="button"
         onClick={removeCommand}
+        disabled={compacting}
         aria-label={t("commands.remove")}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-1"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-1 disabled:opacity-40"
       >
         <XIcon className="size-3" />
       </button>
@@ -269,7 +295,9 @@ export function useSlashCommands(): ComposerCommandController {
 
   return {
     hasCommand: command !== null,
+    compacting,
     submit,
+    stop,
     chip,
     indicator,
     node,

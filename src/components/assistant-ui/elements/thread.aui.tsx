@@ -605,6 +605,7 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 const ComposerAction: FC = () => {
   const { t } = useTranslation();
   const commands = useComposerCommandController();
+  const compacting = commands?.compacting ?? false;
   const sendLabel = commands?.hasCommand
     ? t("action.runCommand")
     : t("action.send");
@@ -642,8 +643,23 @@ const ComposerAction: FC = () => {
             <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={t("action.stopDictation")} side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-stop-dictation text-destructive size-7 rounded-full" aria-label={t("action.stopDictationAria")} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
+        {compacting && (
+          <TooltipIconButton
+            tooltip={t("action.stop")}
+            side="bottom"
+            type="button"
+            variant="default"
+            size="icon"
+            className="aui-composer-send size-7 rounded-full"
+            aria-label={t("action.stop")}
+            onClick={() => commands?.stop()}
+          >
+            <SquareIcon className="aui-composer-send-icon size-3.5 fill-current" />
+          </TooltipIconButton>
+        )}
         <AuiIf
           condition={(s) =>
+            !compacting &&
             (!s.composer.canCancel ||
               (s.thread.voice !== undefined &&
                 s.composer.submission === undefined)) &&
@@ -674,6 +690,7 @@ const ComposerAction: FC = () => {
         </AuiIf>
         <AuiIf
           condition={(s) =>
+            !compacting &&
             s.composer.canCancel &&
             (s.thread.voice === undefined ||
               s.composer.submission !== undefined)

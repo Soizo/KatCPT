@@ -79,6 +79,7 @@ const en = {
   "action.scrollBottom": "Scroll to bottom",
   "action.send": "Send message",
   "action.runCommand": "Run command",
+  "action.stop": "Stop",
   "action.resume": "Resume generating",
   "action.dictate": "Voice input",
   "action.dictateStart": "Start voice input",
@@ -97,6 +98,7 @@ const en = {
   "commands.compact.changed":
     "The conversation changed while compacting; try again.",
   "commands.compact.emptySummary": "The model returned an empty summary.",
+  "commands.compact.stopped": "Compacting stopped.",
   "commands.compact.cardTitle": "Conversation compacted",
   "commands.remove": "Remove command",
   "editor.error.invalidJson":

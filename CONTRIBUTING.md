@@ -164,7 +164,9 @@ so older turns exist in the UI but only the summary (plus later turns) goes
 to the model. It refuses while a run is active and aborts if the thread
 changed while the summary was being generated. While it runs, the composer shows the official
 `ThinkingIndicator` with the label "Compacting conversation…" and a live
-elapsed badge.
+elapsed badge, and the send control becomes a Stop button. Stopping aborts
+the summary and keeps the command chip and draft for a retry; a running model
+turn uses the same stop control.
 
 ## Model capabilities
 

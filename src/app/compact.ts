@@ -91,6 +91,7 @@ export type CompactResult =
 export const compactConversation = async (
   aui: AssistantClient,
   instructions = "",
+  signal?: AbortSignal,
 ): Promise<CompactResult> => {
   const before = aui.thread.getState();
   if (before.isRunning)
@@ -121,7 +122,13 @@ export const compactConversation = async (
     const summary = await summarizeText(
       `Conversation transcript:\n\n${transcript}${extra}`,
       config,
+      signal,
     );
+    if (signal?.aborted)
+      return {
+        ok: false,
+        message: i18n.t("commands.compact.stopped"),
+      };
     if (!summary)
       return {
         ok: false,
@@ -147,6 +154,11 @@ export const compactConversation = async (
     });
     return { ok: true, count };
   } catch (error) {
+    if (signal?.aborted)
+      return {
+        ok: false,
+        message: i18n.t("commands.compact.stopped"),
+      };
     return {
       ok: false,
       message: error instanceof Error ? error.message : String(error),
