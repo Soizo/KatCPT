@@ -136,6 +136,8 @@ const en = {
   "agent.id": "Id",
   "agent.defaultModel": "Default model",
   "agent.tools": "Tools",
+  "agent.tool.websearch": "Web Search",
+  "agent.tool.webfetch": "Web Fetch",
   "agent.prompt": "System prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
   "agent.manage": "Agents",

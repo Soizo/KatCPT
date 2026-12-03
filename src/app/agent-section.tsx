@@ -341,7 +341,7 @@ export function AgentSection() {
           <ItemGroup>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle>web_search</ItemTitle>
+                <ItemTitle>{t("agent.tool.websearch")}</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
@@ -351,14 +351,14 @@ export function AgentSection() {
                       tools: { ...tools, websearch: value },
                     })
                   }
-                  aria-label="web_search"
+                  aria-label={t("agent.tool.websearch")}
                   data-slot="aui_agent-tool-websearch"
                 />
               </ItemActions>
             </Item>
             <Item variant="outline">
               <ItemContent>
-                <ItemTitle>webfetch</ItemTitle>
+                <ItemTitle>{t("agent.tool.webfetch")}</ItemTitle>
               </ItemContent>
               <ItemActions>
                 <Switch
@@ -368,7 +368,7 @@ export function AgentSection() {
                       tools: { ...tools, fetch: value },
                     })
                   }
-                  aria-label="webfetch"
+                  aria-label={t("agent.tool.webfetch")}
                   data-slot="aui_agent-tool-fetch"
                 />
               </ItemActions>
