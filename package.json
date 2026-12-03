@@ -1,7 +1,16 @@
 {
   "name": "katcpt",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.5.0",
+  "description": "KatCPT is a kat for your cpt chat and work.",
+  "homepage": "https://github.com/soizo/KatCPT#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soizo/KatCPT.git"
+  },
+  "bugs": {
+    "url": "https://github.com/soizo/KatCPT/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -78,6 +87,5 @@
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
-  "description": "An AI chat app built on assistant-ui. Early stage: the interface is real, the model is mocked.",
   "license": "Apache-2.0"
 }
