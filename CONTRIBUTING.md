@@ -34,10 +34,11 @@ src/
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
-    agent-section.tsx    Preferences → Agent: persona and catalog management
+    agent-section.tsx    Preferences → This Agent / All Agents: persona, catalog
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
-    preferences-page.tsx    preferences view, swaps in over the chat
+    settings-section.tsx preferences section, card and row primitives
+    preferences-page.tsx    preferences view, opens as its own window
     preferences-sidebar.tsx  preferences nav: registry grouped-sidebar copy
     overrides.css project looks, layered over the registry css
   components/
@@ -235,8 +236,9 @@ they are.
 `main` is the chat. Preferences is created on demand as the `preferences`
 webview (`?window=preferences`) and focused if it is already open, so settings
 never replaces the conversation. The second window renders the settings page
-alone and its sidebar header shows the page title instead of a back button.
-Both labels share one capability in `src-tauri/capabilities/default.json`;
+alone; its detail header carries the page title next to the sidebar toggle,
+while the sidebar header stays the app title. Both labels share one capability
+in `src-tauri/capabilities/default.json`;
 a new runtime window label has to be added there. Window creation lives in
 `src/app/windows.ts`; the cross-window store broadcasts live in
 `src/app/window-sync.ts`.

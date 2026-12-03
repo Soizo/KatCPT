@@ -22,30 +22,35 @@ import {
 import { TrafficLightRegion } from "./traffic-lights";
 
 export type SectionId =
-  | "appearance"
-  | "sidebar"
-  | "language"
+  | "general"
   | "fonts"
-  | "agent"
+  | "this-agent"
+  | "all-agents"
   | "models"
   | "data"
   | "about";
 
-/** Left nav: grouped options, official sidebar group labels as dividers. */
+/** Left nav: high-level groups, official sidebar group labels as dividers.
+ * Small preferences live as sections inside a page; This Agent and All
+ * Agents stay separate pages because each is a different job. */
 export const NAV: {
   groupKey: string;
   items: { id: SectionId; labelKey: string }[];
 }[] = [
   {
-    groupKey: "preferences.group.general",
+    groupKey: "preferences.group.application",
     items: [
-      { id: "appearance", labelKey: "preferences.item.appearance" },
-      { id: "sidebar", labelKey: "preferences.item.sidebar" },
-      { id: "language", labelKey: "preferences.item.language" },
+      { id: "general", labelKey: "preferences.item.general" },
       { id: "fonts", labelKey: "preferences.item.fonts" },
-      { id: "agent", labelKey: "preferences.item.agent" },
-      { id: "models", labelKey: "preferences.item.models" },
       { id: "data", labelKey: "preferences.item.data" },
+    ],
+  },
+  {
+    groupKey: "preferences.group.assistant",
+    items: [
+      { id: "this-agent", labelKey: "preferences.item.thisAgent" },
+      { id: "all-agents", labelKey: "preferences.item.allAgents" },
+      { id: "models", labelKey: "preferences.item.models" },
     ],
   },
   {

@@ -1,7 +1,7 @@
 /** Preferences → Models: configured providers as rows, an add-provider
  * flow searching the catalog, and a per-provider editor. Keys are
  * write-only here — the field shows whether one is stored, never its value.
- * Official Luma parts only; the editor swaps in place, never a dialog. */
+ * Sections keep each view to one screen; the model list scrolls in its card. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,7 +39,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -65,6 +64,7 @@ import {
   type Provider,
   type ProviderFormat,
 } from "./user-data";
+import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section";
 
 /** Fixed product names stay literal, per the copy rule. */
 const FORMAT_NAMES: Record<ProviderFormat, string> = {
@@ -155,99 +155,114 @@ export function ModelsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_models-section">
-      {providers.length === 0 && !adding && (
-        <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
-      )}
-      <ItemGroup>
-        {providers.map((provider) => (
-          <Item key={provider.id} variant="outline">
-            <ItemContent>
-              <ItemTitle>{provider.name}</ItemTitle>
-              <ItemDescription className={cn(mono, "text-xs")}>
-                {provider.baseUrl ?? FORMAT_NAMES[provider.format]}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Switch
-                checked={provider.enabled}
-                onCheckedChange={(value) =>
-                  update(provider.id, { enabled: value })
-                }
-                aria-label={t("models.enabled")}
-                data-slot="aui_models-enabled"
-              />
+    <div className="flex flex-col gap-3" data-slot="aui_models-section">
+      <SettingsSection
+        title={t("preferences.section.providers")}
+        action={
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => setAdding((open) => !open)}
+            data-slot="aui_models-add"
+          >
+            {t("models.add")}
+          </Button>
+        }
+      >
+        {adding && (
+          <div className="flex flex-col gap-2" data-slot="aui_models-add-panel">
+            <Command className="rounded-2xl border">
+              <CommandInput placeholder={t("models.searchProviders")} />
+              <CommandList className="max-h-56">
+                <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem onSelect={addCustom}>
+                    {t("models.custom")}
+                  </CommandItem>
+                  {catalog.providers
+                    .filter((c) => !providers.some((p) => p.id === c.id))
+                    .map((entry) => (
+                      <CommandItem
+                        key={entry.id}
+                        onSelect={() => addFromCatalog(entry)}
+                      >
+                        {entry.name}
+                      </CommandItem>
+                    ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+            <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setEditingId(provider.id)}
-                data-slot="aui_models-edit"
+                onClick={() => void doRefresh()}
+                data-slot="aui_models-refresh-catalog"
               >
-                {t("models.edit")}
+                {t("models.refreshCatalog")}
               </Button>
               <Button
                 variant="ghost"
-                size="icon-sm"
-                aria-label={t("models.delete")}
-                className="hover:text-destructive"
-                onClick={() => setRemoving(provider)}
-                data-slot="aui_models-remove"
+                size="sm"
+                onClick={() => setAdding(false)}
               >
-                <Trash2 />
+                {t("action.close")}
               </Button>
-            </ItemActions>
-          </Item>
-        ))}
-      </ItemGroup>
-      {adding ? (
-        <div className="flex flex-col gap-2" data-slot="aui_models-add">
-          <Command className="rounded-xl border">
-            <CommandInput placeholder={t("models.searchProviders")} />
-            <CommandList className="max-h-64">
-              <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
-              <CommandGroup>
-                <CommandItem onSelect={addCustom}>
-                  {t("models.custom")}
-                </CommandItem>
-                {catalog.providers
-                  .filter((c) => !providers.some((p) => p.id === c.id))
-                  .map((entry) => (
-                    <CommandItem
-                      key={entry.id}
-                      onSelect={() => addFromCatalog(entry)}
-                    >
-                      {entry.name}
-                    </CommandItem>
-                  ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-          <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void doRefresh()}
-              data-slot="aui_models-refresh-catalog"
-            >
-              {t("models.refreshCatalog")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
-              {t("action.close")}
-            </Button>
+              {error && <p className="text-destructive text-xs">{error}</p>}
+            </div>
           </div>
-          {error && <p className="text-destructive text-xs">{error}</p>}
-        </div>
-      ) : (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => setAdding(true)}
-          data-slot="aui_models-add"
-        >
-          {t("models.add")}
-        </Button>
-      )}
+        )}
+        {providers.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
+        ) : (
+          <SettingsCard>
+            {providers.map((provider) => (
+              <Item
+                key={provider.id}
+                variant="default"
+                size="sm"
+                className="min-h-[56px] py-2"
+                data-slot="aui_models-provider"
+              >
+                <ItemContent>
+                  <ItemTitle>{provider.name}</ItemTitle>
+                  <ItemDescription className={cn(mono, "text-xs")}>
+                    {provider.baseUrl ?? FORMAT_NAMES[provider.format]}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Switch
+                    checked={provider.enabled}
+                    onCheckedChange={(value) =>
+                      update(provider.id, { enabled: value })
+                    }
+                    aria-label={t("models.enabled")}
+                    data-slot="aui_models-enabled"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setEditingId(provider.id)}
+                    data-slot="aui_models-edit"
+                  >
+                    {t("models.edit")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("models.delete")}
+                    className="hover:text-destructive"
+                    onClick={() => setRemoving(provider)}
+                    data-slot="aui_models-remove"
+                  >
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </SettingsCard>
+        )}
+      </SettingsSection>
       <AlertDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -373,7 +388,7 @@ function ProviderEditor({
   const canFetch = provider.format !== "azure" && provider.format !== "bedrock";
 
   return (
-    <div className="flex flex-col gap-4" data-slot="aui_models-editor">
+    <div className="flex flex-col gap-3" data-slot="aui_models-editor">
       <div className="flex items-center gap-2">
         <Button
           variant="ghost"
@@ -386,37 +401,26 @@ function ProviderEditor({
         </Button>
         <span className="text-sm font-medium">{provider.name}</span>
       </div>
-      <ItemGroup>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("models.name")}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
+      {error && <p className="text-destructive text-xs">{error}</p>}
+
+      <SettingsSection title={t("preferences.section.connection")}>
+        <SettingsCard>
+          <SettingsRow label={t("models.name")}>
             <Input
               value={provider.name}
               onChange={(e) => update({ name: e.target.value })}
-              className="w-48"
+              className="h-8 w-full max-w-sm"
               data-slot="aui_models-name"
             />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("models.enabled")}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
+          </SettingsRow>
+          <SettingsRow label={t("models.enabled")}>
             <Switch
               checked={provider.enabled}
               onCheckedChange={(value) => update({ enabled: value })}
               aria-label={t("models.enabled")}
             />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("models.format")}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
+          </SettingsRow>
+          <SettingsRow label={t("models.format")}>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -451,13 +455,8 @@ function ProviderEditor({
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("models.baseUrl")}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
+          </SettingsRow>
+          <SettingsRow label={t("models.baseUrl")}>
             <Input
               value={provider.baseUrl ?? ""}
               placeholder={known?.baseUrl}
@@ -468,25 +467,27 @@ function ProviderEditor({
                     : { baseUrl: undefined },
                 )
               }
-              className="w-64"
+              className="h-8 min-w-0 flex-1"
               data-slot="aui_models-base-url"
             />
-          </ItemActions>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("models.key")}</ItemTitle>
-            <ItemDescription>
-              {hasKey ? t("models.keyStored") : t("models.keyMissing")}
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t("preferences.section.credentials")}>
+        <SettingsCard>
+          <SettingsRow
+            label={t("models.key")}
+            description={
+              hasKey ? t("models.keyStored") : t("models.keyMissing")
+            }
+          >
             <Input
               type="password"
               value={keyInput}
               placeholder={t("models.keyPlaceholder")}
               onChange={(e) => setKeyInput(e.target.value)}
-              className="w-48"
+              className="h-8 min-w-0 flex-1"
               data-slot="aui_models-key"
             />
             <Button
@@ -508,86 +509,101 @@ function ProviderEditor({
                 {t("models.removeKey")}
               </Button>
             )}
-          </ItemActions>
-        </Item>
-      </ItemGroup>
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-medium">{t("models.models")}</span>
-        {canFetch && (
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection
+        title={t("preferences.section.models")}
+        action={
+          canFetch ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => void fetchModels()}
+              disabled={busy}
+              data-slot="aui_models-fetch"
+            >
+              {t("models.fetch")}
+            </Button>
+          ) : null
+        }
+      >
+        <div className="flex gap-2">
+          <Input
+            value={modelInput}
+            placeholder={t("models.addModel")}
+            onChange={(e) => setModelInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") addModel();
+            }}
+            className={cn(mono, "h-8 text-xs")}
+            data-slot="aui_models-add-model"
+          />
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => void fetchModels()}
-            disabled={busy}
-            data-slot="aui_models-fetch"
+            onClick={addModel}
+            disabled={!modelInput.trim()}
           >
-            {t("models.fetch")}
+            {t("models.addModelButton")}
           </Button>
-        )}
-      </div>
-      <div className="flex gap-2">
-        <Input
-          value={modelInput}
-          placeholder={t("models.addModel")}
-          onChange={(e) => setModelInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") addModel();
-          }}
-          className={cn(mono, "text-xs")}
-          data-slot="aui_models-add-model"
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={addModel}
-          disabled={!modelInput.trim()}
-        >
-          {t("models.addModelButton")}
-        </Button>
-      </div>
-      <ItemGroup>
-        {provider.models.map((model) => (
-          <Item key={model.id} variant="outline">
-            <ItemContent>
-              <ItemTitle>
-                {known?.models.find((m) => m.id === model.id)?.name ?? model.id}
-              </ItemTitle>
-              <ItemDescription className={cn(mono, "text-xs")}>
-                {model.id}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Switch
-                checked={model.enabled}
-                onCheckedChange={(value) =>
-                  update({
-                    models: provider.models.map((m) =>
-                      m.id === model.id ? { ...m, enabled: value } : m,
-                    ),
-                  })
-                }
-                aria-label={model.id}
-                data-slot="aui_models-model-enabled"
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("models.delete")}
-                className="hover:text-destructive"
-                onClick={() =>
-                  update({
-                    models: provider.models.filter((m) => m.id !== model.id),
-                  })
-                }
-                data-slot="aui_models-model-remove"
+        </div>
+        {provider.models.length === 0 ? (
+          <p className="text-muted-foreground text-xs">
+            {t("models.emptyModels")}
+          </p>
+        ) : (
+          <SettingsCard className="max-h-48 overflow-y-auto">
+            {provider.models.map((model) => (
+              <Item
+                key={model.id}
+                variant="default"
+                size="sm"
+                className="min-h-[48px] py-2"
+                data-slot="aui_models-model"
               >
-                <Trash2 />
-              </Button>
-            </ItemActions>
-          </Item>
-        ))}
-      </ItemGroup>
-      {error && <p className="text-destructive text-xs">{error}</p>}
+                <ItemContent>
+                  <ItemTitle>
+                    {known?.models.find((m) => m.id === model.id)?.name ??
+                      model.id}
+                  </ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <Switch
+                    checked={model.enabled}
+                    onCheckedChange={(value) =>
+                      update({
+                        models: provider.models.map((m) =>
+                          m.id === model.id ? { ...m, enabled: value } : m,
+                        ),
+                      })
+                    }
+                    aria-label={model.id}
+                    data-slot="aui_models-model-enabled"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("models.delete")}
+                    className="hover:text-destructive"
+                    onClick={() =>
+                      update({
+                        models: provider.models.filter(
+                          (m) => m.id !== model.id,
+                        ),
+                      })
+                    }
+                    data-slot="aui_models-model-remove"
+                  >
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </SettingsCard>
+        )}
+      </SettingsSection>
     </div>
   );
 }

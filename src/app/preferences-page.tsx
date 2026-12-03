@@ -17,7 +17,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
 import {
@@ -29,10 +28,11 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEV_BUILD } from "./defaults";
 import { LOCALES } from "./i18n";
-import { AgentSection } from "./agent-section";
+import { AllAgentsSection, ThisAgentSection } from "./agent-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./models-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
+import { SettingsCard, SettingsRow, SettingsSection } from "./settings-section";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
   exportUserData,
@@ -48,7 +48,7 @@ import {
 const sectionKey = (id: SectionId) =>
   NAV.flatMap((group) => group.items).find((item) => item.id === id)!.labelKey;
 
-/** Standalone preferences view: official sidebar nav left, item rows right. */
+/** Standalone preferences view: sidebar nav left, compact sections right. */
 export function PreferencesPage({
   prefs,
   onPrefsChange,
@@ -57,7 +57,7 @@ export function PreferencesPage({
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<SectionId>("appearance");
+  const [section, setSection] = useState<SectionId>("general");
   const [path, setPath] = useState("");
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
@@ -96,8 +96,7 @@ export function PreferencesPage({
         className="overflow-y-auto"
       >
         {/* Same title bar as the chat window: traffic-light room when the
-            sidebar is out of the way, the sidebar toggle, and a draggable
-            rest. */}
+            sidebar is out of the way, the sidebar toggle, and the page title. */}
         <header
           data-slot="aui_preferences-detail-header"
           data-tauri-drag-region="deep"
@@ -105,202 +104,207 @@ export function PreferencesPage({
         >
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
+          <h1
+            data-slot="aui_preferences-page-title"
+            className="min-w-0 truncate text-sm font-semibold"
+          >
+            {t(sectionKey(section))}
+          </h1>
         </header>
         <div
-          data-slot="aui_preferences-section"
-          className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 pb-8"
+          data-slot="aui_preferences-body"
+          className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-6 pt-3 pb-4"
         >
-          <h2 className="text-sm font-medium">{t(sectionKey(section))}</h2>
-          {section === "appearance" && (
-            <ItemGroup>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{t("preferences.theme")}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Tabs
-                    value={prefs.theme}
-                    onValueChange={(value) =>
-                      onPrefsChange({
-                        ...prefs,
-                        theme: value as Prefs["theme"],
-                      })
-                    }
-                    data-slot="aui_preferences-theme"
-                  >
-                    <TabsList>
-                      <TabsTrigger value="system">
-                        {t("preferences.theme.system")}
-                      </TabsTrigger>
-                      <TabsTrigger value="light">
-                        {t("preferences.theme.light")}
-                      </TabsTrigger>
-                      <TabsTrigger value="dark">
-                        {t("preferences.theme.dark")}
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                </ItemActions>
-              </Item>
-            </ItemGroup>
-          )}
-          {section === "sidebar" && (
-            <ItemGroup>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{t("preferences.startCollapsed")}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Switch
-                    checked={prefs.sidebarCollapsed}
-                    onCheckedChange={(value) =>
-                      onPrefsChange({ ...prefs, sidebarCollapsed: value })
-                    }
-                    aria-label={t("preferences.startCollapsed")}
-                    data-slot="aui_preferences-switch"
-                  />
-                </ItemActions>
-              </Item>
-            </ItemGroup>
-          )}
-          {section === "language" && (
-            <ItemGroup>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{t("preferences.language")}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          data-slot="aui_preferences-language-trigger"
-                        />
+          {section === "general" && (
+            <>
+              <SettingsSection title={t("preferences.section.appearance")}>
+                <SettingsCard>
+                  <SettingsRow label={t("preferences.theme")}>
+                    <Tabs
+                      value={prefs.theme}
+                      onValueChange={(value) =>
+                        onPrefsChange({
+                          ...prefs,
+                          theme: value as Prefs["theme"],
+                        })
                       }
+                      data-slot="aui_preferences-theme"
                     >
-                      {LOCALES.find((l) => l.id === prefs.language)?.name}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuRadioGroup
-                        value={prefs.language}
-                        onValueChange={(value) =>
-                          onPrefsChange({
-                            ...prefs,
-                            language: value as Prefs["language"],
-                          })
+                      <TabsList>
+                        <TabsTrigger value="system">
+                          {t("preferences.theme.system")}
+                        </TabsTrigger>
+                        <TabsTrigger value="light">
+                          {t("preferences.theme.light")}
+                        </TabsTrigger>
+                        <TabsTrigger value="dark">
+                          {t("preferences.theme.dark")}
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
+              <SettingsSection title={t("preferences.section.sidebar")}>
+                <SettingsCard>
+                  <SettingsRow label={t("preferences.startCollapsed")}>
+                    <Switch
+                      checked={prefs.sidebarCollapsed}
+                      onCheckedChange={(value) =>
+                        onPrefsChange({ ...prefs, sidebarCollapsed: value })
+                      }
+                      aria-label={t("preferences.startCollapsed")}
+                      data-slot="aui_preferences-switch"
+                    />
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
+              <SettingsSection title={t("preferences.section.language")}>
+                <SettingsCard>
+                  <SettingsRow label={t("preferences.language")}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-slot="aui_preferences-language-trigger"
+                          />
                         }
                       >
-                        {LOCALES.map((locale) => (
-                          <DropdownMenuRadioItem
-                            key={locale.id}
-                            value={locale.id}
-                            closeOnClick
-                          >
-                            {locale.name}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </ItemActions>
-              </Item>
-            </ItemGroup>
+                        {LOCALES.find((l) => l.id === prefs.language)?.name}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuRadioGroup
+                          value={prefs.language}
+                          onValueChange={(value) =>
+                            onPrefsChange({
+                              ...prefs,
+                              language: value as Prefs["language"],
+                            })
+                          }
+                        >
+                          {LOCALES.map((locale) => (
+                            <DropdownMenuRadioItem
+                              key={locale.id}
+                              value={locale.id}
+                              closeOnClick
+                            >
+                              {locale.name}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
+            </>
           )}
           {section === "fonts" && (
             <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
-          {section === "agent" && <AgentSection />}
+          {section === "this-agent" && <ThisAgentSection />}
+          {section === "all-agents" && <AllAgentsSection />}
           {section === "models" && <ModelsSection />}
           {section === "data" && (
-            <ItemGroup>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{t("preferences.data.title")}</ItemTitle>
-                  {dataError && (
-                    <ItemDescription className="text-destructive">
-                      {t(
-                        dataError === "invalid"
-                          ? "preferences.data.invalid"
-                          : "preferences.data.saveFailed",
+            <>
+              <SettingsSection title={t("preferences.section.location")}>
+                <SettingsCard>
+                  <Item
+                    variant="default"
+                    size="sm"
+                    className="min-h-[48px] py-2"
+                    data-slot="aui_preferences-data-row"
+                  >
+                    <ItemContent>
+                      <ItemTitle>{t("preferences.data.title")}</ItemTitle>
+                      {path && (
+                        <ItemDescription
+                          className={cn(mono, "text-xs break-all")}
+                          data-slot="aui_preferences-data-path"
+                        >
+                          {path}
+                        </ItemDescription>
                       )}
-                    </ItemDescription>
-                  )}
-                  {path && (
-                    <span
-                      className={cn(
-                        mono,
-                        "text-muted-foreground break-all text-xs",
-                      )}
-                      data-slot="aui_preferences-data-path"
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void revealUserData()}
+                        data-slot="aui_preferences-reveal"
+                      >
+                        {t("preferences.data.reveal")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleReload()}
+                        data-slot="aui_preferences-reload"
+                      >
+                        {t("preferences.data.reload")}
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                </SettingsCard>
+                {dataError && (
+                  <p className="text-destructive text-xs">
+                    {t(
+                      dataError === "invalid"
+                        ? "preferences.data.invalid"
+                        : "preferences.data.saveFailed",
+                    )}
+                  </p>
+                )}
+              </SettingsSection>
+              <SettingsSection title={t("preferences.section.backup")}>
+                <SettingsCard>
+                  <SettingsRow label={t("preferences.data.exportLabel")}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void handleExport()}
+                      data-slot="aui_preferences-export"
                     >
-                      {path}
-                    </span>
-                  )}
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void revealUserData()}
-                    data-slot="aui_preferences-reveal"
-                  >
-                    {t("preferences.data.reveal")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleReload()}
-                    data-slot="aui_preferences-reload"
-                  >
-                    {t("preferences.data.reload")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleExport()}
-                    data-slot="aui_preferences-export"
-                  >
-                    {t("preferences.data.export")}
-                  </Button>
-                </ItemActions>
-              </Item>
-            </ItemGroup>
+                      {t("preferences.data.export")}
+                    </Button>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
+            </>
           )}
           {section === "about" && (
-            <ItemGroup>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>KatCPT</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <span className={cn(mono, "text-muted-foreground")}>
-                    {t("preferences.demo")}
-                  </span>
-                </ItemActions>
-              </Item>
+            <>
+              <SettingsSection title={t("preferences.section.application")}>
+                <SettingsCard>
+                  <SettingsRow label="KatCPT">
+                    <span className={cn(mono, "text-muted-foreground")}>
+                      {t("preferences.demo")}
+                    </span>
+                  </SettingsRow>
+                </SettingsCard>
+              </SettingsSection>
               {DEV_BUILD && (
-                <Item variant="outline">
-                  <ItemContent>
-                    <ItemTitle>{t("preferences.devMode")}</ItemTitle>
-                    <ItemDescription>
-                      {t("preferences.devModeHint")}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Switch
-                      checked={prefs.devMode}
-                      onCheckedChange={(value) =>
-                        onPrefsChange({ ...prefs, devMode: value })
-                      }
-                      aria-label={t("preferences.devMode")}
-                      data-slot="aui_preferences-dev-mode"
-                    />
-                  </ItemActions>
-                </Item>
+                <SettingsSection title={t("preferences.section.developer")}>
+                  <SettingsCard>
+                    <SettingsRow
+                      label={t("preferences.devMode")}
+                      description={t("preferences.devModeHint")}
+                    >
+                      <Switch
+                        checked={prefs.devMode}
+                        onCheckedChange={(value) =>
+                          onPrefsChange({ ...prefs, devMode: value })
+                        }
+                        aria-label={t("preferences.devMode")}
+                        data-slot="aui_preferences-dev-mode"
+                      />
+                    </SettingsRow>
+                  </SettingsCard>
+                </SettingsSection>
               )}
-            </ItemGroup>
+            </>
           )}
         </div>
       </SidebarInset>
