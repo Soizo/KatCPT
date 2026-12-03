@@ -26,6 +26,9 @@ src/
     session-storage.ts  thread-list adapter backed by the session folders
     message-source.ts  whole-message edit buffer: markdown plus tagged parts
     message-source.test.ts  source round-trip and validation regressions
+    commands.tsx  slash command adapter and popover for the composer
+    compact.ts    /compact summary, checkpoint and history rewrite
+    compact.test.ts  summary prompt and checkpoint regressions
     windows.ts    chat window and the on-demand Preferences webview
     window-sync.ts  cross-window change broadcasts
     i18n.ts       i18next setup and locale resources (English only today)
@@ -139,6 +142,24 @@ no text form keep their place as `<katcpt:preserved index="…" />`.
 the edit composer keeps the upstream textarea but bypasses its send path,
 because that path can only carry a single text part.
 
+## Slash commands
+
+The commands menu follows the assistant-ui
+[slash commands guide](https://www.assistant-ui.com/docs/guides/slash-commands):
+the composer is wrapped in `TriggerPopoverRoot`, and
+`src/app/commands.tsx` bundles each command with
+`unstable_useSlashCommandAdapter` and renders the guide's `TriggerPopover`,
+`Action` and `TriggerPopoverItems` primitives. `removeOnExecute` strips the
+slash text instead of leaving a directive chip. Adding a command is one entry
+in that file. The first command is `/compact`: it asks the session's current
+model for a continuation brief over every message except the newest two,
+replaces the active branch with one checkpoint user message
+(`metadata.custom.compacted`) followed by fresh copies of those kept
+messages, renders the checkpoint as a card, and writes the new repository
+through `writeSessionMessages` before importing it into the runtime. It
+refuses while a run is active and aborts if the thread changed while the
+summary was being generated.
+
 ## Model capabilities
 
 The catalog's `toolCall`, `attachment` and input modalities decide what a run
@@ -219,10 +240,12 @@ markdown plus `<katcpt:…>` blocks for thinking and tool calls, and Save or
 Update parse it back before appending. Save forks and re-appends the old reply
 and everything after it with `startRun: false`; Update, which only user
 messages get, starts a run. An assistant edit has no reply to regenerate, so
-its composer offers Cancel and Save only. Re-apply them after a registry
-upgrade.
-A newly adopted element with visible copy joins this list; everything else
-stays byte-identical.
+its composer offers Cancel and Save only; the chat composer is wrapped in
+`TriggerPopoverRoot` and renders the slash command popover; and
+`ThreadMessage` renders a message whose `custom.compacted` is set as the
+conversation-checkpoint card. Re-apply them after a registry upgrade. A newly
+adopted element with visible copy joins this list; everything else stays
+byte-identical.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the

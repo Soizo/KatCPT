@@ -188,6 +188,18 @@ const showcase = new MockLanguageModelV4({
       chunkDelayInMs: CHUNK_DELAY_MS,
     }),
   }),
+  // Background summaries use generateText; keep the demo usable off-stream.
+  doGenerate: async () => ({
+    content: [
+      {
+        type: "text",
+        text: "The demo conversation covered the chat UI, draft persistence and how search results arrive.",
+      },
+    ],
+    finishReason: { unified: "stop", raw: "stop" },
+    usage: DEMO_USAGE,
+    warnings: [],
+  }),
 });
 
 /** A normal provider, so the runtime no longer branches on the demo. */

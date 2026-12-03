@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import { ComposerSlashCommands } from "@/app/commands";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -66,6 +67,7 @@ import {
   CopyIcon,
   DownloadIcon,
   MicIcon,
+  Minimize2Icon,
   MoreHorizontalIcon,
   PencilIcon,
   PhoneIcon,
@@ -317,13 +319,37 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   );
 };
 
+const CompactedMessage: FC = () => {
+  const { t } = useTranslation();
+  return (
+    <MessagePrimitive.Root
+      data-slot="aui_compacted-message"
+      className="fade-in slide-in-from-bottom-1 animate-in px-2 py-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+    >
+      <div className="border-foreground/10 bg-muted/30 rounded-xl border px-4 py-3">
+        <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
+          <Minimize2Icon className="size-3.5" />
+          {t("commands.compact.cardTitle")}
+        </p>
+        <div className="aui-md text-foreground text-sm leading-relaxed">
+          <MessagePrimitive.Parts components={{ Text: MarkdownText }} />
+        </div>
+      </div>
+    </MessagePrimitive.Root>
+  );
+};
+
 const ThreadMessage: FC = () => {
   const { AssistantMessage: AssistantMessageComponent = AssistantMessage } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
   const isSpoken = useAuiState((s) => s.message.metadata.modality === "voice");
+  const compacted = useAuiState(
+    (s) => s.message.metadata.custom?.compacted === true,
+  );
 
+  if (compacted) return <CompactedMessage />;
   if (isEditing) return <EditComposer />;
   if (isSpoken) return <SpokenMessage />;
   if (role === "user") return <UserMessage />;
@@ -546,7 +572,8 @@ const ThreadSuggestionItem: FC = () => {
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   const { t } = useTranslation();
   return (
-    <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
+    <ComposerPrimitive.TriggerPopoverRoot>
+      <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
       <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><ComposerPrimitive.Input
                       placeholder={t("thread.placeholder")}
                       data-slot="aui_composer-input"
@@ -556,7 +583,9 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
                       enterKeyHint="send"
                       aria-label={t("thread.input")}
                     /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-    </ComposerPrimitive.Root>
+        <ComposerSlashCommands />
+      </ComposerPrimitive.Root>
+    </ComposerPrimitive.TriggerPopoverRoot>
   );
 };
 

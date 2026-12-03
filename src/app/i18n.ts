@@ -58,7 +58,7 @@ const en = {
   "thread.speaking": "Assistant is speaking",
   "thread.working": "Assistant is working",
   "thread.input": "Message input",
-  "thread.placeholder": "Send a message...",
+  "thread.placeholder": "Send a message... type / for commands",
   "attachment.trigger": "Upload and tools",
   "attachment.addFiles": "Add photos & files",
   "attachment.previewOf": "Preview of {{name}}",
@@ -91,6 +91,13 @@ const en = {
   "action.save": "Save",
   "action.saveHint": "Save without resending",
   "action.update": "Update",
+  "commands.compact.description": "Summarize the conversation to free context.",
+  "commands.compact.running": "Finish the current reply before compacting.",
+  "commands.compact.changed":
+    "The conversation changed while compacting; try again.",
+  "commands.compact.emptySummary": "The model returned an empty summary.",
+  "commands.compact.cardTitle": "Conversation compacted",
+  "commands.empty": "No matching commands",
   "editor.error.invalidJson":
     "Line {{line}}: tool arguments or results must be valid JSON.",
   "editor.error.unclosedTag": "Line {{line}}: <katcpt:{{tag}}> is not closed.",

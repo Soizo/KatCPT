@@ -4,6 +4,7 @@ import {
   type ToolCallMessagePart,
 } from "@assistant-ui/react";
 import {
+  generateText,
   streamText,
   stepCountIs,
   tool,
@@ -237,33 +238,72 @@ const withCacheBreakpoint = (messages: ModelMessage[]): ModelMessage[] => {
   ];
 };
 
+/** The picker's registered context, or the stored fallback when the caller
+ * has no picker. `modelName` covers contexts that only name the model. */
+export type ModelRunConfig = {
+  providerId?: string;
+  modelId?: string;
+  modelName?: string;
+  reasoningEffort?: string;
+};
+
+/** Resolve the provider, model and key the same way for a chat run and for a
+ * background summary. Only a chat run remembers the model on the session. */
+const resolveModel = async (
+  config: ModelRunConfig | undefined,
+  rememberThreadId?: string,
+) => {
+  const providerId = config?.providerId ?? readProviders()[0]?.id;
+  const pickedModelId = config?.modelId ?? config?.modelName;
+  // The session reopens on whatever it last ran, Demo included.
+  if (rememberThreadId && pickedModelId)
+    void rememberSessionModel(rememberThreadId, {
+      value: `${providerId}/${pickedModelId}`,
+      ...(config?.reasoningEffort
+        ? { effort: config.reasoningEffort }
+        : undefined),
+    });
+  const provider = readProviders().find((p) => p.id === providerId);
+  if (!provider || !provider.enabled)
+    throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
+  const modelId = pickedModelId ?? provider.models.find((m) => m.enabled)?.id;
+  if (!modelId)
+    throw new Error(i18n.t("runtime.noModel", { provider: provider.name }));
+  const capabilities = modelCapabilities(providerId, modelId);
+  const key = provider.keyRef
+    ? ((await getProviderKey(provider.keyRef)) ?? undefined)
+    : undefined;
+  return { provider, modelId, key, capabilities };
+};
+
+const SUMMARY_SYSTEM = `You compress a chat transcript into a compact continuation brief. Preserve the user's goals, decisions, facts, constraints, unresolved questions, and tool findings that matter for continuing. Drop chit-chat and repeated detail. Write only the brief, in the conversation's language.`;
+
+/** One background generation against the session's chosen model. No tools,
+ * no persona: the compact command owns the prompt and the output. */
+export const summarizeText = async (
+  prompt: string,
+  config: ModelRunConfig | undefined,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const { provider, modelId, key } = await resolveModel(config);
+  const result = await generateText({
+    model: modelFor(provider, modelId, key),
+    system: SUMMARY_SYSTEM,
+    prompt,
+    ...(signal ? { abortSignal: signal } : {}),
+  });
+  return result.text.trim();
+};
+
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
   async *run(options) {
-    const config = options.context.config as
-      | { providerId?: string; modelId?: string; reasoningEffort?: string }
-      | undefined;
-    const providerId = config?.providerId ?? readProviders()[0]?.id;
-    const pickedModelId = config?.modelId;
-    // The session reopens on whatever it last ran, Demo included.
-    if (options.unstable_threadId && pickedModelId)
-      void rememberSessionModel(options.unstable_threadId, {
-        value: `${providerId}/${pickedModelId}`,
-        ...(config?.reasoningEffort
-          ? { effort: config.reasoningEffort }
-          : undefined),
-      });
-    const provider = readProviders().find((p) => p.id === providerId);
-    if (!provider || !provider.enabled)
-      throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
-    const modelId = pickedModelId ?? provider.models.find((m) => m.enabled)?.id;
-    if (!modelId)
-      throw new Error(i18n.t("runtime.noModel", { provider: provider.name }));
-    const capabilities = modelCapabilities(providerId, modelId);
-    const key = provider.keyRef
-      ? ((await getProviderKey(provider.keyRef)) ?? undefined)
-      : undefined;
+    const config = options.context.config as ModelRunConfig | undefined;
+    const { provider, modelId, key, capabilities } = await resolveModel(
+      config,
+      options.unstable_threadId,
+    );
 
     // The active agent's persona leads every run; markdown is plain text
     // to the model, so it rides as-is. The SDK takes it as `instructions`,
