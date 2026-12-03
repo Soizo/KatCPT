@@ -24,12 +24,7 @@ import { streamText } from "ai";
 import { chatModel, toModelMessages } from "./runtime";
 import { attachmentsAdapter } from "./attachments";
 import { loadCatalog } from "./model-catalog";
-import {
-  initUserData,
-  rememberSessionSearch,
-  writeAgents,
-  writeProviders,
-} from "./user-data";
+import { initUserData, writeAgents, writeProviders } from "./user-data";
 
 const mockStreamText = vi.mocked(streamText);
 
@@ -97,6 +92,11 @@ const toolDefinitions = (prompt: Record<string, unknown>) => {
     ]),
   );
 };
+
+const toolNames = (prompt: Record<string, unknown>): string[] =>
+  Object.keys(
+    (prompt.tools as Record<string, unknown> | undefined) ?? {},
+  ).sort();
 
 const localProvider = (id = "local") => ({
   id,
@@ -253,7 +253,7 @@ describe("chat runtime", () => {
     expect(messages.some((part) => part.role === "system")).toBe(false);
   });
 
-  it("keeps the tool block identical when the search toggle flips", async () => {
+  it("keeps the tool block fixed per agent", async () => {
     writeAgents({
       agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
       activeAgentId: "kat",
@@ -261,37 +261,105 @@ describe("chat runtime", () => {
     writeProviders([localProvider()]);
     const messages = [message("user", [{ type: "text", text: "Hi" }])];
     const config = { providerId: "local", modelId: "m" };
-    await rememberSessionSearch("prefix", false);
-    const [off] = await capturePrompts(() =>
-      run(config, { messages, threadId: "prefix" }).next(),
+    const [first] = await capturePrompts(() =>
+      run(config, { messages, threadId: "one" }).next(),
     );
-    await rememberSessionSearch("prefix", true);
-    const [on] = await capturePrompts(() =>
-      run(config, { messages, threadId: "prefix" }).next(),
+    const [again] = await capturePrompts(() =>
+      run(config, { messages, threadId: "two" }).next(),
     );
-    expect(toolDefinitions(off)).toEqual(toolDefinitions(on));
-    expect(toolDefinitions(off)).toHaveProperty("web_search");
-    expect(toolDefinitions(off)).toHaveProperty("webfetch");
-    expect(JSON.stringify(off.instructions)).toBe(
-      JSON.stringify(on.instructions),
+    expect(toolDefinitions(first)).toEqual(toolDefinitions(again));
+    expect(first.instructions).toEqual(again.instructions);
+    expect(first.messages).toEqual(again.messages);
+    expect(first.stopWhen).toBeDefined();
+    expect(again.stopWhen).toBeDefined();
+
+    writeAgents({
+      agents: [
+        { id: "kat", name: "Kat", systemPrompt: "Be brief." },
+        {
+          id: "scholar",
+          name: "Scholar",
+          systemPrompt: "Be brief.",
+          tools: { websearch: true, fetch: false },
+        },
+      ],
+      activeAgentId: "scholar",
+    });
+    const [other] = await capturePrompts(() =>
+      run(config, { messages, threadId: "three" }).next(),
     );
-    expect(JSON.stringify(off.messages)).toBe(JSON.stringify(on.messages));
-    expect(off.stopWhen).toBeDefined();
-    expect(on.stopWhen).toBeDefined();
+    expect(toolDefinitions(other)).not.toEqual(toolDefinitions(first));
+    expect(toolNames(other)).toEqual(["web_search"]);
   });
 
-  it("answers a disabled search with an error result instead of searching", async () => {
+  it("sends only webfetch when the agent disables web search", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: false, fetch: true },
+        },
+      ],
+      activeAgentId: "kat",
+    });
     writeProviders([localProvider()]);
-    await rememberSessionSearch("gated", false);
     const [prompt] = await capturePrompts(() =>
-      run({ providerId: "local", modelId: "m" }, { threadId: "gated" }).next(),
+      run({ providerId: "local", modelId: "m" }).next(),
     );
-    const tools = prompt.tools as Record<
-      string,
-      { execute: (input: unknown, options: never) => Promise<unknown> }
-    >;
-    const result = await tools.web_search.execute({ query: "x" }, {} as never);
-    expect(result).toEqual({ error: expect.stringContaining("disabled") });
+    expect(toolNames(prompt)).toEqual(["webfetch"]);
+    expect(prompt.stopWhen).toBeDefined();
+  });
+
+  it("sends only web_search when the agent disables page fetch", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: true, fetch: false },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    expect(toolNames(prompt)).toEqual(["web_search"]);
+    expect(prompt.stopWhen).toBeDefined();
+  });
+
+  it("sends no tools when the agent disables both", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: false, fetch: false },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    expect(prompt.tools).toBeUndefined();
+    expect(prompt.stopWhen).toBeUndefined();
+  });
+
+  it("enables both tools when the agent has no tools setting", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    expect(toolNames(prompt)).toEqual(["web_search", "webfetch"]);
+    expect(prompt.stopWhen).toBeDefined();
   });
 
   it("reads a page through webfetch and returns failures as results", async () => {

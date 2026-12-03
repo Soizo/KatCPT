@@ -2,7 +2,7 @@
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
 import type { CatalogProvider } from "./model-catalog";
-import type { Prefs, UserData } from "./user-data";
+import type { AgentTools, Prefs, UserData } from "./user-data";
 
 export const DEFAULT_PREFS: Prefs = {
   sidebarCollapsed: false,
@@ -17,6 +17,12 @@ export const DEFAULT_PREFS: Prefs = {
     latex: 'KaTeX_Main, "Times New Roman", serif',
     emoji: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
   },
+};
+
+/** A new agent may search and read pages until its owner turns one off. */
+export const DEFAULT_AGENT_TOOLS: AgentTools = {
+  websearch: true,
+  fetch: true,
 };
 
 /** Software-seeded catalog; the stored copy is the user's own from then on. */

@@ -1,5 +1,5 @@
 /** Session adapter regressions: a thread-list metadata write (rename, auto
- * title, archive) must not drop the flags the runtime and toggle own. */
+ * title, archive) must not drop the model flags the runtime owns. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -53,14 +53,13 @@ beforeEach(async () => {
 });
 
 describe("thread metadata reconciliation", () => {
-  it("keeps the model and search flags through a title rewrite", async () => {
+  it("keeps the model flags through a title rewrite", async () => {
     const stored: SessionMeta = {
       id: "s1",
       agentId: "kat",
       title: "First question",
       createdAt: 1,
       model: { value: "demo/showcase", effort: "high" },
-      search: true,
     };
     sessionIds = ["s1"];
     sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
@@ -72,10 +71,8 @@ describe("thread metadata reconciliation", () => {
     const meta = readSessionMeta("s1");
     expect(meta?.title).toBe("Auto title");
     expect(meta?.model).toEqual({ value: "demo/showcase", effort: "high" });
-    expect(meta?.search).toBe(true);
     // The sidecar is the source of truth after a reload, so it must keep them.
     await initUserData();
     expect(readSessionMeta("s1")?.model?.value).toBe("demo/showcase");
-    expect(readSessionMeta("s1")?.search).toBe(true);
   });
 });

@@ -25,7 +25,6 @@ import { applyFonts } from "./fonts";
 import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
-import { SearchToggleMenuItem } from "./search-toggle";
 import { appToolkit } from "./toolkit";
 import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
@@ -115,7 +114,6 @@ function ChatShell({
           <Thread
             components={{
               ComposerExtra: ComposerModelSelector,
-              ComposerMenuExtra: SearchToggleMenuItem,
               Indicator: NoIndicator,
             }}
           />

@@ -63,7 +63,9 @@ plus one folder per agent, `agents/<id>/`, holding its `agent.yaml` metadata,
 its `system.txt` persona as plain text, and its sessions under
 `sessions/<id>/` with a `session.json` sidecar and an append-only
 `messages.jsonl` transcript — settled messages append, a crash-torn tail line
-is skipped on read, and bloated logs compact on load.
+is skipped on read, and bloated logs compact on load. `agent.yaml` also carries
+the per-agent `websearch` and `fetch` switches; both default to on, including
+for newly added agents.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time. The Rust commands only
 move bytes; `src/app/user-data.ts` parses, validates, caches and writes, and
@@ -90,17 +92,16 @@ pending-deletions bookkeeping. Decisions and sequencing live in
 
 ## Prompt caching
 
-A cache hit needs a byte-stable prompt prefix, so the `web_search` and
-`webfetch` tool block goes out on every non-Demo run to every model that
-supports tool calling, whether the session's toggle is on or off; the toggle
-only gates `web_search` execution, which returns a plain error result when
-search is disabled. Models without tool calling get no tool block at all, and
-that too is fixed per model. Anthropic caches nothing implicitly, so that
-dialect gets two ephemeral cache breakpoints, one on the system persona and one
-on the last message, at the default five-minute TTL (no `ttl` field). Native
-OpenAI providers route the cache by `promptCacheKey` set to the thread id,
-merged into the same options bag as the effort choice. The tool description and
-schema stay untouched and the history stays append-only: both are part of the
+A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
+agent: `web_search` and `webfetch` appear only when that agent enables them,
+independent of any session state, and their descriptions and schemas stay
+untouched. Models without tool calling get no tool block at all, and an agent
+with both switches off sends none either; that too is fixed per model and
+agent. Anthropic caches nothing implicitly, so that dialect gets two ephemeral
+cache breakpoints, one on the system persona and one on the last message, at
+the default five-minute TTL (no `ttl` field). Native OpenAI providers route the
+cache by `promptCacheKey` set to the thread id, merged into the same options
+bag as the effort choice. The history stays append-only: it is part of the
 prefix being cached. Page extraction runs in the app: `@mozilla/readability`
 finds the article and `turndown` converts it to markdown, and both track their
 latest releases through `^` ranges in `package.json`. When local extraction

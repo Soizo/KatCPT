@@ -37,11 +37,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemGroup,
   ItemHeader,
   ItemMedia,
@@ -49,6 +52,7 @@ import {
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
@@ -171,6 +175,7 @@ export function AgentSection() {
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+  const tools = current.tools ?? DEFAULT_AGENT_TOOLS;
   const providers = useSyncExternalStore(subscribeUserData, readProviders);
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const groups = useMemo(
@@ -209,7 +214,14 @@ export function AgentSection() {
     while (state.agents.some((a) => a.id === `agent-${n}`)) n++;
     writeAgents({
       ...state,
-      agents: [...state.agents, { id: `agent-${n}`, name }],
+      agents: [
+        ...state.agents,
+        {
+          id: `agent-${n}`,
+          name,
+          tools: { ...DEFAULT_AGENT_TOOLS },
+        },
+      ],
     });
     setNewName("");
   };
@@ -261,158 +273,209 @@ export function AgentSection() {
 
   return (
     <div className="flex flex-col gap-4" data-slot="aui_agent-section">
-      <span className="text-sm font-medium">{t("agent.current")}</span>
-      <ItemGroup>
-        <Item variant="outline">
-          <ItemHeader>
-            <ItemTitle>{t("agent.name")}</ItemTitle>
-            <Input
-              value={current.name}
-              onChange={(e) =>
-                updateAgent(current.id, { name: e.target.value })
-              }
-              className="w-48"
-              data-slot="aui_agent-name"
-            />
-          </ItemHeader>
-          <ItemHeader>
-            <ItemTitle>{t("agent.id")}</ItemTitle>
-            <Input
-              value={idDraft}
-              onChange={(e) => setIdDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void commitId();
-                if (e.key === "Escape") setIdDraft(current.id);
-              }}
-              onBlur={() => void commitId()}
-              className={cn(mono, "w-48 text-xs")}
-              aria-label={t("agent.id")}
-              data-slot="aui_agent-id"
-            />
-          </ItemHeader>
-          <ItemHeader>
-            <ItemTitle>{t("agent.defaultModel")}</ItemTitle>
-            <ModelPicker
-              groups={groups}
-              value={current.defaultModel?.value}
-              effort={current.defaultModel?.effort}
-              onValueChange={(value) =>
-                updateAgent(current.id, {
-                  defaultModel: {
-                    value,
-                    ...(current.defaultModel?.effort
-                      ? { effort: current.defaultModel.effort }
-                      : {}),
-                  },
-                })
-              }
-              onEffortChange={(effort) =>
-                updateAgent(current.id, {
-                  defaultModel: {
-                    value:
-                      current.defaultModel?.value ??
-                      groups.flatMap((g) => g.models)[0]?.id ??
-                      "",
-                    effort,
-                  },
-                })
-              }
-            />
-          </ItemHeader>
-        </Item>
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>{t("agent.prompt")}</ItemTitle>
-            <Textarea
-              value={current.systemPrompt ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  systemPrompt: e.target.value || undefined,
-                })
-              }
-              placeholder={t("agent.promptPlaceholder")}
-              className={cn(mono, "mt-2 min-h-32 text-xs")}
-              data-slot="aui_agent-prompt"
-            />
-          </ItemContent>
-        </Item>
-      </ItemGroup>
-      {error && <p className="text-destructive text-xs">{error}</p>}
-      <span className="text-sm font-medium">{t("agent.manage")}</span>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
-      >
-        <SortableContext
-          items={agents.map((a) => a.id)}
-          strategy={verticalListSortingStrategy}
-        >
+      <Tabs defaultValue="agent" className="gap-4">
+        <TabsList className="w-fit">
+          <TabsTrigger value="agent">{t("agent.tab.current")}</TabsTrigger>
+          <TabsTrigger value="agents">{t("agent.manage")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="agent" className="flex flex-col gap-4">
           <ItemGroup>
-            {agents.map((agent) => (
-              <SortableAgentRow
-                key={agent.id}
-                agent={agent}
-                active={agent.id === activeAgentId}
-                lastOne={agents.length <= 1}
-                onSelect={(id) =>
-                  writeAgents({ ...readAgents(), activeAgentId: id })
-                }
-                onRemove={(a) => void askRemove(a)}
-              />
-            ))}
+            <Item variant="outline">
+              <ItemHeader>
+                <ItemTitle>{t("agent.name")}</ItemTitle>
+                <Input
+                  value={current.name}
+                  onChange={(e) =>
+                    updateAgent(current.id, { name: e.target.value })
+                  }
+                  className="w-48"
+                  data-slot="aui_agent-name"
+                />
+              </ItemHeader>
+              <ItemHeader>
+                <ItemTitle>{t("agent.id")}</ItemTitle>
+                <Input
+                  value={idDraft}
+                  onChange={(e) => setIdDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void commitId();
+                    if (e.key === "Escape") setIdDraft(current.id);
+                  }}
+                  onBlur={() => void commitId()}
+                  className={cn(mono, "w-48 text-xs")}
+                  aria-label={t("agent.id")}
+                  data-slot="aui_agent-id"
+                />
+              </ItemHeader>
+              <ItemHeader>
+                <ItemTitle>{t("agent.defaultModel")}</ItemTitle>
+                <ModelPicker
+                  groups={groups}
+                  value={current.defaultModel?.value}
+                  effort={current.defaultModel?.effort}
+                  onValueChange={(value) =>
+                    updateAgent(current.id, {
+                      defaultModel: {
+                        value,
+                        ...(current.defaultModel?.effort
+                          ? { effort: current.defaultModel.effort }
+                          : {}),
+                      },
+                    })
+                  }
+                  onEffortChange={(effort) =>
+                    updateAgent(current.id, {
+                      defaultModel: {
+                        value:
+                          current.defaultModel?.value ??
+                          groups.flatMap((g) => g.models)[0]?.id ??
+                          "",
+                        effort,
+                      },
+                    })
+                  }
+                />
+              </ItemHeader>
+            </Item>
           </ItemGroup>
-        </SortableContext>
-      </DndContext>
-      <div className="flex gap-2">
-        <Input
-          value={newName}
-          placeholder={t("agent.addPlaceholder")}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add();
-          }}
-          data-slot="aui_agent-add-name"
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={add}
-          disabled={!newName.trim()}
-          data-slot="aui_agent-add"
-        >
-          {t("agent.add")}
-        </Button>
-      </div>
-      <AlertDialog
-        open={removing !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("agent.removeTitle", { name: removing?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("agent.removeDescription", {
-                count: loss.count,
-                size: formatBytes(loss.size),
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => removing && void remove(removing)}
+          <span className="text-sm font-medium">{t("agent.tools")}</span>
+          <ItemGroup>
+            <Item variant="outline">
+              <ItemContent>
+                <ItemTitle>{t("agent.tool.websearch")}</ItemTitle>
+                <ItemDescription>
+                  {t("agent.tool.websearchHint")}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={tools.websearch}
+                  onCheckedChange={(value) =>
+                    updateAgent(current.id, {
+                      tools: { ...tools, websearch: value },
+                    })
+                  }
+                  aria-label={t("agent.tool.websearch")}
+                  data-slot="aui_agent-tool-websearch"
+                />
+              </ItemActions>
+            </Item>
+            <Item variant="outline">
+              <ItemContent>
+                <ItemTitle>{t("agent.tool.fetch")}</ItemTitle>
+                <ItemDescription>{t("agent.tool.fetchHint")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={tools.fetch}
+                  onCheckedChange={(value) =>
+                    updateAgent(current.id, {
+                      tools: { ...tools, fetch: value },
+                    })
+                  }
+                  aria-label={t("agent.tool.fetch")}
+                  data-slot="aui_agent-tool-fetch"
+                />
+              </ItemActions>
+            </Item>
+          </ItemGroup>
+          <ItemGroup>
+            <Item variant="outline">
+              <ItemContent>
+                <ItemTitle>{t("agent.prompt")}</ItemTitle>
+                <Textarea
+                  value={current.systemPrompt ?? ""}
+                  onChange={(e) =>
+                    updateAgent(current.id, {
+                      systemPrompt: e.target.value || undefined,
+                    })
+                  }
+                  placeholder={t("agent.promptPlaceholder")}
+                  className={cn(mono, "mt-2 min-h-32 text-xs")}
+                  data-slot="aui_agent-prompt"
+                />
+              </ItemContent>
+            </Item>
+          </ItemGroup>
+          {error && <p className="text-destructive text-xs">{error}</p>}
+        </TabsContent>
+        <TabsContent value="agents" className="flex flex-col gap-4">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={onDragEnd}
+          >
+            <SortableContext
+              items={agents.map((a) => a.id)}
+              strategy={verticalListSortingStrategy}
             >
-              {t("action.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <ItemGroup>
+                {agents.map((agent) => (
+                  <SortableAgentRow
+                    key={agent.id}
+                    agent={agent}
+                    active={agent.id === activeAgentId}
+                    lastOne={agents.length <= 1}
+                    onSelect={(id) =>
+                      writeAgents({ ...readAgents(), activeAgentId: id })
+                    }
+                    onRemove={(a) => void askRemove(a)}
+                  />
+                ))}
+              </ItemGroup>
+            </SortableContext>
+          </DndContext>
+          <div className="flex gap-2">
+            <Input
+              value={newName}
+              placeholder={t("agent.addPlaceholder")}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") add();
+              }}
+              data-slot="aui_agent-add-name"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={add}
+              disabled={!newName.trim()}
+              data-slot="aui_agent-add"
+            >
+              {t("agent.add")}
+            </Button>
+          </div>
+          <AlertDialog
+            open={removing !== null}
+            onOpenChange={(open) => {
+              if (!open) setRemoving(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {t("agent.removeTitle", { name: removing?.name ?? "" })}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t("agent.removeDescription", {
+                    count: loss.count,
+                    size: formatBytes(loss.size),
+                  })}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={() => removing && void remove(removing)}
+                >
+                  {t("action.delete")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

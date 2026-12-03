@@ -20,13 +20,10 @@ import {
   readSessions,
   readUserData,
   rememberSessionModel,
-  rememberSessionSearch,
   removeAgent,
   removeProviderKey,
   renameAgentId,
-  searchEnabledFor,
   setProviderKey,
-  setSearchPreference,
   subscribeUserData,
   userDataLoadFailed,
   userDataSaveFailed,
@@ -284,8 +281,69 @@ describe("agent folders", () => {
     agentFiles.set("kat/system.txt", "Be kind.");
     await initUserData();
     expect(readAgents().agents).toEqual([
-      { id: "kat", name: "Kat", systemPrompt: "Be kind." },
+      {
+        id: "kat",
+        name: "Kat",
+        systemPrompt: "Be kind.",
+        tools: { websearch: true, fetch: true },
+      },
     ]);
+  });
+
+  it("round-trips the agent tools switches through agent.yaml", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat" ? { ...a, tools: { websearch: false, fetch: true } } : a,
+      ),
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.get("kat/agent.yaml")).toContain("websearch: false"),
+    );
+
+    await initUserData();
+    expect(readAgents().agents.find((a) => a.id === "kat")?.tools).toEqual({
+      websearch: false,
+      fetch: true,
+    });
+  });
+
+  it("fills both tools on an agent stored without a tools block", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\n");
+    await initUserData();
+    expect(readAgents().agents[0].tools).toEqual({
+      websearch: true,
+      fetch: true,
+    });
+  });
+
+  it("repairs non-boolean tool values to the default", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set(
+      "kat/agent.yaml",
+      "name: Kat\ntools:\n  websearch: 42\n  fetch: false\n",
+    );
+    await initUserData();
+    expect(readAgents().agents[0].tools).toEqual({
+      websearch: true,
+      fetch: false,
+    });
   });
 
   it("falls back to the folder id when agent.yaml is missing or broken", async () => {
@@ -299,7 +357,9 @@ describe("agent folders", () => {
     ].join("\n");
     agentFiles.set("kat/agent.yaml", "- not\n- a\n- doc\n");
     await initUserData();
-    expect(readAgents().agents).toEqual([{ id: "kat", name: "kat" }]);
+    expect(readAgents().agents).toEqual([
+      { id: "kat", name: "kat", tools: { websearch: true, fetch: true } },
+    ]);
   });
 
   it("moves single-file era agents into folders on load", async () => {
@@ -563,64 +623,6 @@ describe("model memory", () => {
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readAgents().agents[0].defaultModel).toBeUndefined();
-  });
-});
-
-describe("search toggle", () => {
-  beforeEach(() => {
-    putSession("kat", "s1");
-  });
-
-  it("remembers the flag per session and materializes new ones", async () => {
-    await initUserData();
-    await rememberSessionSearch("s1", true);
-    expect(readSessionMeta("s1")?.search).toBe(true);
-    expect(sessionFiles.get("kat/s1/session.json")).toContain('"search":true');
-    await rememberSessionSearch("s2", false);
-    expect(readSessionMeta("s2")?.search).toBe(false);
-  });
-
-  it("holds a pick for an unmaterialized session, then the sidecar wins", async () => {
-    await initUserData();
-    setSearchPreference("s2", true);
-    expect(readSessionMeta("s2")).toBeUndefined();
-    expect(searchEnabledFor("s2")).toBe(true);
-
-    // The first run materializes the sidecar and clears the pending pick.
-    await rememberSessionSearch("s2", false);
-    expect(readSessionMeta("s2")?.search).toBe(false);
-    expect(searchEnabledFor("s2")).toBe(false);
-  });
-
-  it("defaults to on and follows an explicit stored flag", async () => {
-    await initUserData();
-    // No stored flag means search is on by default.
-    expect(searchEnabledFor("s1")).toBe(true);
-    setSearchPreference("s1", false);
-    expect(searchEnabledFor("s1")).toBe(false);
-    await vi.waitFor(() =>
-      expect(sessionFiles.get("kat/s1/session.json")).toContain(
-        '"search":false',
-      ),
-    );
-    setSearchPreference("s1", true);
-    expect(searchEnabledFor("s1")).toBe(true);
-  });
-
-  it("drops a malformed search flag on read", async () => {
-    sessionFiles.set(
-      "kat/s1/session.json",
-      JSON.stringify({
-        id: "s1",
-        agentId: "kat",
-        title: "T",
-        createdAt: 1,
-        search: "yes",
-      }),
-    );
-    await initUserData();
-    expect(userDataLoadFailed()).toBe(false);
-    expect(readSessionMeta("s1")?.search).toBeUndefined();
   });
 });
 

@@ -25,7 +25,7 @@ import { parsePartialJsonObject } from "assistant-stream/utils";
 import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
-import { DEMO } from "./defaults";
+import { DEMO, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./opencode";
 import { webFetchTool } from "./webfetch-tool";
@@ -34,8 +34,6 @@ import {
   readAgents,
   readProviders,
   rememberSessionModel,
-  rememberSessionSearch,
-  searchEnabledFor,
   type Provider,
 } from "./user-data";
 
@@ -435,9 +433,6 @@ export const chatModel: ChatModelAdapter = {
           ? { effort: config.reasoningEffort }
           : undefined),
       });
-    const search = searchEnabledFor(options.unstable_threadId);
-    if (options.unstable_threadId)
-      void rememberSessionSearch(options.unstable_threadId, search);
     if (providerId === DEMO.providerId) {
       yield* demoModel.run(options);
       return;
@@ -458,9 +453,11 @@ export const chatModel: ChatModelAdapter = {
     // never as a system message inside the history. Anthropic alone needs an
     // explicit breakpoint there to cache the prefix.
     const agentState = readAgents();
-    const system = agentState.agents
-      .find((a) => a.id === agentState.activeAgentId)
-      ?.systemPrompt?.trim();
+    const agent = agentState.agents.find(
+      (a) => a.id === agentState.activeAgentId,
+    );
+    const system = agent?.systemPrompt?.trim();
+    const tools = agent?.tools ?? DEFAULT_AGENT_TOOLS;
     const instructions = system
       ? provider.format === "anthropic"
         ? {
@@ -488,35 +485,38 @@ export const chatModel: ChatModelAdapter = {
         options.unstable_threadId,
         capabilities,
       ),
-      // The tool block depends only on the model's tool capability, never on
-      // the session's search toggle, so a given model always caches the same
-      // prefix; a model without tool calling gets no block at all. Search
-      // executes on the managed OpenCode instance and page reads go through
-      // Tauri's HTTP plugin, so every dialect that supports tools gets both;
-      // the loop feeds results back until the model answers.
-      ...(capabilities.toolCall
+      // The tool block is fixed per agent and the model's tool capability,
+      // never per session: each tool appears only when that agent enables it,
+      // so the same agent always caches the same prefix. A model without tool
+      // calling, or an agent with both switches off, gets no block at all.
+      // Search executes on the managed OpenCode instance and page reads go
+      // through Tauri's HTTP plugin; the loop feeds results back until the
+      // model answers.
+      ...(capabilities.toolCall && (tools.websearch || tools.fetch)
         ? {
             tools: {
-              web_search: tool({
-                description:
-                  "Search the web for current information. Returns sources with title, url and content.",
-                inputSchema: jsonSchema<{ query: string }>({
-                  type: "object",
-                  properties: {
-                    query: { type: "string", description: "The search query" },
-                  },
-                  required: ["query"],
-                }),
-                execute: async ({ query }) => {
-                  if (!searchEnabledFor(options.unstable_threadId))
-                    return {
-                      error:
-                        "Web search is disabled for this session. Answer from what you already know.",
-                    };
-                  return { results: await searchWeb(query) };
-                },
-              }),
-              webfetch: webFetchTool,
+              ...(tools.websearch
+                ? {
+                    web_search: tool({
+                      description:
+                        "Search the web for current information. Returns sources with title, url and content.",
+                      inputSchema: jsonSchema<{ query: string }>({
+                        type: "object",
+                        properties: {
+                          query: {
+                            type: "string",
+                            description: "The search query",
+                          },
+                        },
+                        required: ["query"],
+                      }),
+                      execute: async ({ query }) => ({
+                        results: await searchWeb(query),
+                      }),
+                    }),
+                  }
+                : {}),
+              ...(tools.fetch ? { webfetch: webFetchTool } : {}),
             },
             stopWhen: stepCountIs(6),
           }

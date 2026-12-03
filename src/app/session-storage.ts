@@ -129,9 +129,8 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
             ...(meta.externalId ? { externalId: meta.externalId } : {}),
             ...(meta.custom ? { custom: meta.custom } : {}),
             ...(meta.formats?.length ? { formats: meta.formats } : {}),
-            // Runtime/toggle flags: a rename or auto-title must not drop them.
+            // Runtime flags: a rename or auto-title must not drop them.
             ...(old?.model ? { model: old.model } : {}),
-            ...(old?.search !== undefined ? { search: old.search } : {}),
           };
           // One rename touches one sidecar, not every session's.
           if (old && metaKey(old) === metaKey(next)) continue;

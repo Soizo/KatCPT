@@ -12,7 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
-import { DEFAULT_PREFS, seed } from "./defaults";
+import { DEFAULT_AGENT_TOOLS, DEFAULT_PREFS, seed } from "./defaults";
 
 export type Prefs = {
   /** Open the chat with the session list hidden. */
@@ -55,14 +55,18 @@ export type SessionMeta = {
   formats?: string[];
   /** The model this session last ran; the picker reopens on it. */
   model?: ModelSelection;
-  /** Whether runs in this session may search the web. */
-  search?: boolean;
 };
 
 /** A picker choice: `providerId/modelId` plus the effort level, if any. */
 export type ModelSelection = {
   value: string;
   effort?: string;
+};
+
+/** Per-agent switches for the web tools the runtime may offer. */
+export type AgentTools = {
+  websearch: boolean;
+  fetch: boolean;
 };
 
 export type Agent = {
@@ -72,6 +76,8 @@ export type Agent = {
   systemPrompt?: string;
   /** What new sessions of this agent start on. */
   defaultModel?: ModelSelection;
+  /** Which web tools this agent may use. */
+  tools?: AgentTools;
   /** Reopened on launch; cleared when the user starts a fresh session. */
   activeSessionId?: string;
 };
@@ -81,6 +87,7 @@ export type Agent = {
 type AgentDoc = {
   name: string;
   defaultModel?: ModelSelection;
+  tools?: AgentTools;
   activeSessionId?: string;
 };
 
@@ -145,9 +152,6 @@ const persistedPrompts = new Map<string, string>();
 /** Session metadata index, scanned from the agent folders at startup and
  * reload. */
 let sessions = new Map<string, SessionMeta>();
-/** Picks for sessions that have not materialized yet; the toggle lives in a
- * dropdown that unmounts on close, so composer runConfig cannot carry them. */
-const pendingSearch = new Map<string, boolean>();
 /** Latest replayed transcripts for reads, plus what actually landed on
  * disk, so a flush only appends the events the disk is missing. */
 const messageCache = new Map<string, SessionRepository>();
@@ -236,7 +240,10 @@ const setSaveFailed = (failed: boolean) => {
 /** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
  * `system.txt` next to it. */
 const agentDoc = (agent: Agent): AgentDoc => {
-  const doc: AgentDoc = { name: agent.name };
+  const doc: AgentDoc = {
+    name: agent.name,
+    tools: { ...(agent.tools ?? DEFAULT_AGENT_TOOLS) },
+  };
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   return doc;
@@ -249,6 +256,7 @@ const agentFingerprint = (agent: Agent): string =>
     agent.name,
     agent.systemPrompt ?? "",
     agent.defaultModel ?? null,
+    agent.tools ?? null,
     agent.activeSessionId ?? null,
   ]);
 
@@ -378,6 +386,22 @@ const cleanSelection = (value: unknown): ModelSelection | undefined => {
     : { value: s.value };
 };
 
+/** Hand-edited switches stay usable: missing or non-boolean values fall back
+ * to the default, so an old agent comes back with both tools on. */
+const normalizeAgentTools = (value: unknown): AgentTools => {
+  const tools = (value ?? {}) as Partial<AgentTools>;
+  return {
+    websearch:
+      typeof tools.websearch === "boolean"
+        ? tools.websearch
+        : DEFAULT_AGENT_TOOLS.websearch,
+    fetch:
+      typeof tools.fetch === "boolean"
+        ? tools.fetch
+        : DEFAULT_AGENT_TOOLS.fetch,
+  };
+};
+
 /** `agent.yaml` is hand-editable, so a broken one falls back to the folder
  * id instead of dropping the agent the YAML still lists. */
 const readAgentDoc = (raw: string | null): AgentDoc | null => {
@@ -391,7 +415,10 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
   if (!parsed || typeof parsed !== "object") return null;
   const doc = parsed as Partial<AgentDoc>;
   if (typeof doc.name !== "string") return null;
-  const next: AgentDoc = { name: doc.name };
+  const next: AgentDoc = {
+    name: doc.name,
+    tools: normalizeAgentTools(doc.tools),
+  };
   const model = cleanSelection(doc.defaultModel);
   if (model) next.defaultModel = model;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
@@ -416,6 +443,7 @@ const hydrateAgents = async (
               agent.systemPrompt = entry.systemPrompt;
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
+            if (entry.tools) agent.tools = normalizeAgentTools(entry.tools);
             if (typeof entry.activeSessionId === "string")
               agent.activeSessionId = entry.activeSessionId;
             return agent;
@@ -433,6 +461,7 @@ const hydrateAgents = async (
           const doc = readAgentDoc(rawDoc);
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
           if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
+          if (doc?.tools) agent.tools = doc.tools;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (prompt) agent.systemPrompt = prompt;
           if (doc) {
@@ -491,6 +520,7 @@ const normalize = (data: UserData): UserData => {
       const defaultModel = cleanSelection(next.defaultModel);
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;
+      next.tools = normalizeAgentTools(next.tools);
       return next;
     });
     return {
@@ -623,18 +653,20 @@ const loadSessionIndex = async (): Promise<void> => {
     });
     if (!raw) continue;
     try {
-      const meta = JSON.parse(raw) as SessionMeta;
+      const meta = JSON.parse(raw) as SessionMeta & { search?: unknown };
       if (
         meta?.id === id &&
         meta.agentId === agentId &&
         typeof meta.createdAt === "number"
-      )
+      ) {
+        // The session-level search flag predates per-agent tools; drop it.
+        const { search: _search, ...rest } = meta;
         sessions.set(id, {
-          ...meta,
+          ...rest,
           title: typeof meta.title === "string" ? meta.title : "",
           model: cleanSelection(meta.model),
-          search: typeof meta.search === "boolean" ? meta.search : undefined,
         });
+      }
     } catch {
       // Leave the folder untouched so the user can fix it.
     }
@@ -936,17 +968,6 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
   emit();
 };
 
-/** The toggle's pick: persist it when the session exists, else hold it until
- * the first run writes the sidecar. */
-export const setSearchPreference = (
-  threadId: string,
-  search: boolean,
-): void => {
-  const meta = sessions.get(threadId);
-  if (meta) void writeSessionMeta({ ...meta, search });
-  else pendingSearch.set(threadId, search);
-};
-
 /** Remember the model a run used; a session that has not materialized yet
  * does so here, exactly when its first run starts. */
 export const rememberSessionModel = async (
@@ -966,35 +987,6 @@ export const rememberSessionModel = async (
         },
   );
 };
-
-/** Remember whether a session searches; like the model memory, a session
- * that has not materialized yet does so on its first run. */
-export const rememberSessionSearch = async (
-  id: string,
-  search: boolean,
-): Promise<void> => {
-  const meta = sessions.get(id);
-  await writeSessionMeta(
-    meta
-      ? { ...meta, search }
-      : {
-          id,
-          agentId: activeProfile(readUserData()).activeAgentId,
-          title: "",
-          createdAt: Date.now(),
-          search,
-        },
-  );
-  // The sidecar is the source of truth once the session has materialized.
-  pendingSearch.delete(id);
-};
-
-/** What a run reads: the session's stored flag, or the pending pick for a
- * session that has not materialized yet, else on; search is on by default. */
-export const searchEnabledFor = (threadId?: string): boolean =>
-  (threadId
-    ? (pendingSearch.get(threadId) ?? readSessionMeta(threadId)?.search)
-    : undefined) ?? true;
 
 export const readSessionMessages = async (
   id: string,
