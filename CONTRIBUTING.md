@@ -43,6 +43,10 @@ src/
     agent-section.tsx    Preferences → This Agent / All Agents: persona, catalog
     model-selector.tsx   composer picker, reads the store and the catalog
     models-section.tsx   Preferences → Models: providers, keys, model toggles
+    provider-icon.tsx    SVG wrapper for a provider sprite symbol
+    provider-icons.ts    sprite ids, brand aliases and the id resolver
+    provider-icons.test.ts  icon id, alias and fallback regressions
+    provider-icons/      vendored sprite from opencode plus its MIT note
     preferences-page.tsx    preferences view, opens as its own window
     preferences-sidebar.tsx  preferences nav: registry grouped-sidebar copy
     overrides.css project looks, layered over the registry css

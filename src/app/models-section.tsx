@@ -51,6 +51,7 @@ import {
   ItemActions,
   ItemContent,
   ItemGroup,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -63,6 +64,7 @@ import {
   subscribeCatalog,
   type CatalogProvider,
 } from "./model-catalog";
+import { ProviderIcon } from "./provider-icon";
 import {
   getProviderKey,
   hasProviderKey,
@@ -208,6 +210,10 @@ export function ModelsSection({
                 <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
                 <CommandGroup>
                   <CommandItem onSelect={addCustom}>
+                    <ProviderIcon
+                      id="custom"
+                      className="text-muted-foreground"
+                    />
                     {t("models.custom")}
                   </CommandItem>
                   {catalog.providers
@@ -217,6 +223,10 @@ export function ModelsSection({
                         key={entry.id}
                         onSelect={() => addFromCatalog(entry)}
                       >
+                        <ProviderIcon
+                          id={entry.id}
+                          className="text-muted-foreground"
+                        />
                         {entry.name}
                       </CommandItem>
                     ))}
@@ -254,6 +264,9 @@ export function ModelsSection({
                 size="sm"
                 data-slot="aui_models-provider"
               >
+                <ItemMedia variant="icon" className="text-muted-foreground">
+                  <ProviderIcon id={provider.id} />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{provider.name}</ItemTitle>
                 </ItemContent>
