@@ -71,16 +71,16 @@ export const transcriptForSummary = (
     : transcript;
 };
 
-/** The checkpoint is a user message carrying `custom.compacted`; it is
- * appended, never substituted for the visible transcript. */
-const checkpointText = (summary: string) =>
-  `Earlier conversation summary (compacted):\n\n${summary}`;
-
+/** The checkpoint keeps the model-written summary as data, not as a sentence
+ * glued onto the transcript. The card renders the content; the run adapter
+ * wraps it in the conventional continuation preamble when the summary is sent
+ * to the model. Older checkpoints only carry the marker and keep their
+ * prewrapped text, so they still read correctly. */
 export const compactCheckpoint = (summary: string): ThreadMessageLike => ({
   role: "user",
-  content: [{ type: "text", text: checkpointText(summary) }],
+  content: [{ type: "text", text: summary }],
   attachments: [],
-  metadata: { custom: { compacted: true } },
+  metadata: { custom: { compacted: true, summary } },
 });
 
 export type CompactResult =
@@ -148,8 +148,8 @@ export const compactConversation = async (
 
     aui.thread.append({
       role: "user",
-      content: [{ type: "text", text: checkpointText(summary) }],
-      metadata: { custom: { compacted: true } },
+      content: [{ type: "text", text: summary }],
+      metadata: { custom: { compacted: true, summary } },
       startRun: false,
     });
     return { ok: true, count };

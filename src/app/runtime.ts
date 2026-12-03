@@ -53,6 +53,12 @@ const errorText = (result: unknown): string =>
     ? String((result as { error: unknown }).error)
     : String(result);
 
+/** The conventional continuation preamble for a compacted transcript. The
+ * summary is stored as plain data and framed only here, at the model boundary,
+ * so the visible card never carries a hardcoded label. */
+export const COMPACTION_PREAMBLE =
+  "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.";
+
 /** assistant-ui history → AI SDK messages. Settled tool calls replay with
  * their results so search answers stay in context on later turns. System text
  * is dropped: the SDK rejects system messages in `messages` and takes them as
@@ -78,6 +84,14 @@ export const toModelMessages = (
           return [{ type: "file", data: part.data, mediaType: part.mimeType }];
         return [];
       });
+      if (
+        message.metadata?.custom?.compacted === true &&
+        content[0]?.type === "text"
+      )
+        content[0] = {
+          type: "text",
+          text: `${COMPACTION_PREAMBLE}\n\nSummary:\n${content[0].text}`,
+        };
       return content.length ? [{ role: "user", content }] : [];
     }
     if (message.role === "assistant") {
@@ -276,7 +290,7 @@ const resolveModel = async (
   return { provider, modelId, key, capabilities };
 };
 
-const SUMMARY_SYSTEM = `You compress a chat transcript into a compact continuation brief. Preserve the user's goals, decisions, facts, constraints, unresolved questions, and tool findings that matter for continuing. Drop chit-chat and repeated detail. Write only the brief, in the conversation's language.`;
+const SUMMARY_SYSTEM = `You write the continuation summary for a compacted chat. The summary replaces the earlier messages in the model's context, so it must stand on its own. Cover, only where relevant: the user's goals and intent, decisions and constraints, work done and files or identifiers touched, errors and how they were resolved, and open questions with the next step. Prefer concrete names, paths, signatures and values over generalities; drop chit-chat and repeated detail. Write in the conversation's language as short structured Markdown.`;
 
 /** One background generation against the session's chosen model. No tools,
  * no persona: the compact command owns the prompt and the output. */

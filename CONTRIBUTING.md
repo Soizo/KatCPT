@@ -156,17 +156,21 @@ draft is that command's arguments. Send or Enter with a chip runs the command
 with the draft as args instead of sending a normal user message; Escape
 dismisses the menu and leaves the slash text alone. Adding a command is one
 entry in that file. The first command is `/compact`: it asks the session's
-current model for a continuation brief over every message before the
-command, then appends one checkpoint user message
-(`metadata.custom.compacted`) at the command's position. The full transcript
-stays visible; the runtime's model history starts at the newest checkpoint,
-so older turns exist in the UI but only the summary (plus later turns) goes
-to the model. It refuses while a run is active and aborts if the thread
-changed while the summary was being generated. While it runs, the composer shows the official
-`ThinkingIndicator` with the label "Compacting conversation…" and a live
-elapsed badge, and the send control becomes a Stop button. Stopping aborts
-the summary and keeps the command chip and draft for a retry; a running model
-turn uses the same stop control.
+current model for a structured continuation brief over every message before
+the command, then appends one checkpoint user message at the command's
+position. The checkpoint keeps the summary as data
+(`metadata.custom.compacted` and `metadata.custom.summary`) and its content is
+the summary alone; `toModelMessages` in `runtime.ts` wraps it in the standard
+continuation preamble ("This session is being continued…") only when the
+history is sent to a model, so no label is glued onto the visible card. The
+full transcript stays visible; the runtime's model history starts at the
+newest checkpoint, so older turns exist in the UI but only the summary (plus
+later turns) goes to the model. It refuses while a run is active and aborts if
+the thread changed while the summary was being generated. While it runs, the
+composer shows the official `ThinkingIndicator` with the label "Compacting
+conversation…" and a live elapsed badge, and the send control becomes a Stop
+button. Stopping aborts the summary and keeps the command chip and draft for a
+retry; a running model turn uses the same stop control.
 
 ## Model capabilities
 

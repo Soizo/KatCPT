@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
 import { compactCheckpoint, transcriptForSummary } from "./compact";
-import { messagesSinceCompaction } from "./runtime";
+import {
+  COMPACTION_PREAMBLE,
+  messagesSinceCompaction,
+  toModelMessages,
+} from "./runtime";
 
 const user = (id: string, text: string): ThreadMessage =>
   ({
@@ -16,7 +20,7 @@ const user = (id: string, text: string): ThreadMessage =>
 const checkpoint = (id: string, text: string): ThreadMessage =>
   ({
     ...user(id, text),
-    metadata: { custom: { compacted: true } },
+    metadata: { custom: { compacted: true, summary: text } },
   }) as unknown as ThreadMessage;
 
 const assistant = (
@@ -78,14 +82,26 @@ describe("compact", () => {
     expect(transcript.length).toBeLessThan(2300);
   });
 
-  it("builds a visible checkpoint with the compacted marker", () => {
+  it("stores the summary as data without a glued-on label", () => {
     const checkpoint = compactCheckpoint("the summary");
     expect(checkpoint.role).toBe("user");
-    expect(checkpoint.metadata?.custom).toMatchObject({ compacted: true });
-    expect(JSON.stringify(checkpoint.content)).toContain(
-      "Earlier conversation summary (compacted):",
-    );
+    expect(checkpoint.metadata?.custom).toMatchObject({
+      compacted: true,
+      summary: "the summary",
+    });
     expect(JSON.stringify(checkpoint.content)).toContain("the summary");
+    expect(JSON.stringify(checkpoint.content)).not.toContain(
+      "Earlier conversation summary",
+    );
+  });
+
+  it("frames the checkpoint with the continuation preamble for the model", () => {
+    const converted = toModelMessages([checkpoint("c1", "the summary")]);
+    const text = JSON.stringify(converted);
+
+    expect(text).toContain(COMPACTION_PREAMBLE);
+    expect(text).toContain("Summary:\\nthe summary");
+    expect(converted[0]?.role).toBe("user");
   });
 
   it("starts model history at the newest checkpoint", () => {
