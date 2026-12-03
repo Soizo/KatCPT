@@ -650,14 +650,24 @@ const ComposerAction: FC = () => {
             !shouldShowComposerResume(s)
           }
         >
-          <ComposerPrimitive.Send
-            onClick={(event) => {
-              if (!commands?.hasCommand) return;
-              event.preventDefault();
-              commands.submit();
-            }}
-            render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
-          ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
+          {commands?.hasCommand ? (
+            <TooltipIconButton
+              tooltip={sendLabel}
+              side="bottom"
+              type="button"
+              variant="default"
+              size="icon"
+              className="aui-composer-send size-7 rounded-full"
+              aria-label={sendLabel}
+              onClick={() => commands.submit()}
+            >
+              <ArrowUpIcon className="aui-composer-send-icon size-4" />
+            </TooltipIconButton>
+          ) : (
+            <ComposerPrimitive.Send
+              render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
+            ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
+          )}
         </AuiIf>
         <AuiIf condition={shouldShowComposerResume}>
           <ComposerPrimitive.Resume render={<TooltipIconButton tooltip={t("action.resume")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-resume size-7 rounded-full" aria-label={t("action.resume")} />}><PlayIcon className="aui-composer-resume-icon size-4" /></ComposerPrimitive.Resume>

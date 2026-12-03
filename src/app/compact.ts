@@ -1,21 +1,15 @@
-/** The /compact command: summarize older turns into one checkpoint, keep the
- * last exchange verbatim, then make that the active branch. The summary is a
- * user message carrying `custom.compacted`, so the model sees the brief and
- * the thread renders it as a checkpoint card instead of a user bubble. */
+/** The /compact command: summarize every message before the command into one
+ * checkpoint, append that checkpoint at the command's position, and leave the
+ * whole transcript visible. Future model runs start their history at the
+ * newest checkpoint, so only the summary (plus later turns) reaches the model. */
 
-import {
-  ExportedMessageRepository,
-  generateId,
-  type AssistantClient,
-  type ThreadMessage,
-  type ThreadMessageLike,
+import type {
+  AssistantClient,
+  ThreadMessage,
+  ThreadMessageLike,
 } from "@assistant-ui/react";
 import i18n from "./i18n";
 import { summarizeText, type ModelRunConfig } from "./runtime";
-import { writeSessionMessages, type SessionRepository } from "./user-data";
-
-/** How many of the newest messages stay untouched. */
-export const COMPACT_KEEP = 2;
 
 /** Tool results can be whole pages; the summary only needs their gist. */
 const CLIP = 2000;
@@ -33,8 +27,9 @@ const stringify = (value: unknown): string => {
   }
 };
 
-/** Flatten the messages being summarized into a prompt. Tool calls and their
- * results stay visible because they are often the context worth keeping. */
+/** Flatten every part of the messages being summarized into a prompt. Tool
+ * calls and their results stay visible because they are often the context
+ * worth keeping. */
 export const transcriptForSummary = (
   messages: readonly ThreadMessage[],
 ): string => {
@@ -76,40 +71,17 @@ export const transcriptForSummary = (
     : transcript;
 };
 
-/** Build the replacement branch: the newest messages followed by the
- * checkpoint, so the card lands where the command was issued. Every message
- * is a new append and the checkpoint is the head. */
-export const buildCompactedRepository = (
-  messages: readonly ThreadMessage[],
-  summary: string,
-) => {
-  // The checkpoint and the kept messages are all new appends. Reusing the old
-  // ids would make the summary the last append and the replay head the
-  // summary, hiding the kept messages; new ids keep the compacted branch a
-  // normal append-only chain and leave the old branch untouched.
-  const kept = messages.slice(-COMPACT_KEEP).map((message) => ({
-    ...message,
-    id: generateId(),
-  }));
-  const summarized = messages.slice(0, -COMPACT_KEEP);
-  const checkpoint: ThreadMessageLike = {
-    id: generateId(),
-    role: "user",
-    createdAt: new Date(),
-    content: [
-      {
-        type: "text",
-        text: `Earlier conversation summary (compacted):\n\n${summary}`,
-      },
-    ],
-    attachments: [],
-    metadata: { custom: { compacted: true } },
-  };
+/** The checkpoint is a user message carrying `custom.compacted`; it is
+ * appended, never substituted for the visible transcript. */
+const checkpointText = (summary: string) =>
+  `Earlier conversation summary (compacted):\n\n${summary}`;
 
-  const repository = ExportedMessageRepository.fromArray([...kept, checkpoint]);
-  repository.headId = checkpoint.id ?? repository.messages.at(-1)?.message.id;
-  return { summarizedCount: summarized.length, repository };
-};
+export const compactCheckpoint = (summary: string): ThreadMessageLike => ({
+  role: "user",
+  content: [{ type: "text", text: checkpointText(summary) }],
+  attachments: [],
+  metadata: { custom: { compacted: true } },
+});
 
 export type CompactResult =
   { ok: true; count: number } | { ok: false; message: string };
@@ -128,7 +100,7 @@ export const compactConversation = async (
     };
 
   const messages = before.messages;
-  if (messages.length <= COMPACT_KEEP) return { ok: true, count: 0 };
+  if (messages.length === 0) return { ok: true, count: 0 };
 
   const head = messages.at(-1)?.id;
   const count = messages.length;
@@ -142,7 +114,7 @@ export const compactConversation = async (
     : undefined;
 
   try {
-    const transcript = transcriptForSummary(messages.slice(0, -COMPACT_KEEP));
+    const transcript = transcriptForSummary(messages);
     const extra = instructions.trim()
       ? `\n\nAdditional instructions for the summary:\n${instructions.trim()}`
       : "";
@@ -167,17 +139,13 @@ export const compactConversation = async (
         message: i18n.t("commands.compact.changed"),
       };
 
-    const { repository, summarizedCount } = buildCompactedRepository(
-      messages,
-      summary,
-    );
-    const { remoteId } = await aui.threadListItem.initialize();
-    await writeSessionMessages(
-      remoteId,
-      repository as unknown as SessionRepository,
-    );
-    aui.thread.import(repository);
-    return { ok: true, count: summarizedCount };
+    aui.thread.append({
+      role: "user",
+      content: [{ type: "text", text: checkpointText(summary) }],
+      metadata: { custom: { compacted: true } },
+      startRun: false,
+    });
+    return { ok: true, count };
   } catch (error) {
     return {
       ok: false,

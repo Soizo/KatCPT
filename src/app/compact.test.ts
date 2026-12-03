@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
-import { buildCompactedRepository, transcriptForSummary } from "./compact";
+import { compactCheckpoint, transcriptForSummary } from "./compact";
+import { messagesSinceCompaction } from "./runtime";
 
 const user = (id: string, text: string): ThreadMessage =>
   ({
@@ -10,6 +11,12 @@ const user = (id: string, text: string): ThreadMessage =>
     content: [{ type: "text", text }],
     attachments: [],
     metadata: { custom: {} },
+  }) as unknown as ThreadMessage;
+
+const checkpoint = (id: string, text: string): ThreadMessage =>
+  ({
+    ...user(id, text),
+    metadata: { custom: { compacted: true } },
   }) as unknown as ThreadMessage;
 
 const assistant = (
@@ -71,41 +78,28 @@ describe("compact", () => {
     expect(transcript.length).toBeLessThan(2300);
   });
 
-  it("builds a checkpoint followed by the newest two messages", () => {
+  it("builds a visible checkpoint with the compacted marker", () => {
+    const checkpoint = compactCheckpoint("the summary");
+    expect(checkpoint.role).toBe("user");
+    expect(checkpoint.metadata?.custom).toMatchObject({ compacted: true });
+    expect(JSON.stringify(checkpoint.content)).toContain(
+      "Earlier conversation summary (compacted):",
+    );
+    expect(JSON.stringify(checkpoint.content)).toContain("the summary");
+  });
+
+  it("starts model history at the newest checkpoint", () => {
     const messages = [
       user("u1", "one"),
       assistant("a1", [{ type: "text", text: "two" }]),
+      checkpoint("c1", "old summary"),
       user("u2", "three"),
-      assistant("a2", [{ type: "text", text: "four" }]),
-      user("u3", "five"),
+      checkpoint("c2", "new summary"),
+      user("u3", "four"),
     ];
-    const { repository, summarizedCount } = buildCompactedRepository(
-      messages,
-      "the summary",
-    );
 
-    expect(summarizedCount).toBe(3);
-    expect(repository.messages).toHaveLength(3);
-    expect(repository.headId).toBe(repository.messages.at(-1)?.message.id);
-
-    const [kept1, kept2, checkpoint] = repository.messages;
-    expect(kept1.parentId).toBeNull();
-    expect(kept1.message.id).not.toBe("a2");
-    expect(kept1.message.role).toBe("assistant");
-    expect(JSON.stringify(kept1.message.content)).toContain("four");
-    expect(kept2.parentId).toBe(kept1.message.id);
-    expect(kept2.message.id).not.toBe("u3");
-    expect(kept2.message.role).toBe("user");
-    expect(JSON.stringify(kept2.message.content)).toContain("five");
-
-    expect(checkpoint.parentId).toBe(kept2.message.id);
-    expect(checkpoint.message.id).toBe(repository.headId);
-    expect(checkpoint.message.role).toBe("user");
-    expect(checkpoint.message.metadata.custom).toMatchObject({
-      compacted: true,
-    });
-    expect(JSON.stringify(checkpoint.message.content)).toContain(
-      "Earlier conversation summary (compacted):",
-    );
+    expect(
+      messagesSinceCompaction(messages).map((message) => message.id),
+    ).toEqual(["c2", "u3"]);
   });
 });

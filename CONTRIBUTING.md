@@ -156,13 +156,13 @@ draft is that command's arguments. Send or Enter with a chip runs the command
 with the draft as args instead of sending a normal user message; Escape
 dismisses the menu and leaves the slash text alone. Adding a command is one
 entry in that file. The first command is `/compact`: it asks the session's
-current model for a continuation brief over every message except the newest
-two, replaces the active branch with fresh copies of those kept messages
-followed by one checkpoint user message (`metadata.custom.compacted`), so the
-card lands where the command was issued, and writes the new repository
-through `writeSessionMessages` before importing it into the runtime. It
-refuses while a run is active and aborts if the thread changed while the
-summary was being generated. While it runs, the composer shows the official
+current model for a continuation brief over every message before the
+command, then appends one checkpoint user message
+(`metadata.custom.compacted`) at the command's position. The full transcript
+stays visible; the runtime's model history starts at the newest checkpoint,
+so older turns exist in the UI but only the summary (plus later turns) goes
+to the model. It refuses while a run is active and aborts if the thread
+changed while the summary was being generated. While it runs, the composer shows the official
 `ThinkingIndicator` with the label "Compacting conversation…" and a live
 elapsed badge.
 

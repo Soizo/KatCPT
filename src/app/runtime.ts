@@ -295,6 +295,19 @@ export const summarizeText = async (
   return result.text.trim();
 };
 
+/** The model history starts at the newest compaction checkpoint. The full
+ * transcript stays visible, but older turns are represented by the summary. */
+export const messagesSinceCompaction = (
+  messages: readonly ThreadMessage[],
+): readonly ThreadMessage[] => {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role === "user" && message.metadata?.custom?.compacted === true)
+      return messages.slice(index);
+  }
+  return messages;
+};
+
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
@@ -326,7 +339,7 @@ export const chatModel: ChatModelAdapter = {
           }
         : system
       : undefined;
-    const messages = toModelMessages(options.messages);
+    const messages = toModelMessages(messagesSinceCompaction(options.messages));
 
     const result = streamText({
       model: modelFor(provider, modelId, key),
