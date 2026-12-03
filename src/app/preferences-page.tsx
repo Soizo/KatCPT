@@ -88,8 +88,16 @@ export function PreferencesPage({
       <PreferencesSidebar section={section} onSelect={setSection} />
       <SidebarInset
         data-slot="aui_preferences-detail"
-        className="overflow-y-auto pt-(--aui-header-height)"
+        className="overflow-y-auto"
       >
+        {/* The sidebar has its drag header; this strip gives the detail side
+            the same full-width title-bar area. */}
+        <div
+          data-slot="aui_preferences-detail-header"
+          data-tauri-drag-region
+          aria-hidden="true"
+          className="bg-background sticky top-0 z-10 h-(--aui-header-height) shrink-0"
+        />
         <div
           data-slot="aui_preferences-section"
           className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 pb-8"
