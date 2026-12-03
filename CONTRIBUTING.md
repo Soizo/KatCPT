@@ -251,6 +251,12 @@ a new runtime window label has to be added there. Window creation lives in
 `src/app/windows.ts`; the cross-window store broadcasts live in
 `src/app/window-sync.ts`.
 
+Both windows are created hidden so their blank first web frame never shows,
+and the native background follows the light/dark slot. `main` is revealed from
+Rust's setup only if the frontend has not revealed it after three seconds;
+`preferences` has the same fallback in `windows.ts`. Keep the reveal after
+React commits, and update the native background when the theme changes.
+
 ## Design
 
 The visual system is documented in [DESIGN.md](DESIGN.md). Never restyle

@@ -25,6 +25,39 @@ export const isPreferencesWindow = () => {
   );
 };
 
+/** The native frame paints before the first web frame. Keep it on the same
+ * background as the theme so the gap is never a white flash. */
+const BACKGROUND = { light: "#ffffff", dark: "#0a0a0a" } as const;
+
+const windowBackground = () =>
+  document.documentElement.classList.contains("dark")
+    ? BACKGROUND.dark
+    : BACKGROUND.light;
+
+/** Theme changes repaint the page, but the native frame outlives it. */
+export const syncWindowBackground = () => {
+  try {
+    const current = getCurrentWebviewWindow();
+    void current.setBackgroundColor(windowBackground()).catch(() => {});
+  } catch {
+    // A plain browser preview has no Tauri window metadata.
+  }
+};
+
+/** Windows are created hidden because a webview shows an empty frame until
+ * React commits. Reveal after commit so the window opens already painted. */
+export const revealWindow = () => {
+  try {
+    const current = getCurrentWebviewWindow();
+    void current
+      .show()
+      .then(() => current.setFocus())
+      .catch(() => {});
+  } catch {
+    // A plain browser preview has no Tauri window metadata.
+  }
+};
+
 let opening = false;
 
 const open = async () => {
@@ -46,6 +79,8 @@ const open = async () => {
     center: true,
     resizable: true,
     focus: true,
+    visible: false,
+    backgroundColor: windowBackground(),
     titleBarStyle: "overlay",
     hiddenTitle: true,
     trafficLightPosition: new LogicalPosition(16, 28),
@@ -54,6 +89,15 @@ const open = async () => {
   void preferences.once("tauri://error", (event) => {
     console.error("preferences window failed", event);
   });
+  // A script error in the second window must not leave it invisible.
+  window.setTimeout(async () => {
+    try {
+      const target = await WebviewWindow.getByLabel(PREFERENCES_WINDOW_LABEL);
+      if (target && !(await target.isVisible())) await target.show();
+    } catch {
+      // The window was closed before the fallback ran.
+    }
+  }, 3000);
 };
 
 /** Opening is async, but the settings button only needs to start it. A rapid

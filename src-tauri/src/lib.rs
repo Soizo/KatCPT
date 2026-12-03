@@ -980,6 +980,25 @@ pub fn run() {
             .build(),
         )?;
       }
+      // `main` starts hidden so its blank first web frame never shows. Keep
+      // the native background on the OS theme, and reveal the window anyway
+      // if the frontend never runs (it normally reveals after React commits).
+      if let Some(window) = app.get_webview_window("main") {
+        let background = if matches!(window.theme(), Ok(tauri::Theme::Dark)) {
+          tauri::window::Color(10, 10, 10, 255)
+        } else {
+          tauri::window::Color(255, 255, 255, 255)
+        };
+        let _ = window.set_background_color(Some(background));
+
+        let fallback = window.clone();
+        std::thread::spawn(move || {
+          std::thread::sleep(std::time::Duration::from_secs(3));
+          if matches!(fallback.is_visible(), Ok(false)) {
+            let _ = fallback.show();
+          }
+        });
+      }
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
