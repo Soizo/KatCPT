@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type FC,
   type FormEvent,
   type ReactNode,
   type RefObject,
@@ -25,6 +26,7 @@ import {
   useSlashMatches,
   type ComposerCommand,
 } from "@/components/assistant-ui/elements/composer";
+import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { compactConversation } from "./compact";
 
 type SlashToken = { start: number; end: number; query: string };
@@ -33,6 +35,7 @@ export type ComposerCommandController = {
   hasCommand: boolean;
   submit: () => void;
   chip: ReactNode;
+  indicator: ReactNode;
   node: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
@@ -63,6 +66,30 @@ const findToken = (value: string, caret: number): SlashToken | null => {
   return { start, end, query: word.slice(1) };
 };
 
+function useElapsedLabel(): string | undefined {
+  const [label, setLabel] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const start = Date.now();
+    const id = setInterval(() => {
+      setLabel(`${Math.round((Date.now() - start) / 1000)}s`);
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return label;
+}
+
+const CompactingIndicator: FC = () => {
+  const { t } = useTranslation();
+  const elapsed = useElapsedLabel();
+  return (
+    <ThinkingIndicator
+      label={t("commands.compact.busy")}
+      elapsed={elapsed}
+      className="gap-2 px-2.5 py-1 text-xs"
+    />
+  );
+};
+
 export function useSlashCommands(): ComposerCommandController {
   const { t } = useTranslation();
   const aui = useAui();
@@ -72,6 +99,7 @@ export function useSlashCommands(): ComposerCommandController {
   const [token, setToken] = useState<SlashToken | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const [compacting, setCompacting] = useState(false);
 
   const commands = useMemo<ComposerCommand[]>(
     () => [{ name: "compact", description: "", icon: Minimize2Icon }],
@@ -151,11 +179,13 @@ export function useSlashCommands(): ComposerCommandController {
     tokenRef.current = null;
     aui.composer.setText("");
     if (chosen.name !== "compact") return;
+    setCompacting(true);
     void compactConversation(aui, args)
       .then((result) => {
         if (!result.ok) console.error("compact failed", result.message);
       })
-      .catch((error) => console.error("compact failed", error));
+      .catch((error) => console.error("compact failed", error))
+      .finally(() => setCompacting(false));
   }, [aui, command]);
 
   const removeCommand = () => {
@@ -235,11 +265,13 @@ export function useSlashCommands(): ComposerCommandController {
       ))}
     </ComposerMenu>
   );
+  const indicator = compacting ? <CompactingIndicator /> : null;
 
   return {
     hasCommand: command !== null,
     submit,
     chip,
+    indicator,
     node,
     inputRef,
     onChange,

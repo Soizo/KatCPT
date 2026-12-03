@@ -162,7 +162,9 @@ followed by one checkpoint user message (`metadata.custom.compacted`), so the
 card lands where the command was issued, and writes the new repository
 through `writeSessionMessages` before importing it into the runtime. It
 refuses while a run is active and aborts if the thread changed while the
-summary was being generated.
+summary was being generated. While it runs, the composer shows the official
+`ThinkingIndicator` with the label "Compacting conversation…" and a live
+elapsed badge.
 
 ## Model capabilities
 
@@ -245,15 +247,17 @@ Update parse it back before appending. Save forks and re-appends the old reply
 and everything after it with `startRun: false`; Update, which only user
 messages get, starts a run. An assistant edit has no reply to regenerate, so
 its composer offers Cancel and Save only; the chat composer renders the
-slash menu, the command chip and the send interception; and `ThreadMessage`
-renders a message whose `custom.compacted` is set as the checkpoint card.
+slash menu, the command chip, the send interception and the compacting
+indicator; and `ThreadMessage` renders a message whose `custom.compacted` is
+set as the checkpoint card.
 Re-apply them after a registry upgrade. A newly adopted element with visible
 copy joins this list; everything else stays byte-identical.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:
 `ComposerCommandItem` accepts a `hint` prop so the app can show `⇥` instead of
-the stock return glyph.
+the stock return glyph. `thinking-indicator.tsx` is used as shipped; the
+label and elapsed time come from `commands.tsx`.
 
 `markdown-text.tsx` also mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the
