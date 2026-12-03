@@ -170,15 +170,17 @@ rows under a summary trigger, reusing the registry Collapsible,
 `WebSearch` results carry an optional `url` and render as anchors opened by
 the app's external-link interceptor, and `ComposerAddAttachment` disables its
 trigger and its stock add-files item when the current model accepts no files,
-reading that from `src/app/model-capabilities.ts`. Four maintained
+reading that from `src/app/model-capabilities.ts`. Six maintained
 corrections ride along: `WebSearch` reserves its result height only while
-searching and results are still landing (`searching && results.length > 0`),
-keys result rows by index because real providers repeat domains, shows
-each source's real favicon from Yandex with an initial fallback,
+searching and results are still landing (`searching && results.length > 0`);
+keys result rows by index because real providers repeat domains; shows
+each source's real favicon from Yandex with an initial fallback;
 `ModelSelectorEffort` clears the picked level when it is clicked again so the
-run falls back to the model's default, and `UserActionBar` offers Copy next to
-Edit so a sent message can be copied without reopening the composer.
-Re-apply them after a registry upgrade.
+run falls back to the model's default; `UserActionBar` offers Copy next to
+Edit so a sent message can be copied without reopening the composer; and
+`EditComposer` adds Save, which commits the edit with `startRun: false` so
+the thread moves onto the edited message and the next send continues from it
+without asking for a reply. Re-apply them after a registry upgrade.
 A newly adopted element with visible copy joins this list; everything else
 stays byte-identical.
 

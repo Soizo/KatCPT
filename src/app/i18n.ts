@@ -89,6 +89,8 @@ const en = {
   "action.delete": "Delete",
   "action.close": "Close",
   "action.cancel": "Cancel",
+  "action.save": "Save",
+  "action.saveHint": "Save without resending",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",
   "diagram.zoomIn": "Zoom in",

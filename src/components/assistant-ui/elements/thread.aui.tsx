@@ -46,6 +46,7 @@ import {
   type ImageMessagePartComponent,
   type TextMessagePartComponent,
   type ToolCallMessagePartComponent,
+  useAui,
   useAuiState,
 } from "@assistant-ui/react";
 import {
@@ -870,11 +871,35 @@ const EditComposer: FC = () => {
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 px-3" />}>Cancel
                               </ComposerPrimitive.Cancel>
+          <SaveEdit />
           <ComposerPrimitive.Send render={<Button size="sm" className="h-8 px-3" />}>Update
                               </ComposerPrimitive.Send>
         </div>
       </ComposerPrimitive.Root>
     </MessagePrimitive.Root>
+  );
+};
+
+/** Commits the edit without asking for a reply: the thread moves onto the
+ * edited message, so the next send continues from this history. */
+const SaveEdit: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const canSend = useAuiState((s) => s.composer.canSend);
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-8 px-3"
+      disabled={!canSend}
+      aria-label={t("action.saveHint")}
+      title={t("action.saveHint")}
+      onClick={() => aui.composer.send({ startRun: false })}
+    >
+      {t("action.save")}
+    </Button>
   );
 };
 
