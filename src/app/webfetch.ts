@@ -15,6 +15,8 @@ export type FetchedPage = {
 const MAX_HTML_CHARS = 2_000_000;
 const MAX_MARKDOWN_CHARS = 24_000;
 const FETCH_TIMEOUT_MS = 30_000;
+const READER_TIMEOUT_MS = 45_000;
+const READER_BASE = "https://r.jina.ai/";
 const TRUNCATED = "\n\n[content truncated]";
 
 const turndown = new TurndownService({
@@ -65,15 +67,26 @@ const absolutizeUrls = (doc: Document, pageUrl: string) => {
   }
 };
 
-/** Read one page as the model sees it: Tauri's HTTP plugin avoids CORS, and
- * Readability plus Turndown turn the article into stable markdown. */
-export const fetchPage = async (url: string): Promise<FetchedPage> => {
-  const parsed = new URL(url);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-    throw new Error("Only http(s) URLs can be fetched.");
-  if (isLocalHost(parsed.hostname))
-    throw new Error("Refusing to fetch a local address.");
+/** Jina's preamble names the page and can carry warnings; the markdown
+ * starts after this line, and the metadata lines never belong in the body. */
+const READER_MARKER = /^Markdown Content:[^\S\r\n]*(?:\r?\n|$)/m;
+const READER_TITLE = /^Title:[^\S\r\n]*(.*)$/m;
+const READER_METADATA = /^(?:Title|URL Source|Published Time|Warning):/;
 
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const collapseBlankLines = (markdown: string): string =>
+  markdown.replace(/\n{3,}/g, "\n\n").trim();
+
+const capMarkdown = (markdown: string): string =>
+  markdown.length > MAX_MARKDOWN_CHARS
+    ? markdown.slice(0, MAX_MARKDOWN_CHARS) + TRUNCATED
+    : markdown;
+
+/** The direct read: Tauri's HTTP plugin avoids CORS, and Readability plus
+ * Turndown turn the article into stable markdown. */
+const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -101,12 +114,45 @@ export const fetchPage = async (url: string): Promise<FetchedPage> => {
     const content = article?.content ?? body;
     const title = article?.title?.trim() || doc.title.trim() || parsed.hostname;
 
-    let markdown = turndown
-      .turndown(content)
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-    if (markdown.length > MAX_MARKDOWN_CHARS)
-      markdown = markdown.slice(0, MAX_MARKDOWN_CHARS) + TRUNCATED;
+    return {
+      url: parsed.href,
+      title,
+      domain: parsed.hostname,
+      markdown: capMarkdown(collapseBlankLines(turndown.turndown(content))),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Jina Reader is the fallback for pages the local extractor cannot read; it
+ * runs only after the direct read failed, and only the page URL is sent. */
+const readViaReader = async (
+  url: string,
+  parsed: URL,
+): Promise<FetchedPage> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), READER_TIMEOUT_MS);
+  try {
+    const res = await tauriFetch(`${READER_BASE}${url}`, {
+      headers: { Accept: "text/plain" },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const body = (await res.text()).slice(0, MAX_HTML_CHARS);
+    const marker = READER_MARKER.exec(body);
+    const preamble = marker ? body.slice(0, marker.index) : body;
+    const content = marker ? body.slice(marker.index + marker[0].length) : body;
+    const title = READER_TITLE.exec(preamble)?.[1]?.trim() || parsed.hostname;
+    const markdown = capMarkdown(
+      collapseBlankLines(
+        content
+          .split(/\r?\n/)
+          .filter((line) => !READER_METADATA.test(line))
+          .join("\n"),
+      ),
+    );
 
     return {
       url: parsed.href,
@@ -116,5 +162,33 @@ export const fetchPage = async (url: string): Promise<FetchedPage> => {
     };
   } finally {
     clearTimeout(timer);
+  }
+};
+
+/** Read a page directly, then retry through Jina Reader when extraction
+ * failed or came back empty. An empty page is not a successful read, but a
+ * short one is: only a blank result triggers the fallback. */
+export const fetchPage = async (url: string): Promise<FetchedPage> => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+    throw new Error("Only http(s) URLs can be fetched.");
+  if (isLocalHost(parsed.hostname))
+    throw new Error("Refusing to fetch a local address.");
+
+  let directReason: string;
+  try {
+    const page = await readDirect(url, parsed);
+    if (page.markdown.trim().length > 0) return page;
+    directReason = "no readable text";
+  } catch (e) {
+    directReason = errorMessage(e);
+  }
+
+  try {
+    return await readViaReader(url, parsed);
+  } catch (e) {
+    throw new Error(
+      `Couldn't read the page (direct: ${directReason}; reader: ${errorMessage(e)})`,
+    );
   }
 };

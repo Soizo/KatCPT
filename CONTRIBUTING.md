@@ -103,7 +103,11 @@ merged into the same options bag as the effort choice. The tool description and
 schema stay untouched and the history stays append-only: both are part of the
 prefix being cached. Page extraction runs in the app: `@mozilla/readability`
 finds the article and `turndown` converts it to markdown, and both track their
-latest releases through `^` ranges in `package.json`.
+latest releases through `^` ranges in `package.json`. When local extraction
+fails, the page is retried through Jina Reader (`r.jina.ai`, anonymous 20
+requests per minute), which sends the URL to a third-party service only on that
+fallback path, and if the reader fails too the tool reports the page as
+unreadable.
 
 ## Model capabilities
 

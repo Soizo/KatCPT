@@ -318,11 +318,14 @@ describe("chat runtime", () => {
     expect((page as { markdown?: string }).markdown).toContain("Page body");
 
     mockFetch.mockRejectedValueOnce(new Error("network down"));
+    mockFetch.mockRejectedValueOnce(new Error("HTTP 429"));
     const failed = await tools.webfetch.execute(
       { url: "https://example.com/page" },
       {} as never,
     );
-    expect(failed).toEqual({ error: "network down" });
+    expect(failed).toEqual({
+      error: "Couldn't read the page (direct: network down; reader: HTTP 429)",
+    });
   });
 
   it("marks the persona and the last message for anthropic caching", async () => {

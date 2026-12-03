@@ -14,6 +14,25 @@ const respond = (body: string, contentType = "text/html") =>
     headers: { "content-type": contentType },
   });
 
+const readerRespond = (body: string) =>
+  respond(body, "text/plain; charset=utf-8");
+
+const readerPage = (markdown: string, title = "Example Domain") => {
+  const lines = [
+    `Title: ${title}`,
+    "",
+    "URL Source: https://example.com/notes",
+    "",
+    "Published Time: Tue, 01 Dec 2026 18:03:11 GMT",
+    "",
+    "Warning: This is a warning",
+    "",
+    "Markdown Content:",
+    markdown,
+  ];
+  return readerRespond(lines.join("\n"));
+};
+
 const article = (body: string, title = "Deep sea vents") => `<!doctype html>
 <html>
 <head><title>${title}</title></head>
@@ -82,8 +101,10 @@ describe("fetchPage", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("rejects a response that is not text", async () => {
-    mockFetch.mockResolvedValue(respond("binary", "image/png"));
+  it("rejects a response that is not text when the reader also fails", async () => {
+    mockFetch
+      .mockResolvedValueOnce(respond("binary", "image/png"))
+      .mockRejectedValueOnce(new Error("reader down"));
     await expect(fetchPage("https://example.com/image.png")).rejects.toThrow(
       "content type",
     );
@@ -111,5 +132,79 @@ describe("fetchPage", () => {
 
     expect(page.title).toBe("Bare page");
     expect(page.markdown).toContain("Just a short note.");
+  });
+
+  it("falls back to Jina Reader when the direct fetch fails", async () => {
+    const url = "https://example.com/notes";
+    mockFetch
+      .mockRejectedValueOnce(new Error("direct down"))
+      .mockResolvedValueOnce(
+        readerPage("This domain is for use in documentation examples."),
+      );
+    const page = await fetchPage(url);
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[1]?.[0]).toBe(`https://r.jina.ai/${url}`);
+    expect(mockFetch.mock.calls[1]?.[1]).toMatchObject({
+      headers: { Accept: "text/plain" },
+    });
+    expect(page).toEqual({
+      url,
+      title: "Example Domain",
+      domain: "example.com",
+      markdown: "This domain is for use in documentation examples.",
+    });
+  });
+
+  it("falls back to Jina Reader when extraction comes back empty", async () => {
+    mockFetch
+      .mockResolvedValueOnce(respond("<html><body></body></html>"))
+      .mockResolvedValueOnce(readerPage("Reader content."));
+    const page = await fetchPage("https://example.com/empty");
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(page.markdown).toBe("Reader content.");
+  });
+
+  it("drops the reader preamble from the returned markdown", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("direct down"))
+      .mockResolvedValueOnce(
+        readerRespond(
+          [
+            "Title: Clean page",
+            "URL Source: https://example.com/page",
+            "Published Time: Tue, 01 Dec 2026 18:03:11 GMT",
+            "Warning: Something went wrong",
+            "",
+            "Only the page body.",
+          ].join("\n"),
+        ),
+      );
+    const page = await fetchPage("https://example.com/page");
+
+    expect(page.title).toBe("Clean page");
+    expect(page.markdown).toBe("Only the page body.");
+    expect(page.markdown).not.toMatch(
+      /Title:|URL Source:|Published Time:|Warning:/,
+    );
+  });
+
+  it("names both failures when direct and reader attempts fail", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("direct down"))
+      .mockRejectedValueOnce(new Error("HTTP 429"));
+    await expect(fetchPage("https://example.com/page")).rejects.toThrow(
+      "Couldn't read the page (direct: direct down; reader: HTTP 429)",
+    );
+  });
+
+  it("rejects a reader rate limit with the reader reason", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("direct down"))
+      .mockResolvedValueOnce(new Response("slow down", { status: 429 }));
+    await expect(fetchPage("https://example.com/page")).rejects.toThrow(
+      /reader: HTTP 429/,
+    );
   });
 });
