@@ -29,8 +29,11 @@ src/
     commands.tsx  slash command adapter and popover for the composer
     compact.ts    /compact summary, checkpoint and history rewrite
     compact.test.ts  summary prompt and checkpoint regressions
-    windows.ts    chat window and the on-demand Preferences webview
+    windows.ts    chat window and the pre-warmed Preferences webview
     window-sync.ts  cross-window change broadcasts
+    window-effects.ts  document, catalog and link effects shared by both entries
+    window-ready.tsx   reveal a created window after React commits
+    preferences-app.tsx  settings root for the separate preferences entry
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
@@ -47,7 +50,9 @@ src/
   hooks/          registry hooks
   lib/utils.ts    cn helper
   index.css       theme and styles
-  main.tsx        entry point: loads user data before the first render
+  main.tsx        chat entry: loads user data before the first render
+  preferences.tsx settings entry: skips the chat bundle and session index
+  preferences.html  settings window document
 src-tauri/        desktop shell (Rust)
   src/lib.rs      thin byte-mover commands; atomic writes, keychain, single instance
   tauri.conf.json window, bundle, CSP and dev-server config
@@ -241,21 +246,28 @@ they are.
 
 ## Windows
 
-`main` is the chat. Preferences is created on demand as the `preferences`
-webview (`?window=preferences`) and focused if it is already open, so settings
-never replaces the conversation. The second window renders the settings page
-alone; its detail header carries the page path next to the sidebar toggle,
-while the sidebar header stays the app title. Both labels share one capability
-in `src-tauri/capabilities/default.json`;
-a new runtime window label has to be added there. Window creation lives in
-`src/app/windows.ts`; the cross-window store broadcasts live in
-`src/app/window-sync.ts`.
+`main` is the chat. Preferences is a separate document
+(`preferences.html`) with its own entry, so the settings webview never parses
+the chat runtime, transcript elements or highlighter bundles. Its webview is
+warmed in the background once the chat window is idle and focused if it is
+already open, so settings never replaces the conversation. Its detail header
+carries the page path next to the sidebar toggle, while the sidebar header
+stays the app title. Both labels share one capability in
+`src-tauri/capabilities/default.json`; a new runtime window label has to be
+added there. Window creation lives in `src/app/windows.ts`; the cross-window
+store broadcasts live in `src/app/window-sync.ts`.
 
-Both windows are created hidden so their blank first web frame never shows,
+The settings webview is warmed at idle once the chat window loads, then kept
+loaded: closing it hides it, so reopening only shows an already-rendered
+window. Both windows start hidden so their blank first web frame never shows,
 and the native background follows the light/dark slot. `main` is revealed from
 Rust's setup only if the frontend has not revealed it after three seconds;
 `preferences` has the same fallback in `windows.ts`. Keep the reveal after
-React commits, and update the native background when the theme changes.
+React commits, update the native background when the theme changes, and drop
+the hidden settings window when the chat window closes so the app can exit.
+
+Preferences skips the session index (`initUserData({ sessions: false })`)
+because it never lists sessions; removing an agent asks for it on demand.
 
 ## Design
 

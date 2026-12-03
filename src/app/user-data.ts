@@ -162,6 +162,7 @@ const persistedPrompts = new Map<string, string>();
 /** Session metadata index, scanned from the agent folders at startup and
  * reload. */
 let sessions = new Map<string, SessionMeta>();
+let sessionsLoaded = false;
 /** Latest replayed transcripts for reads, plus what actually landed on
  * disk, so a flush only appends the events the disk is missing. */
 const messageCache = new Map<string, SessionRepository>();
@@ -738,10 +739,21 @@ const loadSessionIndex = async (): Promise<void> => {
       // Leave the folder untouched so the user can fix it.
     }
   }
+  sessionsLoaded = true;
 };
 
-/** Load the YAML file once at startup; seed (or migrate) on first run. */
-export const initUserData = async (): Promise<void> => {
+/** Preferences skips the index; the one place that needs it (removing an
+ * agent, which reports the session count) asks for it here. */
+export const ensureSessionIndex = async (): Promise<void> => {
+  if (!sessionsLoaded) await loadSessionIndex();
+};
+
+/** Load the YAML file once at startup; seed (or migrate) on first run. The
+ * preferences window skips the session index: it never lists sessions, and
+ * the chat window has already migrated them. It loads on demand instead. */
+export const initUserData = async ({
+  sessions: withSessions = true,
+}: { sessions?: boolean } = {}): Promise<void> => {
   messageCache.clear();
   persistedMessages.clear();
   flushChains.clear();
@@ -772,9 +784,11 @@ export const initUserData = async (): Promise<void> => {
       cache = seed();
     }
   }
-  if (await migrateSessions(cache)) persist();
-  if (await migrateSessionFolders(cache)) persist();
-  await loadSessionIndex();
+  if (withSessions) {
+    if (await migrateSessions(cache)) persist();
+    if (await migrateSessionFolders(cache)) persist();
+    await loadSessionIndex();
+  }
 };
 
 export const readUserData = (): UserData => cache;

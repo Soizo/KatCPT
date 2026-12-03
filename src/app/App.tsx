@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   AssistantRuntimeProvider,
   AuiConfig,
@@ -16,32 +16,22 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useTranslation } from "react-i18next";
-import i18n from "./i18n";
 import { AgentSelector } from "./agent-selector";
 import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
-import { openExternal } from "./external-link";
-import { applyFonts } from "./fonts";
-import { loadCatalog } from "./model-catalog";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
-import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import {
-  onOtherWindowCatalogChange,
-  onOtherWindowUserDataChange,
-} from "./window-sync";
-import { isPreferencesWindow, openPreferencesWindow } from "./windows";
+import { openPreferencesWindow } from "./windows";
+import { useWindowEffects } from "./window-effects";
 import {
   readActiveSessionId,
   readAgents,
   readPrefs,
   readSessions,
   subscribeUserData,
-  syncUserDataFromDisk,
   writeActiveSessionId,
-  writePrefs,
   type Prefs,
 } from "./user-data";
 
@@ -129,64 +119,10 @@ function ChatShell({
   );
 }
 
-/** Shared shell: preferences and the catalog belong to the app, not to one
- * window. The chat window mounts the assistant runtime; the Preferences
- * window renders the settings page alone. */
+/** The chat shell: per-window stores and the effects both entries share. */
 function App() {
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
-  const preferencesWindow = isPreferencesWindow();
-
-  useEffect(() => {
-    i18n.changeLanguage(prefs.language);
-    document.documentElement.lang = prefs.language;
-    applyFonts(prefs.fonts);
-    window.dispatchEvent(
-      new CustomEvent("katcpt:theme", { detail: prefs.theme }),
-    );
-  }, [prefs]);
-
-  // Restore the cached provider catalog once; the picker reads names from it.
-  useEffect(() => {
-    void loadCatalog().catch(() => {});
-  }, []);
-
-  // The webview CSP blocks navigation, so external links ride the opener.
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
-      const href = anchor?.getAttribute("href") ?? "";
-      if (href.startsWith("https://") || href.startsWith("http://")) {
-        event.preventDefault();
-        openExternal(href);
-      }
-    };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, []);
-
-  // Each webview keeps its own store cache; the other window's writes arrive
-  // as events. Re-read once on mount too, in case a write landed before the
-  // listener was registered.
-  useEffect(() => {
-    let disposed = false;
-    const unlisteners: (() => void)[] = [];
-    const track = (pending: Promise<() => void>) =>
-      void pending.then((unlisten) => {
-        if (disposed) unlisten();
-        else unlisteners.push(unlisten);
-      });
-    track(onOtherWindowUserDataChange(() => void syncUserDataFromDisk()));
-    track(onOtherWindowCatalogChange(() => void loadCatalog().catch(() => {})));
-    void syncUserDataFromDisk();
-    return () => {
-      disposed = true;
-      for (const unlisten of unlisteners) unlisten();
-    };
-  }, []);
-
-  if (preferencesWindow)
-    return <PreferencesPage prefs={prefs} onPrefsChange={writePrefs} />;
-
+  useWindowEffects(prefs);
   return <ChatApp prefs={prefs} />;
 }
 

@@ -72,6 +72,7 @@ import { DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
+  ensureSessionIndex,
   readAgents,
   readProviders,
   readSessions,
@@ -461,6 +462,7 @@ export function AllAgentsSection() {
   };
 
   const askRemove = async (agent: Agent) => {
+    await ensureSessionIndex();
     const sessions = readSessions(agent.id);
     const size = await sessionsSize(
       agent.id,
