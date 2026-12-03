@@ -25,6 +25,7 @@ import {
   renameAgentId,
   setProviderKey,
   subscribeUserData,
+  syncUserDataFromDisk,
   userDataLoadFailed,
   userDataSaveFailed,
   writeActiveSessionId,
@@ -196,6 +197,17 @@ describe("user-data write path", () => {
     expect(emitted).toBeGreaterThan(0);
     expect(yamlDoc).toContain("dark");
     unsubscribe();
+  });
+
+  it("re-reads the document another window wrote", async () => {
+    const baseline = saves().length;
+    writePrefs({ ...readPrefs(), theme: "dark" });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(yamlDoc).toContain("theme: dark");
+
+    yamlDoc = yamlDoc!.replace("theme: dark", "theme: light");
+    await syncUserDataFromDisk();
+    expect(readPrefs().theme).toBe("light");
   });
 
   it("persists the active session id in the agent's own file", async () => {

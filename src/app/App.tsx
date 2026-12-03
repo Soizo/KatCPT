@@ -29,11 +29,17 @@ import { appToolkit } from "./toolkit";
 import { PreferencesPage } from "./preferences-page";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import {
+  onOtherWindowCatalogChange,
+  onOtherWindowUserDataChange,
+} from "./window-sync";
+import { isPreferencesWindow, openPreferencesWindow } from "./windows";
+import {
   readActiveSessionId,
   readAgents,
   readPrefs,
   readSessions,
   subscribeUserData,
+  syncUserDataFromDisk,
   writeActiveSessionId,
   writePrefs,
   type Prefs,
@@ -72,8 +78,8 @@ const SessionTitle = () => {
   );
 };
 
-/** The whole app is one page: the chat view and the preferences view swap in
- * place, no routes. Components come from the registry. */
+/** The chat window. Preferences is a separate webview, so this shell only
+ * ever renders the conversation and its sidebar. */
 function ChatShell({
   prefs,
   onPreferences,
@@ -123,36 +129,12 @@ function ChatShell({
   );
 }
 
-/** App shell: prefs above everything so both views share them; the runtime
- * stays mounted across the view swap so sessions survive it. Conversations
- * persist per agent in the user's YAML file; the last active one reopens. */
+/** Shared shell: preferences and the catalog belong to the app, not to one
+ * window. The chat window mounts the assistant runtime; the Preferences
+ * window renders the settings page alone. */
 function App() {
-  const agentId = useSyncExternalStore(
-    subscribeUserData,
-    () => readAgents().activeAgentId,
-  );
-  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
-  const [active, setActive] = useState(() => ({
-    agentId,
-    sessionId: readActiveSessionId(agentId),
-  }));
-  if (active.agentId !== agentId)
-    setActive({ agentId, sessionId: readActiveSessionId(agentId) });
-  // A hand-edited file may drop the stored session; fall back to a new one.
-  const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
-    ? active.sessionId
-    : undefined;
-  const runtime = useRemoteThreadListRuntime({
-    runtimeHook: useChatRuntime,
-    adapter,
-    threadId: sessionId,
-    onThreadIdChange: (id) => {
-      setActive({ agentId, sessionId: id });
-      writeActiveSessionId(agentId, id);
-    },
-  });
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
-  const [view, setView] = useState<"chat" | "preferences">("chat");
+  const preferencesWindow = isPreferencesWindow();
 
   useEffect(() => {
     i18n.changeLanguage(prefs.language);
@@ -182,17 +164,62 @@ function App() {
     return () => document.removeEventListener("click", onClick, true);
   }, []);
 
+  // Each webview keeps its own store cache; the other window's writes arrive
+  // as events. Re-read once on mount too, in case a write landed before the
+  // listener was registered.
+  useEffect(() => {
+    let disposed = false;
+    const unlisteners: (() => void)[] = [];
+    const track = (pending: Promise<() => void>) =>
+      void pending.then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      });
+    track(onOtherWindowUserDataChange(() => void syncUserDataFromDisk()));
+    track(onOtherWindowCatalogChange(() => void loadCatalog().catch(() => {})));
+    void syncUserDataFromDisk();
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) unlisten();
+    };
+  }, []);
+
+  if (preferencesWindow)
+    return <PreferencesPage prefs={prefs} onPrefsChange={writePrefs} />;
+
+  return <ChatApp prefs={prefs} />;
+}
+
+/** The conversation window: per-agent session list and the chat runtime. */
+function ChatApp({ prefs }: { prefs: Prefs }) {
+  const agentId = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().activeAgentId,
+  );
+  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
+  const [active, setActive] = useState(() => ({
+    agentId,
+    sessionId: readActiveSessionId(agentId),
+  }));
+  if (active.agentId !== agentId)
+    setActive({ agentId, sessionId: readActiveSessionId(agentId) });
+  // A hand-edited file may drop the stored session; fall back to a new one.
+  const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
+    ? active.sessionId
+    : undefined;
+  const runtime = useRemoteThreadListRuntime({
+    runtimeHook: useChatRuntime,
+    adapter,
+    threadId: sessionId,
+    onThreadIdChange: (id) => {
+      setActive({ agentId, sessionId: id });
+      writeActiveSessionId(agentId, id);
+    },
+  });
+
   return (
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
-      {view === "preferences" ? (
-        <PreferencesPage
-          prefs={prefs}
-          onPrefsChange={writePrefs}
-          onBack={() => setView("chat")}
-        />
-      ) : (
-        <ChatShell prefs={prefs} onPreferences={() => setView("preferences")} />
-      )}
+      <ChatShell prefs={prefs} onPreferences={openPreferencesWindow} />
     </AssistantRuntimeProvider>
   );
 }

@@ -47,11 +47,9 @@ const sectionKey = (id: SectionId) =>
 export function PreferencesPage({
   prefs,
   onPrefsChange,
-  onBack,
 }: {
   prefs: Prefs;
   onPrefsChange: (prefs: Prefs) => void;
-  onBack: () => void;
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("appearance");
@@ -87,11 +85,7 @@ export function PreferencesPage({
 
   return (
     <SidebarProvider data-slot="aui_preferences-page" className="h-dvh min-h-0">
-      <PreferencesSidebar
-        section={section}
-        onSelect={setSection}
-        onBack={onBack}
-      />
+      <PreferencesSidebar section={section} onSelect={setSection} />
       <SidebarInset
         data-slot="aui_preferences-detail"
         className="overflow-y-auto pt-(--aui-header-height)"

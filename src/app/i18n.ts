@@ -9,7 +9,6 @@ export type Locale = (typeof LOCALES)[number]["id"];
 /** App-layer copy only; registry components own their strings. */
 const en = {
   "preferences.title": "Preferences",
-  "preferences.back": "Back to chat",
   "preferences.group.general": "general",
   "preferences.group.about": "about",
   "preferences.item.appearance": "Appearance",

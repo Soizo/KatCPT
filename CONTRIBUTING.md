@@ -26,6 +26,8 @@ src/
     session-storage.ts  thread-list adapter backed by the session folders
     message-source.ts  whole-message edit buffer: markdown plus tagged parts
     message-source.test.ts  source round-trip and validation regressions
+    windows.ts    chat window and the on-demand Preferences webview
+    window-sync.ts  cross-window change broadcasts
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
@@ -70,12 +72,18 @@ is skipped on read, and bloated logs compact on load. `agent.yaml` also carries
 the per-agent `websearch` and `fetch` switches; both default to on, including
 for newly added agents.
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
-previous document; one app instance runs at a time. The Rust commands only
-move bytes; `src/app/user-data.ts` parses, validates, caches and writes, and
+previous document; one app instance runs at a time, though it may host two
+webviews. The Rust commands only move bytes; `src/app/user-data.ts` parses,
+validates, caches and writes, and
 `src/app/session-storage.ts` maps assistant-ui's thread-list adapter onto the
 folders. Software owns only the seeds in `defaults.ts` — once seeded, the
 stored copy is the user's. Preferences → Data shows the path, reveals the
 file, reloads after external edits, and exports a single-file backup.
+Because the chat and Preferences webviews keep separate caches, each write
+broadcasts `katcpt:user-data-changed`; the other window re-reads the document
+without touching session message caches or in-flight flushes. Catalog
+refreshes broadcast `katcpt:catalog-changed` so the model picker in the chat
+window picks up new names and capabilities.
 
 Provider keys live in the OS keychain; the YAML holds references only and the
 key field is write-only. Reads go through a process-wide cache in the command
@@ -157,6 +165,17 @@ MIME types for the same reason. A transcript never stores the File handle:
 JSON turns it into `{}`, which reads back as a truthy non-Blob and makes the
 preview call `createObjectURL` on it, so `user-data.ts` strips the handle on
 write and on read while the attachment's content keeps the data URL.
+
+## Windows
+
+`main` is the chat. Preferences is created on demand as the `preferences`
+webview (`?window=preferences`) and focused if it is already open, so settings
+never replaces the conversation. The second window renders the settings page
+alone and its sidebar header shows the page title instead of a back button.
+Both labels share one capability in `src-tauri/capabilities/default.json`;
+a new runtime window label has to be added there. Window creation lives in
+`src/app/windows.ts`; the cross-window store broadcasts live in
+`src/app/window-sync.ts`.
 
 ## Design
 

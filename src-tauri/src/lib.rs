@@ -959,7 +959,10 @@ pub fn run() {
   #[cfg(desktop)]
   let builder = builder.plugin(tauri_plugin_single_instance::init(
     |app, _args, _cwd| {
-      if let Some(window) = app.get_webview_window("main") {
+      let window = app
+        .get_webview_window("main")
+        .or_else(|| app.get_webview_window("preferences"));
+      if let Some(window) = window {
         let _ = window.unminimize();
         let _ = window.set_focus();
       }

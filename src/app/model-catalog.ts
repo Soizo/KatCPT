@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { DEFAULT_CATALOG } from "./defaults";
 import type { Provider, ProviderFormat } from "./user-data";
+import { notifyCatalogChanged } from "./window-sync";
 
 export type CatalogModel = {
   id: string;
@@ -205,9 +206,12 @@ export const refreshCatalog = async (): Promise<Catalog> => {
   catalog = { fetchedAt: Date.now(), providers };
   emit();
   // The cache is a convenience; losing it only costs one extra fetch.
-  invoke("save_model_catalog", { contents: JSON.stringify(catalog) }).catch(
-    (e) => console.error("save model catalog failed", e),
-  );
+  try {
+    await invoke("save_model_catalog", { contents: JSON.stringify(catalog) });
+    notifyCatalogChanged();
+  } catch (e) {
+    console.error("save model catalog failed", e);
+  }
   return catalog;
 };
 

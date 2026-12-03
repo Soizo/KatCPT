@@ -2,10 +2,10 @@
  * sidebar-01, the create-page sidebar) verbatim — plain group labels,
  * stock menu buttons, rail — kept separate from the session/thread
  * sidebar, which stays the registry threadlist element. Only the
- * traffic-light slot and the drag region are project chrome. */
+ * traffic-light slot, the window title and the drag region are project
+ * chrome. */
 
 import { useTranslation } from "react-i18next";
-import { ArrowLeft } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -56,11 +56,9 @@ export const NAV: {
 export function PreferencesSidebar({
   section,
   onSelect,
-  onBack,
 }: {
   section: SectionId;
   onSelect: (id: SectionId) => void;
-  onBack: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -73,14 +71,12 @@ export function PreferencesSidebar({
         <TrafficLightRegion />
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={onBack}
-              aria-label={t("preferences.back")}
-              data-slot="aui_preferences-back"
+            <span
+              data-slot="aui_preferences-title"
+              className="flex h-9 w-full items-center truncate px-3 text-sm font-medium"
             >
-              <ArrowLeft />
-              <span className="font-medium">{t("preferences.title")}</span>
-            </SidebarMenuButton>
+              {t("preferences.title")}
+            </span>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>

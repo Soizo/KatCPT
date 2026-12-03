@@ -12,6 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
+import { notifyUserDataChanged } from "./window-sync";
 import {
   DEFAULT_AGENT_TOOLS,
   DEFAULT_PREFS,
@@ -319,14 +320,22 @@ const syncAgentFolders = async (data: UserData): Promise<void> => {
   }
 };
 
-/** Serialize writes so a burst of setting changes cannot race on disk. */
+/** Serialize writes so a burst of setting changes cannot race on disk. Each
+ * queued write serializes the cache when it runs, not when it is queued, so a
+ * cross-window sync that lands first is part of what gets saved. */
 let saving: Promise<unknown> = Promise.resolve();
 const persist = () => {
-  const contents = stringify(documentOf(cache));
   saving = saving
     .then(() => syncAgentFolders(cache))
-    .then(() => invoke("save_user_data", { contents }))
-    .then(() => setSaveFailed(false))
+    .then(() =>
+      invoke("save_user_data", {
+        contents: stringify(documentOf(cache)),
+      }),
+    )
+    .then(() => {
+      setSaveFailed(false);
+      notifyUserDataChanged();
+    })
     .catch((e) => {
       console.error("save_user_data failed", e);
       setSaveFailed(true);
@@ -789,6 +798,47 @@ export const reloadUserData = async (): Promise<void> => {
   if (hydrated.rewrite) persist();
   await loadSessionIndex();
   emit();
+};
+
+/** Re-read the YAML after the other window wrote it. This keeps session
+ * message caches and in-flight flushes intact: the chat window may be
+ * streaming while Preferences saves. It joins the write queue so a local
+ * write is never overwritten by a read that started before it. */
+export const syncUserDataFromDisk = (): Promise<void> => {
+  const task = saving
+    .then(async () => {
+      const raw = await invoke<string | null>("load_user_data");
+      if (raw === null) return;
+      let parsed: RawUserData | null = null;
+      try {
+        parsed = parse(raw) as RawUserData;
+      } catch {
+        return;
+      }
+      if (!isValid(parsed)) {
+        loadFailed = true;
+        emit();
+        return;
+      }
+      const hydrated = await hydrateAgents(parsed);
+      cache = normalize(hydrated.data);
+      loadFailed = false;
+      const known = new Set([...agentFolders(cache).keys()]);
+      for (const [id, meta] of sessions)
+        if (!known.has(meta.agentId)) {
+          sessions.delete(id);
+          messageCache.delete(id);
+          persistedMessages.delete(id);
+          clearFlushTimer(id);
+          flushChains.delete(id);
+        }
+      emit();
+    })
+    .catch((e) => {
+      console.error("sync user data failed", e);
+    });
+  saving = task;
+  return task;
 };
 
 export const userDataPath = () => invoke<string>("user_data_path");
