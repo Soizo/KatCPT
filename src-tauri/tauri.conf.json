@@ -43,6 +43,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": { "icons/icon-transparent.icns": "icon-transparent.icns" },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }
