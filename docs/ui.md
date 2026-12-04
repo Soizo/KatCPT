@@ -105,11 +105,12 @@ chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
 ## Math
 
 The Markdown renderer is `rehype-katex`; its KaTeX must be the same version as
-the `katex` stylesheet imported by `markdown-text.tsx`. `package.json`
-overrides `katex` to the direct dependency, so `rehype-katex`, `remark-math` and
-the CSS all resolve to one copy. A nested KaTeX would emit the old `sizing`
-classes while the newer CSS expects `katex-sizing`, leaving scripts and fraction
-numerators at full size.
+the `katex` stylesheet imported by `markdown-text.tsx`. `remarkDisplayMath`
+splits single-line `$$…$$` out of its paragraph so it always reaches KaTeX as
+display math, never inline. `package.json` overrides `katex` to the direct
+dependency, so `rehype-katex`, `remark-math` and the CSS all resolve to one
+copy. A nested KaTeX would emit the old `sizing` classes while the newer CSS
+expects `katex-sizing`, leaving scripts and fraction numerators at full size.
 
 KaTeX's CJK fallback has no glyph metrics: it measures each CJK glyph as a
 Latin "M", so Chinese can look large relative to the small Latin in scripts.

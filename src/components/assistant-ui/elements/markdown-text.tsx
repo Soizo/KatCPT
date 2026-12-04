@@ -22,6 +22,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { rehypeEmoji } from "@/app/emoji-rehype";
 import { rehypeImageParagraphs } from "@/app/rehype-image-paragraphs";
+import { remarkDisplayMath } from "@/app/remark-display-math";
 import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
@@ -78,7 +79,7 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
 
   return (
     <MarkdownTextPrimitive
-      remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
+      remarkPlugins={[remarkGfm, remarkMath, remarkBreaks, remarkDisplayMath]}
       rehypePlugins={[rehypeImageParagraphs, rehypeEmoji, rehypeKatex]}
       className="aui-md"
       components={markdownComponents}
