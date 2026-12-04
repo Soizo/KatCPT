@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,7 @@ export function PreferencesPage({
     onBack: () => void;
   } | null>(null);
   const [path, setPath] = useState("");
+  const [version, setVersion] = useState("");
   const pathItems = [
     {
       label: t(sectionKey(section)),
@@ -90,6 +92,9 @@ export function PreferencesPage({
   useEffect(() => {
     void userDataPath()
       .then(setPath)
+      .catch(() => {});
+    void getVersion()
+      .then(setVersion)
       .catch(() => {});
   }, []);
 
@@ -348,7 +353,7 @@ export function PreferencesPage({
                     </ItemContent>
                     <ItemActions>
                       <span className={cn(mono, "text-muted-foreground")}>
-                        {t("preferences.demo")}
+                        {version ? `v${version}` : null}
                       </span>
                     </ItemActions>
                   </Item>
