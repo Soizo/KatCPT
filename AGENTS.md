@@ -1,56 +1,54 @@
 # Agent instructions
 
-## Commits
+This file is the contract. Read it and [DESIGN.md](DESIGN.md) before any task.
+DESIGN.md wins on anything visible; this file wins everywhere else. The user's
+current request wins over both for the task at hand.
 
-Commit automatically once a change set is complete and verified (`npm run
-build` and `npm test` pass; `cargo check` for Rust changes); do not wait for
-the user to ask. Group related files into coherent Conventional Commit
-batches and prefer whole-file commits. Keep commits local: never push unless
-explicitly asked.
+## Before you start
 
-Project conventions live in [CONTRIBUTING.md](CONTRIBUTING.md) (workflow,
-layout, code style) and [DESIGN.md](DESIGN.md) (visual system).
+Read the request against the code first. If the behaviour already exists,
+report the file and line that prove it and change nothing — an empty diff is a
+valid answer.
 
-## User data
+Use what already exists, in this order: an official assistant-ui element or
+primitive, the shadcn registry in the Luma style, then a project component,
+helper or token. Extend official components through props, wrappers or
+`src/app/overrides.css`.
 
-User-owned state is hierarchical: profiles contain agents, agents own
-sessions, preferences live on the profile. Each agent is a folder of its own
-(`agents/<id>/`: `agent.yaml`, `system.txt` persona, `sessions/`); the YAML
-keeps the profile, the agent order and the provider entries. All reads and
-writes go through `src/app/user-data.ts`; the Rust commands in `src-tauri`
-only move bytes. Never touch localStorage. Credentials and other sensitive
-values are never plaintext on disk — documents hold references, the secrets
-belong to the OS keychain when they land.
+Simple, mechanical work — especially command-line work — is yours. Do it
+directly instead of asking.
 
-## Reuse before writing
+## Must
 
-Never hand-roll what already exists: official assistant-ui element or
-primitive first, then the shadcn registry in the same Luma style, then an
-existing project component, helper, or style token. Never keep two copies of
-the same logic or styling. Extend official components through props,
-wrappers, or `src/app/overrides.css`; do not restyle registry copies by hand.
-All visible copy lives in `src/app/i18n.ts`; the copy-bearing registry
-elements we render are maintained i18n copies (list in CONTRIBUTING.md),
-everything else stays byte-identical to upstream.
+- Verify with `npm run build`, `npm test`, and `cargo check` for Rust changes.
+  Then commit; do not wait to be asked.
+- Use Conventional Commits, grouped into coherent batches, whole files.
+- Keep commits local. Never push unless asked.
+- Send all user state through `src/app/user-data.ts`; never localStorage.
+- Keep every visible string in `src/app/i18n.ts`.
+- Keep credentials in the OS keychain; documents hold references only.
+- Prefer a mature dependency, existing service or tool already on the machine
+  over a custom implementation.
 
-## Check before changing
+## Never
 
-Read the request against the code first. If the behaviour already exists as
-asked for, report that with the file and line that proves it and change
-nothing — an empty diff is a valid answer. Do not add a second implementation
-or reshuffle working code to look busy.
+- Hand-edit registry files under `src/components/`, `src/hooks/`,
+  `src/lib/utils.ts` or `src/index.css`.
+- Duplicate logic or styling that already exists.
+- Build GUI automation for hover states, window chrome, drag and drop or
+  native dialogs. Ask for a screenshot or a yes/no instead.
 
-## Don't make it hard for yourself
+## Read when
 
-Hard to automate, easy for the person is the person's job. Hover states,
-window chrome, drag and drop, native dialogs and anything that needs a real
-pointer or a human eye: ask for a screenshot or a yes/no instead of building
-GUI automation around it.
+| Touching                                    | Read                                         |
+| ------------------------------------------- | -------------------------------------------- |
+| Anything visible                            | [DESIGN.md](DESIGN.md) (always)              |
+| Storage, windows, keychain                  | [docs/architecture.md](docs/architecture.md) |
+| Providers, caching, compaction, attachments | [docs/runtime.md](docs/runtime.md)           |
+| Search, Python, git, GitHub                 | [docs/tools.md](docs/tools.md)               |
+| Registry copies, i18n, emoji, KaTeX, fonts  | [docs/ui.md](docs/ui.md)                     |
+| Version, release, CI                        | [docs/release.md](docs/release.md)           |
 
-Prefer mature open-source projects and the infrastructure already at hand
-over a custom implementation: a small well-maintained dependency, an existing
-service, or a tool that already runs on the machine beats code we would own
-and debug. Hand-rolled is the last resort, not the first instinct.
+## Finish
 
-Simple, mechanical work — especially command-line work — is the agent's own;
-do that directly rather than asking.
+Run the checks above, commit, and report what changed and what you verified.

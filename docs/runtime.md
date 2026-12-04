@@ -1,0 +1,148 @@
+# Runtime
+
+Read when touching providers, the AI SDK adapter, prompt assembly, caching,
+compaction, capabilities or attachments.
+
+## Providers and requests
+
+Providers are profile-level entries in `user-data.yaml`: id, display name,
+request dialect, optional base-URL override, a keychain reference, an enabled
+flag, and a model list with per-model toggles. The secret lives in the OS
+keychain, never in the YAML or a transcript; the preferences key field is
+write-only — it shows whether a key is stored, never the key.
+
+The catalog is app state, not user data: fetched on demand from models.dev's
+open API, cached beside the sessions directory, with a hand-curated seed in
+`defaults.ts` as the offline fallback. Authentication is API keys only — no
+OAuth or account linking.
+
+Requests run through Vercel AI SDK provider packages in the webview, HTTP via
+Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI SDK
+runtime. Most providers ride the openai-compatible package with a base URL;
+only the big native dialects (OpenAI, Anthropic, Google, Azure, Bedrock) get
+their own packages. `runtime.ts` resolves the provider, model and key the same
+way for a chat run and a background summary; only a chat run remembers the
+model on the session. Each session reopens on the model it last ran, Demo
+included; new sessions start on the agent's default.
+
+Effort rides in each dialect's own provider options and is dropped when the
+catalog does not list the picked level. Native OpenAI providers also route the
+cache by `promptCacheKey` set to the thread id, merged into the same options bag
+as the effort choice.
+
+## Persona and history
+
+The active agent's persona leads every run. The SDK takes it as `instructions`,
+never as a system message inside the history. Markdown is plain text to the
+model, so it rides as-is. When the persona is non-empty, a short
+`<system-reminder>` anchor is appended to every user turn (and to a compaction
+checkpoint) so it stays near the newest message; because the same text is
+appended deterministically, the history stays byte-stable.
+
+`toModelMessages` maps thread messages to AI SDK messages. Settled tool calls
+replay with their results, images and files replay from their data, unsettled
+calls are skipped, and system messages are dropped (they belong in
+`instructions`). A compaction checkpoint is wrapped in
+`<conversation-checkpoint><summary>…</summary></conversation-checkpoint>` only
+at the model boundary; the full transcript stays visible.
+
+## Prompt caching
+
+A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
+agent and profile: `web_search`, `webfetch`, `python` and `git` appear only when
+that agent enables them, the profile-level `github` connector appears only while
+it is on and the agent's connectors block allows it, and every description and
+schema stays untouched independent of session state. The Python and git tools
+capture the current agent and session in their `execute` closure, never in the
+schema, so opening another conversation does not invalidate the prefix. Models
+without tool calling get no tool block at all, and an agent with every switch
+off and no connector sends none either.
+
+Anthropic caches nothing implicitly, so that dialect gets two ephemeral cache
+breakpoints, one on the system persona and one on the last message, at the
+default five-minute TTL (no `ttl` field). The history stays append-only and the
+persona anchor is deterministic, so the cached prefix survives later turns.
+
+## Compaction
+
+`/compact` asks the session's current model for a structured continuation
+checkpoint of the conversation before the command, then appends one checkpoint
+user message at that position. The summarizer follows OpenCode's shape: the
+transcript is wrapped in `<conversation>` tags, the instruction and template
+come after it, and the reply must use the sections Objective, Requirements,
+Decisions, Work State, Next Move, Relevant Files and Important Context. A reply
+that skips the template gets one nudge and then fails, so a chat reply is never
+stored as a summary.
+
+With an existing checkpoint, only the messages after it are new, and the prompt
+asks for an updated checkpoint instead of re-summarizing the raw history.
+Running compact with nothing new and no arguments is a no-op, unless the newest
+checkpoint is not a template summary, in which case the command rebuilds it
+from the visible transcript. The checkpoint keeps the summary as data
+(`metadata.custom.compacted` and `metadata.custom.summary`) and its content is
+the summary alone. `messagesSinceCompaction` starts the model history at the
+newest checkpoint, so older turns exist in the UI but only the summary plus
+later turns reaches the model.
+
+It refuses while a run is active and aborts if the thread changed while the
+summary was being generated. While it runs, the composer shows the official
+`ThinkingIndicator` with the label "Compacting conversation…" and a live
+elapsed badge, and the send control becomes a Stop button. Stopping aborts the
+summary and keeps the command chip and draft for a retry; a running model turn
+uses the same stop control.
+
+## Model capabilities and attachments
+
+The catalog's `toolCall`, `attachment` and input modalities decide what a run
+sends and what the composer offers: tools only where the model calls them,
+effort only at the levels it lists, and attachments only for the kinds of file
+it reads. `modelCapabilities` in `model-catalog.ts` answers for one model, while
+`model-capabilities.ts` holds the picker's current selection so the attachment
+adapter and `ComposerAddAttachment` can read it outside React. Unknown
+providers and models (custom endpoints, Demo, and caches written before
+modalities were mapped) stay permissive.
+
+Dropped and picked files reach the composer through assistant-ui's dropzone and
+file input; `tauri.conf.json` keeps `dragDropEnabled` off so Tauri's native
+handler does not consume OS file drops before HTML5 sees them. The adapter in
+`attachments.ts` hands image and text files to the official adapters, guessing
+an image's MIME type from its name when the OS leaves the File without one, and
+the accept list carries image extensions alongside the MIME types for the same
+reason. A transcript never stores the File handle: JSON turns it into `{}`,
+which reads back as a truthy non-Blob and makes the preview call
+`createObjectURL` on it, so `user-data.ts` strips the handle on write and on
+read while the attachment's content keeps the data URL.
+
+## Message source editing
+
+Editing any message opens its whole source as plain text. Markdown text stays
+raw; thinking and tool calls are `<katcpt:reasoning>` and `<katcpt:tool-call>`
+blocks with nested `<katcpt:args>` and `<katcpt:result>`. JSON blocks are
+pretty-printed and must parse back; a structural tag is only recognized at the
+start of a line outside a fenced code block, and a literal one is escaped with a
+leading backslash. Parts that have no text form keep their place as
+`<katcpt:preserved index="…" />`. `src/app/message-source.ts` owns the
+serialization, parsing and validation; the edit composer keeps the upstream
+textarea but bypasses its send path, because that path can only carry a single
+text part.
+
+## Slash commands
+
+The commands menu uses the assistant-ui composer slash commands element:
+`src/app/commands.tsx` keeps the command list and the composer draft, filters it
+with `useSlashMatches`, and renders the element's `ComposerMenu` and
+`ComposerCommandItem` directly. The row is icon, `/name` and the ⇥ hint on the
+highlighted item; commands carry no description. A `/` token is detected at the
+caret anywhere at a word boundary. Click, Tab and Enter attach the chosen
+command as a composer chip and remove its `/token`; the remaining draft is that
+command's arguments. Send or Enter with a chip runs the command with the draft
+as args instead of sending a normal user message; Escape dismisses the menu and
+leaves the slash text alone. Adding a command is one entry in that file. The
+first command is `/compact`, described above.
+
+## Background helpers
+
+The Namer writes session titles from the transcript; automatic naming and the
+sidebar's Auto Rename share it, and the first user message is the fallback.
+Background calls (`summarizeText`, the Namer) use the session's chosen model with
+no tools and no persona: the caller owns the prompt and the output.
