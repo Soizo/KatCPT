@@ -496,6 +496,23 @@ conversion was tried and brought the bleeding back, so keep it — the emoji
 plugin above only prevents the stale repaint. Re-apply after a registry
 install.
 
+## Releasing
+
+Two manual workflows in `.github/workflows` own the version and the release.
+**Bump Version** takes a version such as `0.6.0`, writes it to `package.json`,
+`package-lock.json`, `src-tauri/Cargo.toml` and `Cargo.lock`, runs the checks,
+then commits `Release <version>` and pushes. **Release** reads the version from
+`package.json` (or the dispatched input), refuses an existing tag, builds the
+macOS bundle with `npm run tauri build`, creates the annotated `v<version>`
+tag, and publishes a pre-release with the dmg attached. The tag belongs to the
+release run, not the bump, so a version can be bumped and reviewed before it
+ships. Both use the default `GITHUB_TOKEN` with `contents: write`; no extra
+secrets. Pushes made with that token do not start CI, which is why the bump
+workflow runs the checks itself.
+
+The About page reads the installed version through `getVersion`, so the value
+there always matches the bundle rather than a hand-written constant.
+
 ## Code style
 
 Project files only — registry files are excluded in `.prettierignore`.

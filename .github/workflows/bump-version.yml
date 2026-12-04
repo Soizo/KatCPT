@@ -1,0 +1,69 @@
+name: Bump Version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to write, without the leading v (for example 0.6.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Not a version: $VERSION" >&2
+            exit 1
+          fi
+      - name: Write the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version
+          node -e '
+          const fs = require("node:fs");
+          const version = process.env.VERSION;
+          const manifest = "src-tauri/Cargo.toml";
+          const oldManifest = fs.readFileSync(manifest, "utf8");
+          const newManifest = oldManifest.replace(
+            /^version = "[^"]+"/m,
+            `version = "${version}"`,
+          );
+          if (newManifest === oldManifest) throw new Error("Cargo.toml version not found");
+          fs.writeFileSync(manifest, newManifest);
+          const lock = "src-tauri/Cargo.lock";
+          const oldLock = fs.readFileSync(lock, "utf8");
+          const newLock = oldLock.replace(
+            /(\[\[package\]\]\nname = "katcpt"\nversion = ")[^"]+/,
+            `$1${version}`,
+          );
+          if (newLock === oldLock) throw new Error("Cargo.lock katcpt entry not found");
+          fs.writeFileSync(lock, newLock);
+          '
+      - name: Test and build
+        run: |
+          npm test
+          npm run build
+      - name: Commit and push
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+          git commit -m "Release $VERSION"
+          git push

@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the leading v (defaults to package.json)
+        required: false
+        type: string
+      prerelease:
+        description: Publish as a pre-release
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-$(node -p "require('./package.json').version")}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Not a version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Refuse an existing tag or release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists." >&2
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists." >&2
+            exit 1
+          fi
+      - run: npm ci
+      - name: Check
+        run: |
+          npm run format:check
+          npm run lint
+          npm test
+      - name: Build the bundle
+        run: npm run tauri build
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          previous=$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)
+          message="KatCPT $VERSION"
+          title="KatCPT $VERSION"
+          if [[ "$PRERELEASE" == "true" ]]; then
+            message="$message (alpha)"
+            title="$title (alpha)"
+          fi
+          git tag -a "$TAG" -m "$message"
+          git push origin "$TAG"
+          cat > release-notes.md <<'EOF'
+          Unsigned and not notarized, so Gatekeeper blocks a normal double-click: right-click the app and choose Open the first time.
+
+          If needed:
+
+          ```bash
+          xattr -dr com.apple.quarantine /Applications/KatCPT.app
+          ```
+
+          A release build needs a configured provider; the Demo provider is dev-only.
+          EOF
+          if [[ -n "$previous" ]]; then
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
+              "$GITHUB_REPOSITORY" "$previous" "$TAG" >> release-notes.md
+          fi
+          args=(--title "$title" --notes-file release-notes.md)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" src-tauri/target/release/bundle/dmg/*.dmg \
+            "${args[@]}"
