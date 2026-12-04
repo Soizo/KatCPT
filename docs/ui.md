@@ -50,6 +50,9 @@ upgrade:
   from Yandex with an initial fallback.
 - `ModelSelectorEffort` clears the picked level when it is clicked again so the
   run falls back to the model's default.
+- `MarkdownText` renders every soft line break as a real break through
+  `remark-breaks`, so model prose keeps the line structure it was written in
+  without requiring two trailing spaces.
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer; `AssistantActionBar` offers Edit too, so a
   reply can be corrected in place while keeping its reasoning and tool parts.
