@@ -1,7 +1,7 @@
 {
   "name": "katcpt",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "KatCPT is a kat for your cpt chat and work.",
   "homepage": "https://github.com/soizo/KatCPT#readme",
   "repository": {
