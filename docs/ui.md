@@ -48,8 +48,11 @@ upgrade:
   still landing (`searching && results.length > 0`), keys result rows by index
   because real providers repeat domains, and shows each source's real favicon
   from Yandex with an initial fallback.
-- `ModelSelectorEffort` clears the picked level when it is clicked again so the
-  run falls back to the model's default.
+- `ModelSelectorEffort` makes the Thinking label a two-state button. On shows
+  the level radios, with no radio selected meaning the model default; off
+  writes the real `none` level, hides the radios and labels the button
+  "No Reasoning". `None` is never rendered as a radio level; only the toggle
+  writes it. Clicking the active level again clears it to default.
 - `MarkdownText` renders every soft line break as a real break through
   `remark-breaks`, so model prose keeps the line structure it was written in
   without requiring two trailing spaces.

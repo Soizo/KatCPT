@@ -222,6 +222,7 @@ const en = {
   "model.search": "Search models...",
   "model.empty": "No models found.",
   "model.effort": "Thinking",
+  "model.effort.noReasoning": "No Reasoning",
   "model.effortAria": "Reasoning effort",
   "model.effort.none": "None",
   "model.effort.minimal": "Minimal",

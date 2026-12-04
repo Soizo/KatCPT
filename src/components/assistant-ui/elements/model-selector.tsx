@@ -7,6 +7,7 @@ import { type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -430,8 +431,13 @@ function ModelSelectorEffort({
 }: ModelSelectorEffortProps) {
   const { t } = useTranslation();
   const { efforts, effort, setEffort } = useModelSelectorEfforts();
+  // Default (no stored effort) counts as thinking on; only `none` turns it off.
+  const thinking = effort !== "none";
 
   if (!efforts?.length) return null;
+
+  // No reasoning is the button's off state, never a level in the radio row.
+  const levels = efforts.filter((option) => option.id !== "none");
 
   return (
     <div
@@ -479,40 +485,50 @@ function ModelSelectorEffort({
       }}
       {...props}
     >
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <RadioGroup
-        value={effort ?? ""}
-        onValueChange={setEffort}
-        aria-label={typeof label === "string" ? label : t("model.effortAria")}
-        className="flex items-center gap-0.5"
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        aria-pressed={thinking}
+        onClick={() => setEffort(thinking ? "none" : "")}
+        className="-ml-2 shrink-0 text-muted-foreground aria-pressed:text-foreground"
       >
-        {efforts.map((option) => (
-          <Radio.Root
-            key={option.id}
-            value={option.id}
-            // A second click on the active level clears it: the run then
-            // sends no effort and the model uses its own default. Capture
-            // stops Base UI's hidden input click from reselecting it, and
-            // holding focus back keeps its focus handler from re-clicking
-            // the input after we clear.
-            onPointerDownCapture={(event) => {
-              if (effort === option.id) event.preventDefault();
-            }}
-            onClickCapture={(event) => {
-              if (effort !== option.id) return;
-              event.preventDefault();
-              event.stopPropagation();
-              setEffort("");
-            }}
-            className={cn(
-              "focus-visible:ring-ring/50 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-2 py-1 text-xs transition-colors outline-none focus-visible:ring-1",
-              "data-checked:bg-accent data-checked:text-accent-foreground data-checked:font-medium",
-            )}
-          >
-            {option.name}
-          </Radio.Root>
-        ))}
-      </RadioGroup>
+        {thinking ? label : t("model.effort.noReasoning")}
+      </Button>
+      {thinking && (
+        <RadioGroup
+          value={effort ?? ""}
+          onValueChange={setEffort}
+          aria-label={typeof label === "string" ? label : t("model.effortAria")}
+          className="flex items-center gap-0.5"
+        >
+          {levels.map((option) => (
+            <Radio.Root
+              key={option.id}
+              value={option.id}
+              // A second click on the active level clears it, so no radio is
+              // selected and the model uses its default. Capture stops Base
+              // UI's hidden input click from reselecting it, and holding focus
+              // back keeps its focus handler from re-clicking the input.
+              onPointerDownCapture={(event) => {
+                if (effort === option.id) event.preventDefault();
+              }}
+              onClickCapture={(event) => {
+                if (effort !== option.id) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setEffort("");
+              }}
+              className={cn(
+                "focus-visible:ring-ring/50 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-2 py-1 text-xs transition-colors outline-none focus-visible:ring-1",
+                "data-checked:bg-accent data-checked:text-accent-foreground data-checked:font-medium",
+              )}
+            >
+              {option.name}
+            </Radio.Root>
+          ))}
+        </RadioGroup>
+      )}
     </div>
   );
 }

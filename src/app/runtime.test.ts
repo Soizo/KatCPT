@@ -706,6 +706,85 @@ describe("chat runtime", () => {
     expect(providerOptions[2]?.openai).toEqual({ reasoningEffort: "max" });
   });
 
+  it("maps no reasoning to each provider dialect", async () => {
+    writeProviders([
+      {
+        id: "oai",
+        name: "OpenAI",
+        format: "openai",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      {
+        id: "claude",
+        name: "Anthropic",
+        format: "anthropic",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      {
+        id: "gemini",
+        name: "Google",
+        format: "google",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      {
+        id: "deepseek",
+        name: "DeepSeek",
+        format: "openai-compatible",
+        baseUrl: "https://api.deepseek.com",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+      localProvider("compat"),
+    ]);
+    const prompts = await capturePrompts(async () => {
+      for (const providerId of [
+        "oai",
+        "claude",
+        "gemini",
+        "deepseek",
+        "compat",
+      ])
+        await run({
+          providerId,
+          modelId: "m",
+          reasoningEffort: "none",
+        }).next();
+    });
+    expect(prompts.map((prompt) => prompt.providerOptions)).toEqual([
+      { openai: { reasoningEffort: "none" } },
+      { anthropic: { thinking: { type: "disabled" } } },
+      { google: { thinkingConfig: { thinkingBudget: 0 } } },
+      { deepseek: { thinking: { type: "disabled" } } },
+      { compat: { reasoningEffort: "none" } },
+    ]);
+  });
+
+  it("sends openai-compatible effort levels to the provider", async () => {
+    writeProviders([
+      {
+        id: "deepseek",
+        name: "DeepSeek",
+        format: "openai-compatible",
+        baseUrl: "https://api.deepseek.com",
+        enabled: true,
+        models: [{ id: "m", enabled: true }],
+      },
+    ]);
+    const [prompt] = await capturePrompts(() =>
+      run({
+        providerId: "deepseek",
+        modelId: "m",
+        reasoningEffort: "high",
+      }).next(),
+    );
+    expect(prompt?.providerOptions).toEqual({
+      deepseek: { reasoningEffort: "high" },
+    });
+  });
+
   it("keeps parts where they arrived instead of hoisting tool calls", async () => {
     writeProviders([localProvider()]);
     mockStreamText.mockImplementation((() => ({

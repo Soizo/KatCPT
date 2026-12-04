@@ -26,9 +26,15 @@ model on the session. Each session reopens on the model it last ran, Demo
 included; new sessions start on the agent's default.
 
 Effort rides in each dialect's own provider options and is dropped when the
-catalog does not list the picked level. Native OpenAI providers also route the
-cache by `promptCacheKey` set to the thread id, merged into the same options bag
-as the effort choice.
+catalog does not list the picked level. `none` is the exception: it is an
+explicit no-reasoning choice, mapped per dialect instead of omitted. OpenAI and
+Azure send `reasoningEffort: "none"`, Anthropic sends
+`thinking: { type: "disabled" }`, Google sends `thinkingConfig: { thinkingBudget: 0 }`,
+and OpenAI-compatible providers send `reasoningEffort` under their camelCased
+provider key; the official DeepSeek endpoint sends `thinking: { type: "disabled" }`
+the same way OpenCode does. Native OpenAI providers also route the cache by
+`promptCacheKey` set to the thread id, merged into the same options bag as the
+effort choice.
 
 ## Persona and history
 

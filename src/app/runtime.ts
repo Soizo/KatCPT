@@ -246,11 +246,47 @@ const modelFor = (
 
 /** Effort rides in each dialect's own provider options; dialects without an
  * effort knob ignore the picker's choice. */
+type ProviderOptionValue = JSONValue;
+type ProviderOptions = Record<string, Record<string, ProviderOptionValue>>;
+
+/** AI SDK provider-options keys are the provider name in camelCase. */
+const providerOptionsKey = (id: string): string =>
+  id.replace(/[-_]([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+const isDeepSeek = (provider: Provider): boolean =>
+  provider.id === "deepseek" ||
+  (provider.baseUrl ?? "").includes("deepseek.com");
+
+/** "No reasoning" is an explicit switch, not an omitted effort. Each dialect
+ * spells it differently; DeepSeek's official OpenAI-compatible API takes the
+ * thinking toggle that OpenCode sends. */
+const noReasoningOptions = (provider: Provider): ProviderOptions => {
+  switch (provider.format) {
+    case "openai":
+      return { openai: { reasoningEffort: "none" } };
+    case "azure":
+      return { azure: { reasoningEffort: "none" } };
+    case "anthropic":
+      return { anthropic: { thinking: { type: "disabled" } } };
+    case "google":
+      return { google: { thinkingConfig: { thinkingBudget: 0 } } };
+    case "openai-compatible":
+      return {
+        [providerOptionsKey(provider.id)]: isDeepSeek(provider)
+          ? { thinking: { type: "disabled" } }
+          : { reasoningEffort: "none" },
+      };
+    default:
+      return {};
+  }
+};
+
 const effortOptions = (
   provider: Provider,
   effort: unknown,
-): Record<string, Record<string, string | Record<string, string>>> => {
-  if (typeof effort !== "string") return {};
+): ProviderOptions => {
+  if (typeof effort !== "string" || effort.length === 0) return {};
+  if (effort === "none") return noReasoningOptions(provider);
   switch (provider.format) {
     case "openai":
       return { openai: { reasoningEffort: effort } };
@@ -260,6 +296,10 @@ const effortOptions = (
       return { anthropic: { effort } };
     case "google":
       return { google: { thinkingConfig: { thinkingLevel: effort } } };
+    case "openai-compatible":
+      return {
+        [providerOptionsKey(provider.id)]: { reasoningEffort: effort },
+      };
     default:
       return {};
   }
@@ -274,10 +314,12 @@ const providerOptionsFor = (
   effort: unknown,
   threadId: string | undefined,
   capabilities: ModelCapabilities,
-): Record<string, Record<string, string | Record<string, string>>> => {
+): ProviderOptions => {
   // A known model lists the effort levels it takes; an unknown one has no
-  // list, so the picker's choice stays untouched for custom endpoints.
+  // list, so the picker's choice stays untouched for custom endpoints. No
+  // reasoning may be absent from the catalog but is still a real choice.
   const allowed =
+    effort === "none" ||
     typeof effort !== "string" ||
     capabilities.efforts === undefined ||
     capabilities.efforts.includes(effort);

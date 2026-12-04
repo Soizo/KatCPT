@@ -56,11 +56,21 @@ export const buildModelGroups = (
           .filter((m) => m.enabled)
           .map((m) => {
             const info = known?.models.find((x) => x.id === m.id);
+            // No reasoning is the Thinking toggle's off state, not a radio
+            // level. Some catalogs omit it even when the provider can disable
+            // thinking, so keep it in the model's levels for state resolution
+            // and the trigger label; the effort row filters it out.
+            const levels = info?.efforts?.length
+              ? [
+                  ...(info.efforts.includes("none") ? [] : ["none"]),
+                  ...info.efforts,
+                ]
+              : undefined;
             return {
               id: `${p.id}/${m.id}`,
               name: info?.name ?? m.id,
               keywords: [p.name],
-              efforts: info?.efforts?.map((id) => ({
+              efforts: levels?.map((id) => ({
                 id,
                 name: t(`model.effort.${id}`, { defaultValue: id }),
               })),
