@@ -30,7 +30,7 @@ import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import { isMainWindow, openPreferencesWindow } from "./windows";
+import { isMainWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import { onOtherWindowSessionMessagesChange } from "./window-sync";
 import { useWindowEffects } from "./window-effects";
 import { readWindowParams } from "./window-params";
@@ -92,6 +92,31 @@ const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
       unlisten();
     };
   }, [aui, running, sessionId]);
+  return null;
+};
+
+/** Window shortcuts need the runtime: New Session switches this window in
+ * place, while Duplicate Window opens the current session in a second view. */
+const ChatShortcuts = ({ sessionId }: { sessionId?: string }) => {
+  const aui = useAui();
+  useEffect(() => {
+    const newSession = () => {
+      void aui.threads.switchToNewThread();
+    };
+    const duplicate = () => {
+      try {
+        openChatWindow(sessionId ? { sessionId } : { fresh: true });
+      } catch (error) {
+        console.error("chat window failed", error);
+      }
+    };
+    window.addEventListener("katcpt:new-session", newSession);
+    window.addEventListener("katcpt:duplicate-window", duplicate);
+    return () => {
+      window.removeEventListener("katcpt:new-session", newSession);
+      window.removeEventListener("katcpt:duplicate-window", duplicate);
+    };
+  }, [aui, sessionId]);
   return null;
 };
 
@@ -226,6 +251,7 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
       <SessionOrderSync agentId={agentId} />
       <SessionMessagesSync sessionId={sessionId} />
+      <ChatShortcuts sessionId={sessionId} />
       <ChatShell prefs={prefs} onPreferences={openPreferencesWindow} />
     </AssistantRuntimeProvider>
   );

@@ -192,11 +192,18 @@ false })`) because it never lists sessions; removing an agent asks for it on
 demand.
 
 Shortcuts are preferences, not a native menu: the profile's YAML stores each
-binding as a canonical `meta+shift+k` string, and both entries match it in the
-same keydown listener (`window-effects.ts`), so a rebind takes effect in every
-window. A binding must include meta, ctrl or alt; without one, ordinary typing
-would fire it. Preferences → Shortcuts records the next key press, Escape
-cancels, and a hand-edited or unusable combo falls back to the seed.
+action as a list of canonical `meta+shift+k` strings, and both entries match
+them in the same keydown listener (`window-effects.ts`), so a rebind takes
+effect in every window. A scalar string from an older file is accepted as a
+one-binding list. A binding must include meta, ctrl or alt; without one,
+ordinary typing would fire it. Preferences → Shortcuts records the next key
+press, Escape cancels, Delete removes a binding and the plus button appends
+one. Duplicate combos are kept so the row can name both owners; dispatch takes
+the first action in display order. An unusable combo falls back to the seed.
+
+New Session switches the current chat window in place, New Window opens a fresh
+chat window, and Duplicate Window opens the current session as a second view.
+The seeds are ⌘⇧O, ⌘N and ⌘⇧N; Preferences stays on ⌘,.
 
 ## Branding
 

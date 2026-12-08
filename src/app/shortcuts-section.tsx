@@ -1,8 +1,10 @@
-/** Preferences → Shortcuts: every app action with a rebindable key combo.
- * Clicking a combo records the next key press; the bindings live in the
- * profile's YAML and a shared listener matches them on both windows. */
+/** Preferences → Shortcuts: every app action with one or more rebindable key
+ * combos. Clicking a chip records a replacement, Delete removes it, and the
+ * plus button appends. Bindings live in the profile's YAML and a shared
+ * listener matches them in every window. */
 
-import { useState } from "react";
+import { PlusIcon } from "lucide-react";
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +17,7 @@ import {
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   comboFromEvent,
+  conflictedActions,
   formatShortcutParts,
   SHORTCUT_ACTIONS,
   type ShortcutAction,
@@ -29,10 +32,10 @@ export function ShortcutsSection({
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
-  const setShortcut = (action: ShortcutAction, combo: string) =>
+  const setBindings = (action: ShortcutAction, bindings: string[]) =>
     onPrefsChange({
       ...prefs,
-      shortcuts: { ...prefs.shortcuts, [action]: combo },
+      shortcuts: { ...prefs.shortcuts, [action]: bindings },
     });
 
   return (
@@ -40,78 +43,149 @@ export function ShortcutsSection({
       <FieldLegend>{t("preferences.section.application")}</FieldLegend>
       <FieldGroup className="gap-3">
         {SHORTCUT_ACTIONS.map((action) => (
-          <Field key={action} orientation="horizontal">
-            <FieldLabel htmlFor={`aui-shortcut-${action}`}>
-              {t(`preferences.shortcut.${action}`)}
-            </FieldLabel>
-            <ShortcutRecorder
-              id={`aui-shortcut-${action}`}
-              action={action}
-              value={prefs.shortcuts[action]}
-              onChange={(combo) => setShortcut(action, combo)}
-            />
-          </Field>
+          <ShortcutRow
+            key={action}
+            action={action}
+            values={prefs.shortcuts[action]}
+            conflicts={conflictedActions(prefs.shortcuts, action)}
+            onChange={(bindings) => setBindings(action, bindings)}
+          />
         ))}
       </FieldGroup>
     </FieldSet>
   );
 }
 
-/** A click starts recording; the next complete combo replaces the binding.
- * Escape cancels, and a press without a primary modifier is ignored so a
- * shortcut cannot swallow ordinary typing. */
-function ShortcutRecorder({
-  id,
+type Recording = number | "new" | null;
+
+function ShortcutRow({
   action,
-  value,
+  values,
+  conflicts,
   onChange,
 }: {
-  id: string;
   action: ShortcutAction;
-  value: string;
-  onChange: (combo: string) => void;
+  values: string[];
+  conflicts: ShortcutAction[];
+  onChange: (bindings: string[]) => void;
 }) {
   const { t } = useTranslation();
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState<Recording>(null);
   const actionLabel = t(`preferences.shortcut.${action}`);
+  const labelId = `aui-shortcut-label-${action}`;
+
+  const commit = (combo: string) => {
+    const next =
+      recording === "new"
+        ? [...values, combo]
+        : typeof recording === "number"
+          ? values.map((value, index) => (index === recording ? combo : value))
+          : values;
+    onChange([...new Set(next)]);
+    setRecording(null);
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (recording === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      setRecording(null);
+      return;
+    }
+    if (event.key === "Backspace" || event.key === "Delete") {
+      if (typeof recording === "number")
+        onChange(values.filter((_, index) => index !== recording));
+      setRecording(null);
+      return;
+    }
+    const combo = comboFromEvent(event.nativeEvent);
+    if (!combo) return;
+    commit(combo);
+  };
 
   return (
-    <Button
-      id={id}
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-label={t("preferences.shortcut.record", { action: actionLabel })}
-      data-recording={recording || undefined}
-      data-slot={`aui_preferences-shortcut-${action}`}
-      className="h-8 min-w-16 justify-center rounded-lg px-2 font-normal"
-      onClick={() => setRecording((on) => !on)}
-      onBlur={() => setRecording(false)}
-      onKeyDown={(event) => {
-        if (!recording) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.key === "Escape") {
-          setRecording(false);
-          return;
-        }
-        const combo = comboFromEvent(event.nativeEvent);
-        if (!combo) return;
-        onChange(combo);
-        setRecording(false);
-      }}
+    <div
+      className="flex flex-col gap-1"
+      data-slot={`aui_preferences-shortcut-${action}-row`}
     >
-      {recording ? (
-        <span className="text-muted-foreground text-xs">
-          {t("preferences.shortcut.recording")}
-        </span>
-      ) : (
-        <KbdGroup>
-          {formatShortcutParts(value).map((part, index) => (
-            <Kbd key={`${part}-${index}`}>{part}</Kbd>
+      <Field orientation="horizontal">
+        <FieldLabel id={labelId}>{actionLabel}</FieldLabel>
+        <div
+          role="group"
+          aria-labelledby={labelId}
+          className="flex flex-wrap items-center justify-end gap-1"
+        >
+          {values.map((value, index) => (
+            <Button
+              key={`${value}-${index}`}
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={t("preferences.shortcut.record", {
+                action: actionLabel,
+              })}
+              data-recording={recording === index || undefined}
+              data-slot={`aui_preferences-shortcut-${action}`}
+              className="h-8 min-w-16 justify-center rounded-lg px-2 font-normal"
+              onClick={() => setRecording(index)}
+              onBlur={() =>
+                setRecording((current) => (current === index ? null : current))
+              }
+              onKeyDown={onKeyDown}
+            >
+              {recording === index ? (
+                <span className="text-muted-foreground text-xs">
+                  {t("preferences.shortcut.recording")}
+                </span>
+              ) : (
+                <KbdGroup>
+                  {formatShortcutParts(value).map((part, partIndex) => (
+                    <Kbd key={`${part}-${partIndex}`}>{part}</Kbd>
+                  ))}
+                </KbdGroup>
+              )}
+            </Button>
           ))}
-        </KbdGroup>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={t("preferences.shortcut.add", { action: actionLabel })}
+            data-recording={recording === "new" || undefined}
+            data-slot={`aui_preferences-shortcut-add-${action}`}
+            className="h-8 gap-1 px-2 font-normal"
+            onClick={() => setRecording("new")}
+            onBlur={() =>
+              setRecording((current) => (current === "new" ? null : current))
+            }
+            onKeyDown={onKeyDown}
+          >
+            {recording === "new" ? (
+              <span className="text-muted-foreground text-xs">
+                {t("preferences.shortcut.recording")}
+              </span>
+            ) : (
+              <>
+                <PlusIcon className="size-3.5" />
+                <span>{t("preferences.shortcut.addShort")}</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </Field>
+      {conflicts.length > 0 && (
+        <p
+          className="text-destructive text-sm"
+          data-slot={`aui_preferences-shortcut-${action}-conflict`}
+        >
+          {t("preferences.shortcut.conflict", {
+            actions: conflicts
+              .map((other) => t(`preferences.shortcut.${other}`))
+              .join(", "),
+          })}
+        </p>
       )}
-    </Button>
+    </div>
   );
 }

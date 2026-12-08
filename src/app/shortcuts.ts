@@ -1,17 +1,26 @@
-/** App-wide keyboard shortcuts. A binding is stored in the profile's YAML as
- * a canonical `meta+shift+k` string, so it stays hand-editable. A binding
- * needs a primary modifier (meta, ctrl or alt): without one, ordinary typing
- * would fire it. */
+/** App-wide keyboard shortcuts. Each action keeps a list of canonical
+ * `meta+shift+k` strings, so the YAML stays hand-editable and one action can
+ * answer to several keys. A binding needs a primary modifier (meta, ctrl or
+ * alt): without one, ordinary typing would fire it. */
 
-export type ShortcutAction = "openPreferences";
+export type ShortcutAction =
+  "newSession" | "newWindow" | "duplicateWindow" | "openPreferences";
 
-/** Every bindable action, in display order. */
-export const SHORTCUT_ACTIONS: ShortcutAction[] = ["openPreferences"];
+/** Every bindable action, in display and dispatch order. */
+export const SHORTCUT_ACTIONS: ShortcutAction[] = [
+  "newSession",
+  "newWindow",
+  "duplicateWindow",
+  "openPreferences",
+];
 
-export type Shortcuts = Record<ShortcutAction, string>;
+export type Shortcuts = Record<ShortcutAction, string[]>;
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
-  openPreferences: "meta+,",
+  newSession: ["meta+shift+o"],
+  newWindow: ["meta+n"],
+  duplicateWindow: ["meta+shift+n"],
+  openPreferences: ["meta+,"],
 };
 
 export type ShortcutCombo = {
@@ -101,18 +110,87 @@ export const normalizeShortcut = (value: unknown): string | null => {
   return combo ? serializeShortcut(combo) : null;
 };
 
-/** Fill missing or broken bindings from the seeds; unknown actions drop. */
+const cloneDefaults = (): Shortcuts =>
+  Object.fromEntries(
+    SHORTCUT_ACTIONS.map((action) => [action, [...DEFAULT_SHORTCUTS[action]]]),
+  ) as Shortcuts;
+
+/** Fill missing or broken bindings from the seeds; unknown actions drop. A
+ * scalar is the old one-binding shape, an array is the current one, and an
+ * explicit empty array means the action is intentionally unbound. */
 export const normalizeShortcuts = (value: unknown): Shortcuts => {
   const stored =
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  const next = { ...DEFAULT_SHORTCUTS };
+  const next = cloneDefaults();
   for (const action of SHORTCUT_ACTIONS) {
-    const combo = normalizeShortcut(stored[action]);
-    if (combo) next[action] = combo;
+    if (!(action in stored)) continue;
+    const raw = stored[action];
+    const entries = Array.isArray(raw)
+      ? raw
+      : typeof raw === "string"
+        ? [raw]
+        : null;
+    if (!entries) continue;
+    const seen = new Set<string>();
+    const bindings: string[] = [];
+    for (const entry of entries) {
+      const combo = normalizeShortcut(entry);
+      if (combo && !seen.has(combo)) {
+        seen.add(combo);
+        bindings.push(combo);
+      }
+    }
+    // All entries were unusable: fall back rather than disable the action.
+    if (!bindings.length && entries.length) continue;
+    next[action] = bindings;
   }
   return next;
+};
+
+export type ShortcutConflict = {
+  combo: string;
+  actions: ShortcutAction[];
+};
+
+/** Every combo bound to more than one action. Stored duplicates stay put so
+ * the preferences row can name both owners; dispatch takes the first action
+ * in SHORTCUT_ACTIONS order. */
+export const shortcutConflicts = (shortcuts: Shortcuts): ShortcutConflict[] => {
+  const byCombo = new Map<string, ShortcutAction[]>();
+  for (const action of SHORTCUT_ACTIONS)
+    for (const combo of shortcuts[action]) {
+      const owners = byCombo.get(combo);
+      if (!owners) byCombo.set(combo, [action]);
+      else if (!owners.includes(action)) owners.push(action);
+    }
+  return [...byCombo]
+    .filter(([, actions]) => actions.length > 1)
+    .map(([combo, actions]) => ({ combo, actions }));
+};
+
+/** The other actions already using any of this action's keys. */
+export const conflictedActions = (
+  shortcuts: Shortcuts,
+  action: ShortcutAction,
+): ShortcutAction[] => {
+  const own = new Set(shortcuts[action]);
+  const others = new Set<ShortcutAction>();
+  for (const other of SHORTCUT_ACTIONS) {
+    if (other === action) continue;
+    if (shortcuts[other].some((combo) => own.has(combo))) others.add(other);
+  }
+  return [...others];
+};
+
+/** The action a key press runs; the first in display order wins a duplicate. */
+export const actionForCombo = (
+  shortcuts: Shortcuts,
+  combo: string | null,
+): ShortcutAction | undefined => {
+  if (!combo) return undefined;
+  return SHORTCUT_ACTIONS.find((action) => shortcuts[action].includes(combo));
 };
 
 /** The canonical binding for a key event, or null while the event is a bare

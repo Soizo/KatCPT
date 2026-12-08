@@ -26,6 +26,16 @@ export const isMainWindow = () => {
   }
 };
 
+/** A chat window can switch sessions in place; Preferences can only open a
+ * new one. */
+export const isChatWindow = () => {
+  try {
+    return isChatWindowLabel(getCurrentWebviewWindow().label);
+  } catch {
+    return true;
+  }
+};
+
 /** The settings UI lives in its own HTML entry, so its webview never parses
  * the chat runtime, transcript elements or highlighter bundles. */
 const PREFERENCES_PAGE = "/preferences.html";

@@ -1,14 +1,18 @@
-/** Shortcut regressions: canonical storage, mac display pieces and the
- * modifier rule that keeps a binding from swallowing ordinary typing. */
+/** Shortcut regressions: canonical storage, multiple bindings per action,
+ * conflict reporting, mac display pieces and the modifier rule that keeps a
+ * binding from swallowing ordinary typing. */
 
 import { describe, expect, it } from "vitest";
 import {
+  actionForCombo,
   comboFromEvent,
+  conflictedActions,
   DEFAULT_SHORTCUTS,
   formatShortcutParts,
   normalizeShortcut,
   normalizeShortcuts,
   parseShortcut,
+  shortcutConflicts,
 } from "./shortcuts";
 
 const press = (
@@ -29,9 +33,14 @@ const press = (
 });
 
 describe("shortcut bindings", () => {
-  it("seeds Command-comma and stores it canonically", () => {
-    expect(DEFAULT_SHORTCUTS.openPreferences).toBe("meta+,");
-    expect(normalizeShortcut("meta+,")).toBe("meta+,");
+  it("seeds the four actions without conflicts", () => {
+    expect(DEFAULT_SHORTCUTS.newSession).toEqual(["meta+shift+o"]);
+    expect(DEFAULT_SHORTCUTS.newWindow).toEqual(["meta+n"]);
+    expect(DEFAULT_SHORTCUTS.duplicateWindow).toEqual(["meta+shift+n"]);
+    expect(DEFAULT_SHORTCUTS.openPreferences).toEqual(["meta+,"]);
+    expect(
+      shortcutConflicts(DEFAULT_SHORTCUTS).map((conflict) => conflict.combo),
+    ).toEqual([]);
   });
 
   it("reads a key event only with a primary modifier", () => {
@@ -61,17 +70,46 @@ describe("shortcut bindings", () => {
     expect(normalizeShortcut("meta")).toBeNull();
   });
 
-  it("fills defaults, repairs bad entries and drops unknown actions", () => {
+  it("migrates a scalar, dedupes a list, and keeps an explicit empty list", () => {
     expect(
       normalizeShortcuts({
-        openPreferences: "ctrl+shift+p",
+        openPreferences: "shift+meta+k",
+        newWindow: ["alt+n", "alt+n", "banana"],
+        newSession: [],
         openSearch: "meta+f",
       }),
-    ).toEqual({ openPreferences: "ctrl+shift+p" });
+    ).toEqual({
+      ...DEFAULT_SHORTCUTS,
+      openPreferences: ["meta+shift+k"],
+      newWindow: ["alt+n"],
+      newSession: [],
+    });
+  });
+
+  it("fills defaults for missing or unusable entries", () => {
     expect(normalizeShortcuts({ openPreferences: "banana" })).toEqual(
       DEFAULT_SHORTCUTS,
     );
+    expect(normalizeShortcuts({ newWindow: ["banana"] })).toEqual(
+      DEFAULT_SHORTCUTS,
+    );
     expect(normalizeShortcuts(null)).toEqual(DEFAULT_SHORTCUTS);
+  });
+
+  it("names both owners of a duplicate and dispatches the first", () => {
+    const shortcuts = normalizeShortcuts({
+      newSession: ["meta+n"],
+      newWindow: ["meta+n"],
+      duplicateWindow: ["meta+shift+n"],
+    });
+    expect(shortcutConflicts(shortcuts)).toEqual([
+      { combo: "meta+n", actions: ["newSession", "newWindow"] },
+    ]);
+    expect(conflictedActions(shortcuts, "newSession")).toEqual(["newWindow"]);
+    expect(conflictedActions(shortcuts, "newWindow")).toEqual(["newSession"]);
+    expect(actionForCombo(shortcuts, "meta+n")).toBe("newSession");
+    expect(actionForCombo(shortcuts, "meta+shift+n")).toBe("duplicateWindow");
+    expect(actionForCombo(shortcuts, "meta+shift+o")).toBeUndefined();
   });
 
   it("renders one piece per keycap, in Apple's modifier order", () => {

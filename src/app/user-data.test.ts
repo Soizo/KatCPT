@@ -516,7 +516,7 @@ describe("shortcut prefs", () => {
     ].join("\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
-    expect(readPrefs().shortcuts.openPreferences).toBe("meta+shift+k");
+    expect(readPrefs().shortcuts.openPreferences).toEqual(["meta+shift+k"]);
   });
 
   it("falls back to the default for an unusable binding", async () => {
@@ -532,7 +532,7 @@ describe("shortcut prefs", () => {
       "activeProfileId: default",
     ].join("\n");
     await initUserData();
-    expect(readPrefs().shortcuts.openPreferences).toBe(
+    expect(readPrefs().shortcuts.openPreferences).toEqual(
       DEFAULT_PREFS.shortcuts.openPreferences,
     );
   });
@@ -541,12 +541,12 @@ describe("shortcut prefs", () => {
     const baseline = saves().length;
     writePrefs({
       ...readPrefs(),
-      shortcuts: { ...readPrefs().shortcuts, openPreferences: "alt+space" },
+      shortcuts: { ...readPrefs().shortcuts, openPreferences: ["alt+space"] },
     });
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
-    expect(yamlDoc).toContain("openPreferences: alt+space");
+    expect(yamlDoc).toContain("- alt+space");
     await initUserData();
-    expect(readPrefs().shortcuts.openPreferences).toBe("alt+space");
+    expect(readPrefs().shortcuts.openPreferences).toEqual(["alt+space"]);
   });
 });
 

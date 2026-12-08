@@ -7,8 +7,8 @@ import i18n from "./i18n";
 import { openExternal } from "./external-link";
 import { applyFonts } from "./fonts";
 import { loadCatalog } from "./model-catalog";
-import { comboFromEvent } from "./shortcuts";
-import { openPreferencesWindow } from "./windows";
+import { actionForCombo, comboFromEvent } from "./shortcuts";
+import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
   onOtherWindowSessionMetaChange,
@@ -42,17 +42,42 @@ export const useWindowEffects = (prefs: Prefs) => {
   }, []);
 
   // Shortcuts are user preferences, so they are matched on the page rather
-  // than in a native menu. Both windows share the stored binding.
+  // than in a native menu. Both windows share the stored bindings.
   useEffect(() => {
+    const openChat = (options: { sessionId?: string; fresh?: boolean }) => {
+      try {
+        openChatWindow(options);
+      } catch (error) {
+        console.error("chat window failed", error);
+      }
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (comboFromEvent(event) !== prefs.shortcuts.openPreferences) return;
+      const action = actionForCombo(prefs.shortcuts, comboFromEvent(event));
+      if (!action) return;
       event.preventDefault();
-      openPreferencesWindow();
+      switch (action) {
+        case "openPreferences":
+          openPreferencesWindow();
+          break;
+        case "newWindow":
+          openChat({ fresh: true });
+          break;
+        case "newSession":
+          // A chat window swaps in place; Preferences can only open one.
+          if (isChatWindow())
+            window.dispatchEvent(new CustomEvent("katcpt:new-session"));
+          else openChat({ fresh: true });
+          break;
+        case "duplicateWindow":
+          if (isChatWindow())
+            window.dispatchEvent(new CustomEvent("katcpt:duplicate-window"));
+          break;
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [prefs.shortcuts.openPreferences]);
+  }, [prefs.shortcuts]);
 
   // The webview CSP blocks navigation, so external links ride the opener.
   useEffect(() => {
