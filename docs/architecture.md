@@ -130,10 +130,10 @@ bytes; the folder is the durable copy.
 ## Keychain and signing
 
 Provider keys live in the OS keychain; the YAML holds references only and the
-key field is write-only. Reads go through a process-wide cache in the command
-layer, so one grant per run covers every request; writes update the item in
-place instead of recreating it, which keeps the access list the user already
-approved.
+key field shows a masked prefix and last four characters, never the full key.
+Reads go through a process-wide cache in the command layer, so one grant per
+run covers every request; writes update the item in place instead of recreating
+it, which keeps the access list the user already approved.
 
 An ad-hoc dev build gets a new signature on every compile, and the system treats
 that as a new application, so the dev setup pins one identity:

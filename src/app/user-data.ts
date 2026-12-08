@@ -1186,6 +1186,11 @@ export const setProviderKey = (reference: string, secret: string) =>
 export const hasProviderKey = (reference: string) =>
   invoke<boolean>("has_secret", { reference });
 
+/** A masked prefix + last-four hint; the full key never reaches the webview
+ * for display. */
+export const providerKeyHint = (reference: string) =>
+  invoke<string | null>("secret_hint", { reference });
+
 export const getProviderKey = (reference: string) =>
   invoke<string | null>("get_secret", { reference });
 

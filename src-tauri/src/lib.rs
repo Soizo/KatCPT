@@ -1481,12 +1481,37 @@ fn set_secret(reference: String, secret: String) -> Result<(), String> {
   Ok(())
 }
 
-/// The preferences key field is write-only: it asks whether a key is stored,
-/// never what the key is.
+/// A stored key never leaves Rust in full. The settings field gets a hint that
+/// keeps a recognizable prefix and the last four characters; short secrets
+/// expose nothing.
+fn mask_secret(secret: &str) -> String {
+  let chars: Vec<char> = secret.chars().collect();
+  if chars.len() < 13 {
+    return "••••".to_string();
+  }
+  let prefix_len = chars
+    .iter()
+    .take(8)
+    .position(|c| *c == '-' || *c == '_')
+    .map(|index| index + 1)
+    .unwrap_or(4);
+  let prefix: String = chars.iter().take(prefix_len).collect();
+  let tail: String = chars.iter().skip(chars.len() - 4).collect();
+  format!("{prefix}…{tail}")
+}
+
+/// The key field only needs to know whether a key is stored.
 #[tauri::command(async)]
 fn has_secret(reference: String) -> Result<bool, String> {
   safe_name(&reference)?;
   read_secret(&reference).map(|value| value.is_some())
+}
+
+/// A masked prefix + tail for the settings field. The full key stays in Rust.
+#[tauri::command(async)]
+fn secret_hint(reference: String) -> Result<Option<String>, String> {
+  safe_name(&reference)?;
+  Ok(read_secret(&reference)?.map(|value| mask_secret(&value)))
 }
 
 /// The runtime resolves a reference to the key itself for one request.
@@ -1953,6 +1978,7 @@ pub fn run() {
       release_session_run,
       set_secret,
       has_secret,
+      secret_hint,
       get_secret,
       remove_secret,
       github_cli_status,
@@ -2008,6 +2034,14 @@ mod tests {
     fs::create_dir_all(&dir).unwrap();
     let repo = git_open(&dir).unwrap();
     (dir, repo)
+  }
+
+  #[test]
+  fn key_hints_keep_a_prefix_and_last_four() {
+    assert_eq!(mask_secret("sk-1234567890abcd"), "sk-…abcd");
+    assert_eq!(mask_secret("AIzaSy1234567890"), "AIza…7890");
+    assert_eq!(mask_secret("gsk_1234567890"), "gsk_…7890");
+    assert_eq!(mask_secret("short-key"), "••••");
   }
 
   #[test]

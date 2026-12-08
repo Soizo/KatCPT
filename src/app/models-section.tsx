@@ -1,7 +1,7 @@
 /** Preferences → Models and Model Edit. Models lists configured providers and
  * the add-provider flow; Model Edit owns the per-provider editor, chosen with
- * an Edit dropdown. Form rows use Field; keys are write-only and ride an
- * InputGroup beside their actions. */
+ * an Edit dropdown. Form rows use Field; keys show only a masked hint and ride
+ * an InputGroup beside their actions. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -78,8 +78,8 @@ import {
 import { ProviderIcon } from "./provider-icon";
 import {
   getProviderKey,
-  hasProviderKey,
   PROVIDER_FORMATS,
+  providerKeyHint,
   providerKeyRef,
   readProviders,
   removeProviderKey,
@@ -403,16 +403,29 @@ function ProviderEditor({ provider }: { provider: Provider }) {
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const known = catalog.providers.find((c) => c.id === provider.id);
   const [keyInput, setKeyInput] = useState("");
-  const [hasKey, setHasKey] = useState(false);
+  const [keyHint, setKeyHint] = useState<string | null>(null);
   const [modelInput, setModelInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hasKey = keyHint !== null;
 
+  // A different provider is a different credential: drop the typed key, the
+  // model draft and the old hint before loading the new key's masked hint.
   useEffect(() => {
+    let active = true;
+    setKeyInput("");
+    setModelInput("");
+    setError(null);
+    setKeyHint(null);
     if (!provider.keyRef) return;
-    void hasProviderKey(provider.keyRef)
-      .then(setHasKey)
+    void providerKeyHint(provider.keyRef)
+      .then((hint) => {
+        if (active) setKeyHint(hint);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [provider.keyRef]);
 
   // Read the live store so a write never lands on a stale prop.
@@ -429,7 +442,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
     try {
       await setProviderKey(provider.keyRef, secret);
       setKeyInput("");
-      setHasKey(true);
+      setKeyHint(await providerKeyHint(provider.keyRef).catch(() => null));
       setError(null);
     } catch {
       setError(t("models.keyFailed"));
@@ -440,7 +453,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
     if (!provider.keyRef) return;
     try {
       await removeProviderKey(provider.keyRef);
-      setHasKey(false);
+      setKeyHint(null);
       setError(null);
     } catch {
       setError(t("models.keyFailed"));
@@ -569,7 +582,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                 id="aui-models-key"
                 type="password"
                 value={keyInput}
-                placeholder={t("models.keyPlaceholder")}
+                placeholder={keyHint ?? t("models.keyPlaceholder")}
                 onChange={(e) => setKeyInput(e.target.value)}
                 data-slot="aui_models-key"
               />
