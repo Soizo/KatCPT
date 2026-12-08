@@ -21,6 +21,10 @@ body {
   font-weight: 600;
 }
 
+[data-slot="field-set"]:not(:first-child){
+  margin-top: 3em;
+}
+
 /* A tooltip is a label, not a surface: let the pointer through so the bubble
    never steals the hover from the small button that opened it. */
 [data-slot="tooltip-content"] {
@@ -104,6 +108,39 @@ img,
   -webkit-user-select: none;
 }
 
+/* Sessions out of view sit a shade quieter; the active one keeps full ink. */
+[data-slot="aui_thread-list-item"]:not([data-active])
+  [data-slot="aui_thread-list-item-title"],
+  [data-slot="aui_thread-list-new"],
+  [data-slot="aui_thread-list-search"],
+  [data-slot="aui_composer-input"]::placeholder{
+  opacity: 50%;
+  /*color: color-mix(in srgb, var(--foreground) 60%, transparent) ;*/
+}
+
+[data-slot="conversation-map-rail"] {
+  opacity: 25%;
+  
+}
+
+[data-slot="conversation-map-rail"]:hover {
+  opacity: 100%;
+}
+
+[data-slot="aui_thread-list-search"]{
+	transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-slot="aui_thread-list-search"]:has(input:focus), [data-slot="aui_thread-list-search"]:hover {
+  opacity: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="conversation-map-rail"] {
+    transition: none;
+  }
+}
+
 [data-slot="aui_thread-list-item-rename"] {
   background: transparent;
   border-color: transparent;
@@ -152,4 +189,11 @@ img,
 [data-slot="aui_thread-list-root"]
   > [data-slot="aui_thread-list-items"]::-webkit-scrollbar {
   display: none;
+}
+
+/* A user message's hover actions hang to the left of the bubble. Reserve the
+   bar's full width in the grid's leading gutter so the message root's paint
+   containment cannot shave the leading button. */
+[data-slot="aui_user-message-root"] {
+  grid-template-columns: minmax(5.5rem, 1fr) auto;
 }
