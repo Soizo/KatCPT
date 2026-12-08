@@ -157,9 +157,10 @@ const message = (
   role: "assistant" | "user" | "system",
   content: unknown[],
   attachments: unknown[] = [],
+  id = "m",
 ): ThreadMessage =>
   ({
-    id: "m",
+    id,
     role,
     content,
     attachments,
@@ -1225,6 +1226,78 @@ describe("model history conversion", () => {
         ],
       },
     ]);
+  });
+
+  it("keeps only the newest assistant reasoning", () => {
+    const converted = toModelMessages([
+      message(
+        "assistant",
+        [
+          { type: "reasoning", text: "old thought" },
+          { type: "text", text: "first" },
+        ],
+        [],
+        "a1",
+      ),
+      message("user", [{ type: "text", text: "next" }], [], "u1"),
+      message(
+        "assistant",
+        [
+          { type: "reasoning", text: "new thought" },
+          { type: "text", text: "second" },
+        ],
+        [],
+        "a2",
+      ),
+    ]);
+    const text = JSON.stringify(converted);
+
+    expect(text).not.toContain("old thought");
+    expect(text).toContain("new thought");
+  });
+
+  it("puts the reminder on the newest user turn only", () => {
+    const converted = toModelMessages(
+      [
+        message("user", [{ type: "text", text: "one" }], [], "u1"),
+        message("assistant", [{ type: "text", text: "two" }], [], "a1"),
+        message("user", [{ type: "text", text: "three" }], [], "u2"),
+      ],
+      "stay brief",
+    );
+    const carrying = converted.filter((entry) =>
+      JSON.stringify(entry.content).includes("stay brief"),
+    );
+
+    expect(carrying).toHaveLength(1);
+    expect(converted.at(-1)?.role).toBe("user");
+    expect(JSON.stringify(converted.at(-1)?.content)).toContain("stay brief");
+  });
+
+  it("replaces an old tool result with a stable placeholder", () => {
+    const old = { results: [{ title: "Old page", content: "x".repeat(400) }] };
+    const converted = toModelMessages([
+      message("assistant", [webSearchCall({ result: old })], [], "a1"),
+      message("user", [{ type: "text", text: "next" }], [], "u1"),
+      message(
+        "assistant",
+        [webSearchCall({ toolCallId: "call-2", result: { ok: true } })],
+        [],
+        "a2",
+      ),
+      message("user", [{ type: "text", text: "again" }], [], "u2"),
+      message(
+        "assistant",
+        [webSearchCall({ toolCallId: "call-3", result: { ok: true } })],
+        [],
+        "a3",
+      ),
+    ]);
+    const text = JSON.stringify(converted);
+
+    expect(text).toContain("[earlier web_search result omitted:");
+    expect(text).not.toContain("Old page");
+    expect(text).toContain('"type":"json"');
   });
 
   it("replays an image attachment with the message text", () => {

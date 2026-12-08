@@ -11,9 +11,12 @@ export type FetchedPage = {
 };
 
 /** Parsing a huge document blocks the UI, and the model reads no more than
- * this anyway; both caps keep one bad page from freezing the webview. */
+ * this anyway; both caps keep one bad page from freezing the webview. The
+ * markdown cap is deliberately small: the card previews 600 characters, and
+ * a page the model needs beyond this is better fetched section by section
+ * than carried through every later turn. */
 const MAX_HTML_CHARS = 2_000_000;
-const MAX_MARKDOWN_CHARS = 24_000;
+const MAX_MARKDOWN_CHARS = 8_000;
 const FETCH_TIMEOUT_MS = 30_000;
 const READER_TIMEOUT_MS = 45_000;
 const READER_BASE = "https://r.jina.ai/";

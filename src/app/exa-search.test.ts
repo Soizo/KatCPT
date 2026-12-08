@@ -173,6 +173,29 @@ describe("searchWeb", () => {
     expect(mocks.callTool).toHaveBeenCalledTimes(2);
   });
 
+  it("caps each source and the whole batch", async () => {
+    const long = "x".repeat(5_000);
+    mocks.callTool.mockResolvedValueOnce(
+      textResult(
+        ...Array.from({ length: 40 }, (_, index) =>
+          record(
+            `Source ${index}`,
+            `https://source${index}.test/page`,
+            long,
+          ),
+        ),
+      ),
+    );
+
+    const { searchWeb } = await import("./exa-search");
+    const sources = await searchWeb("long", 40);
+    const total = sources.reduce((sum, source) => sum + source.content.length, 0);
+
+    expect(sources).toHaveLength(40);
+    expect(sources[0]?.content.length).toBeLessThanOrEqual(301);
+    expect(total).toBeLessThanOrEqual(12_040);
+  });
+
   it("does not retry a rate limit", async () => {
     mocks.callTool.mockRejectedValueOnce({ code: 429 });
     const { searchWeb } = await import("./exa-search");

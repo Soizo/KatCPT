@@ -110,16 +110,14 @@ describe("fetchPage", () => {
     );
   });
 
-  it("truncates markdown at 24k characters", async () => {
+  it("truncates markdown at 8k characters", async () => {
     mockFetch.mockResolvedValue(
       respond(article(prose("sediment").repeat(120))),
     );
     const page = await fetchPage("https://example.com/long");
 
     expect(page.markdown.endsWith("\n\n[content truncated]")).toBe(true);
-    expect(page.markdown).toHaveLength(
-      24_000 + "\n\n[content truncated]".length,
-    );
+    expect(page.markdown).toHaveLength(8_000 + "\n\n[content truncated]".length);
   });
 
   it("falls back to the body text when Readability finds no article", async () => {

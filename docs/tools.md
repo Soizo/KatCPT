@@ -17,8 +17,11 @@ Exa has no pagination, so the app keeps a short-lived per-query cursor: the
 first call returns `limit` new sources, repeating the same query returns the
 next batch, and one query tops out at Exa's 100-source ceiling. After that the
 tool returns no rows and the description tells the model to refine the query.
-A 429 is reported as a rate limit rather than retried; a dead MCP session gets
-one fresh handshake.
+The cursor keeps the full source pool, but the copy handed to the model is
+capped: 1,200 characters per source and 12,000 for the batch, spread evenly, so
+a 40-source request cannot become a page-sized prompt. The description points
+the model to `webfetch` when it needs the whole page. A 429 is reported as a
+rate limit rather than retried; a dead MCP session gets one fresh handshake.
 
 The tool loop has a 40-step safety ceiling. Hitting it appends a visible
 "reached the step limit" line to the reply; a run never just stops silently.
@@ -37,7 +40,11 @@ session and remembered the way the model selection is.
 `^` ranges in `package.json`. When local extraction fails, the page is retried
 through Jina Reader (`r.jina.ai`, anonymous 20 requests per minute), which
 sends the URL to a third-party service only on that fallback path. If the
-reader fails too, the tool reports the page as unreadable.
+reader fails too, the tool reports the page as unreadable. The markdown handed
+to the model is capped at 8,000 characters with a visible truncation marker;
+the card preview reads no more than 600 characters, so the display does not
+lose anything. A page that needs more should be read in parts rather than
+carried whole through every later turn.
 
 ## Python workspace
 

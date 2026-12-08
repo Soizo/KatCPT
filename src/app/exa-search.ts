@@ -12,6 +12,11 @@ const ENDPOINT = "https://mcp.exa.ai/mcp";
 const TOOL = "web_search_exa";
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 40;
+/** The model gets an excerpt per source; a page it really needs is one
+ * `webfetch` away. The whole batch also has a ceiling so a 40-source request
+ * cannot become a page-sized prompt by itself. */
+const MAX_SOURCE_CHARS = 1_200;
+const MAX_RESULT_CHARS = 12_000;
 /** Exa has no pagination; one query yields at most this many sources. */
 const MAX_PER_QUERY = 100;
 const REQUEST_TIMEOUT_MS = 90_000;
@@ -233,5 +238,19 @@ export const searchWeb = async (
 
   if (cursor.poolComplete && unseen.length <= limit) cursor.exhausted = true;
   cursor.updatedAt = Date.now();
-  return picked;
+  return capSources(picked);
+};
+
+/** A per-source cap plus a total budget, spread evenly so one huge highlight
+ * cannot crowd out the other sources. The cursor keeps the full pool; only
+ * the copy handed to the model is capped. */
+const capSources = (sources: readonly WebSource[]): WebSource[] => {
+  if (sources.length === 0) return [];
+  const share = Math.max(300, Math.floor(MAX_RESULT_CHARS / sources.length));
+  const perSource = Math.min(MAX_SOURCE_CHARS, share);
+  return sources.map((source) =>
+    source.content.length > perSource
+      ? { ...source, content: `${source.content.slice(0, perSource)}…` }
+      : source,
+  );
 };
