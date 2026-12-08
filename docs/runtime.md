@@ -54,18 +54,19 @@ holds the placeholder pattern and flags; the default is
 exactly one capture group. It also records `reminderTagged: true` once a
 reminder is stored; a folder from before that marker gets its inner text wrapped
 once and the marker written back. The built-in variables are `name`, `agentId`,
-`sessionId`, `today` (local calendar date), `now` (ISO timestamp),
-`currentDateTime` (local date and time to the second) and `language`. An
-unknown name stays literal, so a typo is visible. `variables.ts`
-may return extra values from a synchronous TypeScript script; it runs in a
-QuickJS/WASM worker with a memory cap and a short timeout, never on the UI
-thread. A syntax, runtime or template error fails the run with a visible message
-instead of sending a broken prompt. Values inserted into the reminder are XML-escaped;
-persona values are not.
+`sessionId`, `today` (local calendar date), `now` (ISO timestamp) and
+`language`. A script also sees `localDateTime` as `YYYY-MM-DD-HH:mm`, but that
+is script context, not a template variable; the default script maps it to
+`currentDateTime`. An unknown name stays literal, so a typo is visible.
+`variables.ts` may return extra values from a synchronous TypeScript script; it
+runs in a QuickJS/WASM worker with a memory cap and a short timeout, never on
+the UI thread. A syntax, runtime or template error fails the run with a visible
+message instead of sending a broken prompt. Values inserted into the reminder
+are XML-escaped; persona values are not.
 
-Dynamic values are the person's choice: `today` changes once a day, `now` and
-`currentDateTime` change every run, and a changing value in the system prompt or
-the reminder invalidates the prompt cache from that point.
+Dynamic values are the person's choice: `today` changes once a day, `now` and a
+script-derived `currentDateTime` change every run, and a changing value in the
+system prompt or the reminder invalidates the prompt cache from that point.
 
 `toModelMessages` maps thread messages to AI SDK messages. Settled tool calls
 replay with their results, images and files replay from their data, unsettled

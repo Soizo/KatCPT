@@ -634,7 +634,7 @@ export const chatModel: ChatModelAdapter = {
       sessionId,
       today: localDate(now),
       now: now.toISOString(),
-      currentDateTime: localDateTime(now),
+      localDateTime: localDateTime(now),
       language: readPrefs().language,
     };
     // An explicit empty reminder turns it off; an unset one falls back to the

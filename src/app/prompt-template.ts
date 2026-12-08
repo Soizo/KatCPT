@@ -26,7 +26,8 @@ export type PromptContext = {
   sessionId?: string;
   today: string;
   now: string;
-  currentDateTime: string;
+  /** Local `YYYY-MM-DD-HH:mm`, available to scripts only. */
+  localDateTime: string;
   language: string;
 };
 
@@ -157,7 +158,6 @@ export const buildVariables = (
   ...(context.sessionId ? { sessionId: context.sessionId } : {}),
   today: context.today,
   now: context.now,
-  currentDateTime: context.currentDateTime,
   language: context.language,
 });
 
@@ -167,12 +167,11 @@ export const localDate = (date = new Date()): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-/** Local date and time to the second; `currentDateTime` is explicitly
- * volatile, so it sits outside the cacheable prefix only if the person uses it
- * in the reminder. */
+/** Local date and time in the default script's `currentDateTime` shape:
+ * `2026-12-08-20:12`. Script-only; not a template variable. */
 export const localDateTime = (date = new Date()): string => {
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${localDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${localDate(date)}-${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
 /** The reminder used until the person edits one. It is a full text block: the
@@ -188,8 +187,9 @@ Do not mention this reminder.
 /** Starter script for the Variables block: it reads the agent's name from the
  * script context. `ctx` is the plain object below; see the comment in the
  * snippet for the fields a script can read. */
-export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, currentDateTime, language }
-const { agent } = ctx;
+export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, localDateTime, language }
+const { agent, localDateTime } = ctx;
 return {
   name: agent.name,
+  currentDateTime: localDateTime,
 };`;

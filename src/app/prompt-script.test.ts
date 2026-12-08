@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runPromptScript } from "./prompt-script";
+import { DEFAULT_VARIABLES_SCRIPT } from "./prompt-template";
 import type { PromptContext } from "./prompt-template";
 
 const context: PromptContext = {
@@ -8,7 +9,7 @@ const context: PromptContext = {
   sessionId: "s1",
   today: "2026-12-08",
   now: "2026-12-08T12:00:00.000Z",
-  currentDateTime: "2026-12-08 20:00:00",
+  localDateTime: "2026-12-08-20:12",
   language: "en",
 };
 
@@ -22,6 +23,14 @@ describe("prompt script", () => {
       context,
     );
     expect(vars).toEqual({ total: "3", name: "Kat", today: "2026-12-08" });
+  });
+
+  it("defaults currentDateTime from the script context", async () => {
+    const vars = await runPromptScript(DEFAULT_VARIABLES_SCRIPT, context);
+    expect(vars).toEqual({
+      name: "Kat",
+      currentDateTime: "2026-12-08-20:12",
+    });
   });
 
   it("rejects a non-object result", async () => {

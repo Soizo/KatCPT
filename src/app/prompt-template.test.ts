@@ -18,9 +18,9 @@ const vars = {
   sessionId: "s1",
   today: "2026-12-08",
   now: "2026-12-08T12:00:00.000Z",
-  currentDateTime: "2026-12-08 20:00:00",
   language: "en",
 };
+const context = { ...vars, localDateTime: "2026-12-08-20:12" };
 
 describe("prompt template", () => {
   it("resolves the default braces once", () => {
@@ -102,10 +102,10 @@ describe("prompt template", () => {
   });
 
   it("builds the built-in variables and a local date", () => {
-    expect(buildVariables(vars)).toEqual(vars);
+    expect(buildVariables(context)).toEqual(vars);
     expect(localDate(new Date(2026, 11, 8))).toBe("2026-12-08");
-    expect(localDateTime(new Date(2026, 11, 8, 20, 5, 6))).toBe(
-      "2026-12-08 20:05:06",
+    expect(localDateTime(new Date(2026, 11, 8, 20, 12, 0))).toBe(
+      "2026-12-08-20:12",
     );
   });
 

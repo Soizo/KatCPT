@@ -27,7 +27,7 @@ const contextValue = (context: PromptContext) => ({
   session: context.sessionId ? { id: context.sessionId } : {},
   today: context.today,
   now: context.now,
-  currentDateTime: context.currentDateTime,
+  localDateTime: context.localDateTime,
   language: context.language,
 });
 

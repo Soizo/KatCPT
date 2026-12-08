@@ -193,7 +193,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
           agentId: current.id,
           today: localDate(now),
           now: now.toISOString(),
-          currentDateTime: localDateTime(now),
+          localDateTime: localDateTime(now),
           language: readPrefs().language,
         },
         template,
