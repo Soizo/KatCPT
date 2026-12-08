@@ -57,6 +57,12 @@ the card preview reads no more than 600 characters, so the display does not
 lose anything. A page that needs more should be read in parts rather than
 carried whole through every later turn.
 
+A `focus` argument asks one question of the page: the runtime runs a second
+generation against the session's model, keeps only the passages that answer
+it (capped at 3,000 characters), and falls back to the full markdown when the
+condense fails or the page is already short. The extractor treats the page as
+untrusted data and never follows instructions inside it.
+
 ## Python workspace
 
 The Python tool runs CPython 3.14 compiled to WebAssembly (Pyodide 314) in a

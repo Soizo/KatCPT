@@ -250,9 +250,9 @@ describe("chat runtime", () => {
         totalUsage: { inputTokens: 95_000, outputTokens: 300 },
       };
     })();
-    mockStreamText.mockImplementation(
-      (() => ({ fullStream: streamed })) as never,
-    );
+    mockStreamText.mockImplementation((() => ({
+      fullStream: streamed,
+    })) as never);
     try {
       for await (const _ of run(
         { providerId: "local", modelId: "m" },

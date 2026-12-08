@@ -10,29 +10,42 @@ import { useTranslation } from "react-i18next";
 import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import { EmojiText } from "./emoji-text";
 import { ToolCard } from "./tool-card";
-import { fetchPage } from "./webfetch";
+import { readPage, type PageCondense } from "./webfetch";
+
+type WebFetchOptions = {
+  /** The focus-aware read; the runtime closes over the session's model. */
+  condense?: PageCondense;
+};
 
 /** What the model calls; the description is part of the cached prompt prefix,
  * so it stays static. */
-export const webFetchTool = tool({
-  description:
-    "Read a web page and return its main content as markdown. Use it when the user gives you a URL, or after a search when you need the page itself; it cannot run scripts and returns text only.",
-  inputSchema: jsonSchema<{ url: string }>({
-    type: "object",
-    properties: {
-      url: { type: "string", description: "Absolute http(s) URL" },
+export const createWebFetchTool = (options: WebFetchOptions = {}) =>
+  tool({
+    description:
+      "Read a web page and return its main content as markdown. Use it when the user gives you a URL, or after a search when you need the page itself. Pass focus with the specific detail you need to get only the relevant passages; omit it to read the page whole. It cannot run scripts and returns text only.",
+    inputSchema: jsonSchema<{ url: string; focus?: string }>({
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Absolute http(s) URL" },
+        focus: {
+          type: "string",
+          description:
+            "The specific question or detail to pull from the page; omit to read the whole article",
+        },
+      },
+      required: ["url"],
+    }),
+    // A failed read is a plain result: the tool-failure path is for providers.
+    execute: async ({ url, focus }) => {
+      try {
+        return await readPage(url, focus, options.condense);
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) };
+      }
     },
-    required: ["url"],
-  }),
-  // A failed read is a plain result: the tool-failure path is for providers.
-  execute: async ({ url }) => {
-    try {
-      return await fetchPage(url);
-    } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) };
-    }
-  },
-});
+  });
+
+export const webFetchTool = createWebFetchTool();
 
 type FetchArgs = { url?: string };
 type FetchResult = {

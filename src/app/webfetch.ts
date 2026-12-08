@@ -21,6 +21,11 @@ const FETCH_TIMEOUT_MS = 30_000;
 const READER_TIMEOUT_MS = 45_000;
 const READER_BASE = "https://r.jina.ai/";
 const TRUNCATED = "\n\n[content truncated]";
+/** A page this short is cheaper to read whole than to describe. */
+const FOCUS_THRESHOLD_CHARS = 2_000;
+/** The focused read's budget: a few relevant passages, not the article. */
+export const MAX_EXCERPT_CHARS = 3_000;
+const EXCERPT_TRUNCATED = "\n\n[excerpt truncated]";
 
 const turndown = new TurndownService({
   headingStyle: "atx",
@@ -165,6 +170,39 @@ const readViaReader = async (
     };
   } finally {
     clearTimeout(timer);
+  }
+};
+
+/** One question about the page, answered by the caller's model so only the
+ * relevant passages travel onward. */
+export type PageCondense = (
+  page: FetchedPage,
+  focus: string,
+) => Promise<string>;
+
+const capExcerpt = (markdown: string): string =>
+  markdown.length > MAX_EXCERPT_CHARS
+    ? markdown.slice(0, MAX_EXCERPT_CHARS) + EXCERPT_TRUNCATED
+    : markdown;
+
+/** A page read for one question: without a focus the article comes back
+ * whole, with one the caller condenses it. A failed condense never fails the
+ * read; the full markdown is the fallback, and a short page skips the model
+ * because there is nothing to save. */
+export const readPage = async (
+  url: string,
+  focus?: string,
+  condense?: PageCondense,
+): Promise<FetchedPage> => {
+  const page = await fetchPage(url);
+  const question = focus?.trim();
+  if (!question || !condense || page.markdown.length <= FOCUS_THRESHOLD_CHARS)
+    return page;
+  try {
+    const excerpt = (await condense(page, question)).trim();
+    return excerpt ? { ...page, markdown: capExcerpt(excerpt) } : page;
+  } catch {
+    return page;
   }
 };
 

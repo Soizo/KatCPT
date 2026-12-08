@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { fetchPage } from "./webfetch";
+import { fetchPage, MAX_EXCERPT_CHARS, readPage } from "./webfetch";
 
 const mockFetch = vi.mocked(tauriFetch);
 
@@ -205,6 +205,82 @@ describe("fetchPage", () => {
       .mockResolvedValueOnce(new Response("slow down", { status: 429 }));
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
       /reader: HTTP 429/,
+    );
+  });
+});
+
+describe("readPage", () => {
+  const longArticle = () => respond(article(prose("sediment").repeat(12)));
+
+  it("replaces a long page with the passages selected for the focus", async () => {
+    mockFetch.mockResolvedValue(longArticle());
+    const condense = vi.fn(
+      async (_page: { markdown: string }, _focus: string) =>
+        "Only the relevant passage.",
+    );
+
+    const page = await readPage(
+      "https://example.com/long",
+      "what settles here",
+      condense,
+    );
+
+    expect(condense).toHaveBeenCalledTimes(1);
+    expect(condense.mock.calls[0]?.[1]).toBe("what settles here");
+    expect(page.markdown).toBe("Only the relevant passage.");
+    expect(page.title).toBe("Deep sea vents");
+  });
+
+  it("falls back to the full page when the model cannot condense", async () => {
+    mockFetch.mockResolvedValue(longArticle());
+    const condense = vi.fn(async () => {
+      throw new Error("model down");
+    });
+
+    const page = await readPage(
+      "https://example.com/long",
+      "what settles here",
+      condense,
+    );
+
+    expect(page.markdown).toContain("sediment");
+    expect(page.markdown.endsWith("[content truncated]")).toBe(false);
+  });
+
+  it("does not spend a model call on a short page or without a focus", async () => {
+    mockFetch.mockResolvedValue(respond(article(prose("currents"))));
+    const condense = vi.fn(async () => "unused");
+
+    const focused = await readPage(
+      "https://example.com/short",
+      "currents",
+      condense,
+    );
+    mockFetch.mockResolvedValue(respond(article(prose("currents"))));
+    const whole = await readPage(
+      "https://example.com/short",
+      undefined,
+      condense,
+    );
+
+    expect(condense).not.toHaveBeenCalled();
+    expect(focused.markdown).toContain("currents");
+    expect(whole.markdown).toContain("currents");
+  });
+
+  it("caps an oversized excerpt", async () => {
+    mockFetch.mockResolvedValue(longArticle());
+    const condense = vi.fn(async () => "x".repeat(MAX_EXCERPT_CHARS + 100));
+
+    const page = await readPage(
+      "https://example.com/long",
+      "everything",
+      condense,
+    );
+
+    expect(page.markdown.endsWith("[excerpt truncated]")).toBe(true);
+    expect(page.markdown).toHaveLength(
+      MAX_EXCERPT_CHARS + "\n\n[excerpt truncated]".length,
     );
   });
 });
