@@ -280,6 +280,37 @@ describe("agent folders", () => {
     );
   });
 
+  it("writes the reminder, script and template beside the persona", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat"
+          ? {
+              ...a,
+              systemPrompt: "You are {name}.",
+              reminder: "Stay as {name}.",
+              variables: "return { name: ctx.agent.name };",
+              template: { pattern: "\\[\\[(\\w+)\\]\\]", flags: "g" },
+            }
+          : a,
+      ),
+    });
+    await vi.waitFor(() => {
+      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay as {name}.");
+      expect(agentFiles.get("kat/variables.ts")).toContain("ctx.agent.name");
+      expect(agentFiles.get("kat/agent.yaml")).toContain("pattern:");
+    });
+    await initUserData();
+    const agent = readAgents().agents.find((a) => a.id === "kat");
+    expect(agent?.reminder).toBe("Stay as {name}.");
+    expect(agent?.variables).toContain("ctx.agent.name");
+    expect(agent?.template).toEqual({
+      pattern: "\\[\\[(\\w+)\\]\\]",
+      flags: "g",
+    });
+  });
+
   it("loads the name and persona from the agent's folder", async () => {
     yamlDoc = [
       "profiles:",

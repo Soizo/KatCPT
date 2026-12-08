@@ -71,11 +71,19 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
+import {
+  defaultReminder,
+  localDate,
+  normalizeTemplate,
+  templateError,
+} from "./prompt-template";
+import { resolveAgentPrompts } from "./prompt-worker-client";
 import { TOOL_DEFINITIONS, type ToolId } from "./tool-registry";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
   ensureSessionIndex,
   readAgents,
+  readPrefs,
   readProviders,
   readSessions,
   removeAgent,
@@ -115,6 +123,18 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
   const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
   const tools = current.tools ?? DEFAULT_AGENT_TOOLS;
   const connectors = current.connectors ?? DEFAULT_AGENT_CONNECTORS;
+  const template = normalizeTemplate(current.template);
+  const templateIssue = templateError(template);
+  const [preview, setPreview] = useState<{
+    agentId: string;
+    system: string;
+    reminder: string;
+  } | null>(null);
+  const [previewError, setPreviewError] = useState<{
+    agentId: string;
+    message: string;
+  } | null>(null);
+  const [testing, setTesting] = useState(false);
   const providers = useSyncExternalStore(subscribeUserData, readProviders);
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const groups = useMemo(
@@ -135,6 +155,46 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       ...state,
       agents: state.agents.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     });
+  };
+
+  const testPrompt = async () => {
+    setTesting(true);
+    setPreview(null);
+    setPreviewError(null);
+    const now = new Date();
+    const reminder =
+      current.reminder !== undefined
+        ? current.reminder
+        : current.systemPrompt
+          ? defaultReminder(current.name)
+          : undefined;
+    try {
+      const result = await resolveAgentPrompts({
+        ...(current.variables ? { script: current.variables } : {}),
+        context: {
+          name: current.name,
+          agentId: current.id,
+          today: localDate(now),
+          now: now.toISOString(),
+          language: readPrefs().language,
+        },
+        template,
+        system: current.systemPrompt ?? "",
+        ...(reminder !== undefined ? { reminder } : {}),
+      });
+      setPreview({
+        agentId: current.id,
+        system: result.system,
+        reminder: result.reminder,
+      });
+    } catch (error) {
+      setPreviewError({
+        agentId: current.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setTesting(false);
+    }
   };
 
   const selectAgent = (id: string) => {
@@ -322,6 +382,110 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       </FieldSet>
 
       <FieldSet className="gap-3">
+        <FieldLegend className="flex items-center justify-between gap-2">
+          {t("preferences.section.variables")}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void testPrompt()}
+            disabled={testing}
+            data-slot="aui_agent-test"
+          >
+            {testing ? t("agent.testing") : t("agent.test")}
+          </Button>
+        </FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-agent-pattern">
+              {t("agent.pattern")}
+            </FieldLabel>
+            <Input
+              id="aui-agent-pattern"
+              value={template.pattern}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  template: { ...template, pattern: e.target.value },
+                })
+              }
+              className={cn(mono, "w-full max-w-sm text-xs")}
+              data-slot="aui_agent-pattern"
+            />
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-agent-flags">
+              {t("agent.flags")}
+            </FieldLabel>
+            <Input
+              id="aui-agent-flags"
+              value={template.flags}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  template: { ...template, flags: e.target.value },
+                })
+              }
+              className={cn(mono, "w-24 text-xs")}
+              data-slot="aui_agent-flags"
+            />
+          </Field>
+          <Field>
+            <Textarea
+              id="aui-agent-variables"
+              aria-label={t("agent.variables")}
+              value={current.variables ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  variables: e.target.value || undefined,
+                })
+              }
+              placeholder={t("agent.variablesPlaceholder")}
+              spellCheck={false}
+              className={cn(
+                mono,
+                "field-sizing-fixed min-h-32 resize-y text-xs",
+              )}
+              data-slot="aui_agent-variables"
+            />
+          </Field>
+          {templateIssue && (
+            <p className="text-destructive text-sm">{templateIssue}</p>
+          )}
+          {previewError?.agentId === current.id && (
+            <p className="text-destructive text-sm">{previewError.message}</p>
+          )}
+          {preview?.agentId === current.id && (
+            <>
+              <div className="flex flex-col gap-1">
+                <span className={cn(mono, "text-muted-foreground text-xs")}>
+                  {t("agent.previewSystem")}
+                </span>
+                <pre
+                  className={cn(
+                    mono,
+                    "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
+                  )}
+                >
+                  {preview.system || "—"}
+                </pre>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className={cn(mono, "text-muted-foreground text-xs")}>
+                  {t("agent.previewReminder")}
+                </span>
+                <pre
+                  className={cn(
+                    mono,
+                    "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
+                  )}
+                >
+                  {preview.reminder || "—"}
+                </pre>
+              </div>
+            </>
+          )}
+        </FieldGroup>
+      </FieldSet>
+
+      <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.persona")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field>
@@ -340,6 +504,28 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
                 "field-sizing-fixed min-h-96 resize-y text-xs",
               )}
               data-slot="aui_agent-prompt"
+            />
+          </Field>
+        </FieldGroup>
+      </FieldSet>
+
+      <FieldSet className="gap-3">
+        <FieldLegend>{t("preferences.section.reminder")}</FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field>
+            <Textarea
+              id="aui-agent-reminder"
+              aria-label={t("agent.reminder")}
+              value={current.reminder ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, { reminder: e.target.value })
+              }
+              placeholder={defaultReminder(current.name)}
+              className={cn(
+                mono,
+                "field-sizing-fixed min-h-32 resize-y text-xs",
+              )}
+              data-slot="aui_agent-reminder"
             />
           </Field>
         </FieldGroup>

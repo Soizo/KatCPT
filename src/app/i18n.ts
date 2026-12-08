@@ -33,6 +33,8 @@ const en = {
   "preferences.section.tools": "Tools",
   "preferences.section.connectors": "Connectors",
   "preferences.section.persona": "System Prompt",
+  "preferences.section.variables": "Variables",
+  "preferences.section.reminder": "Reminder",
   "preferences.section.agents": "Agents",
   "preferences.section.provider": "Provider",
   "preferences.section.providers": "Providers",
@@ -275,6 +277,16 @@ const en = {
   "agent.connector.github": "GitHub",
   "agent.prompt": "System Prompt",
   "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
+  "agent.pattern": "Pattern",
+  "agent.flags": "Flags",
+  "agent.variables": "Script",
+  "agent.variablesPlaceholder":
+    "const { agent, today } = ctx;\nreturn { name: agent.name, today };",
+  "agent.reminder": "Reminder",
+  "agent.test": "Test",
+  "agent.testing": "Testing…",
+  "agent.previewSystem": "System",
+  "agent.previewReminder": "Reminder",
   "agent.reorder": "Reorder Agent",
   "agent.idInvalid":
     "ID must be unique: letters, digits, dot, dash, underscore.",
@@ -320,6 +332,7 @@ const en = {
   "runtime.stepLimit":
     "Reached the {{count}}-step limit. Send a message to keep going.",
   "runtime.sessionBusy": "This session is already running in another window.",
+  "runtime.promptTemplate": "The prompt template is invalid: {{error}}",
   "session.new": "New Session",
   "error.title": "Something went wrong",
   "error.render": "The interface hit an unexpected error.",

@@ -12,6 +12,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
+import {
+  isDefaultTemplate,
+  normalizeTemplate,
+  type PromptTemplate,
+} from "./prompt-template";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import {
   normalizeAgentTools as cleanAgentTools,
@@ -117,6 +122,13 @@ export type Agent = {
   name: string;
   /** Markdown persona, sent as the system message on every run. */
   systemPrompt?: string;
+  /** Inner text repeated in a `<system-reminder>` on every user turn. An empty
+   * string turns the reminder off; unset uses the built-in default. */
+  reminder?: string;
+  /** Optional TypeScript variable script; empty means no script. */
+  variables?: string;
+  /** Regex placeholders shared by the persona and the reminder. */
+  template?: PromptTemplate;
   /** What new sessions of this agent start on. */
   defaultModel?: ModelSelection;
   /** Which web tools this agent may use. */
@@ -127,10 +139,12 @@ export type Agent = {
   activeSessionId?: string;
 };
 
-/** What `agents/<id>/agent.yaml` holds: everything but the persona, which
- * lives beside it as `system.txt`. The id is the folder name. */
+/** What `agents/<id>/agent.yaml` holds: everything but the persona, reminder
+ * and optional script, which live beside it as text files. The id is the
+ * folder name. */
 type AgentDoc = {
   name: string;
+  template?: PromptTemplate;
   defaultModel?: ModelSelection;
   tools?: AgentTools;
   connectors?: AgentConnectors;
@@ -189,6 +203,8 @@ const MESSAGES_FILE = "messages.jsonl";
 const FORMATTED_FILE = "formatted.json";
 const AGENT_DOC_FILE = "agent.yaml";
 const AGENT_PROMPT_FILE = "system.txt";
+const AGENT_REMINDER_FILE = "reminders.txt";
+const AGENT_VARIABLES_FILE = "variables.ts";
 
 /** In-memory copy, loaded before the first render; writes flow through it. */
 let cache: UserData = seed();
@@ -196,6 +212,8 @@ let cache: UserData = seed();
  * that changed and never clobbers a hand-edited persona. */
 const persistedAgentDocs = new Map<string, string>();
 const persistedPrompts = new Map<string, string>();
+const persistedReminders = new Map<string, string>();
+const persistedVariables = new Map<string, string>();
 /** Session metadata index, scanned from the agent folders at startup and
  * reload. */
 let sessions = new Map<string, SessionMeta>();
@@ -341,13 +359,16 @@ const setSaveFailed = (failed: boolean) => {
 };
 
 /** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
- * `system.txt` next to it. */
+ * `system.txt` next to it, the standing reminder in `reminders.txt`, and the
+ * optional variable script in `variables.ts`. */
 const agentDoc = (agent: Agent): AgentDoc => {
   const doc: AgentDoc = {
     name: agent.name,
     tools: { ...(agent.tools ?? DEFAULT_AGENT_TOOLS) },
     connectors: { ...(agent.connectors ?? DEFAULT_AGENT_CONNECTORS) },
   };
+  if (agent.template && !isDefaultTemplate(agent.template))
+    doc.template = agent.template;
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   return doc;
@@ -359,6 +380,9 @@ const agentFingerprint = (agent: Agent): string =>
     agent.id,
     agent.name,
     agent.systemPrompt ?? "",
+    agent.reminder ?? null,
+    agent.variables ?? "",
+    agent.template ?? null,
     agent.defaultModel ?? null,
     agent.tools ?? null,
     agent.connectors ?? null,
@@ -406,12 +430,35 @@ const syncAgentFolders = async (data: UserData): Promise<void> => {
       });
       persistedPrompts.set(id, prompt);
     }
+    const reminder = agent.reminder;
+    if (reminder !== undefined && persistedReminders.get(id) !== reminder) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_REMINDER_FILE,
+        contents: reminder,
+      });
+      persistedReminders.set(id, reminder);
+    }
+    // An empty script is cleared on disk; a never-set one leaves no file.
+    if (agent.variables !== undefined || persistedVariables.has(id)) {
+      const variables = agent.variables ?? "";
+      if (persistedVariables.get(id) !== variables) {
+        await invoke("save_agent_file", {
+          agent: id,
+          name: AGENT_VARIABLES_FILE,
+          contents: variables,
+        });
+        persistedVariables.set(id, variables);
+      }
+    }
   }
   for (const id of [...persistedAgentDocs.keys()]) {
     if (wanted.has(id)) continue;
     await invoke("remove_agent", { agent: id });
     persistedAgentDocs.delete(id);
     persistedPrompts.delete(id);
+    persistedReminders.delete(id);
+    persistedVariables.delete(id);
   }
 };
 
@@ -559,6 +606,10 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
     tools: cleanAgentTools(doc.tools),
     connectors: normalizeAgentConnectors(doc.connectors),
   };
+  if (doc.template) {
+    const template = normalizeTemplate(doc.template);
+    if (!isDefaultTemplate(template)) next.template = template;
+  }
   const model = cleanSelection(doc.defaultModel);
   if (model) next.defaultModel = model;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
@@ -581,6 +632,12 @@ const hydrateAgents = async (
             const agent: Agent = { id: entry.id, name: entry.name ?? entry.id };
             if (typeof entry.systemPrompt === "string")
               agent.systemPrompt = entry.systemPrompt;
+            if (typeof entry.reminder === "string")
+              agent.reminder = entry.reminder;
+            if (typeof entry.variables === "string")
+              agent.variables = entry.variables;
+            const template = normalizeTemplate(entry.template);
+            if (!isDefaultTemplate(template)) agent.template = template;
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
             if (entry.tools) agent.tools = cleanAgentTools(entry.tools);
@@ -590,7 +647,7 @@ const hydrateAgents = async (
               agent.activeSessionId = entry.activeSessionId;
             return agent;
           }
-          const [rawDoc, prompt] = await Promise.all([
+          const [rawDoc, prompt, reminder, variables] = await Promise.all([
             invoke<string | null>("load_agent_file", {
               agent: entry,
               name: AGENT_DOC_FILE,
@@ -599,17 +656,30 @@ const hydrateAgents = async (
               agent: entry,
               name: AGENT_PROMPT_FILE,
             }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_REMINDER_FILE,
+            }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_VARIABLES_FILE,
+            }),
           ]);
           const doc = readAgentDoc(rawDoc);
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
+          if (doc?.template) agent.template = doc.template;
           if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
           if (doc?.tools) agent.tools = doc.tools;
           if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (prompt) agent.systemPrompt = prompt;
+          if (reminder !== null) agent.reminder = reminder;
+          if (variables) agent.variables = variables;
           if (doc) {
             persistedAgentDocs.set(entry, stringify(doc));
             persistedPrompts.set(entry, prompt ?? "");
+            if (reminder !== null) persistedReminders.set(entry, reminder);
+            if (variables !== null) persistedVariables.set(entry, variables);
           }
           return agent;
         }),
@@ -668,6 +738,11 @@ const normalize = (data: UserData): UserData => {
     const agents = profile.agents.map((a) => {
       const next = { ...a };
       if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+      if (typeof next.reminder !== "string") delete next.reminder;
+      if (typeof next.variables !== "string") delete next.variables;
+      const template = normalizeTemplate(next.template);
+      if (isDefaultTemplate(template)) delete next.template;
+      else next.template = template;
       const defaultModel = cleanSelection(next.defaultModel);
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;
@@ -855,6 +930,8 @@ export const initUserData = async ({
   flushChains.clear();
   persistedAgentDocs.clear();
   persistedPrompts.clear();
+  persistedReminders.clear();
+  persistedVariables.clear();
   for (const id of [...flushTimers.keys()]) clearFlushTimer(id);
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
@@ -942,6 +1019,8 @@ export const reloadUserData = async (): Promise<void> => {
   }
   persistedAgentDocs.clear();
   persistedPrompts.clear();
+  persistedReminders.clear();
+  persistedVariables.clear();
   const hydrated = await hydrateAgents(parsed);
   cache = normalize(hydrated.data);
   loadFailed = false;
@@ -1113,6 +1192,16 @@ export const renameAgentId = async (
   if (prompt !== undefined) {
     persistedPrompts.delete(oldId);
     persistedPrompts.set(newId, prompt);
+  }
+  const reminder = persistedReminders.get(oldId);
+  if (reminder !== undefined) {
+    persistedReminders.delete(oldId);
+    persistedReminders.set(newId, reminder);
+  }
+  const variables = persistedVariables.get(oldId);
+  if (variables !== undefined) {
+    persistedVariables.delete(oldId);
+    persistedVariables.set(newId, variables);
   }
   // Re-own the sessions before the state write, whose cleanup drops entries
   // whose agent no longer exists.

@@ -40,11 +40,28 @@ effort choice.
 
 The window's agent persona leads every run. The SDK takes it as
 `instructions`, never as a system message inside the history. Markdown is plain
-text to the
-model, so it rides as-is. When the persona is non-empty, a short
-`<system-reminder>` anchor is appended to every user turn (and to a compaction
-checkpoint) so it stays near the newest message; because the same text is
-appended deterministically, the history stays byte-stable.
+text to the model, so it rides as-is. When the persona is non-empty and the
+agent has not turned its reminder off, the agent's standing reminder is appended
+to every user turn (and to a compaction checkpoint) as a `<system-reminder>`
+block, so the rules stay near the newest message. The reminder is the agent's
+own text; the harness owns the tag. An unset reminder uses a short default, and
+an empty one turns it off.
+
+`reminders.txt` sits beside the persona, and both are templates. `agent.yaml`
+holds the placeholder pattern and flags; the default is
+`\{([a-zA-Z_][\w.]*)\}` with global replacement, and the pattern must have
+exactly one capture group. The built-in variables are `name`, `agentId`,
+`sessionId`, `today` (local calendar date), `now` (ISO timestamp) and
+`language`. An unknown name stays literal, so a typo is visible. `variables.ts`
+may return extra values from a synchronous TypeScript script; it runs in a
+QuickJS/WASM worker with a memory cap and a short timeout, never on the UI
+thread. A syntax, runtime or template error fails the run with a visible message
+instead of sending a broken prompt. Values inserted into the reminder are XML-escaped;
+persona values are not.
+
+Dynamic values are the person's choice: `today` changes once a day, `now` and
+anything the script derives from it change every run, and a changing value in
+the system prompt or the reminder invalidates the prompt cache from that point.
 
 `toModelMessages` maps thread messages to AI SDK messages. Settled tool calls
 replay with their results, images and files replay from their data, unsettled

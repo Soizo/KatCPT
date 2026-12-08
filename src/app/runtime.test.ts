@@ -25,10 +25,11 @@ import {
   chatModel,
   cleanSessionTitle,
   MAX_TOOL_STEPS,
-  personaAnchor,
   sessionTitleTranscript,
+  systemReminder,
   toModelMessages,
 } from "./runtime";
+import { defaultReminder } from "./prompt-template";
 import { fallbackSessionTitle } from "./session-title";
 import { attachmentsAdapter } from "./attachments";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
@@ -287,7 +288,7 @@ describe("chat runtime", () => {
     for (const turn of turns)
       expect(turn.content.at(-1)).toEqual({
         type: "text",
-        text: personaAnchor("Kat"),
+        text: systemReminder(defaultReminder("Kat")),
       });
   });
 
@@ -308,6 +309,162 @@ describe("chat runtime", () => {
       content: { type: string; text?: string }[];
     }[];
     expect(sent[0]?.content).toEqual([{ type: "text", text: "Hi" }]);
+  });
+
+  it("resolves template variables in the persona and reminder", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "You are {name}. Today is {today}.",
+          reminder: "Stay as {name}.",
+          template: { pattern: "\\{([a-zA-Z_][\\w.]*)\\}", flags: "g" },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    expect(prompt.instructions).toContain("You are Kat.");
+    expect(prompt.instructions).toMatch(/Today is \d{4}-\d{2}-\d{2}\./);
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    const anchor = sent.find((entry) => entry.role === "user")?.content.at(-1);
+    expect(anchor?.text).toContain("Stay as Kat.");
+  });
+
+  it("uses a custom placeholder pattern", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Hi [[name]]",
+          template: { pattern: "\\[\\[(\\w+)\\]\\]", flags: "g" },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    expect(prompt.instructions).toBe("Hi Kat");
+  });
+
+  it("lets the prompt script add variables", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "{greeting}",
+          variables: 'return { greeting: "Hi from script" };',
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    expect(prompt.instructions).toBe("Hi from script");
+  });
+
+  it("fails the run when the prompt script throws", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Hi",
+          variables: 'throw new Error("bad script");',
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    await expect(
+      capturePrompts(() =>
+        run(
+          { providerId: "local", modelId: "m" },
+          { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+        ).next(),
+      ),
+    ).rejects.toThrow(/bad script/);
+  });
+
+  it("keeps an unknown placeholder literal", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Hello {missing}" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    expect(prompt.instructions).toBe("Hello {missing}");
+  });
+
+  it("lets an empty reminder turn the anchor off", async () => {
+    writeAgents({
+      agents: [
+        { id: "kat", name: "Kat", systemPrompt: "Be brief.", reminder: "" },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    expect(sent[0]?.content).toEqual([{ type: "text", text: "Hi" }]);
+  });
+
+  it("rejects a pattern without exactly one capture group", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Hi {name}",
+          template: { pattern: "\\w+", flags: "g" },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    await expect(
+      capturePrompts(() =>
+        run(
+          { providerId: "local", modelId: "m" },
+          { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+        ).next(),
+      ),
+    ).rejects.toThrow(/prompt template/i);
   });
 
   it("keeps the tool block fixed per agent", async () => {

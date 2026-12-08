@@ -103,17 +103,21 @@ Everything the person owns is user data; the app body holds no user state of
 its own and never touches localStorage. The store lives under the app data
 directory: `user-data.yaml` (profiles, prefs, agent order, provider entries)
 plus one folder per agent, `agents/<id>/`, holding its `agent.yaml` metadata,
-its `system.txt` persona as plain text, and its sessions under
-`sessions/<id>/` with a `session.json` sidecar and an append-only
-`messages.jsonl` transcript — settled messages append, a deleted message adds a
-`delete` line and its children relink to the nearest surviving parent, a
-crash-torn tail line is skipped on read, and bloated logs compact on load.
+its `system.txt` persona, its `reminders.txt` standing reminder, its optional
+`variables.ts` script, and its sessions under `sessions/<id>/` with a
+`session.json` sidecar and an append-only `messages.jsonl` transcript — settled
+messages append, a deleted message adds a `delete` line and its children relink
+to the nearest surviving parent, a crash-torn tail line is skipped on read, and
+bloated logs compact on load.
 
 `agent.yaml` also carries the per-agent `websearch`, `fetch` and `python`
 switches (default on, including for new agents). Its `connectors` block holds
 the matching per-agent switch for each connected CLI (today `github`), also
 defaulting on; the profile-level connection still has to exist before the tool
-is offered.
+is offered. The optional `template` block holds the regex pattern and flags used
+by the persona's placeholders. `reminders.txt` holds the standing reminder
+repeated on user turns, and `variables.ts` holds an optional TypeScript script
+that supplies extra placeholder values.
 
 Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time, though it may host two

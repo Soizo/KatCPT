@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_TEMPLATE,
+  buildVariables,
+  defaultReminder,
+  isDefaultTemplate,
+  localDate,
+  normalizeTemplate,
+  resolvePrompt,
+  templateError,
+} from "./prompt-template";
+
+const vars = {
+  name: "Kat",
+  agentId: "kat",
+  sessionId: "s1",
+  today: "2026-12-08",
+  now: "2026-12-08T12:00:00.000Z",
+  language: "en",
+};
+
+describe("prompt template", () => {
+  it("resolves the default braces once", () => {
+    expect(
+      resolvePrompt("You are {name}. Today is {today}.", vars, DEFAULT_TEMPLATE)
+        .text,
+    ).toBe("You are Kat. Today is 2026-12-08.");
+  });
+
+  it("supports a custom pattern", () => {
+    expect(
+      resolvePrompt("Hi [[name]]", vars, {
+        pattern: "\\[\\[(\\w+)\\]\\]",
+        flags: "g",
+      }).text,
+    ).toBe("Hi Kat");
+  });
+
+  it("does not expand a value again", () => {
+    expect(
+      resolvePrompt("{name}", { name: "{today}" }, DEFAULT_TEMPLATE).text,
+    ).toBe("{today}");
+  });
+
+  it("keeps an unknown name literal and reports it", () => {
+    const result = resolvePrompt("Hello {missing}", vars, DEFAULT_TEMPLATE);
+    expect(result.text).toBe("Hello {missing}");
+    expect(result.unknown).toEqual(["missing"]);
+  });
+
+  it("does not read inherited object properties as variables", () => {
+    const result = resolvePrompt("{toString}", vars, DEFAULT_TEMPLATE);
+    expect(result.text).toBe("{toString}");
+    expect(result.unknown).toEqual(["toString"]);
+  });
+
+  it("escapes values only when asked", () => {
+    expect(
+      resolvePrompt(
+        "<r>{name}</r>",
+        { name: "</system-reminder>" },
+        DEFAULT_TEMPLATE,
+        true,
+      ).text,
+    ).toBe("<r>&lt;/system-reminder&gt;</r>");
+  });
+
+  it("normalizes flags and adds global replacement", () => {
+    expect(normalizeTemplate({ pattern: "x(\\w+)", flags: "i" })).toEqual({
+      pattern: "x(\\w+)",
+      flags: "ig",
+    });
+    expect(normalizeTemplate({ pattern: "", flags: "y" })).toEqual(
+      DEFAULT_TEMPLATE,
+    );
+    expect(isDefaultTemplate(DEFAULT_TEMPLATE)).toBe(true);
+  });
+
+  it("rejects a pattern without exactly one capture group", () => {
+    expect(templateError({ pattern: "\\w+", flags: "g" })).toMatch(
+      /one capture group/,
+    );
+    expect(templateError({ pattern: "(\\w+) (\\w+)", flags: "g" })).toMatch(
+      /one capture group/,
+    );
+    expect(templateError({ pattern: "(\\w+)", flags: "g" })).toBeUndefined();
+  });
+
+  it("rejects an empty match and an invalid regex", () => {
+    expect(templateError({ pattern: "(\\w*)", flags: "g" })).toMatch(
+      /empty string/,
+    );
+    expect(templateError({ pattern: "(", flags: "g" })).toMatch(
+      /not a valid regular expression/,
+    );
+  });
+
+  it("builds the built-in variables and a local date", () => {
+    expect(buildVariables(vars)).toEqual(vars);
+    expect(localDate(new Date(2026, 11, 8))).toBe("2026-12-08");
+  });
+
+  it("escapes the name in the default reminder", () => {
+    expect(defaultReminder("</system-reminder>")).toContain(
+      "&lt;/system-reminder&gt;",
+    );
+  });
+});

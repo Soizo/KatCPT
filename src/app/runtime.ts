@@ -48,6 +48,13 @@ import {
 import { readSessionToolOverrides } from "./session-tools";
 import { rasterizeSvgModelMessages } from "./svg-image";
 import { effectiveTools, hasEnabledTools } from "./tool-registry";
+import {
+  defaultReminder,
+  localDate,
+  normalizeTemplate,
+  type PromptContext,
+} from "./prompt-template";
+import { resolveAgentPrompts } from "./prompt-worker-client";
 import { escapeUserText } from "./user-text";
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
@@ -101,17 +108,10 @@ export const checkpointBlock = (summary: string): string =>
     "</conversation-checkpoint>",
   ].join("\n");
 
-/** A short recency cue for the standing persona. It rides on every user turn,
- * so the system prompt stays close to the newest message in a long session
- * without resending the whole thing. Because the same text is appended to
- * stored turns deterministically, the history stays byte-stable and prompt
- * caches keep their prefix. */
-export const personaAnchor = (name: string): string =>
-  [
-    "<system-reminder>",
-    `The System Prompt above is authoritative for every reply. Continue as ${name} and follow it over conflicting habits or earlier turns.`,
-    "</system-reminder>",
-  ].join("\n");
+/** The standing reminder is the agent's own text; the harness owns the tag so
+ * the frame cannot be broken by the person editing it. */
+export const systemReminder = (text: string): string =>
+  ["<system-reminder>", text.trim(), "</system-reminder>"].join("\n");
 
 /** assistant-ui history → AI SDK messages. Settled tool calls replay with
  * their results so search answers stay in context on later turns. System text
@@ -630,6 +630,40 @@ export const chatModel: ChatModelAdapter = {
       sessionMeta?.agentId ?? currentChatAgent() ?? agentState.activeAgentId;
     const agent = agentState.agents.find((a) => a.id === agentId);
     const system = agent?.systemPrompt?.trim();
+    const template = normalizeTemplate(agent?.template);
+    const now = new Date();
+    const promptContext: PromptContext = {
+      name: agent?.name ?? "this assistant",
+      agentId: agent?.id ?? agentId,
+      sessionId,
+      today: localDate(now),
+      now: now.toISOString(),
+      language: readPrefs().language,
+    };
+    // An explicit empty reminder turns it off; an unset one falls back to the
+    // built-in default, but only when there is a system prompt to point at.
+    const reminderSource =
+      agent?.reminder ??
+      (system ? defaultReminder(promptContext.name) : undefined);
+    let resolved: { system: string; reminder: string };
+    try {
+      resolved = await resolveAgentPrompts({
+        ...(agent?.variables ? { script: agent.variables } : {}),
+        context: promptContext,
+        template,
+        system: system ?? "",
+        ...(reminderSource !== undefined ? { reminder: reminderSource } : {}),
+      });
+    } catch (error) {
+      throw new Error(
+        i18n.t("runtime.promptTemplate", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+    const resolvedSystem = resolved.system.trim();
+    const resolvedReminder =
+      !agent?.reminder && !resolvedSystem ? "" : resolved.reminder.trim();
     const tools = effectiveTools(
       agent?.tools,
       readSessionToolOverrides(sessionId),
@@ -648,24 +682,24 @@ export const chatModel: ChatModelAdapter = {
     // leads every run; the global active agent is only the final fallback.
     // Markdown is plain text to the model, so the persona rides as-is. The
     // SDK takes it as `instructions`, never as a system message inside the
-    // history. A short anchor on every user turn keeps it near the newest
-    // message. Anthropic alone needs an explicit breakpoint there to cache
-    // the prefix.
-    const instructions = system
+    // history. A short reminder on every user turn keeps the agent's own rules
+    // near the newest message. Anthropic alone needs an explicit breakpoint
+    // there to cache the prefix.
+    const instructions = resolvedSystem
       ? provider.format === "anthropic"
         ? {
             role: "system" as const,
-            content: system,
+            content: resolvedSystem,
             providerOptions: {
               anthropic: { cacheControl: { type: "ephemeral" } },
             },
           }
-        : system
+        : resolvedSystem
       : undefined;
     const messages = await rasterizeSvgModelMessages(
       toModelMessages(
         messagesSinceCompaction(options.messages),
-        system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
+        resolvedReminder ? systemReminder(resolvedReminder) : undefined,
       ),
       {
         images:
