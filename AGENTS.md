@@ -1,3 +1,5 @@
+你不太擅长用 cua。遇到那种操作不方便的同时必要的步骤，**必须**找人类帮忙。
+
 # Agent instructions
 
 This file is the contract. Read it and [DESIGN.md](DESIGN.md) before any task.
