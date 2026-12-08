@@ -212,6 +212,12 @@ changes. Preferences skips the session index (`initUserData({ sessions:
 false })`) because it never lists sessions; removing an agent asks for it on
 demand.
 
+Native full screen is refused for every webview: `on_page_load` calls
+`refuse_fullscreen` in `lib.rs`, which clears
+`NSWindowCollectionBehaviorFullScreenPrimary` and sets `FullScreenNone`. The
+green light keeps its zoom role and no window can take over a Space. New
+windows inherit this because every page load goes through the same hook.
+
 Shortcuts are preferences, not a native menu: the profile's YAML stores each
 action as a list of canonical `meta+shift+k` strings, and both entries match
 them in the same keydown listener (`window-effects.ts`), so a rebind takes

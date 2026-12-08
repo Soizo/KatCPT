@@ -2219,6 +2219,7 @@ dependencies = [
  "git2",
  "keyring",
  "log",
+ "objc2-app-kit",
  "security-framework-sys",
  "serde",
  "tauri",

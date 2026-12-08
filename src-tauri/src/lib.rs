@@ -1882,6 +1882,29 @@ mod keychain_selftest {
   }
 }
 
+/// Native full screen is off for every window: the green traffic light keeps
+/// its zoom role and the window stays a window, on any Space.
+#[cfg(target_os = "macos")]
+fn refuse_fullscreen(window: &tauri::Window) {
+  use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+  let Ok(ns_window) = window.ns_window() else {
+    return;
+  };
+  if ns_window.is_null() {
+    return;
+  }
+  // SAFETY: the handle is the live NSWindow behind this window and the load
+  // handler runs on the main thread, where AppKit reads and writes this bit.
+  unsafe {
+    let ns_window = &*ns_window.cast::<NSWindow>();
+    let behavior = ns_window.collectionBehavior();
+    ns_window.setCollectionBehavior(
+      (behavior | NSWindowCollectionBehavior::FullScreenNone)
+        & !NSWindowCollectionBehavior::FullScreenPrimary,
+    );
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
@@ -1987,6 +2010,12 @@ pub fn run() {
     ])
     .manage(SessionRuns(Mutex::new(HashMap::new())))
     .manage(ChatAgents(Mutex::new(ChatAgentState::default())))
+    // Every webview loads through this hook, including the chat and
+    // preferences windows the frontend opens, so none can go full screen.
+    .on_page_load(|webview, _payload| {
+      #[cfg(target_os = "macos")]
+      refuse_fullscreen(&webview.window());
+    })
     .on_window_event(|window, event| {
       if !matches!(event, tauri::WindowEvent::Destroyed) {
         return;

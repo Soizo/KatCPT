@@ -70,7 +70,9 @@ states what will be lost — counts and bytes — before anything irreversible.
 The window is one clipped surface: `html, body` never scroll or rubber-band.
 The macOS traffic lights are the real native buttons (Tauri overlay title bar),
 never redrawn in DOM; an empty reserved slot makes room for them before the
-first control of whichever header owns the top-left. Every top strip drags the
+first control of whichever header owns the top-left. Native full screen is off
+for every window — no `FullScreenPrimary`, `FullScreenNone` set — so the green
+button only zooms and the app always stays windowed. Every top strip drags the
 window (interactive controls and the rename title are exempt) and shares one
 height token, `--aui-header-height` in `overrides.css`, with the traffic-light
 position tuned to that band. Exact pixel values live in code and config.
