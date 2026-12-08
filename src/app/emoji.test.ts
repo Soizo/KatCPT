@@ -28,7 +28,14 @@ describe("splitEmoji", () => {
   });
 
   it("keeps whole sequences together", () => {
-    for (const sequence of ["👨‍👩‍👧‍👦", "🇯🇵", "👍🏽"])
+    for (const sequence of ["👨‍👩‍👧‍👦", "🇯🇵", "👍🏽", "1️⃣", "#️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿"])
       expect(emojiParts(`a${sequence}b`)).toEqual([sequence]);
+  });
+
+  it("leaves text-presentation symbols in the prose", () => {
+    expect(splitEmoji("© 2026 ™")).toEqual([
+      { text: "© 2026 ™", emoji: false },
+    ]);
+    expect(emojiParts("©️")).toEqual(["©️"]);
   });
 });

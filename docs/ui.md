@@ -78,8 +78,12 @@ and elapsed time come from `commands.tsx`.
 ## Emoji
 
 `markdown-text.tsx` mounts the app's `rehypeEmoji` plugin
-(`src/app/emoji-rehype.ts`). It wraps each emoji in `.aui-emoji` so the user's
-emoji font only ever applies to the glyph: a COLR emoji font inside a text run
+(`src/app/emoji-rehype.ts`). Segmentation uses `emoji-regex` (`src/app/emoji.ts`),
+whose pattern is generated from Unicode's `emoji-test.txt`, so keycaps, tag
+flags and ZWJ chains stay whole; a text-presentation symbol such as `©` only
+counts as an emoji when its sequence carries a presentation marker. It wraps
+each emoji in `.aui-emoji` so the user's emoji font only ever applies to the
+glyph: a COLR emoji font inside a text run
 makes WebKit paint the text after it with the emoji palette
 (webkit.org/b/281739), which also leaves that text on its old color when the
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
