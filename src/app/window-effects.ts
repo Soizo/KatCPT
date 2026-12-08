@@ -5,7 +5,7 @@
 import { useEffect } from "react";
 import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
 import i18n from "./i18n";
-import { openExternal } from "./external-link";
+import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
 import { loadCatalog } from "./model-catalog";
 import { actionForCombo, comboFromEvent } from "./shortcuts";
@@ -89,18 +89,16 @@ export const useWindowEffects = (prefs: Prefs) => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [prefs.shortcuts]);
 
-  // The webview CSP blocks navigation, so external links ride the opener.
+  // Links never load in the webview: it can reach the user's store over IPC.
+  // Both windows share one handler, and both activation paths are captured.
   useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
-      const href = anchor?.getAttribute("href") ?? "";
-      if (href.startsWith("https://") || href.startsWith("http://")) {
-        event.preventDefault();
-        openExternal(href);
-      }
+    const onActivate = (event: MouseEvent) => handleLinkActivation(event);
+    document.addEventListener("click", onActivate, true);
+    document.addEventListener("auxclick", onActivate, true);
+    return () => {
+      document.removeEventListener("click", onActivate, true);
+      document.removeEventListener("auxclick", onActivate, true);
     };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
   }, []);
 
   // Each webview keeps its own store cache; the other window's writes arrive

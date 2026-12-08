@@ -67,6 +67,27 @@ describe("parseExaText", () => {
     ]);
   });
 
+  it("refuses a source whose url is not a web page", async () => {
+    const { parseExaText } = await import("./exa-search");
+    expect(
+      parseExaText(
+        [
+          "Title: Script\nURL: javascript:alert(1)\nHighlights:\nbad",
+          "Title: Data\nURL: data:text/html,<script>alert(1)</script>\nHighlights:\nbad",
+          "Title: File\nURL: file:///etc/passwd\nHighlights:\nbad",
+          "Title: Good\nURL: https://good.test/a\nHighlights:\nkept",
+        ].join("\n\n---\n\n"),
+      ),
+    ).toEqual([
+      {
+        title: "Good",
+        domain: "good.test",
+        url: "https://good.test/a",
+        content: "kept",
+      },
+    ]);
+  });
+
   it("keeps one record per URL", async () => {
     const { parseExaText } = await import("./exa-search");
     expect(

@@ -139,6 +139,32 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
   app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// The webview shows only the app's own pages. It can reach the user's files
+/// over IPC, so a remote document must never load in it. The page handler
+/// opens links in the system browser; this guard cancels any navigation that
+/// still reaches the webview, such as a middle click. It only cancels so a
+/// link the page handler already opened is never opened twice.
+fn link_guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+  tauri::plugin::Builder::new("katcpt-links")
+    .on_navigation(|_webview, url| is_app_url(url))
+    .build()
+}
+
+/// The app's own document: the `tauri` asset scheme, the app's local `blob:`
+/// and `about:` documents, the packaged `tauri.localhost` origin, and the Vite
+/// dev server while developing.
+fn is_app_url(url: &tauri::Url) -> bool {
+  match url.scheme() {
+    "tauri" | "blob" | "about" => true,
+    "http" | "https" => {
+      url.host_str() == Some("tauri.localhost")
+        || (cfg!(dev)
+          && matches!(url.host_str(), Some("localhost") | Some("127.0.0.1")))
+    }
+    _ => false,
+  }
+}
+
 /// Write an export copy to a path the user picked through the save dialog.
 #[tauri::command]
 fn write_export(path: String, contents: String) -> Result<(), String> {
@@ -1943,6 +1969,7 @@ pub fn run() {
     },
   ));
   builder
+    .plugin(link_guard())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_http::init())
@@ -2110,6 +2137,18 @@ mod tests {
     assert!(workspace_relative("../escape").is_err());
     assert!(workspace_relative("/etc/passwd").is_err());
     assert!(workspace_relative(".git/config").is_err());
+  }
+
+  #[test]
+  fn only_the_app_document_is_allowed() {
+    let parse = |url: &str| tauri::Url::parse(url).unwrap();
+    assert!(is_app_url(&parse("tauri://localhost/index.html")));
+    assert!(is_app_url(&parse("blob:tauri://localhost/id")));
+    assert!(is_app_url(&parse("about:blank")));
+    assert!(is_app_url(&parse("https://tauri.localhost/preferences.html")));
+    assert!(!is_app_url(&parse("https://example.com/")));
+    assert!(!is_app_url(&parse("javascript:alert(1)")));
+    assert!(!is_app_url(&parse("file:///etc/passwd")));
   }
 
   #[test]
