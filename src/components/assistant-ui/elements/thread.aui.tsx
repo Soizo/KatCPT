@@ -340,7 +340,7 @@ const CompactedMessage: FC = () => {
       className="fade-in slide-in-from-bottom-1 animate-in px-2 py-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div className="border-foreground/10 bg-muted/30 rounded-xl border px-4 py-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2 flex h-6 items-center justify-between gap-2">
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
             <Minimize2Icon className="size-3.5" />
             {t("commands.compact.cardTitle")}
