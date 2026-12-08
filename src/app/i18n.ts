@@ -184,7 +184,7 @@ const en = {
   "editor.error.generic": "Line {{line}}: the message source is not valid.",
   "editor.deleteTitle": "Delete this message?",
   "editor.deleteDescription":
-    "This message and any unsaved edits will be deleted from the conversation. Cannot be undone.",
+    "This message will be deleted from the conversation. Cannot be undone.",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",
   "diagram.zoomIn": "Zoom in",
