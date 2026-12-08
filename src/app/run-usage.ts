@@ -1,6 +1,8 @@
-/** The input tokens the provider reported for the newest run in a session.
- * Auto-compaction reads this after a turn; it is the exact prompt size the
- * model just saw, including the persona, reminder and tool block. */
+/** The input tokens the provider reported for the newest run's last step in
+ * a session. Auto-compaction reads this after a turn; it is the prompt size
+ * the next turn starts from, including the persona, reminder and tool block.
+ * Never the `totalUsage` sum: a tool loop resends the growing prompt once per
+ * step, so the sum overstates the context by the number of steps. */
 
 export type RunUsage = {
   inputTokens: number;

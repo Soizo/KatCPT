@@ -32,6 +32,7 @@ import { DEFAULT_REMINDER } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { loadCatalog } from "./model-catalog";
+import { readRunUsage } from "./run-usage";
 import {
   initUserData,
   readPrefs,
@@ -230,6 +231,45 @@ describe("chat runtime", () => {
     ]);
     const gen = run({ providerId: "local", modelId: "m" });
     await expect(gen.next()).rejects.toThrow("base URL");
+  });
+
+  it("measures a run by its last step, not the summed usage", async () => {
+    writeProviders([localProvider()]);
+    const streamed = (async function* () {
+      yield { type: "text-delta", text: "done" };
+      yield {
+        type: "finish-step",
+        usage: { inputTokens: 40_000, outputTokens: 100 },
+      };
+      yield {
+        type: "finish-step",
+        usage: { inputTokens: 55_000, outputTokens: 200 },
+      };
+      yield {
+        type: "finish",
+        totalUsage: { inputTokens: 95_000, outputTokens: 300 },
+      };
+    })();
+    mockStreamText.mockImplementation(
+      (() => ({ fullStream: streamed })) as never,
+    );
+    try {
+      for await (const _ of run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "usage-last-step" },
+      )) {
+        void _;
+      }
+    } finally {
+      const actual = await vi.importActual<typeof import("ai")>("ai");
+      mockStreamText.mockImplementation(actual.streamText);
+    }
+
+    // 95k is the sum across both steps; the next turn starts from 55k.
+    expect(readRunUsage("usage-last-step")).toMatchObject({
+      inputTokens: 55_000,
+      outputTokens: 200,
+    });
   });
 
   it("sends the agent persona as instructions, not a system message", async () => {

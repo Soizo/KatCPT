@@ -10,6 +10,7 @@ import {
   tool,
   jsonSchema,
   type JSONValue,
+  type LanguageModelUsage,
   type ModelMessage,
   type ToolCallPart,
   type ToolResultPart,
@@ -911,6 +912,10 @@ export const chatModel: ChatModelAdapter = {
       const snapshot = () =>
         parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
       let firstPart = false;
+      // The last step's prompt is the size the next turn starts from. The
+      // final `finish` part only carries the sum across every tool step, and
+      // a long tool loop can multiply that by an order of magnitude.
+      let lastStepUsage: LanguageModelUsage | undefined;
       for await (const part of result.fullStream) {
         partCount++;
         if (
@@ -967,15 +972,27 @@ export const chatModel: ChatModelAdapter = {
                   : { error: String(part.error) },
               isError: part.type === "tool-error",
             };
-        } else if (part.type === "finish") {
+        } else if (part.type === "finish-step") {
+          lastStepUsage = part.usage;
           rememberRunUsage(
             options.unstable_threadId,
-            part.totalUsage.inputTokens,
-            part.totalUsage.outputTokens,
+            part.usage.inputTokens,
+            part.usage.outputTokens,
+          );
+        } else if (part.type === "finish") {
+          // Every provider that reports usage emits a finish-step, so this is
+          // only a fallback for a stream that skipped it.
+          const prompt = lastStepUsage ?? part.totalUsage;
+          rememberRunUsage(
+            options.unstable_threadId,
+            prompt.inputTokens,
+            prompt.outputTokens,
           );
           trace("usage", {
-            input: part.totalUsage.inputTokens,
-            output: part.totalUsage.outputTokens,
+            input: prompt.inputTokens,
+            output: prompt.outputTokens,
+            totalInput: part.totalUsage.inputTokens,
+            totalOutput: part.totalUsage.outputTokens,
           });
         } else continue;
         yield { content: snapshot() };
