@@ -45,6 +45,16 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { field } from "@/components/assistant-ui/elements/surfaces";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -84,6 +94,7 @@ import {
   PencilIcon,
   PhoneIcon,
   RefreshCwIcon,
+  TrashIcon,
   TriangleAlertIcon,
   Loader2Icon,
   SquareIcon,
@@ -1060,6 +1071,7 @@ const EditComposer: FC = () => {
   const message = useAuiState((s) => s.message);
   const canSend = useAuiState((s) => s.composer.canSend);
   const [error, setError] = useState<MessageSourceError | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const initializedFor = useRef<string | null>(null);
   const isUser = message.role === "user";
@@ -1205,6 +1217,14 @@ const EditComposer: FC = () => {
     void landed.then(() => copyTail(aui, tail));
   };
 
+  const deleteMessage = async () => {
+    try {
+      await aui.thread.deleteMessage(message.id);
+    } catch (deleteError) {
+      console.error("[edit-composer] delete failed", deleteError);
+    }
+  };
+
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
@@ -1239,6 +1259,14 @@ const EditComposer: FC = () => {
           </p>
         )}
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
+          <TooltipIconButton
+            type="button"
+            tooltip={t("action.deleteMessage")}
+            className="aui-edit-composer-delete hover:text-destructive"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            <TrashIcon />
+          </TooltipIconButton>
           <ComposerPrimitive.Cancel render={<Button variant="ghost" size="sm" className="h-8 px-3" />}>{t("action.cancel")}
                               </ComposerPrimitive.Cancel>
           <Button
@@ -1265,6 +1293,33 @@ const EditComposer: FC = () => {
           )}
         </div>
       </ComposerPrimitive.Root>
+      <AlertDialog
+        open={confirmingDelete}
+        onOpenChange={(open) => {
+          if (!open) setConfirmingDelete(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("editor.deleteTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("editor.deleteDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmingDelete(false);
+                void deleteMessage();
+              }}
+            >
+              {t("action.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </MessagePrimitive.Root>
   );
 };

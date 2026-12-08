@@ -62,7 +62,9 @@ upgrade:
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer; `AssistantActionBar` offers Edit too, so a
   reply can be corrected in place while keeping its reasoning and tool parts.
-- `EditComposer` edits the whole message source instead of just its text.
+- `EditComposer` edits the whole message source instead of just its text, and
+  its footer carries a Delete message icon that confirms in an `AlertDialog`
+  and removes the message through `aui.thread.deleteMessage`.
 - The composer textarea carries markdown plus one `<katcpt:type>` element per
   non-text part, and Save or Update parse it back before appending. Save forks
   and re-appends the old reply and everything after it with `startRun: false`;
