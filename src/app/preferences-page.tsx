@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -43,6 +43,7 @@ import { FontsSection } from "./fonts-section";
 import { ModelEditSection, ModelsSection } from "./models-section";
 import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
+import { PreferencesSection } from "./preferences-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
@@ -75,6 +76,8 @@ export function PreferencesPage({
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
   const pagePath = t(sectionKey(section));
+  const trail: SectionId[] =
+    section === "model-edit" ? ["models", "model-edit"] : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -131,17 +134,38 @@ export function PreferencesPage({
             data-slot="aui_preferences-path"
             className="flex min-w-0 items-center gap-1"
           >
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-current="page"
-              tabIndex={-1}
-              className="pointer-events-none h-7 max-w-64 px-2 font-normal"
-              data-slot="aui_preferences-page-path"
-            >
-              <span className="truncate">{pagePath}</span>
-            </Button>
+            {trail.map((item, index) => {
+              const label = t(sectionKey(item));
+              const current = index === trail.length - 1;
+              return (
+                <Fragment key={item}>
+                  {index > 0 && (
+                    <span aria-hidden="true" className="text-muted-foreground">
+                      &gt;
+                    </span>
+                  )}
+                  {current ? (
+                    <span
+                      aria-current="page"
+                      data-slot="aui_preferences-page-path"
+                      className="flex h-7 max-w-64 items-center px-2 text-sm font-normal"
+                    >
+                      <span className="truncate">{label}</span>
+                    </span>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 max-w-64 px-2 font-normal"
+                      onClick={() => setSection(item)}
+                    >
+                      <span className="truncate">{label}</span>
+                    </Button>
+                  )}
+                </Fragment>
+              );
+            })}
           </nav>
         </header>
         <div
@@ -267,10 +291,7 @@ export function PreferencesPage({
           {section === "services" && <ServiceAgentsSection />}
           {section === "data" && (
             <>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-base font-medium">
-                  {t("preferences.section.location")}
-                </h2>
+              <PreferencesSection title={t("preferences.section.location")}>
                 <ItemGroup>
                   <Item
                     variant="outline"
@@ -317,11 +338,8 @@ export function PreferencesPage({
                     )}
                   </p>
                 )}
-              </section>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-base font-medium">
-                  {t("preferences.section.backup")}
-                </h2>
+              </PreferencesSection>
+              <PreferencesSection title={t("preferences.section.backup")}>
                 <ItemGroup>
                   <Item variant="outline" size="sm">
                     <ItemContent>
@@ -339,15 +357,12 @@ export function PreferencesPage({
                     </ItemActions>
                   </Item>
                 </ItemGroup>
-              </section>
+              </PreferencesSection>
             </>
           )}
           {section === "about" && (
             <>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-base font-medium">
-                  {t("preferences.section.application")}
-                </h2>
+              <PreferencesSection title={t("preferences.section.application")}>
                 <ItemGroup>
                   <Item variant="outline" size="sm">
                     <ItemContent>
@@ -360,7 +375,7 @@ export function PreferencesPage({
                     </ItemActions>
                   </Item>
                 </ItemGroup>
-              </section>
+              </PreferencesSection>
               {DEV_BUILD && (
                 <FieldSet className="gap-3">
                   <FieldLegend>

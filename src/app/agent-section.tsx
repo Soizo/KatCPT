@@ -39,8 +39,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -58,6 +56,13 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -97,6 +102,7 @@ import {
   type Agent,
 } from "./user-data";
 import { EmojiText } from "./emoji-text";
+import { PreferencesSection } from "./preferences-section";
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -256,40 +262,36 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldTitle>{t("agent.current")}</FieldTitle>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="max-w-64"
-                    aria-label={t("agent.current")}
-                    data-slot="aui_agent-current-trigger"
-                  />
-                }
+            <Select
+              value={current.id}
+              onValueChange={(value) => {
+                if (value && value !== current.id) selectAgent(value);
+              }}
+              items={agents.map((agent) => ({
+                value: agent.id,
+                label: agent.name,
+              }))}
+            >
+              <SelectTrigger
+                aria-label={t("agent.current")}
+                data-slot="aui_agent-current-trigger"
+                className="max-w-64"
               >
-                <span className="min-w-0 truncate">
-                  <EmojiText text={current.name} />
-                </span>
-                <ChevronDown className="text-muted-foreground shrink-0" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuRadioGroup
-                  value={current.id}
-                  onValueChange={selectAgent}
-                >
-                  {agents.map((agent) => (
-                    <DropdownMenuRadioItem
-                      key={agent.id}
-                      value={agent.id}
-                      closeOnClick
-                    >
-                      <EmojiText text={agent.name} />
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                <SelectValue>
+                  {(value) => {
+                    const agent = agents.find((item) => item.id === value);
+                    return agent ? <EmojiText text={agent.name} /> : null;
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
+                {agents.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.id}>
+                    <EmojiText text={agent.name} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
@@ -750,76 +752,77 @@ export function AgentsSection() {
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_agents-section">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-medium">
-          {t("preferences.section.agents")}
-        </h2>
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => setAdding((open) => !open)}
-          data-slot="aui_agent-add"
-        >
-          {t("agent.add")}
-        </Button>
-      </div>
-      {adding && (
-        <div className="flex items-center gap-2">
-          <InputGroup className="max-w-sm">
-            <InputGroupInput
-              autoFocus
-              value={newName}
-              aria-label={t("agent.addPlaceholder")}
-              placeholder={t("agent.addPlaceholder")}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") add();
-              }}
-              data-slot="aui_agent-add-name"
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                size="sm"
-                onClick={add}
-                disabled={!newName.trim()}
-              >
-                {t("action.add")}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
+      <PreferencesSection
+        title={t("preferences.section.agents")}
+        action={
           <Button
             variant="ghost"
-            size="sm"
-            onClick={() => {
-              setAdding(false);
-              setNewName("");
-            }}
+            size="xs"
+            onClick={() => setAdding((open) => !open)}
+            data-slot="aui_agent-add"
           >
-            {t("action.cancel")}
+            {t("agent.add")}
           </Button>
-        </div>
-      )}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
+        }
       >
-        <SortableContext
-          items={agents.map((a) => a.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          <ItemGroup>
-            {agents.map((agent) => (
-              <SortableAgentRow
-                key={agent.id}
-                agent={agent}
-                lastOne={agents.length <= 1}
-                onRemove={(a) => void askRemove(a)}
+        {adding && (
+          <div className="flex items-center gap-2">
+            <InputGroup className="max-w-sm">
+              <InputGroupInput
+                autoFocus
+                value={newName}
+                aria-label={t("agent.addPlaceholder")}
+                placeholder={t("agent.addPlaceholder")}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") add();
+                }}
+                data-slot="aui_agent-add-name"
               />
-            ))}
-          </ItemGroup>
-        </SortableContext>
-      </DndContext>
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="sm"
+                  onClick={add}
+                  disabled={!newName.trim()}
+                >
+                  {t("action.add")}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setAdding(false);
+                setNewName("");
+              }}
+            >
+              {t("action.cancel")}
+            </Button>
+          </div>
+        )}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={onDragEnd}
+        >
+          <SortableContext
+            items={agents.map((a) => a.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <ItemGroup>
+              {agents.map((agent) => (
+                <SortableAgentRow
+                  key={agent.id}
+                  agent={agent}
+                  lastOne={agents.length <= 1}
+                  onRemove={(a) => void askRemove(a)}
+                />
+              ))}
+            </ItemGroup>
+          </SortableContext>
+        </DndContext>
+      </PreferencesSection>
       <AlertDialog
         open={removing !== null}
         onOpenChange={(open) => {

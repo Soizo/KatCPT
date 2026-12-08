@@ -107,6 +107,7 @@ export function PreferencesSidebar({
                   <SidebarMenuItem key={item.id}>
                     <SidebarMenuButton
                       isActive={section === item.id}
+                      aria-current={section === item.id ? "page" : undefined}
                       onClick={() => {
                         onSelect(item.id);
                         if (isMobile) setOpenMobile(false);

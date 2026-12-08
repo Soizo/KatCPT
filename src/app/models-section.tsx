@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,13 +33,6 @@ import {
   FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -64,7 +57,8 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { EmojiText } from "./emoji-text";
-import { mono } from "@/components/assistant-ui/elements/surfaces";
+import { PreferencesSection } from "./preferences-section";
+import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
   fetchProviderModels,
@@ -178,11 +172,9 @@ export function ModelsSection({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_models-section">
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-medium">
-            {t("preferences.section.providers")}
-          </h2>
+      <PreferencesSection
+        title={t("preferences.section.providers")}
+        action={
           <Button
             variant="ghost"
             size="xs"
@@ -191,41 +183,44 @@ export function ModelsSection({
           >
             {t("models.add")}
           </Button>
-        </div>
+        }
+      >
         {adding && (
           <div className="flex flex-col gap-3" data-slot="aui_models-add-panel">
-            <Command className="rounded-2xl border">
-              <CommandInput
-                aria-label={t("models.searchProviders")}
-                placeholder={t("models.searchProviders")}
-              />
-              <CommandList className="max-h-56">
-                <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
-                <CommandGroup>
-                  <CommandItem onSelect={addCustom}>
-                    <ProviderIcon
-                      id="custom"
-                      className="text-muted-foreground"
-                    />
-                    {t("models.custom")}
-                  </CommandItem>
-                  {catalog.providers
-                    .filter((c) => !providers.some((p) => p.id === c.id))
-                    .map((entry) => (
-                      <CommandItem
-                        key={entry.id}
-                        onSelect={() => addFromCatalog(entry)}
-                      >
-                        <ProviderIcon
-                          id={entry.id}
-                          className="text-muted-foreground"
-                        />
-                        {entry.name}
-                      </CommandItem>
-                    ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
+            <div className={cn(paper, "overflow-hidden rounded-3xl p-1")}>
+              <Command className="rounded-none bg-transparent p-0">
+                <CommandInput
+                  aria-label={t("models.searchProviders")}
+                  placeholder={t("models.searchProviders")}
+                />
+                <CommandList className="max-h-56">
+                  <CommandEmpty>{t("models.noProviders")}</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem onSelect={addCustom}>
+                      <ProviderIcon
+                        id="custom"
+                        className="text-muted-foreground"
+                      />
+                      {t("models.custom")}
+                    </CommandItem>
+                    {catalog.providers
+                      .filter((c) => !providers.some((p) => p.id === c.id))
+                      .map((entry) => (
+                        <CommandItem
+                          key={entry.id}
+                          onSelect={() => addFromCatalog(entry)}
+                        >
+                          <ProviderIcon
+                            id={entry.id}
+                            className="text-muted-foreground"
+                          />
+                          {entry.name}
+                        </CommandItem>
+                      ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </div>
             <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
@@ -287,7 +282,7 @@ export function ModelsSection({
             ))}
           </ItemGroup>
         )}
-      </section>
+      </PreferencesSection>
       <AlertDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -350,42 +345,38 @@ export function ModelEditSection({
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldTitle>{t("models.edit")}</FieldTitle>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="max-w-64"
-                    aria-label={t("models.edit")}
-                    data-slot="aui_model-edit-provider-trigger"
-                  />
-                }
+            <Select
+              value={selected.id}
+              onValueChange={(value) => {
+                if (value) onSelect(value);
+              }}
+              items={providers.map((provider) => ({
+                value: provider.id,
+                label: provider.name,
+              }))}
+            >
+              <SelectTrigger
+                aria-label={t("models.edit")}
+                data-slot="aui_model-edit-provider-trigger"
+                className="max-w-64"
               >
-                <span className="min-w-0 truncate">
-                  <EmojiText text={selected.name} />
-                </span>
-                <ChevronDown className="text-muted-foreground shrink-0" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuRadioGroup
-                  value={selected.id}
-                  onValueChange={(value) => {
-                    if (value) onSelect(value);
+                <SelectValue>
+                  {(value) => {
+                    const provider = providers.find(
+                      (item) => item.id === value,
+                    );
+                    return provider ? <EmojiText text={provider.name} /> : null;
                   }}
-                >
-                  {providers.map((provider) => (
-                    <DropdownMenuRadioItem
-                      key={provider.id}
-                      value={provider.id}
-                      closeOnClick
-                    >
-                      <EmojiText text={provider.name} />
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
+                {providers.map((provider) => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    <EmojiText text={provider.name} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
         </FieldGroup>
       </FieldSet>
@@ -609,12 +600,10 @@ function ProviderEditor({ provider }: { provider: Provider }) {
         </FieldGroup>
       </FieldSet>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-medium">
-            {t("preferences.section.models")}
-          </h2>
-          {canFetch && (
+      <PreferencesSection
+        title={t("preferences.section.models")}
+        action={
+          canFetch ? (
             <Button
               variant="ghost"
               size="xs"
@@ -624,8 +613,9 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             >
               {t("models.fetch")}
             </Button>
-          )}
-        </div>
+          ) : undefined
+        }
+      >
         <InputGroup className="max-w-sm">
           <InputGroupInput
             value={modelInput}
@@ -701,7 +691,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             ))}
           </ItemGroup>
         )}
-      </section>
+      </PreferencesSection>
       <AlertDialog
         open={confirmKeyRemoval}
         onOpenChange={(open) => {
