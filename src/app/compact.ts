@@ -20,6 +20,7 @@ import {
   summaryPrompt,
   type ModelRunConfig,
 } from "./runtime";
+import { escapeUserText } from "./user-text";
 
 /** Tool results can be whole pages; the summary only needs their gist. */
 const CLIP = 2000;
@@ -51,11 +52,14 @@ export const transcriptForSummary = (
     // never the command line itself.
     if (isCommandMessage(message)) return [];
     if (message.role === "user") {
-      const text = message.content
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("\n");
+      const text = escapeUserText(
+        message.content
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("\n"),
+      );
       const attachments = (message.attachments ?? []).map(
-        (attachment) => `[attachment: ${attachment.name ?? "file"}]`,
+        (attachment) =>
+          `[attachment: ${escapeUserText(attachment.name ?? "file")}]`,
       );
       const body = [text, ...attachments].filter(Boolean).join("\n");
       return body ? [`User:\n${body}`] : [];
@@ -63,14 +67,17 @@ export const transcriptForSummary = (
 
     if (message.role === "assistant") {
       const lines = message.content.flatMap((part) => {
-        if (part.type === "text") return [part.text];
-        if (part.type === "reasoning") return [`[thinking] ${part.text}`];
+        if (part.type === "text") return [escapeUserText(part.text)];
+        if (part.type === "reasoning")
+          return [`[thinking] ${escapeUserText(part.text)}`];
         if (part.type === "tool-call") {
-          const args = `[tool ${part.toolName}] ${clip(stringify(part.args))}`;
+          const args = `[tool ${part.toolName}] ${escapeUserText(
+            clip(stringify(part.args)),
+          )}`;
           const result =
             part.result === undefined
               ? ""
-              : `\n[result] ${clip(stringify(part.result))}`;
+              : `\n[result] ${escapeUserText(clip(stringify(part.result)))}`;
           return [`${args}${result}`];
         }
         return [];
@@ -174,10 +181,12 @@ export const compactConversation = async (
   try {
     const transcript = transcriptForSummary(source.messages);
     const previous = source.previousSummary
-      ? `<existing-checkpoint>\n<summary>\n${source.previousSummary}\n</summary>\n</existing-checkpoint>\n\n`
+      ? `<existing-checkpoint>\n<summary>\n${escapeUserText(
+          source.previousSummary,
+        )}\n</summary>\n</existing-checkpoint>\n\n`
       : "";
     const extraBlock = extra
-      ? `\n\nAdditional instructions for the summary:\n${extra}`
+      ? `\n\nAdditional instructions for the summary:\n${escapeUserText(extra)}`
       : "";
     // The instruction goes after the transcript so recency works for the
     // summary task instead of making the model answer the last turn.

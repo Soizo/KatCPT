@@ -18,6 +18,16 @@ rules in [DESIGN.md](DESIGN.md).
 - [x] Extend `model-capabilities.test.ts` (`.py`, empty-MIME `.ts`, `.yaml`,
       empty-MIME `.md`, `.svg`, text-only, no-files).
 
+## P0.5 Escape user text at the model boundary
+
+- [x] `src/app/user-text.ts`: escape `&`, `<`, `>` and drop invalid XML
+      controls.
+- [x] Apply to user text in `toModelMessages`; leave attachment content alone.
+- [x] Escape checkpoint summaries, the compaction transcript, extra
+      instructions and the title transcript.
+- [x] Keep stored text, the UI and Copy unescaped.
+- [x] Tests for user text, model history and checkpoint frames.
+
 ## P1 SVG in model requests
 
 - [x] `src/app/svg-image.ts`: `<img>` + canvas rasterizer, size cap, taint

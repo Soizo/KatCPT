@@ -53,6 +53,14 @@ calls are skipped, and system messages are dropped (they belong in
 `<conversation-checkpoint><summary>…</summary></conversation-checkpoint>` only
 at the model boundary; the full transcript stays visible.
 
+User text is escaped at that boundary: `user-text.ts` turns `&`, `<` and `>` into
+entities and replaces control characters XML cannot carry. A typed
+`</system-reminder>` or checkpoint tag therefore stays literal and cannot close
+a frame; stored messages, the UI and Copy keep the original text. Attachment
+content is not escaped because it is already data or the adapter's file text.
+The compaction transcript, its summary, extra instructions and the title
+transcript use the same helper where user text enters a framed prompt.
+
 ## Prompt caching
 
 A cache hit needs a byte-stable prompt prefix, so the tool block only changes
