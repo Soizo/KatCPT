@@ -2,6 +2,7 @@
 
 import {
   type PropsWithChildren,
+  type ReactNode,
   useState,
   type FC,
   isValidElement,
@@ -14,6 +15,7 @@ import {
   FileText,
   Loader2Icon,
   AlertCircleIcon,
+  RefreshCwIcon,
 } from "lucide-react";
 import {
   AttachmentPrimitive,
@@ -127,7 +129,16 @@ const AttachmentThumb: FC<{ src: string | undefined }> = ({ src }) => {
   );
 };
 
-const AttachmentUI: FC = () => {
+type AttachmentUIProps = {
+  /** Composer-only: turning a tile into a replace target for this message. */
+  onReplace?: (() => void) | undefined;
+  replaceLabel?: string | undefined;
+};
+
+export const AttachmentUI: FC<AttachmentUIProps> = ({
+  onReplace,
+  replaceLabel,
+}) => {
   const {
     isComposer,
     src,
@@ -139,6 +150,68 @@ const AttachmentUI: FC = () => {
     errorMessage,
   } = useAttachmentState();
   const { t } = useTranslation();
+  const label =
+    onReplace && replaceLabel
+      ? replaceLabel
+      : src
+        ? t("attachment.preview", { name })
+        : t("attachment.label", { type: typeLabel, name });
+
+  const tile = (
+    <TooltipTrigger
+      render={
+        <div
+          className={cn(
+            "aui-attachment-tile bg-muted hover:after:bg-foreground/10 focus-visible:ring-ring/50 relative size-14 overflow-hidden rounded-[calc(var(--composer-radius,1rem)-var(--composer-padding,8px))] transition-transform outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-black/10 after:transition-colors after:ring-inset focus-visible:ring-1 motion-reduce:transition-none dark:after:ring-white/10",
+            onReplace
+              ? "cursor-pointer active:scale-[0.96]"
+              : src
+                ? "cursor-zoom-in active:scale-[0.96]"
+                : "cursor-default",
+            isError &&
+              "after:ring-destructive/60 dark:after:ring-destructive/60",
+          )}
+          role={onReplace || src ? "button" : "group"}
+          tabIndex={0}
+          aria-label={`${label}${
+            isError
+              ? t("attachment.failedSuffix")
+              : isUploading
+                ? t("attachment.uploadingSuffix")
+                : ""
+          }`}
+          onClick={onReplace}
+          onKeyDown={
+            onReplace
+              ? (event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onReplace();
+                }
+              : undefined
+          }
+        />
+      }
+    >
+      <AttachmentThumb src={src} />
+      {isUploading && (
+        <div
+          aria-hidden="true"
+          className="aui-attachment-tile-uploading bg-background/60 animate-in fade-in-0 absolute inset-0 flex items-center justify-center backdrop-blur-[2px] motion-reduce:animate-none"
+        >
+          <Loader2Icon className="text-muted-foreground size-4 animate-spin" />
+        </div>
+      )}
+      {isError && (
+        <div
+          aria-hidden="true"
+          className="aui-attachment-tile-error bg-background/70 animate-in fade-in-0 absolute inset-0 flex items-center justify-center backdrop-blur-[2px] motion-reduce:animate-none"
+        >
+          <AlertCircleIcon className="text-destructive size-4" />
+        </div>
+      )}
+    </TooltipTrigger>
+  );
 
   return (
     <TooltipProvider>
@@ -153,49 +226,26 @@ const AttachmentUI: FC = () => {
               "aui-attachment-root-message only:*:first:size-24",
           )}
         >
-          <AttachmentPreviewDialog src={src} name={name}>
-            <TooltipTrigger
-              render={
-                <div
-                  className={cn(
-                    "aui-attachment-tile bg-muted hover:after:bg-foreground/10 focus-visible:ring-ring/50 relative size-14 overflow-hidden rounded-[calc(var(--composer-radius,1rem)-var(--composer-padding,8px))] transition-transform outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-black/10 after:transition-colors after:ring-inset focus-visible:ring-1 motion-reduce:transition-none dark:after:ring-white/10",
-                    src
-                      ? "cursor-zoom-in active:scale-[0.96]"
-                      : "cursor-default",
-                    isError &&
-                      "after:ring-destructive/60 dark:after:ring-destructive/60",
-                  )}
-                  role={src ? "button" : "group"}
-                  tabIndex={0}
-                  aria-label={`${src ? t("attachment.preview", { name }) : t("attachment.label", { type: typeLabel, name })}${
-                    isError
-                      ? t("attachment.failedSuffix")
-                      : isUploading
-                        ? t("attachment.uploadingSuffix")
-                        : ""
-                  }`}
-                />
-              }
+          {onReplace ? (
+            tile
+          ) : (
+            <AttachmentPreviewDialog src={src} name={name}>
+              {tile}
+            </AttachmentPreviewDialog>
+          )}
+          {isComposer && onReplace && (
+            <TooltipIconButton
+              tooltip={label}
+              className="aui-attachment-tile-replace absolute start-1 bottom-1 size-5 rounded-full bg-black/50! text-white after:absolute after:-inset-1.5 hover:bg-black/70! hover:text-white! active:scale-[0.96] motion-reduce:transition-none"
+              side="top"
+              onClick={(event) => {
+                event.stopPropagation();
+                onReplace();
+              }}
             >
-              <AttachmentThumb src={src} />
-              {isUploading && (
-                <div
-                  aria-hidden="true"
-                  className="aui-attachment-tile-uploading bg-background/60 animate-in fade-in-0 absolute inset-0 flex items-center justify-center backdrop-blur-[2px] motion-reduce:animate-none"
-                >
-                  <Loader2Icon className="text-muted-foreground size-4 animate-spin" />
-                </div>
-              )}
-              {isError && (
-                <div
-                  aria-hidden="true"
-                  className="aui-attachment-tile-error bg-background/70 animate-in fade-in-0 absolute inset-0 flex items-center justify-center backdrop-blur-[2px] motion-reduce:animate-none"
-                >
-                  <AlertCircleIcon className="text-destructive size-4" />
-                </div>
-              )}
-            </TooltipTrigger>
-          </AttachmentPreviewDialog>
+              <RefreshCwIcon className="size-3 stroke-[2.5]" />
+            </TooltipIconButton>
+          )}
           {isComposer && <AttachmentRemove name={name} />}
         </AttachmentPrimitive.Root>
         <TooltipContent side="top">
@@ -236,11 +286,13 @@ export const UserMessageAttachments: FC = () => {
   );
 };
 
-export const ComposerAttachments: FC = () => {
+export const ComposerAttachments: FC<{
+  renderAttachment?: (() => ReactNode) | undefined;
+}> = ({ renderAttachment }) => {
   return (
     <div className="aui-composer-attachments flex w-full flex-row items-center gap-2 overflow-x-auto empty:hidden">
       <ComposerPrimitive.Attachments>
-        {() => <AttachmentUI />}
+        {renderAttachment ?? (() => <AttachmentUI />)}
       </ComposerPrimitive.Attachments>
     </div>
   );

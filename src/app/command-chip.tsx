@@ -1,0 +1,80 @@
+/** The command record in a sent turn and in the edit composer share one shell:
+ * a field chip with the glyph, `/name`, then optional edit actions. */
+
+import { type FC, type ReactNode } from "react";
+import { XIcon } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { field } from "@/components/assistant-ui/elements/surfaces";
+import { cn } from "@/lib/utils";
+import { CommandGlyph } from "./commands";
+
+const commandChipClass = cn(
+  field,
+  "flex w-fit max-w-full items-center gap-2.5 rounded-[14px] py-1.5 ps-1.5 pe-2.5",
+);
+
+export const CommandChip: FC<{
+  name: string;
+  className?: string;
+  /** Menu contents shown when the name is clicked; omit for a sent chip. */
+  menu?: ReactNode;
+  onRemove?: (() => void) | undefined;
+  removeLabel?: string | undefined;
+  replaceLabel?: string | undefined;
+}> = ({ name, className, menu, onRemove, removeLabel, replaceLabel }) => {
+  const body = (
+    <>
+      <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
+        <CommandGlyph name={name} className="size-4" />
+      </span>
+      <span className="text-base leading-6">/{name}</span>
+    </>
+  );
+
+  if (!onRemove) {
+    return (
+      <div
+        data-slot="aui_command-message"
+        className={cn(commandChipClass, className)}
+      >
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-slot="aui_command-message"
+      className={cn(commandChipClass, className)}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={replaceLabel}
+              className="flex min-w-0 items-center gap-2.5 rounded-[10px] text-start outline-none focus-visible:ring-ring/50 focus-visible:ring-1"
+            />
+          }
+        >
+          {body}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">{menu}</DropdownMenuContent>
+      </DropdownMenu>
+      <TooltipIconButton
+        tooltip={removeLabel ?? ""}
+        side="top"
+        className="text-muted-foreground hover:text-foreground ms-0.5 size-5 shrink-0"
+        onClick={onRemove}
+        aria-label={removeLabel}
+      >
+        <XIcon className="size-3" />
+      </TooltipIconButton>
+    </div>
+  );
+};

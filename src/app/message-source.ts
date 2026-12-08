@@ -4,7 +4,11 @@
  * travels in the optional `<katcpt:meta>` block, so compaction markers and
  * future per-message info stay editable too. */
 
-import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
+import type {
+  CompleteAttachment,
+  ThreadMessage,
+  ToolCallMessagePart,
+} from "@assistant-ui/react";
 import {
   MarkupError,
   markupLine,
@@ -29,7 +33,9 @@ export type MessageSourceErrorCode =
   | "missing-field"
   | "duplicate-key"
   | "duplicate-meta"
-  | "duplicate-id";
+  | "duplicate-id"
+  | "unknown-attachment"
+  | "duplicate-attachment";
 
 export type MessageSourceError = {
   code: MessageSourceErrorCode;
@@ -39,10 +45,17 @@ export type MessageSourceError = {
   tag?: string;
   /** The field a missing or malformed value belongs to. */
   field?: string;
+  /** The attachment reference the error is about. */
+  attachmentId?: string;
 };
 
 export type MessageSourceResult =
-  | { ok: true; content: Content; custom: Record<string, unknown> }
+  | {
+      ok: true;
+      content: Content;
+      custom: Record<string, unknown>;
+      attachments: readonly CompleteAttachment[];
+    }
   | { ok: false; error: MessageSourceError };
 
 const OPEN_TAG = /^<katcpt:([a-z][a-z-]*)((?:\s+[A-Za-z:_-]+="[^"]*")*)\s*>$/;
@@ -134,6 +147,15 @@ const failField = (
 ): { ok: false; error: MessageSourceError } => ({
   ok: false,
   error: { code, line, tag, field },
+});
+
+const failAttachment = (
+  code: "unknown-attachment" | "duplicate-attachment",
+  line: number,
+  attachmentId: string,
+): { ok: false; error: MessageSourceError } => ({
+  ok: false,
+  error: { code, line, tag: "attachment", attachmentId },
 });
 
 type Block =
@@ -322,6 +344,21 @@ export const serializeMessageSource = (message: ThreadMessage): string => {
   if (custom.compacted === true) delete custom.summary;
   if (Object.keys(custom).length) blocks.push(serializeBlock("meta", custom));
 
+  // Attachments are references, not payloads: the normal editor owns the
+  // bytes, and raw source only names which stored attachments survive.
+  for (const attachment of message.attachments ?? []) {
+    blocks.push(
+      serializeBlock("attachment", {
+        id: attachment.id,
+        type: attachment.type,
+        name: attachment.name,
+        ...(attachment.contentType
+          ? { contentType: attachment.contentType }
+          : {}),
+      }),
+    );
+  }
+
   for (const part of message.content) {
     if (part.type === "text") {
       if (part.text) blocks.push(escapeText(part.text));
@@ -347,6 +384,14 @@ export const parseMessageSource = (
   const lines = source.split(/\r?\n/);
   const content: MessagePart[] = [];
   const usedToolIds = new Set<string>();
+  const storedAttachments = new Map(
+    (message.attachments ?? []).map((attachment) => [
+      attachment.id,
+      attachment,
+    ]),
+  );
+  const usedAttachmentIds = new Set<string>();
+  const attachments: CompleteAttachment[] = [];
   let custom: Record<string, unknown> = {};
   let sawMeta = false;
   let textLines: string[] = [];
@@ -405,6 +450,21 @@ export const parseMessageSource = (
       continue;
     }
 
+    if (tag === "attachment") {
+      const parsed = parseFields(tag, body, lineNumber);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const id = parsed.value.id;
+      if (typeof id !== "string" || !id)
+        return failField("missing-field", lineNumber, tag, "id");
+      if (usedAttachmentIds.has(id))
+        return failAttachment("duplicate-attachment", lineNumber, id);
+      const stored = storedAttachments.get(id);
+      if (!stored) return failAttachment("unknown-attachment", lineNumber, id);
+      usedAttachmentIds.add(id);
+      attachments.push(stored);
+      continue;
+    }
+
     const part = buildPart(tag, body, lineNumber, message, usedToolIds);
     if (!part.ok) return { ok: false, error: part.error };
     content.push(part.value);
@@ -415,5 +475,6 @@ export const parseMessageSource = (
     ok: true,
     content: content as Content,
     custom: withDerivedSummary(content as Content, custom),
+    attachments,
   };
 };

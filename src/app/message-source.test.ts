@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
+import type {
+  CompleteAttachment,
+  ThreadMessage,
+  ToolCallMessagePart,
+} from "@assistant-ui/react";
 import {
   parseMessageSource,
   serializeMessageSource,
@@ -450,5 +454,75 @@ describe("message source", () => {
     const source =
       "<katcpt:meta>\n</katcpt:meta>\n\n<katcpt:meta>\n</katcpt:meta>\n\nhello";
     expect(errorCode(source, message)).toBe("duplicate-meta");
+  });
+
+  it("round-trips attachment references without the payload", () => {
+    const file: CompleteAttachment = {
+      id: "attachment-1",
+      type: "document",
+      name: "notes.txt",
+      contentType: "text/plain",
+      content: [text("hello")],
+      status: { type: "complete" },
+    };
+    const message = user([text("hello")]) as ThreadMessage & {
+      attachments: CompleteAttachment[];
+    };
+    message.attachments = [file];
+
+    const source = serializeMessageSource(message);
+    expect(source).toContain("<katcpt:attachment>");
+    expect(source).toContain("<id>attachment-1</id>");
+    expect(source).not.toContain("hello\n</katcpt:attachment>");
+
+    const result = parse(source, message);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.attachments).toEqual([file]);
+  });
+
+  it("drops attachments the raw source does not reference", () => {
+    const file: CompleteAttachment = {
+      id: "attachment-1",
+      type: "document",
+      name: "notes.txt",
+      content: [text("hello")],
+      status: { type: "complete" },
+    };
+    const message = user([text("hello")]) as ThreadMessage & {
+      attachments: CompleteAttachment[];
+    };
+    message.attachments = [file];
+
+    const result = parse("hello", message);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.attachments).toEqual([]);
+  });
+
+  it("reports an unknown attachment reference", () => {
+    const message = user([text("hello")]);
+    const source =
+      "<katcpt:attachment>\n  <id>missing</id>\n  <type>document</type>\n  <name>notes.txt</name>\n</katcpt:attachment>\n\nhello";
+    expect(errorCode(source, message)).toBe("unknown-attachment");
+  });
+
+  it("reports a duplicate attachment reference", () => {
+    const file: CompleteAttachment = {
+      id: "attachment-1",
+      type: "document",
+      name: "notes.txt",
+      content: [text("hello")],
+      status: { type: "complete" },
+    };
+    const message = user([text("hello")]) as ThreadMessage & {
+      attachments: CompleteAttachment[];
+    };
+    message.attachments = [file];
+    const block =
+      "<katcpt:attachment>\n  <id>attachment-1</id>\n  <type>document</type>\n  <name>notes.txt</name>\n</katcpt:attachment>";
+    expect(errorCode(`${block}\n\n${block}\n\nhello`, message)).toBe(
+      "duplicate-attachment",
+    );
   });
 });

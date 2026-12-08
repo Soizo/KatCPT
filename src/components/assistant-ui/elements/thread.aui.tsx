@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 
 import {
   ComposerCommandProvider,
-  CommandGlyph,
   useComposerCommandController,
   useSlashCommands,
   type ComposerCommandController,
@@ -13,7 +12,9 @@ import {
   commandBodyOf,
   commandOf,
 } from "@/app/command-message";
-import { waitForHeadChange } from "@/app/thread-wait";
+import { CommandChip } from "@/app/command-chip";
+import { UserEditMessage } from "@/app/edit-user-message";
+import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -44,7 +45,6 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { field } from "@/components/assistant-ui/elements/surfaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -95,6 +95,7 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -204,6 +205,12 @@ const EMPTY_COMPONENTS: ThreadComponents = {};
 const ThreadComponentsContext =
   createContext<ThreadComponents>(EMPTY_COMPONENTS);
 
+/** Which message's current edit session opened the raw source editor. */
+const RawEditContext = createContext<{
+  rawEditId: string | null;
+  setRawEditId: (id: string | null) => void;
+}>({ rawEditId: null, setRawEditId: () => {} });
+
 // Startup exposes a loading placeholder thread; treat it as a new chat so
 // the composer mounts centered. Loads after startup keep the docked layout.
 const isNewChatView = (s: AssistantState) =>
@@ -263,6 +270,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
     CommandProgress,
   } = useContext(ThreadComponentsContext);
   const composerEmpty = useAuiState((s) => s.composer.isEmpty);
+  const [rawEditId, setRawEditId] = useState<string | null>(null);
 
   return (
     <ThreadPrimitive.Root
@@ -303,9 +311,11 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             data-slot="aui_message-group"
             className="mb-14 flex flex-col gap-y-6 empty:hidden"
           >
-            <ThreadPrimitive.Messages>
-              {() => <ThreadMessage />}
-            </ThreadPrimitive.Messages>
+            <RawEditContext.Provider value={{ rawEditId, setRawEditId }}>
+              <ThreadPrimitive.Messages>
+                {() => <ThreadMessage />}
+              </ThreadPrimitive.Messages>
+            </RawEditContext.Provider>
             {CommandProgress ? <CommandProgress /> : null}
           </div>
 
@@ -375,13 +385,23 @@ const ThreadMessage: FC = () => {
   const { AssistantMessage: AssistantMessageComponent = AssistantMessage } =
     useContext(ThreadComponentsContext);
   const role = useAuiState((s) => s.message.role);
+  const messageId = useAuiState((s) => s.message.id);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
   const isSpoken = useAuiState((s) => s.message.metadata.modality === "voice");
   const compacted = useAuiState(
     (s) => s.message.metadata.custom?.compacted === true,
   );
+  const { rawEditId, setRawEditId } = useContext(RawEditContext);
 
-  if (isEditing) return <EditComposer />;
+  useEffect(() => {
+    if (!isEditing && rawEditId === messageId) setRawEditId(null);
+  }, [isEditing, messageId, rawEditId, setRawEditId]);
+
+  if (isEditing) {
+    if (role === "user" && !compacted && rawEditId !== messageId)
+      return <UserEditMessage />;
+    return <EditComposer />;
+  }
   if (compacted) return <CompactedMessage />;
   if (isSpoken) return <SpokenMessage />;
   if (role === "user") return <UserMessage />;
@@ -417,25 +437,6 @@ const UserProse: FC<{ text: string }> = ({ text }) => (
 const UserText: TextMessagePartComponent = ({ text }) => (
   <UserProse text={text} />
 );
-
-/** A sent command sits apart from its message, the way a file attachment does:
- *  the chip carries the command, the bubble carries only what follows it. */
-const UserCommandAttachment: FC<{ name: string }> = ({ name }) => {
-  return (
-    <div
-      data-slot="aui_command-message"
-      className={cn(
-        field,
-        "flex w-fit max-w-full items-center gap-2.5 rounded-[14px] py-1.5 ps-1.5 pe-2.5",
-      )}
-    >
-      <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
-        <CommandGlyph name={name} className="size-4" />
-      </span>
-      <span className="text-base leading-6">/{name}</span>
-    </div>
-  );
-};
 
 const SpokenMessage: FC = () => {
   const { t } = useTranslation();
@@ -850,6 +851,26 @@ const DeleteMessageMenuItem: FC = () => {
   );
 };
 
+const EditRawXmlMenuItem: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const messageId = useAuiState((s) => s.message.id);
+  const { setRawEditId } = useContext(RawEditContext);
+
+  return (
+    <ActionBarMorePrimitive.Item
+      className={ACTION_BAR_MORE_ITEM_CLASS}
+      onSelect={() => {
+        setRawEditId(messageId);
+        aui.composer.beginEdit();
+      }}
+    >
+      <CodeXmlIcon className="size-4" />
+      {t("action.editRawXml")}
+    </ActionBarMorePrimitive.Item>
+  );
+};
+
 const AssistantMessage: FC = () => {
   const { t } = useTranslation();
   const {
@@ -1043,7 +1064,7 @@ const UserMessage: FC = () => {
         {commandName !== undefined ? (
           <>
             <div className="flex justify-end">
-              <UserCommandAttachment name={commandName} />
+              <CommandChip name={commandName} />
             </div>
             {commandArgs && (
               <div className="aui-user-message-content peer mt-2 bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word">
@@ -1097,33 +1118,12 @@ const UserActionBar: FC = () => {
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
+          <EditRawXmlMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
     </ActionBarPrimitive.Root>
   );
-};
-
-/** Resolves once the active branch's tail changes. The runtime's append API is
- * fire-and-forget, so this is how an edit knows the next copy can follow. */
-/** Copies the messages after an edited one onto the new branch, in order. */
-const copyTail = async (
-  aui: ReturnType<typeof useAui>,
-  tail: readonly ThreadMessage[],
-) => {
-  for (const message of tail) {
-    const head = aui.thread.getState().messages.at(-1)?.id;
-    const landed = waitForHeadChange(aui, head);
-    aui.thread.append({
-      role: message.role,
-      content: message.content,
-      attachments: message.attachments,
-      metadata: message.metadata,
-      createdAt: message.createdAt,
-      startRun: false,
-    });
-    await landed;
-  }
 };
 
 const EditComposer: FC = () => {
@@ -1195,6 +1195,16 @@ const EditComposer: FC = () => {
         return t("editor.error.duplicateMeta", { line: error.line });
       case "duplicate-id":
         return t("editor.error.duplicateId", { line: error.line });
+      case "unknown-attachment":
+        return t("editor.error.unknownAttachment", {
+          line: error.line,
+          id: error.attachmentId,
+        });
+      case "duplicate-attachment":
+        return t("editor.error.duplicateAttachment", {
+          line: error.line,
+          id: error.attachmentId,
+        });
       default:
         return t("editor.error.generic", { line: error.line });
     }
@@ -1244,7 +1254,7 @@ const EditComposer: FC = () => {
         parentId: message.parentId,
         role: message.role,
         content: parsed.content,
-        attachments: message.attachments,
+        attachments: parsed.attachments,
         metadata: {
           custom: parsed.custom,
           ...(message.metadata.modality
@@ -1264,7 +1274,7 @@ const EditComposer: FC = () => {
       parentId: message.parentId,
       role: message.role,
       content: parsed.content,
-      attachments: message.attachments,
+      attachments: parsed.attachments,
       metadata: {
         custom: parsed.custom,
         ...(message.metadata.modality

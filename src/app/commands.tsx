@@ -43,7 +43,7 @@ import { waitForHeadChange } from "./thread-wait";
 
 type SlashToken = { start: number; end: number; query: string };
 
-const COMMANDS: ComposerCommand[] = [
+export const COMMANDS: ComposerCommand[] = [
   { name: "compact", description: "", icon: Minimize2Icon },
 ];
 
