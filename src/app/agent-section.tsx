@@ -110,6 +110,10 @@ const FLAG_OPTIONS = [
   { id: "u", labelKey: "agent.flag.unicode" },
 ] as const;
 
+/** Text fields carry the user's field font by default; the important variant
+ * keeps editable code on the Mono slot. */
+const monoField = `${mono} font-mono!`;
+
 const formatBytes = (n: number): string => {
   if (n < 1024) return `${n} B`;
   const units = ["KB", "MB", "GB"];
@@ -308,7 +312,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
                 if (e.key === "Escape") setIdDraft(current.id);
               }}
               onBlur={() => void commitId()}
-              className={cn(mono, "w-full max-w-sm text-xs")}
+              className={cn(monoField, "w-full max-w-sm text-xs")}
               data-slot="aui_agent-id"
             />
           </Field>
@@ -433,7 +437,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
                   template: { ...template, pattern: e.target.value },
                 })
               }
-              className={cn(mono, "w-full max-w-sm text-xs")}
+              className={cn(monoField, "w-full max-w-sm text-xs")}
               data-slot="aui_agent-pattern"
             />
           </Field>
@@ -445,7 +449,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className={cn(mono, "w-28 justify-between")}
+                    className={cn(monoField, "w-28 justify-between")}
                     data-slot="aui_agent-flags"
                   />
                 }
@@ -498,7 +502,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
               placeholder={t("agent.variablesPlaceholder")}
               spellCheck={false}
               className={cn(
-                mono,
+                monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",
               )}
               data-slot="aui_agent-variables"
@@ -513,12 +517,14 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
           {preview?.agentId === current.id && (
             <>
               <div className="flex flex-col gap-1">
-                <span className={cn(mono, "text-muted-foreground text-xs")}>
+                <span
+                  className={cn(monoField, "text-muted-foreground text-xs")}
+                >
                   {t("agent.previewSystem")}
                 </span>
                 <pre
                   className={cn(
-                    mono,
+                    monoField,
                     "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
                   )}
                 >
@@ -526,12 +532,14 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
                 </pre>
               </div>
               <div className="flex flex-col gap-1">
-                <span className={cn(mono, "text-muted-foreground text-xs")}>
+                <span
+                  className={cn(monoField, "text-muted-foreground text-xs")}
+                >
                   {t("agent.previewReminder")}
                 </span>
                 <pre
                   className={cn(
-                    mono,
+                    monoField,
                     "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
                   )}
                 >
@@ -558,7 +566,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
               }
               placeholder={t("agent.promptPlaceholder")}
               className={cn(
-                mono,
+                monoField,
                 "field-sizing-fixed min-h-96 resize-y text-xs",
               )}
               data-slot="aui_agent-prompt"
@@ -573,7 +581,11 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => updateAgent(current.id, { reminder: undefined })}
+            onClick={() =>
+              updateAgent(current.id, {
+                reminder: defaultReminder(current.name),
+              })
+            }
             data-slot="aui_agent-reminder-reset"
           >
             {t("agent.reset")}
@@ -590,7 +602,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
               }
               placeholder={defaultReminder(current.name)}
               className={cn(
-                mono,
+                monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",
               )}
               data-slot="aui_agent-reminder"
