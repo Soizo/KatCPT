@@ -966,7 +966,10 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
-  const command = useAuiState((s) => commandOf(s.message));
+  // Select primitives: the command record is rebuilt on each read, and a new
+  // object from the selector would look like a changed snapshot forever.
+  const commandName = useAuiState((s) => commandOf(s.message)?.name);
+  const commandArgs = useAuiState((s) => commandOf(s.message)?.args ?? "");
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -976,9 +979,11 @@ const UserMessage: FC = () => {
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        {command ? (
+        {commandName !== undefined ? (
           <div className="peer w-fit max-w-full">
-            <UserCommandMessage command={command} />
+            <UserCommandMessage
+              command={{ name: commandName, args: commandArgs }}
+            />
           </div>
         ) : (
           <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
