@@ -34,6 +34,7 @@ const en = {
   "preferences.section.connectors": "Connectors",
   "preferences.section.persona": "System Prompt",
   "preferences.section.agents": "Agents",
+  "preferences.section.provider": "Provider",
   "preferences.section.providers": "Providers",
   "preferences.section.connection": "Connection",
   "preferences.section.credentials": "Credentials",

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -75,10 +75,7 @@ export function PreferencesPage({
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
-  const pathItems: { label: string; onSelect?: () => void }[] = [
-    { label: t(sectionKey(section)) },
-  ];
-  const pagePath = pathItems.map((item) => item.label).join(" > ");
+  const pagePath = t(sectionKey(section));
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -135,32 +132,12 @@ export function PreferencesPage({
             data-slot="aui_preferences-path"
             className="flex min-w-0 items-center gap-1"
           >
-            {pathItems.map((item, index) => {
-              const current = index === pathItems.length - 1;
-              return (
-                <Fragment key={`${item.label}-${index}`}>
-                  {index > 0 && (
-                    <span aria-hidden className="text-muted-foreground text-sm">
-                      &gt;
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={item.onSelect}
-                    aria-current={current ? "page" : undefined}
-                    tabIndex={current ? -1 : undefined}
-                    className={cn(
-                      "h-7 max-w-64 px-2 font-normal",
-                      current ? "pointer-events-none" : "text-muted-foreground",
-                    )}
-                  >
-                    <span className="truncate">{item.label}</span>
-                  </Button>
-                </Fragment>
-              );
-            })}
+            <span
+              data-slot="aui_preferences-page-path"
+              className="truncate text-sm font-medium"
+            >
+              {pagePath}
+            </span>
           </nav>
         </header>
         <div

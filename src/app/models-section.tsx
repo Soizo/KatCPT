@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Trash2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,11 +27,20 @@ import {
 } from "@/components/ui/command";
 import {
   Field,
+  FieldContent,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
+  FieldTitle,
 } from "@/components/ui/field";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -55,6 +64,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { EmojiText } from "./emoji-text";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
@@ -336,32 +346,52 @@ export function ModelEditSection({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_model-edit-section">
-      <Field orientation="horizontal">
-        <FieldLabel htmlFor="aui-model-edit-provider">
-          {t("models.edit")}
-        </FieldLabel>
-        <Select
-          value={selected.id}
-          onValueChange={(value) => {
-            if (value) onSelect(value);
-          }}
-          items={providers.map((provider) => ({
-            value: provider.id,
-            label: provider.name,
-          }))}
-        >
-          <SelectTrigger id="aui-model-edit-provider" className="w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {providers.map((provider) => (
-              <SelectItem key={provider.id} value={provider.id}>
-                {provider.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <FieldSet className="gap-3">
+        <FieldLegend>{t("preferences.section.provider")}</FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldTitle>{t("models.edit")}</FieldTitle>
+            </FieldContent>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="max-w-64"
+                    aria-label={t("models.edit")}
+                    data-slot="aui_model-edit-provider-trigger"
+                  />
+                }
+              >
+                <span className="min-w-0 truncate">
+                  <EmojiText text={selected.name} />
+                </span>
+                <ChevronDown className="text-muted-foreground shrink-0" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                  value={selected.id}
+                  onValueChange={(value) => {
+                    if (value) onSelect(value);
+                  }}
+                >
+                  {providers.map((provider) => (
+                    <DropdownMenuRadioItem
+                      key={provider.id}
+                      value={provider.id}
+                      closeOnClick
+                    >
+                      <EmojiText text={provider.name} />
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </Field>
+        </FieldGroup>
+      </FieldSet>
       <ProviderEditor provider={selected} />
     </div>
   );
