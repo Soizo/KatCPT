@@ -95,16 +95,26 @@ slot reaches those too. `conversation-map.tsx` is registry-owned and the card's
 markup lives inside it, so its title and preview are the one emoji correction
 to re-apply after a registry install.
 
+`applyFonts` drops the platform emoji family (Apple Color Emoji, Segoe UI Emoji
+or Noto Color Emoji) from the emoji slot unless the user put it first. WebKit
+gives the platform font every emoji glyph as soon as it appears anywhere in the
+list, so a stack of `"Twemoji", "Apple Color Emoji"` paints Twemoji nowhere; the
+platform font still resolves as glyph fallback when it is left out.
+
 Editable fields are the exception: a `textarea` or `input` cannot hold a span
-per glyph, so their stack names `--font-emoji` directly. That leaves the
+per glyph, so they use the derived `--font-field`. WebKit only uses an emoji
+family that leads the list, so a custom emoji font goes first there; when the
+platform family leads the emoji slot, the Sans stack stays first because the
+platform font's keycap digits would space out ordinary numbers. That leaves the
 stale-paint half of the bug, so `public/theme-init.js` re-shapes each field once
 after a theme change (the emoji font drops for one frame) and WebKit records the
 glyphs again with the new color. Both halves are needed; keep them in sync.
 
 ## Fonts
 
-`applyFonts` writes the five slots onto the root as `--font-*`. Keep the font
-tokens in a non-inline `@theme` block: `@theme inline` bakes the seeded Geist
+`applyFonts` writes the five slots onto the root as `--font-*` and derives
+`--font-field` for text fields. Keep the font tokens in a non-inline `@theme`
+block: `@theme inline` bakes the seeded Geist
 stack into every `font-sans` utility, so the user's Sans slot never reaches
 chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
 `.aui-shiki-base pre` override; inline code already uses `font-mono`.

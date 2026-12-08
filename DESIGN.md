@@ -128,7 +128,8 @@ that one closes. Storage mechanics live in
 
 - Keep the emoji font out of `html` and `.aui-md`; keep the palette sRGB. A
   COLR glyph makes WebKit paint the text after it with the emoji palette, and
-  `oklch()` colours bleed.
+  `oklch()` colours bleed. In the emoji slot the platform family must not
+  follow a custom one: WebKit then paints every emoji with the platform font.
 - Resolve KaTeX to one version across `rehype-katex`, `remark-math` and the
   stylesheet; a nested copy leaves scripts at full size.
 - Re-apply the documented i18n and emoji edits after a registry install; the

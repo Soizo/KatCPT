@@ -44,7 +44,7 @@ html,
 
 input,
 textarea {
-  font-family: var(--font-sans), var(--font-emoji);
+  font-family: var(--font-field, var(--font-sans));
 }
 
 .katex {
