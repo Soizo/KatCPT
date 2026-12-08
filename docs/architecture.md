@@ -55,6 +55,9 @@ src/
     github.ts     model-facing gh tool (argv, read-only token)
     github-tool.tsx  GitHub tool card
     model-selector.tsx   composer picker, reads the store and the catalog
+    composer-tools-menu.tsx  session tool switches in Upload & Tools
+    session-tools.ts  session override cache bridging the async write
+    tool-registry.ts  tool catalogue, defaults and effective switch merge
     models-section.tsx   Preferences → Models / Model Edit: providers, keys, models
     provider-icon.tsx    SVG wrapper for a provider sprite symbol
     provider-icons.ts    sprite ids, brand aliases and the id resolver

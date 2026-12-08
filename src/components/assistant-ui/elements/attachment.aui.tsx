@@ -254,7 +254,10 @@ export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
     subscribeModelCapabilities,
     attachmentAccept,
   );
-  const disabled = accept === "";
+  // Tools keep the menu useful on a model that takes no files; only the
+  // stock add-files row is disabled then.
+  const filesDisabled = accept === "";
+  const disabled = filesDisabled && !children;
   const tooltip = disabled
     ? t("attachment.unsupportedModel")
     : t("attachment.trigger");
@@ -280,7 +283,7 @@ export const ComposerAddAttachment: FC<PropsWithChildren> = ({ children }) => {
         <ComposerPrimitive.AddAttachment
           render={
             <DropdownMenuItem
-              disabled={disabled}
+              disabled={filesDisabled}
               data-slot="aui_composer-add-attachment-item"
               className="aui-composer-add-attachment-item"
             />

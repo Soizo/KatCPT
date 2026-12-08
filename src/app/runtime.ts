@@ -22,10 +22,11 @@ import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
+import { currentChatAgent } from "./chat-agents";
 import { isCommandMessage } from "./command-message";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
-import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
+import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./exa-search";
@@ -38,10 +39,13 @@ import {
   readAgents,
   readPrefs,
   readProviders,
+  readSessionMeta,
   rememberSessionModel,
   type ModelSelection,
   type Provider,
 } from "./user-data";
+import { readSessionToolOverrides } from "./session-tools";
+import { effectiveTools, hasEnabledTools } from "./tool-registry";
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
 type UserPart =
@@ -597,17 +601,24 @@ export const chatModel: ChatModelAdapter = {
       options.unstable_threadId,
     );
 
-    // The active agent's persona leads every run; markdown is plain text
-    // to the model, so it rides as-is. The SDK takes it as `instructions`,
-    // never as a system message inside the history. A short anchor on every
-    // user turn keeps it near the newest message. Anthropic alone needs an
-    // explicit breakpoint there to cache the prefix.
+    // The session's agent (or, before it materializes, this window's agent)
+    // leads every run; the global active agent is only the final fallback.
+    // Markdown is plain text to the model, so the persona rides as-is. The
+    // SDK takes it as `instructions`, never as a system message inside the
+    // history. A short anchor on every user turn keeps it near the newest
+    // message. Anthropic alone needs an explicit breakpoint there to cache
+    // the prefix.
     const agentState = readAgents();
-    const agent = agentState.agents.find(
-      (a) => a.id === agentState.activeAgentId,
-    );
+    const sessionId = options.unstable_threadId;
+    const sessionMeta = sessionId ? readSessionMeta(sessionId) : undefined;
+    const agentId =
+      sessionMeta?.agentId ?? currentChatAgent() ?? agentState.activeAgentId;
+    const agent = agentState.agents.find((a) => a.id === agentId);
     const system = agent?.systemPrompt?.trim();
-    const tools = agent?.tools ?? DEFAULT_AGENT_TOOLS;
+    const tools = effectiveTools(
+      agent?.tools,
+      readSessionToolOverrides(sessionId),
+    );
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const githubEnabled =
       readPrefs().connect.github.enabled && connectors.github;
@@ -630,9 +641,7 @@ export const chatModel: ChatModelAdapter = {
     // A duplicated window may be looking at the same session. Only one run
     // may append; the second send gets a visible error instead of forking the
     // transcript.
-    const runKey = options.unstable_threadId
-      ? `${agent?.id ?? agentState.activeAgentId}:${options.unstable_threadId}`
-      : "";
+    const runKey = sessionId ? `${agent?.id ?? agentId}:${sessionId}` : "";
     let claimed = false;
     try {
       if (runKey) {
@@ -665,8 +674,7 @@ export const chatModel: ChatModelAdapter = {
         // HTTP plugin, Python runs in a worker over the session's workspace,
         // and GitHub runs the user's gh; the loop feeds results back until the
         // model answers.
-        ...(capabilities.toolCall &&
-        (tools.websearch || tools.fetch || tools.python || githubEnabled)
+        ...(capabilities.toolCall && (hasEnabledTools(tools) || githubEnabled)
           ? {
               tools: {
                 ...(tools.websearch
@@ -705,12 +713,12 @@ export const chatModel: ChatModelAdapter = {
                 ...(tools.python
                   ? {
                       python: pythonTool({
-                        agent: agent?.id ?? agentState.activeAgentId,
-                        session: options.unstable_threadId ?? "",
+                        agent: agent?.id ?? agentId,
+                        session: sessionId ?? "",
                       }),
                       git: gitTool({
-                        agent: agent?.id ?? agentState.activeAgentId,
-                        session: options.unstable_threadId ?? "",
+                        agent: agent?.id ?? agentId,
+                        session: sessionId ?? "",
                       }),
                     }
                   : {}),

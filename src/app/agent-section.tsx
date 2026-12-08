@@ -71,6 +71,7 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
+import { TOOL_DEFINITIONS, type ToolId } from "./tool-registry";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import {
   ensureSessionIndex,
@@ -275,51 +276,27 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-websearch">
-              {t("agent.tool.websearch")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-websearch"
-              checked={tools.websearch}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  tools: { ...tools, websearch: value },
-                })
-              }
-              data-slot="aui_agent-tool-websearch"
-            />
-          </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-webfetch">
-              {t("agent.tool.webfetch")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-webfetch"
-              checked={tools.fetch}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  tools: { ...tools, fetch: value },
-                })
-              }
-              data-slot="aui_agent-tool-fetch"
-            />
-          </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-python">
-              {t("agent.tool.python")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-python"
-              checked={tools.python}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  tools: { ...tools, python: value },
-                })
-              }
-              data-slot="aui_agent-tool-python"
-            />
-          </Field>
+          {TOOL_DEFINITIONS.map((tool) => (
+            <Field
+              key={tool.id}
+              orientation="horizontal"
+              className="justify-between"
+            >
+              <FieldLabel htmlFor={`aui-agent-tool-${tool.id}`}>
+                {t(tool.labelKey)}
+              </FieldLabel>
+              <Switch
+                id={`aui-agent-tool-${tool.id}`}
+                checked={tools[tool.id as ToolId]}
+                onCheckedChange={(value) =>
+                  updateAgent(current.id, {
+                    tools: { ...tools, [tool.id]: value },
+                  })
+                }
+                data-slot={`aui_agent-tool-${tool.id}`}
+              />
+            </Field>
+          ))}
         </FieldGroup>
       </FieldSet>
 

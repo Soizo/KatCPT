@@ -37,6 +37,7 @@ import {
   ComposerCommandProvider,
   useSlashCommands,
 } from "./commands";
+import { ComposerToolsMenu } from "./composer-tools-menu";
 import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
@@ -219,6 +220,7 @@ function ChatShell({
             <Thread
               components={{
                 ComposerExtra: ComposerModelSelector,
+                ComposerMenuExtra: ComposerToolsMenu,
                 CommandProgress: ComposerCommandProgress,
                 Indicator: NoIndicator,
               }}

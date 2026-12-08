@@ -3,9 +3,9 @@
 
 import type { CatalogProvider } from "./model-catalog";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
+import { DEFAULT_TOOLS } from "./tool-registry";
 import type {
   AgentConnectors,
-  AgentTools,
   Prefs,
   Provider,
   UserData,
@@ -44,12 +44,8 @@ export const DEFAULT_PREFS: Prefs = {
 };
 
 /** A new agent may search, read pages and run Python until its owner turns
- * one off. */
-export const DEFAULT_AGENT_TOOLS: AgentTools = {
-  websearch: true,
-  fetch: true,
-  python: true,
-};
+ * one off. The catalogue owns the list; this is its seed. */
+export const DEFAULT_AGENT_TOOLS = DEFAULT_TOOLS;
 
 /** A connected CLI starts available to every agent; its owner can turn it
  * off per agent. The profile-level connection still has to exist. */

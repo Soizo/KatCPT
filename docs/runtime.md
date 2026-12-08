@@ -55,15 +55,21 @@ at the model boundary; the full transcript stays visible.
 
 ## Prompt caching
 
-A cache hit needs a byte-stable prompt prefix, so the tool block is fixed per
-agent and profile: `web_search`, `webfetch`, `python` and `git` appear only when
-that agent enables them, the profile-level `github` connector appears only while
-it is on and the agent's connectors block allows it, and every description and
-schema stays untouched independent of session state. The Python and git tools
-capture the current agent and session in their `execute` closure, never in the
-schema, so opening another conversation does not invalidate the prefix. Models
-without tool calling get no tool block at all, and an agent with every switch
-off and no connector sends none either.
+A cache hit needs a byte-stable prompt prefix, so the tool block only changes
+when the person changes a switch: `web_search`, `webfetch`, `python` and `git`
+appear when the agent enables them and the session's overrides do not turn them
+off, while the profile-level `github` connector appears only while it is on and
+the agent's connectors block allows it. Every description and schema stays
+untouched independent of message content. The Python and git tools capture the
+current agent and session in their `execute` closure, never in the schema, so
+opening another conversation does not invalidate the prefix. Models without
+tool calling get no tool block at all, and a run with every switch off and no
+connector sends none either.
+
+The composer's Upload & Tools menu lists the same catalogue as Preferences. A
+session stores only the tools it changed in `custom.tools`; the runtime merges
+them over the agent defaults for later runs, so a choice in one conversation
+never changes another. A brand-new thread inherits the agent defaults.
 
 Anthropic caches nothing implicitly, so that dialect gets two ephemeral cache
 breakpoints, one on the system persona and one on the last message, at the

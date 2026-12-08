@@ -119,7 +119,13 @@ Connect switch sits in Agent Edit beside Tools and defaults on.
 
 ## Tool gating
 
-`AgentTools` (`websearch`, `fetch`, `python`) and `AgentConnectors` (`github`)
-gate the tool block per agent; a profile-level connector must also be
-configured. Changes to these switches change the cached prompt prefix, so they
-are fixed per agent and profile, never per session.
+`tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`) and the
+agent defaults; Preferences edits those defaults. The Upload & Tools menu lists
+the same catalogue and writes a sparse `custom.tools` override on the session,
+so a switch changes only that conversation's later runs. A model without tool
+calling, and a run with every switch off, send no tool block. The GitHub
+connector is still a profile-level switch with an agent-level allowance; it is
+not in the session tool menu.
+
+Changes to these switches change the cached prompt prefix, so the cache starts
+a new prefix after a toggle; the rest of the prompt stays stable.

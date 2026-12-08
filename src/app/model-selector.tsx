@@ -134,7 +134,8 @@ function SessionModelPicker({ threadId }: { threadId?: string }) {
   const [selection, setSelection] = useState<ModelSelection>(() => {
     const meta = threadId ? readSessionMeta(threadId) : undefined;
     const state = readAgents();
-    const agent = state.agents.find((a) => a.id === state.activeAgentId);
+    const agentId = meta?.agentId ?? state.activeAgentId;
+    const agent = state.agents.find((a) => a.id === agentId);
     const initial = meta?.model ?? agent?.defaultModel;
     if (initial && models.some((m) => m.id === initial.value)) return initial;
     return { value: models[0]?.id ?? "" };

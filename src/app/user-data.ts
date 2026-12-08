@@ -14,6 +14,10 @@ import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import {
+  normalizeAgentTools as cleanAgentTools,
+  type AgentTools,
+} from "./tool-registry";
+import {
   notifySessionMessagesChanged,
   notifySessionMetaChanged,
   notifyUserDataChanged,
@@ -100,11 +104,7 @@ export type ModelSelection = {
 };
 
 /** Per-agent switches for the tools the runtime may offer. */
-export type AgentTools = {
-  websearch: boolean;
-  fetch: boolean;
-  python: boolean;
-};
+export type { AgentTools };
 
 /** Per-agent switches for connected CLIs; the profile still owns the
  * connection and its token. */
@@ -488,26 +488,6 @@ const cleanSelection = (value: unknown): ModelSelection | undefined => {
     : { value: s.value };
 };
 
-/** Hand-edited switches stay usable: missing or non-boolean values fall back
- * to the default, so an old agent comes back with both tools on. */
-const normalizeAgentTools = (value: unknown): AgentTools => {
-  const tools = (value ?? {}) as Partial<AgentTools>;
-  return {
-    websearch:
-      typeof tools.websearch === "boolean"
-        ? tools.websearch
-        : DEFAULT_AGENT_TOOLS.websearch,
-    fetch:
-      typeof tools.fetch === "boolean"
-        ? tools.fetch
-        : DEFAULT_AGENT_TOOLS.fetch,
-    python:
-      typeof tools.python === "boolean"
-        ? tools.python
-        : DEFAULT_AGENT_TOOLS.python,
-  };
-};
-
 /** A missing connector block means the agent predates it, so it starts on. */
 const normalizeAgentConnectors = (value: unknown): AgentConnectors => {
   const connectors = (value ?? {}) as Partial<AgentConnectors>;
@@ -565,7 +545,7 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
   if (typeof doc.name !== "string") return null;
   const next: AgentDoc = {
     name: doc.name,
-    tools: normalizeAgentTools(doc.tools),
+    tools: cleanAgentTools(doc.tools),
     connectors: normalizeAgentConnectors(doc.connectors),
   };
   const model = cleanSelection(doc.defaultModel);
@@ -592,7 +572,7 @@ const hydrateAgents = async (
               agent.systemPrompt = entry.systemPrompt;
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
-            if (entry.tools) agent.tools = normalizeAgentTools(entry.tools);
+            if (entry.tools) agent.tools = cleanAgentTools(entry.tools);
             if (entry.connectors)
               agent.connectors = normalizeAgentConnectors(entry.connectors);
             if (typeof entry.activeSessionId === "string")
@@ -680,7 +660,7 @@ const normalize = (data: UserData): UserData => {
       const defaultModel = cleanSelection(next.defaultModel);
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;
-      next.tools = normalizeAgentTools(next.tools);
+      next.tools = cleanAgentTools(next.tools);
       next.connectors = normalizeAgentConnectors(next.connectors);
       return next;
     });

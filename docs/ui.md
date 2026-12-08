@@ -30,9 +30,10 @@ everything else stays byte-identical to upstream.
   under a summary trigger, reusing the registry Collapsible.
 - `WebSearch` results carry an optional `url` and render as anchors opened by
   the app's external-link interceptor.
-- `ComposerAddAttachment` disables its trigger and stock add-files item when
-  the current model accepts no files, reading that from
-  `src/app/model-capabilities.ts`.
+- `ComposerAddAttachment` disables the stock add-files row when the current
+  model accepts no files, reading that from `src/app/model-capabilities.ts`;
+  the trigger stays open when the app supplies menu extras, so Tools remain
+  reachable.
 - `MarkdownText`'s image renderer resolves `/workspace/<path>` sources through
   the open session's workspace.
 
