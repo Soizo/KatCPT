@@ -143,13 +143,15 @@ the summary alone. `messagesSinceCompaction` starts the model history at the
 newest checkpoint, so older turns exist in the UI but only the summary plus
 later turns reaches the model.
 
-After a turn settles, the app also reads the input tokens the provider reported
-for that run. When they cross the working budget — 75% of the catalog's context
-window, capped at 120k — the same compaction path runs automatically, so a
-model with a huge advertised window still compacts before the prompt gets slow
-or expensive. Unknown models, and providers that do not report usage, fall back
-to a CJK-aware estimate. Preferences → General has the "Auto Compact" switch;
-the manual command's indicator, Stop control and failure receipt are reused.
+After a turn settles, the app reads the input tokens from that run's last model
+step — not the summed usage of every tool step, which resends the growing
+prompt once per step and can overstate the context many times over. When the
+last step crosses the working budget — 75% of the catalog's context window,
+capped at 120k — the same compaction path runs automatically, so a model with a
+huge advertised window still compacts before the prompt gets slow or expensive.
+Unknown models, and providers that do not report usage, fall back to a
+CJK-aware estimate. Preferences → General has the "Auto Compact" switch; the
+manual command's indicator, Stop control and failure receipt are reused.
 
 A transcript longer than 40,000 characters is reduced in order before the
 template pass: each chunk yields compact notes, and the final call merges those
