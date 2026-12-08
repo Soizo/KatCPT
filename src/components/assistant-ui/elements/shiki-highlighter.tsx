@@ -22,6 +22,7 @@ import {
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { bundledLanguages } from "shiki/langs";
 import { bundledThemes } from "shiki/themes";
+import { codeBlockText } from "@/components/assistant-ui/elements/code-block-text";
 import { cn } from "@/lib/utils";
 
 /**
@@ -277,7 +278,7 @@ export const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({
   highlightLines,
   ...options
 }) => {
-  const trimmed = code.trim();
+  const text = codeBlockText(code);
   const highlightKey = highlightLines?.join(",") ?? "";
   const callerTransformers = options.transformers;
   const transformers = useMemo(
@@ -304,10 +305,10 @@ export const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({
       style={style}
     >
       {streaming ? (
-        <PlainCode code={trimmed} />
+        <PlainCode code={text} />
       ) : (
         <HighlightedCode
-          code={trimmed}
+          code={text}
           language={language}
           theme={theme}
           options={

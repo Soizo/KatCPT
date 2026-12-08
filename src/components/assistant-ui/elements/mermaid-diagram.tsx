@@ -18,6 +18,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { codeBlockText } from "@/components/assistant-ui/elements/code-block-text";
 import { cn } from "@/lib/utils";
 
 export type MermaidDiagramProps = {
@@ -449,7 +450,7 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
           className,
         )}
       >
-        <pre className="overflow-x-auto p-4 text-sm">{code.trim()}</pre>
+        <pre className="overflow-x-auto p-4 text-sm">{codeBlockText(code)}</pre>
         <p className="text-muted-foreground border-border border-t px-4 py-1.5 text-xs">
           diagram could not be rendered
         </p>
