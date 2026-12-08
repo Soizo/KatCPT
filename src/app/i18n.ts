@@ -276,7 +276,7 @@ const en = {
   "models.format": "Request Format",
   "models.baseUrl": "Base URL",
   "models.key": "API Key",
-  "models.keyPlaceholder": "Paste a new key",
+  "models.keyPlaceholder": "Paste a key",
   "models.saveKey": "Save Key",
   "models.removeKey": "Remove Key",
   "models.keyFailed": "Couldn't update the keychain.",
