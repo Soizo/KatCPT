@@ -168,9 +168,10 @@ command as a composer chip and remove its `/token`; the remaining draft is that
 command's arguments. Send or Enter with a chip clears the composer, appends the
 command as a real user turn (`custom.command`) and runs it with the draft as
 args; Escape dismisses the menu and leaves the slash text alone. The turn stays
-visible but is not model input: `toModelMessages`, summaries and title
-generation skip it. The running command and its stop or receipt render after
-the messages, not in the composer, and switching sessions clears them. Adding a
+visible as an attachment-style chip with its arguments, is editable, and is not
+model input: `toModelMessages`, summaries and title generation skip it. The
+running command and its stop or receipt render after the messages, not in the
+composer, and switching sessions clears them. Adding a
 command is one entry in `src/app/commands.tsx`. The first command is
 `/compact`, described above; `src/app/command-message.ts` owns the marker and
 the filters.

@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import {
   ComposerCommandProvider,
+  CommandGlyph,
   useComposerCommandController,
   useSlashCommands,
   type ComposerCommandController,
 } from "@/app/commands";
-import { isCommandMessage } from "@/app/command-message";
+import { commandOf, type CommandRecord } from "@/app/command-message";
 import { waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
 import {
@@ -40,6 +41,7 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { field } from "@/components/assistant-ui/elements/surfaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -407,6 +409,33 @@ const UserText: TextMessagePartComponent = ({ text }) => (
     <EmojiText text={text} />
   </p>
 );
+
+/** A sent command reads like an attachment chip, not a line of chat: the
+ *  icon tile and the muted argument line make a command turn its own kind of
+ *  message. */
+const UserCommandMessage: FC<{ command: CommandRecord }> = ({ command }) => {
+  return (
+    <div
+      data-slot="aui_command-message"
+      className={cn(
+        field,
+        "flex w-fit max-w-full items-center gap-2.5 rounded-[14px] py-1.5 ps-1.5 pe-2.5",
+      )}
+    >
+      <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
+        <CommandGlyph name={command.name} className="size-4" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-xs font-medium">/{command.name}</span>
+        {command.args && (
+          <span className="text-muted-foreground max-w-64 truncate text-[11px]">
+            <EmojiText text={command.args} />
+          </span>
+        )}
+      </span>
+    </div>
+  );
+};
 
 const SpokenMessage: FC = () => {
   const { t } = useTranslation();
@@ -937,7 +966,7 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
-  const command = useAuiState((s) => isCommandMessage(s.message));
+  const command = useAuiState((s) => commandOf(s.message));
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -947,17 +976,23 @@ const UserMessage: FC = () => {
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
-          <MessagePrimitive.Parts
-            components={{
-              File: UserFilePart,
-              Image: UserImagePart,
-              Text: UserText,
-            }}
-          />
-        </div>
+        {command ? (
+          <div className="peer w-fit max-w-full">
+            <UserCommandMessage command={command} />
+          </div>
+        ) : (
+          <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
+            <MessagePrimitive.Parts
+              components={{
+                File: UserFilePart,
+                Image: UserImagePart,
+                Text: UserText,
+              }}
+            />
+          </div>
+        )}
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-          <UserActionBar canEdit={!command} />
+          <UserActionBar />
         </div>
       </div>
 
@@ -969,7 +1004,7 @@ const UserMessage: FC = () => {
   );
 };
 
-const UserActionBar: FC<{ canEdit?: boolean }> = ({ canEdit = true }) => {
+const UserActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
@@ -982,9 +1017,7 @@ const UserActionBar: FC<{ canEdit?: boolean }> = ({ canEdit = true }) => {
                     </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
                       <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
                     </AuiIf></ActionBarPrimitive.Copy>
-      {canEdit && (
-        <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
-      )}
+      <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
     </ActionBarPrimitive.Root>
   );
 };
@@ -1021,7 +1054,8 @@ const EditComposer: FC = () => {
   const initializedFor = useRef<string | null>(null);
   const isUser = message.role === "user";
   const isCheckpoint = message.metadata.custom?.compacted === true;
-  const canUpdate = isUser && !isCheckpoint;
+  const isCommand = commandOf(message) !== undefined;
+  const canUpdate = isUser && !isCheckpoint && !isCommand;
 
   // The stock edit composer starts from the text parts only. Replace that
   // with the whole message source once, then leave the buffer to the user.

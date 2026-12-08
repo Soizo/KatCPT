@@ -5,10 +5,10 @@
 
 import {
   createContext,
+  createElement,
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -22,9 +22,11 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   InfoIcon,
   Minimize2Icon,
+  SlashIcon,
   SquareIcon,
   TriangleAlertIcon,
   XIcon,
+  type LucideIcon,
 } from "lucide-react";
 import {
   ComposerCommandItem,
@@ -40,6 +42,19 @@ import { compactConversation } from "./compact";
 import { waitForHeadChange } from "./thread-wait";
 
 type SlashToken = { start: number; end: number; query: string };
+
+const COMMANDS: ComposerCommand[] = [
+  { name: "compact", description: "", icon: Minimize2Icon },
+];
+
+/** The icon a sent command keeps when it leaves the composer. */
+const commandIcon = (name: string): LucideIcon =>
+  COMMANDS.find((command) => command.name === name)?.icon ?? SlashIcon;
+
+export const CommandGlyph: FC<{ name: string; className?: string }> = ({
+  name,
+  className,
+}) => createElement(commandIcon(name), { className });
 
 /** A command has left the composer: it is running in the conversation, or it
  * left a receipt there. */
@@ -192,11 +207,7 @@ export function useSlashCommands(): ComposerCommandController {
   const [run, setRun] = useState<CommandRun | null>(null);
   const compacting = run?.phase === "running";
 
-  const commands = useMemo<ComposerCommand[]>(
-    () => [{ name: "compact", description: "", icon: Minimize2Icon }],
-    [],
-  );
-  const matches = useSlashMatches(token ? `/${token.query}` : "", commands);
+  const matches = useSlashMatches(token ? `/${token.query}` : "", COMMANDS);
   const open = !command && !dismissed && token !== null && matches.length > 0;
   const active = matches.length
     ? ((highlighted % matches.length) + matches.length) % matches.length
