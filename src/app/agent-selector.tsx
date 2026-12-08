@@ -60,7 +60,7 @@ export function AgentSelector({
               data-slot="aui_agent-selector-initial"
               className="hidden font-semibold group-data-[collapsible=icon]:block"
             >
-              {agent.name.charAt(0)}
+              {Array.from(agent.name)[0] ?? ""}
             </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">

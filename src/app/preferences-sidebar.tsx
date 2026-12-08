@@ -98,7 +98,9 @@ export function PreferencesSidebar({
       <SidebarContent>
         {NAV.map((group) => (
           <SidebarGroup key={group.groupKey}>
-            <SidebarGroupLabel>{t(group.groupKey)}</SidebarGroupLabel>
+            <SidebarGroupLabel className="font-mono">
+              {t(group.groupKey)}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => (
