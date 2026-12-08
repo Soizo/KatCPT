@@ -84,7 +84,6 @@ textarea {
 .aui-md-ol li::marker,
 button,
 [data-slot="sidebar-group-label"],
-[data-slot="aui_preferences-section"],
 input,
 textarea,
 legend,
