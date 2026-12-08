@@ -21,12 +21,23 @@ const commandChipClass = cn(
 export const CommandChip: FC<{
   name: string;
   className?: string;
-  /** Menu contents shown when the name is clicked; omit for a sent chip. */
+  slot?: string;
+  /** Menu contents shown when the name is clicked; omit for a fixed chip. */
   menu?: ReactNode;
   onRemove?: (() => void) | undefined;
+  removeDisabled?: boolean | undefined;
   removeLabel?: string | undefined;
   replaceLabel?: string | undefined;
-}> = ({ name, className, menu, onRemove, removeLabel, replaceLabel }) => {
+}> = ({
+  name,
+  className,
+  slot = "aui_command-message",
+  menu,
+  onRemove,
+  removeDisabled,
+  removeLabel,
+  replaceLabel,
+}) => {
   const body = (
     <>
       <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
@@ -36,45 +47,48 @@ export const CommandChip: FC<{
     </>
   );
 
+  const remove = onRemove ? (
+    <TooltipIconButton
+      tooltip={removeLabel ?? ""}
+      side="top"
+      className="text-muted-foreground hover:text-foreground ms-0.5 size-5 shrink-0"
+      disabled={removeDisabled}
+      onClick={onRemove}
+      aria-label={removeLabel}
+    >
+      <XIcon className="size-3" />
+    </TooltipIconButton>
+  ) : null;
+
   if (!onRemove) {
     return (
-      <div
-        data-slot="aui_command-message"
-        className={cn(commandChipClass, className)}
-      >
+      <div data-slot={slot} className={cn(commandChipClass, className)}>
         {body}
       </div>
     );
   }
 
   return (
-    <div
-      data-slot="aui_command-message"
-      className={cn(commandChipClass, className)}
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={replaceLabel}
-              className="flex min-w-0 items-center gap-2.5 rounded-[10px] text-start outline-none focus-visible:ring-ring/50 focus-visible:ring-1"
-            />
-          }
-        >
-          {body}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">{menu}</DropdownMenuContent>
-      </DropdownMenu>
-      <TooltipIconButton
-        tooltip={removeLabel ?? ""}
-        side="top"
-        className="text-muted-foreground hover:text-foreground ms-0.5 size-5 shrink-0"
-        onClick={onRemove}
-        aria-label={removeLabel}
-      >
-        <XIcon className="size-3" />
-      </TooltipIconButton>
+    <div data-slot={slot} className={cn(commandChipClass, className)}>
+      {menu ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={replaceLabel}
+                className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-2.5 rounded-[10px] text-start outline-none focus-visible:ring-1"
+              />
+            }
+          >
+            {body}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">{menu}</DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        body
+      )}
+      {remove}
     </div>
   );
 };

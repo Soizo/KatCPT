@@ -37,6 +37,7 @@ import {
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { cn } from "@/lib/utils";
+import { CommandChip } from "./command-chip";
 import { type CommandRecord } from "./command-message";
 import { compactConversation } from "./compact";
 import { modelContextWindow } from "./model-catalog";
@@ -555,22 +556,13 @@ export function useSlashCommands(
   };
 
   const chip = command ? (
-    <div
-      data-slot="aui_command-chip"
-      className="border-foreground/10 bg-muted/40 inline-flex w-fit items-center gap-1.5 rounded-lg border px-2 py-1 text-xs"
-    >
-      <command.icon className="text-muted-foreground size-3.5 shrink-0" />
-      <span className="font-medium">/{command.name}</span>
-      <button
-        type="button"
-        onClick={removeCommand}
-        disabled={compacting}
-        aria-label={t("commands.remove")}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-1 disabled:opacity-40"
-      >
-        <XIcon className="size-3" />
-      </button>
-    </div>
+    <CommandChip
+      slot="aui_command-chip"
+      name={command.name}
+      onRemove={removeCommand}
+      removeDisabled={compacting}
+      removeLabel={t("commands.remove")}
+    />
   ) : null;
 
   const node = (
