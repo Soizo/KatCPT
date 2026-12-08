@@ -114,7 +114,7 @@ const en = {
   "thread.working": "Assistant is working",
   "thread.input": "Message input",
   "thread.placeholder": "Message",
-  "attachment.trigger": "Upload and tools",
+  "attachment.trigger": "Upload & Tools",
   "attachment.addFiles": "Add photos & files",
   "attachment.previewOf": "Preview of {{name}}",
   "attachment.preview": "Preview {{name}}",
