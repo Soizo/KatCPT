@@ -142,6 +142,14 @@ the summary alone. `messagesSinceCompaction` starts the model history at the
 newest checkpoint, so older turns exist in the UI but only the summary plus
 later turns reaches the model.
 
+After a turn settles, the app also reads the input tokens the provider reported
+for that run. When they cross the working budget — 75% of the catalog's context
+window, capped at 120k — the same compaction path runs automatically, so a
+model with a huge advertised window still compacts before the prompt gets slow
+or expensive. Unknown models, and providers that do not report usage, fall back
+to a CJK-aware estimate. Preferences → General has the "Auto Compact" switch;
+the manual command's indicator, Stop control and failure receipt are reused.
+
 It refuses while a run is active and aborts if the thread changed while the
 summary was being generated. While it runs, the composer shows the official
 `ThinkingIndicator` with the label "Compacting conversation…" and a live

@@ -196,7 +196,7 @@ function ChatShell({
   onSelectAgent: (agentId: string) => void;
   onPreferences: () => void;
 }) {
-  const slash = useSlashCommands();
+  const slash = useSlashCommands(prefs.autoCompact);
   return (
     <SidebarProvider
       defaultOpen={!prefs.sidebarCollapsed}

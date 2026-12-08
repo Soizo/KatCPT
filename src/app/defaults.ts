@@ -16,6 +16,7 @@ export const DEFAULT_PREFS: Prefs = {
   language: "en",
   // Dev builds, including vitest, keep the demo; release builds do not.
   devMode: DEV_BUILD,
+  autoCompact: true,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   // Background helpers are separate from chat agents; the Namer names new
   // sessions until its owner turns it off.

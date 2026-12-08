@@ -39,6 +39,18 @@ import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-ic
 import { cn } from "@/lib/utils";
 import { type CommandRecord } from "./command-message";
 import { compactConversation } from "./compact";
+import { modelContextWindow } from "./model-catalog";
+import { readRunUsage } from "./run-usage";
+import {
+  isCompactionCheckpoint,
+  messagesSinceCompaction,
+  toModelMessages,
+} from "./runtime";
+import {
+  compactBudget,
+  estimateModelTokens,
+  PROMPT_OVERHEAD_TOKENS,
+} from "./token-budget";
 import { waitForHeadChange } from "./thread-wait";
 
 type SlashToken = { start: number; end: number; query: string };
@@ -194,13 +206,18 @@ export const ComposerCommandProgress: FC = () => {
   return commands?.progress ?? null;
 };
 
-export function useSlashCommands(): ComposerCommandController {
+export function useSlashCommands(
+  autoCompact = true,
+): ComposerCommandController {
   const { t } = useTranslation();
   const aui = useAui();
   const threadId = useAuiState((state) => state.threadListItem?.id);
+  const isRunning = useAuiState((state) => state.thread.isRunning);
+  const messageCount = useAuiState((state) => state.thread.messages.length);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const tokenRef = useRef<SlashToken | null>(null);
   const runRef = useRef<AbortController | null>(null);
+  const autoTried = useRef<string | null>(null);
   const [command, setCommand] = useState<ComposerCommand | null>(null);
   const [token, setToken] = useState<SlashToken | null>(null);
   const [highlighted, setHighlighted] = useState(0);
@@ -229,6 +246,58 @@ export function useSlashCommands(): ComposerCommandController {
     setDismissed(false);
     setHighlighted(0);
   }, [threadId]);
+
+  // The provider reports the exact prompt it just saw. Once a turn settles
+  // and that prompt outgrows the working budget, compact before the next
+  // turn grows it further. The manual /compact path owns the same run state,
+  // so the composer shows the same indicator and Stop control.
+  useEffect(() => {
+    if (!autoCompact || isRunning || !threadId || runRef.current) return;
+    const state = aui.thread.getState();
+    if (state.isRunning) return;
+    const last = state.messages.at(-1);
+    if (!last || last.role !== "assistant" || last.status?.type !== "complete")
+      return;
+    if (isCompactionCheckpoint(last) || autoTried.current === last.id) return;
+
+    const config = aui.modelContext.getModelContext().config as
+      | { providerId?: string; modelId?: string; modelName?: string }
+      | undefined;
+    const providerId = config?.providerId;
+    const modelId = config?.modelId ?? config?.modelName;
+    const window =
+      providerId && modelId
+        ? modelContextWindow(providerId, modelId)
+        : undefined;
+    const usage = readRunUsage(threadId);
+    const tokens =
+      usage?.inputTokens ??
+      estimateModelTokens(
+        toModelMessages(messagesSinceCompaction(state.messages)),
+      ) + PROMPT_OVERHEAD_TOKENS;
+    if (tokens < compactBudget(window)) return;
+
+    autoTried.current = last.id;
+    const controller = new AbortController();
+    runRef.current = controller;
+    setRun({ name: "compact", phase: "running" });
+    const settle = (next: CommandRun | null) => {
+      if (runRef.current !== controller) return;
+      runRef.current = null;
+      setRun(next);
+    };
+    void compactConversation(aui, "", controller.signal)
+      .then((result) => {
+        settle(result.ok ? null : { name: "compact", phase: "error", message: result.message });
+      })
+      .catch((error) => {
+        settle({
+          name: "compact",
+          phase: "error",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }, [aui, autoCompact, isRunning, messageCount, threadId]);
 
   const syncToken = useCallback(
     (value: string, caret: number) => {

@@ -191,6 +191,19 @@ export function PreferencesPage({
                     data-slot="aui_preferences-switch"
                   />
                 </Field>
+                <Field orientation="horizontal" className="justify-between">
+                  <FieldLabel htmlFor="aui-preferences-auto-compact">
+                    {t("preferences.autoCompact")}
+                  </FieldLabel>
+                  <Switch
+                    id="aui-preferences-auto-compact"
+                    checked={prefs.autoCompact}
+                    onCheckedChange={(value) =>
+                      onPrefsChange({ ...prefs, autoCompact: value })
+                    }
+                    data-slot="aui-preferences-switch"
+                  />
+                </Field>
                 <Field orientation="horizontal">
                   <FieldLabel htmlFor="aui-preferences-language">
                     {t("preferences.language")}

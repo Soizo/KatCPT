@@ -19,6 +19,9 @@ export type CatalogModel = {
   attachment: boolean;
   /** Input modalities the model reads, from models.dev's vocabulary. */
   inputs: string[];
+  /** The model's input window; absent when the cache predates limits or the
+   * provider does not publish one. */
+  contextWindow?: number;
 };
 
 export type CatalogProvider = {
@@ -74,6 +77,8 @@ type RawCatalog = Record<
         reasoning_options?: { type?: string; values?: string[] }[];
         tool_call?: boolean;
         attachment?: boolean;
+        /** models.dev publishes the context/output ceilings as numbers. */
+        limit?: { context?: number; output?: number };
         modalities?: { input?: string[]; output?: string[] };
       }
     >;
@@ -117,6 +122,9 @@ const mapCatalog = (raw: RawCatalog): CatalogProvider[] =>
             toolCall: m.tool_call === true,
             attachment: m.attachment === true,
             inputs: knownInputs(m.modalities?.input),
+            ...(typeof m.limit?.context === "number" && m.limit.context > 0
+              ? { contextWindow: m.limit.context }
+              : {}),
           };
         })
         .filter((m) => m.id.length > 0);
@@ -181,6 +189,16 @@ export const modelCapabilities = (
     efforts: model.efforts ?? [],
   };
 };
+
+/** The model's published input window, or undefined for a custom model or a
+ * cache written before limits were mapped. */
+export const modelContextWindow = (
+  providerId: string,
+  modelId: string,
+): number | undefined =>
+  readCatalog()
+    .providers.find((p) => p.id === providerId)
+    ?.models.find((m) => m.id === modelId)?.contextWindow;
 
 /** Restore the cached fetch at startup; the curated seed stands until then. */
 export const loadCatalog = async (): Promise<void> => {

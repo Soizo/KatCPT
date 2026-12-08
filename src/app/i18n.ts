@@ -50,6 +50,7 @@ const en = {
   "preferences.theme.light": "Light",
   "preferences.theme.dark": "Dark",
   "preferences.startCollapsed": "Start Collapsed",
+  "preferences.autoCompact": "Auto Compact",
   "preferences.language": "Language",
   "preferences.devMode": "Dev Mode",
   "preferences.service.namer": "Namer",

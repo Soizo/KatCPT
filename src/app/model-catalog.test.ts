@@ -43,6 +43,7 @@ const raw = {
         reasoning_options: [{ type: "effort", values: ["low", "high"] }],
         tool_call: true,
         attachment: true,
+        limit: { context: 200_000, output: 8_192 },
         modalities: { input: ["text", "image", "telepathy"], output: ["text"] },
       },
       "embed-x": {
@@ -102,6 +103,7 @@ describe("model catalog", () => {
         toolCall: true,
         attachment: true,
         inputs: ["text", "image"],
+        contextWindow: 200_000,
       },
     ]);
 
@@ -116,6 +118,10 @@ describe("model catalog", () => {
       attachment: false,
       inputs: ["text"],
     });
+
+    const { modelContextWindow } = await import("./model-catalog");
+    expect(modelContextWindow("anthropic", "claude-x")).toBe(200_000);
+    expect(modelContextWindow("anthropic", "missing")).toBeUndefined();
 
     await vi.waitFor(() => expect(cached).toContain("claude-x"));
     unsubscribe();

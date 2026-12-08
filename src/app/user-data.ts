@@ -46,6 +46,9 @@ export type Prefs = {
   language: Locale;
   /** Show the built-in Demo provider; on only in dev builds by default. */
   devMode: boolean;
+  /** Compact a conversation automatically when its prompt outgrows the
+   * working budget, instead of waiting for the model's hard window. */
+  autoCompact: boolean;
   /** Rebindable app shortcuts, as canonical key combos. */
   shortcuts: Shortcuts;
   /** Background helpers that run outside a conversation. */
@@ -770,6 +773,8 @@ const normalize = (data: UserData): UserData => {
       prefs.language = DEFAULT_PREFS.language;
     if (typeof prefs.sidebarCollapsed !== "boolean")
       prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+    if (typeof prefs.autoCompact !== "boolean")
+      prefs.autoCompact = DEFAULT_PREFS.autoCompact;
     // Release builds never show the Demo, whatever a dev profile stored.
     prefs.devMode =
       DEV_BUILD && typeof prefs.devMode === "boolean"

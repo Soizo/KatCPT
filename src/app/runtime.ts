@@ -56,6 +56,7 @@ import {
   type PromptContext,
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
+import { rememberRunUsage } from "./run-usage";
 import { abortKind, traceRun } from "./run-trace";
 import { escapeUserText } from "./user-text";
 
@@ -941,6 +942,16 @@ export const chatModel: ChatModelAdapter = {
                   : { error: String(part.error) },
               isError: part.type === "tool-error",
             };
+        } else if (part.type === "finish") {
+          rememberRunUsage(
+            options.unstable_threadId,
+            part.totalUsage.inputTokens,
+            part.totalUsage.outputTokens,
+          );
+          trace("usage", {
+            input: part.totalUsage.inputTokens,
+            output: part.totalUsage.outputTokens,
+          });
         } else continue;
         yield { content: snapshot() };
       }
