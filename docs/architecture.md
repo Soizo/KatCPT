@@ -28,14 +28,24 @@ src/
     model-catalog.ts  models.dev fetch, dialect mapping, cache, model lists
     model-catalog.test.ts  catalog mapping and fallback regressions
     session-storage.ts  thread-list adapter backed by the session folders
-    message-source.ts  whole-message edit buffer: markdown plus tagged parts
+    message-source.ts  whole-message source codec: markdown, tagged parts, attachment refs
     message-source.test.ts  source round-trip and validation regressions
     json-markup.ts  universal JSON ⇄ XML codec for part fields
     json-markup.test.ts  codec type, key and whitespace regressions
     commands.tsx  slash command adapter and popover for the composer
     command-message.ts  command data part and model-history filters
     command-message.test.ts  command marker and filter regressions
-    thread-wait.ts  wait for an append to land on the active branch
+    command-chip.tsx  shared sent/edit command chip
+    edit-user-message.tsx  normal user editor: text, attachment tiles, one command
+    user-edit.ts  rebuild an edited user turn from text, attachments and command
+    user-edit.test.ts  edit payload and command-slot regressions
+    svg-image.ts  SVG request rasterizer and text fallback
+    svg-image.test.ts  SVG data URL and model-message mapping regressions
+    media-render.ts  webview video frame and SVG render helpers
+    media-render.test.ts  media payload and data URL regressions
+    media-tool.tsx  media tool definition and card (video frames, SVG PNGs)
+    workspace-file-row.tsx  shared workspace File row for tool cards
+    thread-wait.ts  wait for an append and copy a branch tail
     compact.ts    /compact summary, checkpoint and history rewrite
     compact.test.ts  summary prompt and checkpoint regressions
     windows.ts    chat window and the pre-warmed Preferences webview

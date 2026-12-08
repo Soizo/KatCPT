@@ -124,7 +124,11 @@ active session of an agent reopens on launch, and each chat window owns its
 agent. Picking an agent another window already shows focuses that window;
 otherwise the current window switches. Preferences → Agent Edit follows the
 most recently focused chat window, and falls back to the next open window when
-that one closes. Storage mechanics live in
+that one closes. A user turn's normal Edit is plain text plus attachment tiles
+and at most one command chip; the raw source lives in More → Edit as raw XML.
+Text attachments ride as text on every chat model, while images follow the
+model's vision capability; SVG previews as an image and is rasterized only for
+the request. Storage mechanics live in
 [docs/architecture.md](docs/architecture.md), sequencing in
 [ROADMAP.md](ROADMAP.md).
 

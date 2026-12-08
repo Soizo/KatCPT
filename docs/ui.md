@@ -23,6 +23,11 @@ everything else stays byte-identical to upstream.
 
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
   stock item.
+- `ComposerAttachments` accepts a `renderAttachment` callback; the default is
+  still the stock `AttachmentUI`, and the edit composer passes a tile with the
+  replace action.
+- `AttachmentUI` accepts `onReplace` / `replaceLabel` for composer edits; the
+  default tile keeps its preview and remove behaviour.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -60,19 +65,23 @@ upgrade:
   `remark-breaks`, so model prose keeps the line structure it was written in
   without requiring two trailing spaces.
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
-  without reopening the composer; `AssistantActionBar` offers Edit too, so a
-  reply can be corrected in place while keeping its reasoning and tool parts.
-- `EditComposer` edits the whole message source instead of just its text, and
-  its footer carries a Delete message icon that confirms in an `AlertDialog`
-  and removes the message through `aui.thread.deleteMessage`.
-- The composer textarea carries markdown plus one `<katcpt:type>` element per
-  non-text part, and Save or Update parse it back before appending. Save forks
-  and re-appends the old reply and everything after it with `startRun: false`;
-  Update, which only user messages get, starts a run. An assistant edit has no
-  reply to regenerate, so its composer offers Cancel and Save only; a
-  compaction checkpoint also gets Save only, and its Edit action lives on the
-  card. A command turn treats Update as resend: it forks to before the command
-  and runs it again, so the old command and its checkpoint leave the branch.
+  without reopening the composer, and its More menu carries Edit as raw XML
+  beside Delete. `AssistantActionBar` offers Edit too, so a reply can be
+  corrected in place while keeping its reasoning and tool parts.
+- A normal user edit is `edit-user-message.tsx`: plain text, the message's
+  attachment and image tiles with replace/remove, and at most one command chip
+  with replace/remove. The textarea never contains source markup. The raw
+  source editor is `EditComposer`, opened from More (or by Edit on an assistant
+  message or checkpoint); it carries markdown plus one `<katcpt:type>` element
+  per non-text part and `<katcpt:attachment>` references.
+- Both user editors bypass the upstream send path because it can only carry a
+  single text part. Save forks and re-appends the old reply and everything after
+  it with `startRun: false`; Update, which only user messages get, starts a run.
+  An assistant edit has no reply to regenerate, so its composer offers Cancel
+  and Save only; a compaction checkpoint also gets Save only, and its Edit
+  action lives on the card. A command turn treats Update as resend: it forks to
+  before the command and runs it again, so the old command and its checkpoint
+  leave the branch.
 - A compaction checkpoint's `custom.summary` is rewritten from the edited text,
   so the card and the model boundary stay in sync.
 - The chat composer renders the slash menu, the command chip and the send
@@ -80,9 +89,9 @@ upgrade:
   receipt render after the messages through the `CommandProgress` slot, so the
   conversation carries the working state. The sent turn renders as an
   attachment-style command chip above the message body it came with, and its
-  Edit action opens the whole-source editor: Save keeps the turn, Update forks
-  to before it and reruns the command. `ThreadMessage` renders a
-  message whose `custom.compacted` is set as the checkpoint card.
+  Edit action opens the normal user editor with the command chip: Save keeps the
+  turn, Update forks to before it and reruns the command. `ThreadMessage`
+  renders a message whose `custom.compacted` is set as the checkpoint card.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:

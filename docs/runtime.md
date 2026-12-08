@@ -116,8 +116,11 @@ uses the same stop control.
 
 The catalog's `toolCall`, `attachment` and input modalities decide what a run
 sends and what the composer offers: tools only where the model calls them,
-effort only at the levels it lists, and attachments only for the kinds of file
-it reads. `modelCapabilities` in `model-catalog.ts` answers for one model, while
+effort only at the levels it lists, and images only where the model reads them.
+Text files are a text part after the adapter reads them, so every chat model can
+take them; the broad `text/*` plus extension list in `model-capabilities.ts`
+keeps code and config files from being rejected by an empty OS MIME type.
+`modelCapabilities` in `model-catalog.ts` answers for one model, while
 `model-capabilities.ts` holds the picker's current selection so the attachment
 adapter and `ComposerAddAttachment` can read it outside React. Unknown
 providers and models (custom endpoints, Demo, and caches written before
@@ -128,32 +131,49 @@ file input; `tauri.conf.json` keeps `dragDropEnabled` off so Tauri's native
 handler does not consume OS file drops before HTML5 sees them. The adapter in
 `attachments.ts` hands image and text files to the official adapters, guessing
 an image's MIME type from its name when the OS leaves the File without one, and
-the accept list carries image extensions alongside the MIME types for the same
-reason. A transcript never stores the File handle: JSON turns it into `{}`,
-which reads back as a truthy non-Blob and makes the preview call
-`createObjectURL` on it, so `user-data.ts` strips the handle on write and on
-read while the attachment's content keeps the data URL.
+the accept list carries extensions alongside the MIME types for the same
+reason. SVG stays an image attachment for preview and raw references; only the
+request copy is rasterized to PNG in `svg-image.ts`, because the major model
+APIs do not accept `image/svg+xml` as image input. A text-only model gets the
+SVG source as text instead. A transcript never stores the File handle: JSON
+turns it into `{}`, which reads back as a truthy non-Blob and makes the preview
+call `createObjectURL` on it, so `user-data.ts` strips the handle on write and
+on read while the attachment's content keeps the data URL.
 
 ## Message source editing
 
-Editing any message opens its whole source as plain text. Markdown text stays
-raw; every other part is a `<katcpt:type>` element (`tool-call`, `reasoning`,
-`image`, `file`, `data`, `source`, `audio`, `generative-ui`). `json-markup.ts` is
-the universal codec: object keys become child tags, arrays become `<item>`
-children, strings stay text with real newlines, and `t="n" | "b" | "z" | "a" |
-"o"` marks numbers, booleans, null and empty containers. Unusual keys use
-`<entry name="…">`; `argsText` is derived and hidden. A structural tag is only
-recognized at the start of a line outside a fenced code block, and a literal
-one in markdown is escaped with a leading backslash. `DOMParser` parses each
-block as XML, so entities, whitespace and malformed markup are reported by a
-real parser; `DOCTYPE` and `ENTITY` declarations are rejected.
+A normal user edit is plain text plus the message's attachments and its single
+command. `edit-user-message.tsx` owns that composer; attachments and images
+render as their normal tiles with replace and remove actions, the command is one
+chip with replace and remove, and `ComposerAddAttachment` adds either kind. The
+command becomes a `{ type: "data", name: "command" }` part again on send.
+Assistant messages and the compacted card keep the raw source editor, and a user
+message reaches it through More → Edit as raw XML.
+
+The raw source shows markdown text and every other content part as a
+`<katcpt:type>` element (`tool-call`, `reasoning`, `image`, `file`, `data`,
+`source`, `audio`, `generative-ui`). `json-markup.ts` is the universal codec:
+object keys become child tags, arrays become `<item>` children, strings stay
+text with real newlines, and `t="n" | "b" | "z" | "a" | "o"` marks numbers,
+booleans, null and empty containers. Unusual keys use `<entry name="…">`;
+`argsText` is derived and hidden. A structural tag is only recognized at the
+start of a line outside a fenced code block, and a literal one in markdown is
+escaped with a leading backslash. `DOMParser` parses each block as XML, so
+entities, whitespace and malformed markup are reported by a real parser;
+`DOCTYPE` and `ENTITY` declarations are rejected.
+
+Attachments appear in raw source as `<katcpt:attachment>` references with
+`id`, `type`, `name` and `contentType`, never as payloads. Parsing resolves each
+id against the message's stored attachments; an unknown or duplicate id is an
+error, and an unreferenced attachment is removed. Raw source is therefore not
+portable: copying a reference to another message leaves it dangling.
 
 The optional `<katcpt:meta>` block carries `metadata.custom` (the compaction
 marker today). A checkpoint's `summary` is derived from its text, so the card
 and the model boundary never disagree. Compaction cards get the same Edit
 action as other messages; their composer offers Save only, because an Update
-would try to send the summary as a new user turn. The edit composer keeps the
-upstream textarea but bypasses its send path, because that path can only carry a
+would try to send the summary as a new user turn. Both editors keep the
+upstream textarea but bypass its send path, because that path can only carry a
 single text part.
 
 ## Slash commands
