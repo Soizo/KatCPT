@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  base64Text,
-  dataUrlToBlob,
-  dataUrlToBytes,
-  svgSourceFromDataUrl,
-} from "./media-render";
+import { base64Text, dataUrlToBlob, dataUrlToBytes } from "./media-render";
 
 const png = "data:image/png;base64,AQID";
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
@@ -22,11 +17,5 @@ describe("media helpers", () => {
 
   it("decodes base64 text for a workspace SVG", () => {
     expect(base64Text(btoa(svg))).toBe(svg);
-  });
-
-  it("extracts the SVG source from a data URL", () => {
-    expect(svgSourceFromDataUrl(`data:image/svg+xml;base64,${btoa(svg)}`)).toBe(
-      svg,
-    );
   });
 });

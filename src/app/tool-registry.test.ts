@@ -9,11 +9,15 @@ import {
 } from "./tool-registry";
 
 describe("tool registry", () => {
-  it("seeds every catalogue tool on", () => {
+  it("seeds every catalogue tool on and reports when every one is off", () => {
     expect(TOOL_DEFINITIONS.length).toBeGreaterThan(0);
     for (const tool of TOOL_DEFINITIONS)
       expect(DEFAULT_TOOLS[tool.id]).toBe(true);
     expect(hasEnabledTools(DEFAULT_TOOLS)).toBe(true);
+    const off = Object.fromEntries(
+      TOOL_DEFINITIONS.map((tool) => [tool.id, false]),
+    );
+    expect(hasEnabledTools(effectiveTools(DEFAULT_TOOLS, off))).toBe(false);
   });
 
   it("repairs hand-edited agent switches", () => {
@@ -50,19 +54,5 @@ describe("tool registry", () => {
       media: true,
       recall: true,
     });
-  });
-
-  it("reports when every tool is off", () => {
-    expect(
-      hasEnabledTools(
-        effectiveTools(DEFAULT_TOOLS, {
-          websearch: false,
-          fetch: false,
-          python: false,
-          media: false,
-          recall: false,
-        }),
-      ),
-    ).toBe(false);
   });
 });

@@ -35,6 +35,7 @@ describe("command turns", () => {
       args: "keep the API notes",
     });
     expect(commandText(commandOf(turn)!)).toBe("/compact keep the API notes");
+    expect(commandText({ name: "compact", args: "" })).toBe("/compact");
   });
 
   it("still reads a command marker from older turns", () => {
@@ -81,10 +82,6 @@ describe("command turns", () => {
       "user",
       "assistant",
     ]);
-  });
-
-  it("does not add a trailing space to a bare command", () => {
-    expect(commandText({ name: "compact", args: "" })).toBe("/compact");
   });
 
   it("splits the command from the message body", () => {

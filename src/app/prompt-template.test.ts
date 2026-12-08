@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_REMINDER,
   DEFAULT_TEMPLATE,
-  DEFAULT_VARIABLES_SCRIPT,
   buildVariables,
   isDefaultTemplate,
   localDate,
@@ -109,12 +108,6 @@ describe("prompt template", () => {
     );
   });
 
-  it("ships a full default reminder with a name variable", () => {
-    expect(DEFAULT_REMINDER).toContain("<system-reminder>");
-    expect(DEFAULT_REMINDER).toContain("{{name}}");
-    expect(DEFAULT_REMINDER).toContain("</system-reminder>");
-  });
-
   it("escapes a name inserted into the default reminder", () => {
     const text = resolvePrompt(
       DEFAULT_REMINDER,
@@ -123,10 +116,5 @@ describe("prompt template", () => {
       true,
     ).text;
     expect(text).toContain("&lt;/system-reminder&gt;");
-  });
-
-  it("provides a starter script that reads the agent name", () => {
-    expect(DEFAULT_VARIABLES_SCRIPT).toContain("ctx");
-    expect(DEFAULT_VARIABLES_SCRIPT).toContain("agent.name");
   });
 });

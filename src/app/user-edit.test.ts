@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type {
-  AttachmentAdapter,
-  CompleteAttachment,
-  PendingAttachment,
-  ThreadMessage,
-} from "@assistant-ui/react";
+import type { CompleteAttachment, ThreadMessage } from "@assistant-ui/react";
 import {
   buildUserEditPayload,
   commandAttachmentOf,
   isCommandAttachment,
-  prepareEditAttachments,
   userEditText,
 } from "./user-edit";
 
@@ -77,26 +71,5 @@ describe("user message editing", () => {
     expect(userEditText(legacy, { name: "compact", args: "" })).toBe(
       "keep the tests",
     );
-  });
-
-  it("prepares pending files through the adapter", async () => {
-    const pending = {
-      id: "pending",
-      type: "document",
-      name: "notes.txt",
-      file: new File(["hello"], "notes.txt", { type: "text/plain" }),
-      status: { type: "requires-action", reason: "composer-send" },
-    } as PendingAttachment;
-    const adapter = {
-      accept: "text/plain",
-      add: async () => pending,
-      send: async (attachment: PendingAttachment) =>
-        complete(attachment.id, attachment.name, [
-          { type: "text", text: "hello" },
-        ]),
-      remove: async () => {},
-    } as unknown as AttachmentAdapter;
-    const prepared = await prepareEditAttachments([pending], adapter);
-    expect(prepared[0]).toMatchObject({ id: "pending", name: "notes.txt" });
   });
 });

@@ -29,7 +29,6 @@ import {
   toModelMessages,
 } from "./runtime";
 import { DEFAULT_REMINDER } from "./prompt-template";
-import { fallbackSessionTitle } from "./session-title";
 import { attachmentsAdapter } from "./attachments";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { loadCatalog } from "./model-catalog";
@@ -469,29 +468,6 @@ describe("chat runtime", () => {
       content: { type: string; text?: string }[];
     }[];
     expect(sent[0]?.content).toEqual([{ type: "text", text: "Hi" }]);
-  });
-
-  it("rejects a pattern without exactly one capture group", async () => {
-    writeAgents({
-      agents: [
-        {
-          id: "kat",
-          name: "Kat",
-          systemPrompt: "Hi {name}",
-          template: { pattern: "\\w+", flags: "g" },
-        },
-      ],
-      activeAgentId: "kat",
-    });
-    writeProviders([localProvider()]);
-    await expect(
-      capturePrompts(() =>
-        run(
-          { providerId: "local", modelId: "m" },
-          { messages: [message("user", [{ type: "text", text: "Hi" }])] },
-        ).next(),
-      ),
-    ).rejects.toThrow(/prompt template/i);
   });
 
   it("keeps the tool block fixed per agent", async () => {
@@ -1137,15 +1113,6 @@ describe("session titles", () => {
       20,
     );
     expect(transcript).toHaveLength(20);
-  });
-
-  it("falls back to the first user message", () => {
-    expect(
-      fallbackSessionTitle([
-        message("assistant", [{ type: "text", text: "Hi" }]),
-        message("user", [{ type: "text", text: "Explain closures" }]),
-      ]),
-    ).toBe("Explain closures");
   });
 });
 

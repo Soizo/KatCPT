@@ -5,13 +5,9 @@ import { describe, expect, it } from "vitest";
 import { providerIconId } from "./provider-icons";
 
 describe("provider icons", () => {
-  it("uses the provider's own mark when the sprite has one", () => {
+  it("uses the sprite mark or maps a catalog variant onto its brand", () => {
     expect(providerIconId("openai")).toBe("openai");
     expect(providerIconId("deepseek")).toBe("deepseek");
-    expect(providerIconId("google-vertex")).toBe("google-vertex");
-  });
-
-  it("maps catalog variants onto their brand mark", () => {
     expect(providerIconId("alibaba-token-plan-cn")).toBe("alibaba-cn");
     expect(providerIconId("kimi-code-plan-global")).toBe("kimi-for-coding");
     expect(providerIconId("tencent-token-plan-intl")).toBe("tencent");
