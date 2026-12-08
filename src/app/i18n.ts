@@ -285,6 +285,7 @@ const en = {
   "runtime.noModel": "No model selected for {{provider}}.",
   "runtime.stepLimit":
     "Reached the {{count}}-step limit. Send a message to keep going.",
+  "runtime.sessionBusy": "This session is already running in another window.",
   "session.new": "New Session",
   "error.title": "Something went wrong",
   "error.render": "The interface hit an unexpected error.",

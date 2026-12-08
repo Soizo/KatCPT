@@ -156,26 +156,40 @@ with no runtime branch.
 
 ## Windows
 
-`main` is the chat. Preferences is a separate document (`preferences.html`) with
-its own entry, so the settings webview never parses the chat runtime, transcript
-elements or highlighter bundles. Its webview is warmed in the background once
-the chat window is idle and focused if it is already open, so settings never
-replaces the conversation. Its detail header carries the page path next to the
-sidebar toggle, while the sidebar header stays the app title. Both labels share
-one capability in `src-tauri/capabilities/default.json`; a new runtime window
-label has to be added there. Window creation lives in `src/app/windows.ts`; the
-cross-window store broadcasts live in `src/app/window-sync.ts`.
+`main` is the launch chat window. Every extra conversation is another webview
+of the same document with a unique `chat-<uuid>` label; a capability glob
+covers both labels in `src-tauri/capabilities/default.json`. Each chat window
+owns its runtime and current session. A created window carries its start in the
+URL: `?new=1` for a fresh session, `?session=<id>` to duplicate an existing
+one. Only `main` writes `activeSessionId`, so the next launch restores the
+launch window's conversation and extra windows stay ephemeral.
 
-The settings webview is warmed at idle once the chat window loads, then kept
-loaded: closing it hides it, so reopening only shows an already-rendered
-window. Both windows start hidden so their blank first web frame never shows,
-and the native background follows the light/dark slot. `main` is revealed from
-Rust's setup only if the frontend has not revealed it after three seconds;
-`preferences` has the same fallback in `windows.ts`. Keep the reveal after
-React commits, update the native background when the theme changes, and drop
-the hidden settings window when the chat window closes so the app can exit.
-Preferences skips the session index (`initUserData({ sessions: false })`)
-because it never lists sessions; removing an agent asks for it on demand.
+Preferences remains a separate document (`preferences.html`) with its own
+entry, so the settings webview never parses the chat runtime, transcript
+elements or highlighter bundles. Its webview is warmed in the background once
+the launch chat window is idle and kept loaded: closing it hides it, while the
+last chat window closing destroys it so the app can exit. A second launch
+focuses any chat window, not only `main`. Window creation lives in
+`src/app/windows.ts`; the cross-window broadcasts live in
+`src/app/window-sync.ts`.
+
+Duplicating a window opens the same session as a second view. A Rust
+per-session run lock lets only one window send at a time; the second send shows
+a visible error. Message flushes broadcast the session id and the idle copy
+reloads the main thread, so the two views stay together. Session sidecars
+broadcast structural changes (new session, rename, archive, model) and other
+windows rescan the session index. The thread-list adapter only deletes
+sessions it has already seen, so a stale window cannot wipe a conversation
+another window just created.
+
+Chat windows start hidden so their blank first web frame never shows, and the
+native background follows the light/dark slot. `main` is revealed from Rust's
+setup only if the frontend has not revealed it after three seconds; created
+chat and `preferences` windows have the same fallback in `windows.ts`. Keep the
+reveal after React commits and update the native background when the theme
+changes. Preferences skips the session index (`initUserData({ sessions:
+false })`) because it never lists sessions; removing an agent asks for it on
+demand.
 
 Shortcuts are preferences, not a native menu: the profile's YAML stores each
 binding as a canonical `meta+shift+k` string, and both entries match it in the

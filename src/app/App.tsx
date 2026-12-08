@@ -30,8 +30,10 @@ import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import { openPreferencesWindow } from "./windows";
+import { isMainWindow, openPreferencesWindow } from "./windows";
+import { onOtherWindowSessionMessagesChange } from "./window-sync";
 import { useWindowEffects } from "./window-effects";
+import { readWindowParams } from "./window-params";
 import {
   readActiveSessionId,
   readAgents,
@@ -66,6 +68,30 @@ const SessionOrderSync = ({ agentId }: { agentId: string }) => {
     void aui.threads.reload().catch(() => {});
   }, [agentId, aui, order]);
 
+  return null;
+};
+
+/** A duplicated window follows the same session: when the running window
+ * lands a message, reload the idle copy instead of showing a stale transcript. */
+const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
+  const aui = useAui();
+  const running = useAuiState((state) => state.thread.isRunning);
+  useEffect(() => {
+    if (!sessionId) return;
+    let disposed = false;
+    let unlisten = () => {};
+    void onOtherWindowSessionMessagesChange((id) => {
+      if (disposed || id !== sessionId || running) return;
+      void aui.threads.reloadMainThread().catch(() => {});
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten();
+    };
+  }, [aui, running, sessionId]);
   return null;
 };
 
@@ -163,12 +189,23 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     () => readAgents().activeAgentId,
   );
   const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
+  const params = useMemo(() => readWindowParams(), []);
+  // A created window carries its session in the URL; the launch window has
+  // none and reopens the profile's last active session.
+  const initialSessionId = (id: string) => {
+    if (params.sessionId)
+      return readSessions(id).some((session) => session.id === params.sessionId)
+        ? params.sessionId
+        : undefined;
+    if (params.fresh) return undefined;
+    return readActiveSessionId(id);
+  };
   const [active, setActive] = useState(() => ({
     agentId,
-    sessionId: readActiveSessionId(agentId),
+    sessionId: initialSessionId(agentId),
   }));
   if (active.agentId !== agentId)
-    setActive({ agentId, sessionId: readActiveSessionId(agentId) });
+    setActive({ agentId, sessionId: initialSessionId(agentId) });
   // A hand-edited file may drop the stored session; fall back to a new one.
   const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
     ? active.sessionId
@@ -179,13 +216,16 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     threadId: sessionId,
     onThreadIdChange: (id) => {
       setActive({ agentId, sessionId: id });
-      writeActiveSessionId(agentId, id);
+      // Only the launch window restores a session on the next start; extra
+      // windows are views and must not fight over the stored id.
+      if (isMainWindow()) writeActiveSessionId(agentId, id);
     },
   });
 
   return (
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
       <SessionOrderSync agentId={agentId} />
+      <SessionMessagesSync sessionId={sessionId} />
       <ChatShell prefs={prefs} onPreferences={openPreferencesWindow} />
     </AssistantRuntimeProvider>
   );

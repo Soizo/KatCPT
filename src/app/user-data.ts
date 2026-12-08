@@ -13,7 +13,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
-import { notifyUserDataChanged } from "./window-sync";
+import {
+  notifySessionMessagesChanged,
+  notifySessionMetaChanged,
+  notifyUserDataChanged,
+} from "./window-sync";
 import {
   DEFAULT_AGENT_CONNECTORS,
   DEFAULT_AGENT_TOOLS,
@@ -837,6 +841,18 @@ export const ensureSessionIndex = async (): Promise<void> => {
   if (!sessionsLoaded) await loadSessionIndex();
 };
 
+/** Another window changed a session sidecar. Rescan once for a burst of
+ * events; the session list and the open thread both listen to the emit. */
+let refreshingSessions: Promise<void> | null = null;
+export const refreshSessionIndex = (): Promise<void> => {
+  refreshingSessions ??= loadSessionIndex()
+    .then(() => emit())
+    .finally(() => {
+      refreshingSessions = null;
+    });
+  return refreshingSessions;
+};
+
 /** Load the YAML file once at startup; seed (or migrate) on first run. The
  * preferences window skips the session index: it never lists sessions, and
  * the chat window has already migrated them. It loads on demand instead. */
@@ -1200,6 +1216,7 @@ const agentFor = (id: string): string =>
   sessions.get(id)?.agentId ?? activeProfile(readUserData()).activeAgentId;
 
 export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
+  const previous = sessions.get(meta.id);
   sessions.set(meta.id, meta);
   try {
     await invoke("save_session_file", {
@@ -1213,6 +1230,19 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
     console.error("save session.json failed", e);
     setSaveFailed(true);
   }
+  // updatedAt alone changes on every flush; only structure is worth waking
+  // the other windows for.
+  const structural =
+    !previous ||
+    previous.title !== meta.title ||
+    previous.status !== meta.status ||
+    previous.externalId !== meta.externalId ||
+    previous.model?.value !== meta.model?.value ||
+    previous.model?.effort !== meta.model?.effort ||
+    JSON.stringify(previous.custom ?? null) !==
+      JSON.stringify(meta.custom ?? null) ||
+    (previous.formats ?? []).join("|") !== (meta.formats ?? []).join("|");
+  if (structural) notifySessionMetaChanged();
   emit();
 };
 
@@ -1361,6 +1391,7 @@ const flush = async (id: string): Promise<void> => {
     return;
   }
   persistedMessages.set(id, repository);
+  notifySessionMessagesChanged(id);
   const meta = sessions.get(id);
   if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
   else emit();
@@ -1466,6 +1497,7 @@ export const removeSession = async (id: string): Promise<void> => {
     console.error("remove session failed", e);
     setSaveFailed(true);
   }
+  notifySessionMetaChanged();
   emit();
 };
 

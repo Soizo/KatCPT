@@ -3,6 +3,7 @@ import {
   type ThreadMessage,
   type ToolCallMessagePart,
 } from "@assistant-ui/react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   generateText,
   streamText,
@@ -623,159 +624,176 @@ export const chatModel: ChatModelAdapter = {
       system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
     );
 
-    let stoppedAtStepLimit = false;
-    const result = streamText({
-      model: modelFor(provider, modelId, key),
-      ...(instructions ? { instructions } : {}),
-      messages:
-        provider.format === "anthropic"
-          ? withCacheBreakpoint(messages)
-          : messages,
-      abortSignal: options.abortSignal,
-      providerOptions: providerOptionsFor(
-        provider,
-        config?.reasoningEffort,
-        options.unstable_threadId,
-        capabilities,
-      ),
-      // The tool block is fixed per agent and profile, never per session:
-      // each agent tool appears only when that agent enables it, and the
-      // profile-level connector appears while it is on and the agent allows
-      // it, so the same setup always caches the same prefix. A model without
-      // tool calling, or an agent with every switch off and no connector,
-      // gets no block at all.
-      // Search speaks MCP to Exa directly, page reads go through Tauri's
-      // HTTP plugin, Python runs in a worker over the session's workspace,
-      // and GitHub runs the user's gh; the loop feeds results back until the
-      // model answers.
-      ...(capabilities.toolCall &&
-      (tools.websearch || tools.fetch || tools.python || githubEnabled)
-        ? {
-            tools: {
-              ...(tools.websearch
-                ? {
-                    web_search: tool({
-                      description:
-                        "Search the web for current information. Returns sources with title, url and content. limit sets how many new sources to return (1-40, default 8); values above 40 are capped. Repeating the same query returns the next batch, up to 100 sources per query; refine the query after that.",
-                      inputSchema: jsonSchema<{
-                        query: string;
-                        limit?: number;
-                      }>({
-                        type: "object",
-                        properties: {
-                          query: {
-                            type: "string",
-                            description: "The search query",
+    // A duplicated window may be looking at the same session. Only one run
+    // may append; the second send gets a visible error instead of forking the
+    // transcript.
+    const runKey = options.unstable_threadId
+      ? `${agent?.id ?? agentState.activeAgentId}:${options.unstable_threadId}`
+      : "";
+    let claimed = false;
+    try {
+      if (runKey) {
+        claimed = await invoke<boolean>("claim_session_run", { key: runKey });
+        if (!claimed) throw new Error(i18n.t("runtime.sessionBusy"));
+      }
+
+      let stoppedAtStepLimit = false;
+      const result = streamText({
+        model: modelFor(provider, modelId, key),
+        ...(instructions ? { instructions } : {}),
+        messages:
+          provider.format === "anthropic"
+            ? withCacheBreakpoint(messages)
+            : messages,
+        abortSignal: options.abortSignal,
+        providerOptions: providerOptionsFor(
+          provider,
+          config?.reasoningEffort,
+          options.unstable_threadId,
+          capabilities,
+        ),
+        // The tool block is fixed per agent and profile, never per session:
+        // each agent tool appears only when that agent enables it, and the
+        // profile-level connector appears while it is on and the agent allows
+        // it, so the same setup always caches the same prefix. A model without
+        // tool calling, or an agent with every switch off and no connector,
+        // gets no block at all.
+        // Search speaks MCP to Exa directly, page reads go through Tauri's
+        // HTTP plugin, Python runs in a worker over the session's workspace,
+        // and GitHub runs the user's gh; the loop feeds results back until the
+        // model answers.
+        ...(capabilities.toolCall &&
+        (tools.websearch || tools.fetch || tools.python || githubEnabled)
+          ? {
+              tools: {
+                ...(tools.websearch
+                  ? {
+                      web_search: tool({
+                        description:
+                          "Search the web for current information. Returns sources with title, url and content. limit sets how many new sources to return (1-40, default 8); values above 40 are capped. Repeating the same query returns the next batch, up to 100 sources per query; refine the query after that.",
+                        inputSchema: jsonSchema<{
+                          query: string;
+                          limit?: number;
+                        }>({
+                          type: "object",
+                          properties: {
+                            query: {
+                              type: "string",
+                              description: "The search query",
+                            },
+                            limit: {
+                              type: "integer",
+                              minimum: 1,
+                              maximum: 40,
+                              description:
+                                "New sources to return (1-40, default 8)",
+                            },
                           },
-                          limit: {
-                            type: "integer",
-                            minimum: 1,
-                            maximum: 40,
-                            description:
-                              "New sources to return (1-40, default 8)",
-                          },
-                        },
-                        required: ["query"],
+                          required: ["query"],
+                        }),
+                        execute: async ({ query, limit }) =>
+                          provider.format === "demo"
+                            ? { results: DEMO_SEARCH_RESULTS }
+                            : { results: await searchWeb(query, limit) },
                       }),
-                      execute: async ({ query, limit }) =>
-                        provider.format === "demo"
-                          ? { results: DEMO_SEARCH_RESULTS }
-                          : { results: await searchWeb(query, limit) },
-                    }),
-                  }
-                : {}),
-              ...(tools.fetch ? { webfetch: webFetchTool } : {}),
-              ...(tools.python
-                ? {
-                    python: pythonTool({
-                      agent: agent?.id ?? agentState.activeAgentId,
-                      session: options.unstable_threadId ?? "",
-                    }),
-                    git: gitTool({
-                      agent: agent?.id ?? agentState.activeAgentId,
-                      session: options.unstable_threadId ?? "",
-                    }),
-                  }
-                : {}),
-              ...(githubEnabled
-                ? { github: githubTool(githubConnectRef()) }
-                : {}),
-            },
-            stopWhen: ({ steps }) => {
-              if (steps.length < MAX_TOOL_STEPS) return false;
-              stoppedAtStepLimit = true;
-              return true;
-            },
-          }
-        : {}),
-    });
-
-    // Parts keep their arrival order: a model that writes, searches and then
-    // keeps writing must render exactly that way, not with every tool card
-    // hoisted above the prose.
-    type StreamPart =
-      | { type: "text"; text: string }
-      | { type: "reasoning"; text: string }
-      | ToolCallMessagePart;
-    const parts: StreamPart[] = [];
-    const toolIndex = new Map<string, number>();
-    const snapshot = () =>
-      parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
-    for await (const part of result.fullStream) {
-      if (options.abortSignal.aborted) return;
-      if (part.type === "text-delta") {
-        const last = parts[parts.length - 1];
-        if (last?.type === "text")
-          parts[parts.length - 1] = {
-            type: "text",
-            text: last.text + part.text,
-          };
-        else parts.push({ type: "text", text: part.text });
-      } else if (part.type === "reasoning-delta") {
-        const last = parts[parts.length - 1];
-        if (last?.type === "reasoning")
-          parts[parts.length - 1] = {
-            type: "reasoning",
-            text: last.text + part.text,
-          };
-        else parts.push({ type: "reasoning", text: part.text });
-      } else if (part.type === "error")
-        throw new Error(`${provider.name}: ${String(part.error)}`);
-      else if (part.type === "tool-call") {
-        const known = toolIndex.get(part.toolCallId);
-        const call: ToolCallMessagePart = {
-          type: "tool-call",
-          toolCallId: part.toolCallId,
-          toolName: part.toolName,
-          // Complete-args meta keeps the query pill readable while running.
-          args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
-          argsText: JSON.stringify(part.input),
-        };
-        if (known === undefined) {
-          toolIndex.set(part.toolCallId, parts.push(call) - 1);
-        } else parts[known] = call;
-      } else if (part.type === "tool-result" || part.type === "tool-error") {
-        const at = toolIndex.get(part.toolCallId);
-        const call = at === undefined ? undefined : parts[at];
-        if (at !== undefined && call?.type === "tool-call")
-          parts[at] = {
-            ...call,
-            result:
-              part.type === "tool-result"
-                ? part.output
-                : { error: String(part.error) },
-            isError: part.type === "tool-error",
-          };
-      } else continue;
-      yield { content: snapshot() };
-    }
-
-    if (stoppedAtStepLimit && !options.abortSignal.aborted) {
-      parts.push({
-        type: "text",
-        text: i18n.t("runtime.stepLimit", { count: MAX_TOOL_STEPS }),
+                    }
+                  : {}),
+                ...(tools.fetch ? { webfetch: webFetchTool } : {}),
+                ...(tools.python
+                  ? {
+                      python: pythonTool({
+                        agent: agent?.id ?? agentState.activeAgentId,
+                        session: options.unstable_threadId ?? "",
+                      }),
+                      git: gitTool({
+                        agent: agent?.id ?? agentState.activeAgentId,
+                        session: options.unstable_threadId ?? "",
+                      }),
+                    }
+                  : {}),
+                ...(githubEnabled
+                  ? { github: githubTool(githubConnectRef()) }
+                  : {}),
+              },
+              stopWhen: ({ steps }) => {
+                if (steps.length < MAX_TOOL_STEPS) return false;
+                stoppedAtStepLimit = true;
+                return true;
+              },
+            }
+          : {}),
       });
-      yield { content: snapshot() };
+
+      // Parts keep their arrival order: a model that writes, searches and then
+      // keeps writing must render exactly that way, not with every tool card
+      // hoisted above the prose.
+      type StreamPart =
+        | { type: "text"; text: string }
+        | { type: "reasoning"; text: string }
+        | ToolCallMessagePart;
+      const parts: StreamPart[] = [];
+      const toolIndex = new Map<string, number>();
+      const snapshot = () =>
+        parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
+      for await (const part of result.fullStream) {
+        if (options.abortSignal.aborted) return;
+        if (part.type === "text-delta") {
+          const last = parts[parts.length - 1];
+          if (last?.type === "text")
+            parts[parts.length - 1] = {
+              type: "text",
+              text: last.text + part.text,
+            };
+          else parts.push({ type: "text", text: part.text });
+        } else if (part.type === "reasoning-delta") {
+          const last = parts[parts.length - 1];
+          if (last?.type === "reasoning")
+            parts[parts.length - 1] = {
+              type: "reasoning",
+              text: last.text + part.text,
+            };
+          else parts.push({ type: "reasoning", text: part.text });
+        } else if (part.type === "error")
+          throw new Error(`${provider.name}: ${String(part.error)}`);
+        else if (part.type === "tool-call") {
+          const known = toolIndex.get(part.toolCallId);
+          const call: ToolCallMessagePart = {
+            type: "tool-call",
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            // Complete-args meta keeps the query pill readable while running.
+            args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
+            argsText: JSON.stringify(part.input),
+          };
+          if (known === undefined) {
+            toolIndex.set(part.toolCallId, parts.push(call) - 1);
+          } else parts[known] = call;
+        } else if (part.type === "tool-result" || part.type === "tool-error") {
+          const at = toolIndex.get(part.toolCallId);
+          const call = at === undefined ? undefined : parts[at];
+          if (at !== undefined && call?.type === "tool-call")
+            parts[at] = {
+              ...call,
+              result:
+                part.type === "tool-result"
+                  ? part.output
+                  : { error: String(part.error) },
+              isError: part.type === "tool-error",
+            };
+        } else continue;
+        yield { content: snapshot() };
+      }
+
+      if (stoppedAtStepLimit && !options.abortSignal.aborted) {
+        parts.push({
+          type: "text",
+          text: i18n.t("runtime.stepLimit", { count: MAX_TOOL_STEPS }),
+        });
+        yield { content: snapshot() };
+      }
+    } finally {
+      if (claimed)
+        await invoke("release_session_run", { key: runKey }).catch(() => {});
     }
   },
 };

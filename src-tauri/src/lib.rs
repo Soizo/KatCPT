@@ -6,9 +6,11 @@
 //! OS integration the webview cannot do: keychain items, the GitHub CLI
 //! connector, and the session workspace with its git sandbox.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
@@ -1017,6 +1019,34 @@ fn remove_pending_deletions(app: tauri::AppHandle) -> Result<(), String> {
   }
 }
 
+/// One run per session at a time. Two chat windows on the same session would
+/// otherwise append two transcripts at the same head and fork the history.
+/// The timestamp lets a crashed webview's claim expire instead of locking the
+/// session until the app exits.
+struct SessionRuns(Mutex<HashMap<String, std::time::Instant>>);
+const SESSION_RUN_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+#[tauri::command]
+fn claim_session_run(state: tauri::State<SessionRuns>, key: String) -> bool {
+  let Ok(mut runs) = state.0.lock() else {
+    return false;
+  };
+  if let Some(started) = runs.get(&key) {
+    if started.elapsed() < SESSION_RUN_TTL {
+      return false;
+    }
+  }
+  runs.insert(key, std::time::Instant::now());
+  true
+}
+
+#[tauri::command]
+fn release_session_run(state: tauri::State<SessionRuns>, key: String) {
+  if let Ok(mut runs) = state.0.lock() {
+    runs.remove(&key);
+  }
+}
+
 /// The models.dev catalog cache: app state beside the sessions directory,
 /// fetched by the web layer, never part of the user document.
 #[tauri::command]
@@ -1662,7 +1692,12 @@ pub fn run() {
   let builder = builder.plugin(tauri_plugin_single_instance::init(
     |app, _args, _cwd| {
       let window = app
-        .get_webview_window("main")
+        .webview_windows()
+        .into_values()
+        .find(|window| {
+          let label = window.label();
+          label == "main" || label.starts_with("chat-")
+        })
         .or_else(|| app.get_webview_window("preferences"));
       if let Some(window) = window {
         let _ = window.unminimize();
@@ -1735,6 +1770,8 @@ pub fn run() {
       remove_pending_deletions,
       load_model_catalog,
       save_model_catalog,
+      claim_session_run,
+      release_session_run,
       set_secret,
       has_secret,
       get_secret,
@@ -1743,6 +1780,7 @@ pub fn run() {
       github_cli_check,
       github_cli
     ])
+    .manage(SessionRuns(Mutex::new(HashMap::new())))
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|_, _| {});

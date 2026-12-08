@@ -82,13 +82,21 @@ const parseFormattedKey = (key: string): [string, string] | null => {
 
 const createSessionStorage = (agentId: string): AsyncStorageLike => {
   const own = () => readSessions(agentId);
+  // Sessions this adapter has seen. A list write only deletes ids that were
+  // in this set and are now gone, so a stale window cannot wipe a session
+  // another window just created.
+  let known: Set<string> | null = null;
   return {
     async getItem(key) {
       // Crash-recovery bookkeeping for interrupted deletes: persisted so it
       // survives restarts, but never user document state.
       if (key === PENDING_KEY)
         return invoke<string | null>("load_pending_deletions");
-      if (key === THREADS_KEY) return JSON.stringify(own().map(toMetadata));
+      if (key === THREADS_KEY) {
+        const list = own();
+        known = new Set(list.map((session) => session.id));
+        return JSON.stringify(list.map(toMetadata));
+      }
       if (key.startsWith(MESSAGES_PREFIX)) {
         const repo = await readSessionMessages(
           key.slice(MESSAGES_PREFIX.length),
@@ -114,7 +122,8 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
         const list = JSON.parse(value) as ThreadMetadata[];
         const keep = new Set(list.map((meta) => meta.remoteId));
         for (const old of own())
-          if (!keep.has(old.id)) await removeSession(old.id);
+          if (!keep.has(old.id) && known?.has(old.id))
+            await removeSession(old.id);
         for (const meta of list) {
           const old = readSessionMeta(meta.remoteId);
           const next: SessionMeta = {
@@ -136,6 +145,7 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
           if (old && metaKey(old) === metaKey(next)) continue;
           await writeSessionMeta(next);
         }
+        known = keep;
         return;
       }
       if (key.startsWith(MESSAGES_PREFIX)) {
@@ -160,7 +170,10 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
         return;
       }
       if (key === THREADS_KEY) {
-        for (const session of own()) await removeSession(session.id);
+        // The stock adapter never removes the list wholesale. With several
+        // windows open, treating this as "delete every session" would wipe
+        // work from another window, so only forget what this adapter saw.
+        known = null;
         return;
       }
       if (key.startsWith(MESSAGES_PREFIX)) {

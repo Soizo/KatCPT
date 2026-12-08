@@ -3,11 +3,28 @@
 
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import {
+  getAllWebviewWindows,
   getCurrentWebviewWindow,
   WebviewWindow,
 } from "@tauri-apps/api/webviewWindow";
 
 export const PREFERENCES_WINDOW_LABEL = "preferences";
+export const CHAT_WINDOW_PREFIX = "chat-";
+
+/** `main` is the launch window; every extra chat gets a unique `chat-` label
+ * so the capability glob and the close handling can recognize both. */
+export const isChatWindowLabel = (label: string) =>
+  label === "main" || label.startsWith(CHAT_WINDOW_PREFIX);
+
+/** A plain browser preview has no Tauri window metadata; treat it as main so
+ * the development preview still remembers the active session. */
+export const isMainWindow = () => {
+  try {
+    return getCurrentWebviewWindow().label === "main";
+  } catch {
+    return true;
+  }
+};
 
 /** The settings UI lives in its own HTML entry, so its webview never parses
  * the chat runtime, transcript elements or highlighter bundles. */
@@ -50,6 +67,56 @@ export const revealWindow = () => {
   } catch {
     // A plain browser preview has no Tauri window metadata.
   }
+};
+
+const chatLabel = () => {
+  const id =
+    typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `${CHAT_WINDOW_PREFIX}${id}`;
+};
+
+/** Open another chat window. `sessionId` duplicates an existing conversation;
+ * otherwise the window starts on a fresh session. Every chat window is the
+ * same document, so it owns its own runtime and session selection. */
+export const openChatWindow = (
+  options: { sessionId?: string; fresh?: boolean } = {},
+) => {
+  const params = new URLSearchParams();
+  if (options.sessionId) params.set("session", options.sessionId);
+  else params.set("new", "1");
+  const label = chatLabel();
+  const created = new WebviewWindow(label, {
+    url: `/index.html?${params.toString()}`,
+    title: "KatCPT",
+    width: 1100,
+    height: 750,
+    minWidth: 720,
+    minHeight: 520,
+    center: true,
+    resizable: true,
+    focus: true,
+    visible: false,
+    backgroundColor: windowBackground(),
+    titleBarStyle: "overlay",
+    hiddenTitle: true,
+    trafficLightPosition: new LogicalPosition(16, 28),
+    dragDropEnabled: false,
+  });
+  void created.once("tauri://error", (event) => {
+    console.error("chat window failed", event);
+  });
+  // A script error in a created window must not leave it invisible.
+  window.setTimeout(async () => {
+    try {
+      const target = await WebviewWindow.getByLabel(label);
+      if (target && !(await target.isVisible())) await target.show();
+    } catch {
+      // The window was closed before the fallback ran.
+    }
+  }, 3000);
+  return created;
 };
 
 let creating: Promise<{ window: WebviewWindow; warm: boolean } | null> | null =
@@ -112,7 +179,9 @@ const createPreferences = (warm: boolean) => {
 /** Load the settings webview once the chat window is idle. The window stays
  * hidden; the first open then only has to show it. */
 export const prewarmPreferencesWindow = () => {
-  if (warmed || mainClosing) return;
+  // Only the launch window warms settings; extra chat windows would race the
+  // same label and add nothing when settings is already loaded.
+  if (!isMainWindow() || warmed || mainClosing) return;
   void createPreferences(true).catch((error) =>
     console.error("preferences warmup failed", error),
   );
@@ -121,6 +190,7 @@ export const prewarmPreferencesWindow = () => {
 /** Warming is invisible work, so wait until the chat window is idle; a
  * platform without idle callbacks still warms shortly after launch. */
 export const schedulePreferencesWarmup = () => {
+  if (!isMainWindow()) return;
   const idle = (
     window as Window & {
       requestIdleCallback?: (
@@ -133,16 +203,25 @@ export const schedulePreferencesWarmup = () => {
   else setTimeout(prewarmPreferencesWindow, 1200);
 };
 
+const noOtherChatWindow = async (currentLabel: string) => {
+  const windows = await getAllWebviewWindows().catch(
+    () => [] as WebviewWindow[],
+  );
+  return !windows.some(
+    (window) =>
+      isChatWindowLabel(window.label) && window.label !== currentLabel,
+  );
+};
+
 /** Closing settings keeps the warmed window loaded for the next instant
- * open. Once the chat window is gone, close for real so the app can exit. */
+ * open. Once every chat window is gone, close for real so the app can exit. */
 export const keepPreferencesLoaded = () => {
   try {
     const current = getCurrentWebviewWindow();
     void current
       .onCloseRequested(async (event) => {
         event.preventDefault();
-        const main = await WebviewWindow.getByLabel("main");
-        if (!main) {
+        if (await noOtherChatWindow(current.label)) {
           await current.destroy();
           return;
         }
@@ -154,13 +233,14 @@ export const keepPreferencesLoaded = () => {
   }
 };
 
-/** Closing the chat with settings merely hidden would leave the app running
- * with no visible window, so drop the hidden warm window first. */
+/** Closing the last chat with settings merely hidden would leave the app
+ * running with no visible window, so drop the hidden warm window first. */
 export const dropHiddenPreferences = () => {
   try {
     const current = getCurrentWebviewWindow();
     void current
       .onCloseRequested(async () => {
+        if (!(await noOtherChatWindow(current.label))) return;
         mainClosing = true;
         try {
           const preferences = await WebviewWindow.getByLabel(

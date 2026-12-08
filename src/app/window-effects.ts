@@ -11,9 +11,14 @@ import { comboFromEvent } from "./shortcuts";
 import { openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
+  onOtherWindowSessionMetaChange,
   onOtherWindowUserDataChange,
 } from "./window-sync";
-import { syncUserDataFromDisk, type Prefs } from "./user-data";
+import {
+  refreshSessionIndex,
+  syncUserDataFromDisk,
+  type Prefs,
+} from "./user-data";
 
 /** Push the stored preferences onto the document. Called before the first
  * render so the first paint already has the right theme and font. */
@@ -75,6 +80,7 @@ export const useWindowEffects = (prefs: Prefs) => {
         else unlisteners.push(unlisten);
       });
     track(onOtherWindowUserDataChange(() => void syncUserDataFromDisk()));
+    track(onOtherWindowSessionMetaChange(() => void refreshSessionIndex()));
     track(onOtherWindowCatalogChange(() => void loadCatalog().catch(() => {})));
     void syncUserDataFromDisk();
     return () => {

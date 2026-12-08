@@ -51,6 +51,7 @@ beforeEach(async () => {
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
+    if (cmd === "claim_session_run") return true;
     return null;
   });
   await initUserData();
@@ -131,6 +132,7 @@ const loadSyntheticCatalog = async (
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
+    if (cmd === "claim_session_run") return true;
     if (cmd === "load_model_catalog")
       return JSON.stringify({
         fetchedAt: 1,
@@ -367,7 +369,8 @@ describe("chat runtime", () => {
       { inputSchema?: { jsonSchema?: unknown } }
     >;
     const schema =
-      tools.web_search?.inputSchema?.jsonSchema ?? tools.web_search?.inputSchema;
+      tools.web_search?.inputSchema?.jsonSchema ??
+      tools.web_search?.inputSchema;
     expect(schema).toMatchObject({
       properties: {
         query: { type: "string" },
