@@ -1,7 +1,7 @@
-/** Preferences → This Agent and All Agents. This Agent edits the
- * most recently focused chat window's agent, picked from a selector at the
- * top; All Agents is the separate catalog page. Form rows use Field; the
- * catalog is an ItemGroup list. */
+/** Preferences → Agent Edit and Agents. Agent Edit edits the most recently
+ * focused chat window's agent, picked from a selector at the top; Agents is
+ * the separate catalog page. Form rows use Field; the catalog is an ItemGroup
+ * list. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,7 +23,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronDown, GripVertical, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -102,7 +102,7 @@ const formatBytes = (n: number): string => {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
 };
 
-export function ThisAgentSection({ activeAgentId }: { activeAgentId: string }) {
+export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
   const { t } = useTranslation();
   // Select stable slices: readAgents builds a fresh object each call, which
   // useSyncExternalStore would loop on.
@@ -172,7 +172,7 @@ export function ThisAgentSection({ activeAgentId }: { activeAgentId: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-5" data-slot="aui_this-agent-section">
+    <div className="flex flex-col gap-5" data-slot="aui_agent-edit-section">
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
@@ -379,12 +379,10 @@ export function ThisAgentSection({ activeAgentId }: { activeAgentId: string }) {
 /** One management row: the stock sortable pattern, handle on the grip. */
 function SortableAgentRow({
   agent,
-  current,
   lastOne,
   onRemove,
 }: {
   agent: Agent;
-  current: boolean;
   lastOne: boolean;
   onRemove: (agent: Agent) => void;
 }) {
@@ -403,11 +401,7 @@ function SortableAgentRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       variant="outline"
       size="sm"
-      data-active={current || undefined}
-      className={cn(
-        "data-active:bg-sidebar-accent/60",
-        isDragging && "opacity-50",
-      )}
+      className={cn(isDragging && "opacity-50")}
       data-slot="aui_agent-item"
     >
       <ItemMedia>
@@ -428,11 +422,6 @@ function SortableAgentRow({
           <span className="truncate">
             <EmojiText text={agent.name} />
           </span>
-          {current && (
-            <span role="img" aria-label={t("agent.current")}>
-              <Check className="text-muted-foreground size-3.5 shrink-0" />
-            </span>
-          )}
         </ItemTitle>
       </ItemContent>
       <ItemActions>
@@ -452,7 +441,7 @@ function SortableAgentRow({
   );
 }
 
-export function AllAgentsSection({ activeAgentId }: { activeAgentId: string }) {
+export function AgentsSection() {
   const { t } = useTranslation();
   const agents = useSyncExternalStore(
     subscribeUserData,
@@ -520,7 +509,7 @@ export function AllAgentsSection({ activeAgentId }: { activeAgentId: string }) {
   };
 
   return (
-    <div className="flex flex-col gap-5" data-slot="aui_all-agents-section">
+    <div className="flex flex-col gap-5" data-slot="aui_agents-section">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-medium">
           {t("preferences.section.agents")}
@@ -584,7 +573,6 @@ export function AllAgentsSection({ activeAgentId }: { activeAgentId: string }) {
               <SortableAgentRow
                 key={agent.id}
                 agent={agent}
-                current={agent.id === activeAgentId}
                 lastOne={agents.length <= 1}
                 onRemove={(a) => void askRemove(a)}
               />

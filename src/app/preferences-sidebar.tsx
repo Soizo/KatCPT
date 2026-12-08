@@ -25,17 +25,18 @@ export type SectionId =
   | "general"
   | "fonts"
   | "shortcuts"
-  | "this-agent"
-  | "all-agents"
+  | "agent-edit"
+  | "agents"
   | "models"
+  | "model-edit"
   | "connect"
   | "services"
   | "data"
   | "about";
 
 /** Left nav: high-level groups, official sidebar group labels as dividers.
- * Small preferences live as sections inside a page; This Agent and All
- * Agents stay separate pages because each is a different job. */
+ * Small preferences live as sections inside a page; Agent Edit, Agents and
+ * Model Edit stay separate pages because each is a different job. */
 export const NAV: {
   groupKey: string;
   items: { id: SectionId; labelKey: string }[];
@@ -52,11 +53,12 @@ export const NAV: {
   {
     groupKey: "preferences.group.assistant",
     items: [
-      { id: "this-agent", labelKey: "preferences.item.thisAgent" },
-      { id: "all-agents", labelKey: "preferences.item.allAgents" },
+      { id: "agents", labelKey: "preferences.item.agents" },
       { id: "models", labelKey: "preferences.item.models" },
-      { id: "connect", labelKey: "preferences.item.connect" },
       { id: "services", labelKey: "preferences.item.services" },
+      { id: "agent-edit", labelKey: "preferences.item.agentEdit" },
+      { id: "model-edit", labelKey: "preferences.item.modelEdit" },
+      { id: "connect", labelKey: "preferences.item.connect" },
     ],
   },
   {

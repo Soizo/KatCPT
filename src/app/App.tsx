@@ -293,7 +293,7 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     if (fallback && fallback !== agentId) switchAgent(fallback);
   }, [agents, agentId, switchAgent]);
 
-  // Report this window's agent and make focus the signal for This Agent.
+  // Report this window's agent and make focus the signal for Agent Edit.
   useEffect(() => {
     setCurrentChatAgent(agentId);
     let disposed = false;

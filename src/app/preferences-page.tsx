@@ -38,10 +38,10 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEV_BUILD } from "./defaults";
 import { LOCALES } from "./i18n";
-import { AllAgentsSection, ThisAgentSection } from "./agent-section";
+import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
-import { ModelsSection } from "./models-section";
+import { ModelEditSection, ModelsSection } from "./models-section";
 import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
@@ -72,18 +72,11 @@ export function PreferencesPage({
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("general");
-  const [subpath, setSubpath] = useState<{
-    label: string;
-    onBack: () => void;
-  } | null>(null);
+  const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
-  const pathItems = [
-    {
-      label: t(sectionKey(section)),
-      onSelect: subpath?.onBack,
-    },
-    ...(subpath ? [{ label: subpath.label }] : []),
+  const pathItems: { label: string; onSelect?: () => void }[] = [
+    { label: t(sectionKey(section)) },
   ];
   const pagePath = pathItems.map((item) => item.label).join(" > ");
   // Live store flags: a broken file or a failed write shows up immediately.
@@ -260,13 +253,24 @@ export function PreferencesPage({
           {section === "shortcuts" && (
             <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
-          {section === "this-agent" && (
-            <ThisAgentSection activeAgentId={thisAgentId} />
+          {section === "agent-edit" && (
+            <AgentEditSection activeAgentId={thisAgentId} />
           )}
-          {section === "all-agents" && (
-            <AllAgentsSection activeAgentId={thisAgentId} />
+          {section === "agents" && <AgentsSection />}
+          {section === "model-edit" && (
+            <ModelEditSection
+              selectedId={modelEditId}
+              onSelect={setModelEditId}
+            />
           )}
-          {section === "models" && <ModelsSection onPathChange={setSubpath} />}
+          {section === "models" && (
+            <ModelsSection
+              onEdit={(providerId) => {
+                setModelEditId(providerId);
+                setSection("model-edit");
+              }}
+            />
+          )}
           {section === "connect" && <ConnectSection />}
           {section === "services" && <ServiceAgentsSection />}
           {section === "data" && (

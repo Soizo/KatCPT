@@ -1,6 +1,6 @@
 /** Preferences → Service Agents: helpers that run for the profile instead of
  * inside a chat. The Namer names sessions; its model and automatic switch
- * live here. Form rows use Field, the same shape as This Agent. */
+ * live here. Form rows use Field, the same shape as Agent Edit. */
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";

@@ -44,7 +44,7 @@ src/
     i18n.ts       i18next setup and locale resources (English only today)
     error-boundary.tsx  crash fallbacks for render and bootstrap failures
     agent-selector.tsx   sidebar agent picker
-    agent-section.tsx    Preferences → This Agent / All Agents: persona, catalog
+    agent-section.tsx    Preferences → Agent Edit / Agents: persona, catalog
     service-agents-section.tsx  Preferences → Service Agents: Namer model and switch
     session-title.ts     Namer titles: automatic and sidebar Auto Rename
     session-title.test.ts  Namer switch, fallback and on-demand rename
@@ -52,7 +52,7 @@ src/
     github.ts     model-facing gh tool (argv, read-only token)
     github-tool.tsx  GitHub tool card
     model-selector.tsx   composer picker, reads the store and the catalog
-    models-section.tsx   Preferences → Models: providers, keys, model toggles
+    models-section.tsx   Preferences → Models / Model Edit: providers, keys, models
     provider-icon.tsx    SVG wrapper for a provider sprite symbol
     provider-icons.ts    sprite ids, brand aliases and the id resolver
     provider-icons.test.ts  icon id, alias and fallback regressions
@@ -168,7 +168,7 @@ window's pair and extra windows stay ephemeral.
 A Rust `ChatAgents` registry maps each window label to its agent and remembers
 the last focused window. The sidebar picker asks whether another window already
 owns the selected agent: if so it focuses that window and leaves this one alone;
-if not, this window switches. Preferences → This Agent edits the last focused
+if not, this window switches. Preferences → Agent Edit edits the last focused
 window's agent and its current selector follows the same rule, moving that
 window when no window owns the agent. Extra windows never change the launch
 window's stored agent.
@@ -180,7 +180,7 @@ the launch chat window is idle and kept loaded: closing it hides it. Settings
 stays alive while any chat window exists; closing the last chat window destroys
 Preferences whether it is hidden or visible. When a chat window closes, the
 Rust registry moves the "last focused" slot to the most recently focused
-remaining window, so This Agent never points at a closed window. A second
+remaining window, so Agent Edit never points at a closed window. A second
 launch focuses any chat window, not only `main`. Window creation lives in
 `src/app/windows.ts`; the cross-window broadcasts live in
 `src/app/window-sync.ts`.

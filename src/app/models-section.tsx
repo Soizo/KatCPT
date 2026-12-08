@@ -1,8 +1,9 @@
-/** Preferences → Models: configured providers as Item rows, an add-provider
- * flow searching the catalog, and a per-provider editor. Form rows use
- * Field; keys are write-only and ride an InputGroup beside their actions. */
+/** Preferences → Models and Model Edit. Models lists configured providers and
+ * the add-provider flow; Model Edit owns the per-provider editor, chosen with
+ * an Edit dropdown. Form rows use Field; keys are write-only and ride an
+ * InputGroup beside their actions. */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import {
@@ -93,21 +94,15 @@ const FORMAT_NAMES: Record<ProviderFormat, string> = {
 const FORMATS = PROVIDER_FORMATS.filter((format) => format !== "demo");
 
 export function ModelsSection({
-  onPathChange,
+  onEdit,
 }: {
-  onPathChange?: (
-    subpath: {
-      label: string;
-      onBack: () => void;
-    } | null,
-  ) => void;
+  onEdit?: (providerId: string) => void;
 }) {
   const { t } = useTranslation();
   const allProviders = useSyncExternalStore(subscribeUserData, readProviders);
   // The demo is read-only and lives only in memory while dev mode is on.
   const providers = allProviders.filter((p) => p.format !== "demo");
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
@@ -115,17 +110,6 @@ export function ModelsSection({
   useEffect(() => {
     void loadCatalog().catch(() => {});
   }, []);
-
-  const closeEditor = useCallback(() => setEditingId(null), []);
-  const editing = providers.find((p) => p.id === editingId);
-  if (editing)
-    return (
-      <ProviderEditor
-        provider={editing}
-        onBack={closeEditor}
-        onPathChange={onPathChange}
-      />
-    );
 
   const update = (id: string, patch: Partial<Provider>) =>
     writeProviders(
@@ -152,7 +136,7 @@ export function ModelsSection({
       },
     ]);
     setAdding(false);
-    setEditingId(entry.id);
+    onEdit?.(entry.id);
   };
 
   const addCustom = () => {
@@ -171,7 +155,7 @@ export function ModelsSection({
       },
     ]);
     setAdding(false);
-    setEditingId(id);
+    onEdit?.(id);
   };
 
   const doRefresh = async () => {
@@ -265,7 +249,7 @@ export function ModelsSection({
                 data-slot="aui_models-provider"
               >
                 <ItemMedia variant="icon" className="text-muted-foreground">
-                  <ProviderIcon id={provider.id} />
+                  <ProviderIcon id={provider.id} className="size-8" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{provider.name}</ItemTitle>
@@ -279,14 +263,6 @@ export function ModelsSection({
                     aria-label={t("models.enabled")}
                     data-slot="aui_models-enabled"
                   />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditingId(provider.id)}
-                    data-slot="aui_models-edit"
-                  >
-                    {t("models.edit")}
-                  </Button>
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -336,21 +312,63 @@ export function ModelsSection({
   );
 }
 
-/** One provider's settings, swapped in over the list in place. */
-function ProviderEditor({
-  provider,
-  onBack,
-  onPathChange,
+/** Preferences → Model Edit: choose a provider with the Edit dropdown, then
+ * edit that provider's connection, key and model list. */
+export function ModelEditSection({
+  selectedId,
+  onSelect,
 }: {
-  provider: Provider;
-  onBack: () => void;
-  onPathChange?: (
-    subpath: {
-      label: string;
-      onBack: () => void;
-    } | null,
-  ) => void;
+  selectedId: string | null;
+  onSelect: (providerId: string) => void;
 }) {
+  const { t } = useTranslation();
+  const allProviders = useSyncExternalStore(subscribeUserData, readProviders);
+  const providers = allProviders.filter((p) => p.format !== "demo");
+  const selected =
+    providers.find((provider) => provider.id === selectedId) ?? providers[0];
+
+  useEffect(() => {
+    if (selected && selected.id !== selectedId) onSelect(selected.id);
+  }, [onSelect, selected, selectedId]);
+
+  if (!selected)
+    return <p className="text-muted-foreground text-sm">{t("models.empty")}</p>;
+
+  return (
+    <div className="flex flex-col gap-5" data-slot="aui_model-edit-section">
+      <Field orientation="horizontal">
+        <FieldLabel htmlFor="aui-model-edit-provider">
+          {t("models.edit")}
+        </FieldLabel>
+        <Select
+          value={selected.id}
+          onValueChange={(value) => {
+            if (value) onSelect(value);
+          }}
+          items={providers.map((provider) => ({
+            value: provider.id,
+            label: provider.name,
+          }))}
+        >
+          <SelectTrigger id="aui-model-edit-provider" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {providers.map((provider) => (
+              <SelectItem key={provider.id} value={provider.id}>
+                {provider.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <ProviderEditor provider={selected} />
+    </div>
+  );
+}
+
+/** One provider's settings. */
+function ProviderEditor({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const known = catalog.providers.find((c) => c.id === provider.id);
@@ -366,13 +384,6 @@ function ProviderEditor({
       .then(setHasKey)
       .catch(() => {});
   }, [provider.keyRef]);
-
-  // The shared header owns the back control and the path while this editor
-  // is mounted; the label follows a name edit without clearing in between.
-  useEffect(() => {
-    onPathChange?.({ label: provider.name || provider.id, onBack });
-  }, [onBack, onPathChange, provider.name]);
-  useEffect(() => () => onPathChange?.(null), [onPathChange]);
 
   // Read the live store so a write never lands on a stale prop.
   const update = (patch: Partial<Provider>) =>

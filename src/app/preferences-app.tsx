@@ -13,7 +13,7 @@ import {
   writePrefs,
 } from "./user-data";
 
-/** This Agent follows the most recently focused chat window; with no chat
+/** Agent Edit follows the most recently focused chat window; with no chat
  * window it falls back to the launch window's stored agent. */
 export function PreferencesApp() {
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);

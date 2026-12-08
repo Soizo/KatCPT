@@ -1,6 +1,6 @@
 /** Per-window agent ownership. A chat window registers the agent it shows;
  * the Rust command layer tracks the last focused window so Preferences →
- * This Agent has one target and a picker can focus an existing window before
+ * Agent Edit has one target and a picker can focus an existing window before
  * changing the current one. */
 
 import { invoke } from "@tauri-apps/api/core";

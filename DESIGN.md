@@ -118,7 +118,7 @@ Decisions recorded so they are not re-litigated: mode belongs to a run, not a
 session; renaming a session materializes it before its first message; the last
 active session of an agent reopens on launch, and each chat window owns its
 agent. Picking an agent another window already shows focuses that window;
-otherwise the current window switches. Preferences → This Agent follows the
+otherwise the current window switches. Preferences → Agent Edit follows the
 most recently focused chat window, and falls back to the next open window when
 that one closes. Storage mechanics live in
 [docs/architecture.md](docs/architecture.md), sequencing in

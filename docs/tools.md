@@ -115,7 +115,7 @@ reads repositories, issues and pull requests but cannot create or change them.
 The model-facing `github` tool takes gh's arguments as an array, so no shell
 parses them; `toolkit.ts` mounts the card, and the runtime offers the tool only
 while the connector is on and the active agent's Connect switch allows it. The
-Connect switch sits in This Agent beside Tools and defaults on.
+Connect switch sits in Agent Edit beside Tools and defaults on.
 
 ## Tool gating
 
