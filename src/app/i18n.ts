@@ -123,6 +123,7 @@ const en = {
   "attachment.remove": "Remove {{name}}",
   "attachment.unsupportedModel": "This model doesn't accept files.",
   "action.copy": "Copy",
+  "action.copyXml": "Copy as raw XML",
   "action.edit": "Edit",
   "action.helpful": "Helpful",
   "action.notHelpful": "Not helpful",

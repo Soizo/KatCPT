@@ -76,8 +76,8 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CodeXmlIcon,
   CopyIcon,
-  DownloadIcon,
   MicIcon,
   Minimize2Icon,
   MoreHorizontalIcon,
@@ -795,6 +795,33 @@ const ACTION_BAR_MORE_CONTENT_CLASS =
 const ACTION_BAR_MORE_ITEM_CLASS =
   "aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
 
+/** Copies the message's editable source — markdown text plus `<katcpt:*>`
+ * blocks — so it can be pasted back into an editor or another tool. */
+const CopyMessageSourceMenuItem: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+
+  const copySource = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        serializeMessageSource(aui.message.getState()),
+      );
+    } catch (copyError) {
+      console.error("[message-source] copy failed", copyError);
+    }
+  };
+
+  return (
+    <ActionBarMorePrimitive.Item
+      className={ACTION_BAR_MORE_ITEM_CLASS}
+      onSelect={() => void copySource()}
+    >
+      <CodeXmlIcon className="size-4" />
+      {t("action.copyXml")}
+    </ActionBarMorePrimitive.Item>
+  );
+};
+
 /** Deletes the message the action bar belongs to, with no extra step. */
 const DeleteMessageMenuItem: FC = () => {
   const { t } = useTranslation();
@@ -961,8 +988,7 @@ const AssistantActionBar: FC = () => {
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
-          <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className={ACTION_BAR_MORE_ITEM_CLASS} />}><DownloadIcon className="size-4" />Export as Markdown
-                              </ActionBarPrimitive.ExportMarkdown>
+          <CopyMessageSourceMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
