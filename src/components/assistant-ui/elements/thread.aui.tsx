@@ -1291,7 +1291,7 @@ const EditComposer: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
-      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="flex flex-col px-2"
     >
       <ComposerPrimitive.Root
         onSubmit={(event) => {
@@ -1307,6 +1307,7 @@ const EditComposer: FC = () => {
           ref={inputRef}
           submitMode="ctrlEnter"
           autoFocus
+          aria-label={t("thread.input")}
           onChange={() => {
             if (error) setError(null);
           }}

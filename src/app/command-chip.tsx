@@ -54,7 +54,7 @@ export const CommandChip: FC<{
       className="text-muted-foreground hover:text-foreground ms-0.5 size-5 shrink-0"
       disabled={removeDisabled}
       onClick={onRemove}
-      aria-label={removeLabel}
+      aria-label={removeLabel ? `${removeLabel}: /${name}` : undefined}
     >
       <XIcon className="size-3" />
     </TooltipIconButton>
@@ -76,7 +76,9 @@ export const CommandChip: FC<{
             render={
               <button
                 type="button"
-                aria-label={replaceLabel}
+                aria-label={
+                  replaceLabel ? `${replaceLabel}: /${name}` : undefined
+                }
                 className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-2.5 rounded-[10px] text-start outline-none focus-visible:ring-1"
               />
             }

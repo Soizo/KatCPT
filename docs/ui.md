@@ -99,6 +99,11 @@ upgrade:
 the stock return glyph. `thinking-indicator.tsx` is used as shipped; the label
 and elapsed time come from `commands.tsx`.
 
+Project menus use Base UI. Its `DropdownMenuItem` action prop is `onClick`;
+`onSelect` is the DOM text-selection event and never runs a menu action. Both
+edit composers also opt out of `content-visibility` so the focused editor always
+paints.
+
 ## Emoji
 
 `markdown-text.tsx` mounts the app's `rehypeEmoji` plugin

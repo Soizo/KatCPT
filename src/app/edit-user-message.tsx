@@ -2,7 +2,7 @@
  * and its single command. The raw source editor stays available from the More
  * menu for structural edits. */
 
-import { useLayoutEffect, useRef, useState, type FC } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ComposerPrimitive,
@@ -44,14 +44,14 @@ import {
   userEditText,
 } from "./user-edit";
 
-const CommandMenuItems: FC<{ onSelect: (name: string) => void }> = ({
-  onSelect,
+const CommandMenuItems: FC<{ onChoose: (name: string) => void }> = ({
+  onChoose,
 }) => (
   <>
     {COMMANDS.map((command) => (
       <DropdownMenuItem
         key={command.name}
-        onSelect={() => onSelect(command.name)}
+        onClick={() => onChoose(command.name)}
       >
         <CommandGlyph name={command.name} className="size-3.5" />
         <span>/{command.name}</span>
@@ -108,6 +108,8 @@ export const UserEditMessage: FC = () => {
   const commands = useComposerCommandController();
   const message = useAuiState((s) => s.message);
   const canSend = useAuiState((s) => s.composer.canSend);
+  const text = useAuiState((s) => s.composer.text);
+  const attachments = useAuiState((s) => s.composer.attachments);
   const [command, setCommand] = useState<CommandRecord | null>(() => {
     return (
       commandOf(message) ??
@@ -118,6 +120,11 @@ export const UserEditMessage: FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const initializedFor = useRef<string | null>(null);
+  const submitAbort = useRef<AbortController | null>(null);
+
+  // A save can be waiting on attachments when the editor closes; abort it so
+  // the edit cannot land after Cancel or a message switch.
+  useEffect(() => () => submitAbort.current?.abort(), []);
 
   // The edit runtime already made the plain text; command turns still need the
   // legacy `/name` prefix removed. Command data parts become local state so the
@@ -128,23 +135,24 @@ export const UserEditMessage: FC = () => {
     if (command) aui.composer.setText(userEditText(message, command));
     for (const attachment of aui.composer.getState().attachments) {
       if (isCommandAttachment(attachment))
-        void aui.composer.attachment({ id: attachment.id }).remove();
+        void aui.composer
+          .attachment({ id: attachment.id })
+          .remove()
+          .catch(() => {});
     }
   }, [aui, command, message]);
 
   const canSubmit =
     !busy &&
     (canSend ||
-      (command !== null &&
-        hasUserEditContent(
-          aui.composer.getState().text,
-          aui.composer.getState().attachments,
-          command,
-        )));
+      (command !== null && hasUserEditContent(text, attachments, command)));
   const canUpdate = !command || commands !== null;
 
   const submit = async (startRun: boolean) => {
     if (!canSubmit) return;
+    const controller = new AbortController();
+    submitAbort.current?.abort();
+    submitAbort.current = controller;
     setBusy(true);
     setError(null);
     try {
@@ -152,7 +160,9 @@ export const UserEditMessage: FC = () => {
       const prepared = await prepareEditAttachments(
         state.attachments,
         attachmentsAdapter,
+        controller.signal,
       );
+      if (controller.signal.aborted) return;
       const messages = aui.thread.getState().messages;
       const at = messages.findIndex((item) => item.id === message.id);
       const previousHead = messages.at(-1)?.id;
@@ -166,7 +176,7 @@ export const UserEditMessage: FC = () => {
       const landed = startRun ? null : waitForHeadChange(aui, previousHead);
 
       aui.composer.cancel();
-      aui.thread.append({
+      const append = aui.thread.append({
         parentId: message.parentId,
         role: "user",
         content: payload.content,
@@ -179,6 +189,7 @@ export const UserEditMessage: FC = () => {
         },
         startRun,
       } as CreateAppendMessage);
+      void Promise.resolve(append).catch(() => {});
 
       if (startRun && command && commands) {
         commands.resend(command, previousHead);
@@ -188,6 +199,7 @@ export const UserEditMessage: FC = () => {
       await landed;
       await copyTail(aui, tail);
     } catch (cause) {
+      if (controller.signal.aborted) return;
       console.error("[edit-user-message] submit failed", cause);
       setBusy(false);
       setError(t("editor.error.attachment"));
@@ -197,7 +209,7 @@ export const UserEditMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
-      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="flex flex-col px-2"
     >
       <ComposerPrimitive.Root
         onSubmit={(event) => {
@@ -217,7 +229,7 @@ export const UserEditMessage: FC = () => {
                 name={command.name}
                 menu={
                   <CommandMenuItems
-                    onSelect={(name) => setCommand({ name, args: "" })}
+                    onChoose={(name) => setCommand({ name, args: "" })}
                   />
                 }
                 onRemove={() => setCommand(null)}
@@ -230,6 +242,7 @@ export const UserEditMessage: FC = () => {
           <ComposerPrimitive.Input
             submitMode="ctrlEnter"
             autoFocus
+            aria-label={t("thread.input")}
             onChange={() => {
               if (error) setError(null);
             }}
@@ -254,7 +267,7 @@ export const UserEditMessage: FC = () => {
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <CommandMenuItems
-                  onSelect={(name) => setCommand({ name, args: "" })}
+                  onChoose={(name) => setCommand({ name, args: "" })}
                 />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
