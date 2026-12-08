@@ -50,10 +50,10 @@ another path button, and the parent segment navigates back, while the current
 segment keeps `aria-current` with no action and no tab stop. Form sections are
 `FieldSet` with a `FieldLegend`
 over `Field` rows; content lists are `ItemGroup`/`Item`. Settings pages use
-horizontal `Field` rows, `Select` for enumerated choices, and `InputGroup` when
-a button sits inside an input. Rows stay close to one line; only multi-line
-editors and long lists grow the page. The view opens in its own window — one
-page, no routes. Dialogs appear only as destructive confirmations. KatCPT is
+horizontal `Field` rows, the `ChoicePicker` dropdown for enumerated choices, and
+`InputGroup` when a button sits inside an input. The stock `Select` is not used.
+Rows stay close to one line; only multi-line editors and long lists grow the
+page. The view opens in its own window — one page, no routes. Dialogs appear only as destructive confirmations. KatCPT is
 Tauri-only: no browser target, no browser fallback.
 
 ## Vanilla controls

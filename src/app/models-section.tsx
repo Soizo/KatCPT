@@ -42,13 +42,6 @@ import {
 } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Item,
   ItemActions,
   ItemContent,
@@ -56,6 +49,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { ChoicePicker } from "./choice-picker";
 import { EmojiText } from "./emoji-text";
 import { PreferencesSection } from "./preferences-section";
 import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
@@ -345,38 +339,18 @@ export function ModelEditSection({
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldTitle>{t("models.edit")}</FieldTitle>
-            <Select
+            <ChoicePicker
               value={selected.id}
+              items={providers.map((provider) => ({
+                value: provider.id,
+                label: <EmojiText text={provider.name} />,
+              }))}
               onValueChange={(value) => {
                 if (value) onSelect(value);
               }}
-              items={providers.map((provider) => ({
-                value: provider.id,
-                label: provider.name,
-              }))}
-            >
-              <SelectTrigger
-                aria-label={t("models.edit")}
-                data-slot="aui_model-edit-provider-trigger"
-                className="max-w-64"
-              >
-                <SelectValue>
-                  {(value) => {
-                    const provider = providers.find(
-                      (item) => item.id === value,
-                    );
-                    return provider ? <EmojiText text={provider.name} /> : null;
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent align="end">
-                {providers.map((provider) => (
-                  <SelectItem key={provider.id} value={provider.id}>
-                    <EmojiText text={provider.name} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              label={t("models.edit")}
+              dataSlot="aui_model-edit-provider-trigger"
+            />
           </Field>
         </FieldGroup>
       </FieldSet>
@@ -517,27 +491,17 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             <FieldLabel htmlFor="aui-models-format">
               {t("models.format")}
             </FieldLabel>
-            <Select
+            <ChoicePicker
+              id="aui-models-format"
               value={provider.format}
-              onValueChange={(value) =>
-                update({ format: value as ProviderFormat })
-              }
               items={FORMATS.map((format) => ({
                 value: format,
                 label: FORMAT_NAMES[format],
               }))}
-            >
-              <SelectTrigger id="aui-models-format" className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {FORMATS.map((format) => (
-                  <SelectItem key={format} value={format}>
-                    {FORMAT_NAMES[format]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onValueChange={(value) =>
+                update({ format: value as ProviderFormat })
+              }
+            />
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-models-base-url">

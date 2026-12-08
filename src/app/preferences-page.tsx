@@ -20,13 +20,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
@@ -35,6 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { ChoicePicker } from "./choice-picker";
 import { DEV_BUILD } from "./defaults";
 import { LOCALES } from "./i18n";
 import { AgentEditSection, AgentsSection } from "./agent-section";
@@ -232,33 +226,20 @@ export function PreferencesPage({
                   <FieldLabel htmlFor="aui-preferences-language">
                     {t("preferences.language")}
                   </FieldLabel>
-                  <Select
+                  <ChoicePicker
+                    id="aui-preferences-language"
                     value={prefs.language}
+                    items={LOCALES.map((locale) => ({
+                      value: locale.id,
+                      label: locale.name,
+                    }))}
                     onValueChange={(value) =>
                       onPrefsChange({
                         ...prefs,
                         language: value as Prefs["language"],
                       })
                     }
-                    items={LOCALES.map((locale) => ({
-                      value: locale.id,
-                      label: locale.name,
-                    }))}
-                  >
-                    <SelectTrigger
-                      id="aui-preferences-language"
-                      className="w-44"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {LOCALES.map((locale) => (
-                        <SelectItem key={locale.id} value={locale.id}>
-                          {locale.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  />
                 </Field>
               </FieldGroup>
             </FieldSet>

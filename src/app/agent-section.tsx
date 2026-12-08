@@ -56,13 +56,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -75,6 +68,7 @@ import {
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { ChoicePicker } from "./choice-picker";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import {
@@ -262,36 +256,18 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldTitle>{t("agent.current")}</FieldTitle>
-            <Select
+            <ChoicePicker
               value={current.id}
-              onValueChange={(value) => {
-                if (value && value !== current.id) selectAgent(value);
-              }}
               items={agents.map((agent) => ({
                 value: agent.id,
-                label: agent.name,
+                label: <EmojiText text={agent.name} />,
               }))}
-            >
-              <SelectTrigger
-                aria-label={t("agent.current")}
-                data-slot="aui_agent-current-trigger"
-                className="max-w-64"
-              >
-                <SelectValue>
-                  {(value) => {
-                    const agent = agents.find((item) => item.id === value);
-                    return agent ? <EmojiText text={agent.name} /> : null;
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent align="end">
-                {agents.map((agent) => (
-                  <SelectItem key={agent.id} value={agent.id}>
-                    <EmojiText text={agent.name} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onValueChange={(value) => {
+                if (value !== current.id) selectAgent(value);
+              }}
+              label={t("agent.current")}
+              dataSlot="aui_agent-current-trigger"
+            />
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
