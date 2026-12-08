@@ -431,7 +431,7 @@ const UserCommandAttachment: FC<{ name: string }> = ({ name }) => {
       <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
         <CommandGlyph name={name} className="size-4" />
       </span>
-      <span className="text-xs font-medium">/{name}</span>
+      <span className="text-base leading-6">/{name}</span>
     </div>
   );
 };
