@@ -6,7 +6,6 @@ import {
 import {
   generateText,
   streamText,
-  stepCountIs,
   tool,
   jsonSchema,
   type JSONValue,
@@ -27,7 +26,7 @@ import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
-import { searchWeb } from "./opencode";
+import { searchWeb } from "./exa-search";
 import { webFetchTool } from "./webfetch-tool";
 import { gitTool, pythonTool } from "./python";
 import { githubTool } from "./github";
@@ -579,6 +578,11 @@ export const messagesSinceCompaction = (
   return messages;
 };
 
+/** A safety ceiling, not a search budget: a model that keeps calling tools
+ * stops here instead of running forever, and the run says so rather than
+ * ending silently. */
+export const MAX_TOOL_STEPS = 40;
+
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
@@ -619,6 +623,7 @@ export const chatModel: ChatModelAdapter = {
       system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
     );
 
+    let stoppedAtStepLimit = false;
     const result = streamText({
       model: modelFor(provider, modelId, key),
       ...(instructions ? { instructions } : {}),
@@ -639,10 +644,10 @@ export const chatModel: ChatModelAdapter = {
       // it, so the same setup always caches the same prefix. A model without
       // tool calling, or an agent with every switch off and no connector,
       // gets no block at all.
-      // Search executes on the managed OpenCode instance, page reads go
-      // through Tauri's HTTP plugin, Python runs in a worker over the
-      // session's workspace, and GitHub runs the user's gh; the loop feeds
-      // results back until the model answers.
+      // Search speaks MCP to Exa directly, page reads go through Tauri's
+      // HTTP plugin, Python runs in a worker over the session's workspace,
+      // and GitHub runs the user's gh; the loop feeds results back until the
+      // model answers.
       ...(capabilities.toolCall &&
       (tools.websearch || tools.fetch || tools.python || githubEnabled)
         ? {
@@ -651,21 +656,31 @@ export const chatModel: ChatModelAdapter = {
                 ? {
                     web_search: tool({
                       description:
-                        "Search the web for current information. Returns sources with title, url and content.",
-                      inputSchema: jsonSchema<{ query: string }>({
+                        "Search the web for current information. Returns sources with title, url and content. limit sets how many new sources to return (1-40, default 8); values above 40 are capped. Repeating the same query returns the next batch, up to 100 sources per query; refine the query after that.",
+                      inputSchema: jsonSchema<{
+                        query: string;
+                        limit?: number;
+                      }>({
                         type: "object",
                         properties: {
                           query: {
                             type: "string",
                             description: "The search query",
                           },
+                          limit: {
+                            type: "integer",
+                            minimum: 1,
+                            maximum: 40,
+                            description:
+                              "New sources to return (1-40, default 8)",
+                          },
                         },
                         required: ["query"],
                       }),
-                      execute: async ({ query }) =>
+                      execute: async ({ query, limit }) =>
                         provider.format === "demo"
                           ? { results: DEMO_SEARCH_RESULTS }
-                          : { results: await searchWeb(query) },
+                          : { results: await searchWeb(query, limit) },
                     }),
                   }
                 : {}),
@@ -686,7 +701,11 @@ export const chatModel: ChatModelAdapter = {
                 ? { github: githubTool(githubConnectRef()) }
                 : {}),
             },
-            stopWhen: stepCountIs(6),
+            stopWhen: ({ steps }) => {
+              if (steps.length < MAX_TOOL_STEPS) return false;
+              stoppedAtStepLimit = true;
+              return true;
+            },
           }
         : {}),
     });
@@ -748,6 +767,14 @@ export const chatModel: ChatModelAdapter = {
             isError: part.type === "tool-error",
           };
       } else continue;
+      yield { content: snapshot() };
+    }
+
+    if (stoppedAtStepLimit && !options.abortSignal.aborted) {
+      parts.push({
+        type: "text",
+        text: i18n.t("runtime.stepLimit", { count: MAX_TOOL_STEPS }),
+      });
       yield { content: snapshot() };
     }
   },

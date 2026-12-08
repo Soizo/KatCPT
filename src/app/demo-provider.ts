@@ -4,7 +4,7 @@ import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { WebSearchResult } from "@/components/assistant-ui/elements/web-search";
 import { DEMO } from "./defaults";
 
-/** Fixtures for the demo's offline search; the real tool calls OpenCode. */
+/** Fixtures for the demo's offline search; the real tool calls Exa. */
 export const DEMO_SEARCH_RESULTS: WebSearchResult[] = [
   {
     title: "Persisting composer state across threads",

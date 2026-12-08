@@ -1,0 +1,172 @@
+/** Search regressions: MCP text parsing, the 40-source cap, the per-query
+ * cursor that makes a repeat request the next round, and the one reconnect a
+ * dead session gets. */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  callTool: vi.fn(),
+  connect: vi.fn(),
+  close: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+
+vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+  Client: class {
+    connect = mocks.connect;
+    callTool = mocks.callTool;
+    close = mocks.close;
+  },
+}));
+
+vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+  StreamableHTTPClientTransport: class {},
+}));
+
+const record = (title: string, url: string, content = "") =>
+  `Title: ${title}\nURL: ${url}\nHighlights:\n${content}`;
+
+const textResult = (...records: string[]) => ({
+  content: [{ type: "text", text: records.join("\n\n---\n\n") }],
+});
+
+beforeEach(() => {
+  vi.resetModules();
+  mocks.callTool.mockReset();
+  mocks.connect.mockReset();
+  mocks.close.mockReset();
+  mocks.connect.mockResolvedValue(undefined);
+  mocks.close.mockResolvedValue(undefined);
+});
+
+describe("parseExaText", () => {
+  it("reads title, url, domain and content and skips bad records", async () => {
+    const { parseExaText } = await import("./exa-search");
+    expect(
+      parseExaText(
+        [
+          "Title: Alpha\nURL: https://alpha.test/a\nHighlights:\nfirst",
+          "Title: N/A\nURL: https://beta.test/b\nText:\nsecond",
+          "URL: not a url\nHighlights:\nignored",
+        ].join("\n\n---\n\n"),
+      ),
+    ).toEqual([
+      {
+        title: "Alpha",
+        domain: "alpha.test",
+        url: "https://alpha.test/a",
+        content: "first",
+      },
+      {
+        title: "https://beta.test/b",
+        domain: "beta.test",
+        url: "https://beta.test/b",
+        content: "second",
+      },
+    ]);
+  });
+
+  it("keeps one record per URL", async () => {
+    const { parseExaText } = await import("./exa-search");
+    expect(
+      parseExaText(
+        "Title: A\nURL: https://a.test/x\nHighlights:\none\n\n---\n\nTitle: B\nURL: https://a.test/x\nHighlights:\ntwo",
+      ),
+    ).toEqual([
+      {
+        title: "A",
+        domain: "a.test",
+        url: "https://a.test/x",
+        content: "one",
+      },
+    ]);
+  });
+});
+
+describe("clampLimit", () => {
+  it("defaults to eight and caps at forty", async () => {
+    const { clampLimit } = await import("./exa-search");
+    expect(clampLimit(undefined)).toBe(8);
+    expect(clampLimit(0)).toBe(1);
+    expect(clampLimit(12.9)).toBe(12);
+    expect(clampLimit(41)).toBe(40);
+    expect(clampLimit("20")).toBe(8);
+  });
+});
+
+describe("searchWeb", () => {
+  it("returns the next batch when the same query repeats", async () => {
+    mocks.callTool
+      .mockResolvedValueOnce(
+        textResult(
+          record("A", "https://a.test/a"),
+          record("B", "https://b.test/b"),
+        ),
+      )
+      .mockResolvedValueOnce(
+        textResult(
+          record("A", "https://a.test/a"),
+          record("B", "https://b.test/b"),
+          record("C", "https://c.test/c"),
+          record("D", "https://d.test/d"),
+          record("E", "https://e.test/e"),
+        ),
+      )
+      .mockResolvedValueOnce(
+        textResult(
+          record("A", "https://a.test/a"),
+          record("B", "https://b.test/b"),
+          record("C", "https://c.test/c"),
+          record("D", "https://d.test/d"),
+          record("E", "https://e.test/e"),
+        ),
+      );
+
+    const { searchWeb } = await import("./exa-search");
+    expect(await searchWeb("cats", 2)).toHaveLength(2);
+    expect(mocks.callTool).toHaveBeenLastCalledWith(
+      { name: "web_search_exa", arguments: { query: "cats", numResults: 2 } },
+      undefined,
+      expect.anything(),
+    );
+
+    const next = await searchWeb("cats", 2);
+    expect(next.map((source) => source.url)).toEqual([
+      "https://c.test/c",
+      "https://d.test/d",
+    ]);
+    expect(mocks.callTool).toHaveBeenLastCalledWith(
+      { name: "web_search_exa", arguments: { query: "cats", numResults: 100 } },
+      undefined,
+      expect.anything(),
+    );
+
+    const last = await searchWeb("cats", 2);
+    expect(last.map((source) => source.url)).toEqual(["https://e.test/e"]);
+
+    expect(await searchWeb("cats", 2)).toEqual([]);
+    expect(await searchWeb("cats", 2)).toEqual([]);
+    // The second round cached Exa's 100-source pool, so the third round is
+    // served locally instead of spending another rate-limited call.
+    expect(mocks.callTool).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a rate limit", async () => {
+    mocks.callTool.mockRejectedValueOnce({ code: 429 });
+    const { searchWeb } = await import("./exa-search");
+    await expect(searchWeb("cats")).rejects.toThrow("rate limited");
+    expect(mocks.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconnects once when the session is gone", async () => {
+    mocks.callTool
+      .mockRejectedValueOnce(new Error("session not found"))
+      .mockResolvedValueOnce(textResult(record("A", "https://a.test/a")));
+
+    const { searchWeb } = await import("./exa-search");
+    expect(await searchWeb("cats")).toHaveLength(1);
+    expect(mocks.callTool).toHaveBeenCalledTimes(2);
+    expect(mocks.connect).toHaveBeenCalledTimes(2);
+  });
+});

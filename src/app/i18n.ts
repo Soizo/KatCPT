@@ -214,8 +214,7 @@ const en = {
   "webFetch.failed": "Couldn't read that page",
   "webFetch.urlPlaceholder": "Reading a page…",
   "webFetch.empty": "No readable text on that page",
-  "search.noInstance": "The OpenCode instance did not start.",
-  "search.failed": "Web search failed ({{status}}).",
+  "search.rateLimited": "Web search is rate limited. Try again later.",
   "model.select": "Select model",
   "model.aria": "Model: {{name}}{{effort}}",
   "model.input": "Model",
@@ -284,6 +283,8 @@ const en = {
   "runtime.noUrl":
     "{{provider}} needs a base URL; set one in Preferences → Models.",
   "runtime.noModel": "No model selected for {{provider}}.",
+  "runtime.stepLimit":
+    "Reached the {{count}}-step limit. Send a message to keep going.",
   "session.new": "New Session",
   "error.title": "Something went wrong",
   "error.render": "The interface hit an unexpected error.",

@@ -14,7 +14,7 @@ type SearchResult = { results?: WebSearchResult[]; error?: string };
 
 /** Renders a `web_search` tool call: the query pill streams in, results land
  * one by one as the provider returns them. The call runs in the runtime's
- * streamText loop on the managed OpenCode instance; this is the renderer. */
+ * streamText loop over Exa's MCP server; this is the renderer. */
 function WebSearchToolUI({
   args,
   result,
@@ -51,9 +51,9 @@ function WebSearchToolUI({
   );
 }
 
-/** Backend entry: the call executes in the runtime's streamText loop on the
- * managed OpenCode instance, and this file is its standalone renderer.
- * Standalone so the results show in the reply, not inside the tool trace. */
+/** Backend entry: the call executes in the runtime's streamText loop against
+ * Exa's MCP server, and this file is its standalone renderer. Standalone so
+ * the results show in the reply, not inside the tool trace. */
 export const webSearchToolkit: Toolkit = {
   web_search: {
     type: "backend",

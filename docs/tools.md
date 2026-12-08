@@ -2,40 +2,27 @@
 
 Read when touching search, page reading, Python, git or the GitHub connector.
 
-## Search and the OpenCode instance
+## Search
 
-Search is powered by a standalone OpenCode instance reached through the
-OpenCode CLI, not a ported snippet: the app spawns `opencode serve` on a
-loopback port with a scoped config, and the same instance powers the tools work
-mode grows later. The server exposes a search RPC (`POST /api/websearch`,
-`GET /api/websearch/provider`), so a search never needs a whole agent session.
-OpenCode's providers are Exa (keyless through its hosted MCP endpoint, optional
-`EXA_API_KEY`), Firecrawl, Parallel, Tavily, TinyFish and Claude-plan;
-`websearch.provider` in the config selects one, `"random"` retries across
-providers on rate limits, and the `websearch` permission defaults to ask, so the
-managed config allows it headlessly. The runtime has a real executed
-`web_search` tool in the `streamText` loop whose execute calls the instance,
-making search available to every provider including openai-compatible ones.
+Search speaks the Model Context Protocol directly to Exa's hosted endpoint,
+`https://mcp.exa.ai/mcp`, through the official `@modelcontextprotocol/sdk`
+client. It is keyless: no account or API key is needed, and anonymous requests
+are rate-limited. The SDK and its Streamable HTTP transport load only when a
+search runs. HTTP goes through Tauri's HTTP plugin so the page CSP never sees
+the call; the transport takes that plugin's `fetch` directly.
 
-The instance starts lazily on first use and stops with the app; its config lives
-beside the sessions directory, and optional search keys come from the keychain
-as environment at spawn time, never plaintext. A missing CLI is detected and
-explained in the UI rather than bundled.
+The runtime's `web_search` tool takes a `query` and a `limit`. The model picks
+the count, defaulting to 8; the execute path clamps anything above 40 to 40.
+Exa has no pagination, so the app keeps a short-lived per-query cursor: the
+first call returns `limit` new sources, repeating the same query returns the
+next batch, and one query tops out at Exa's 100-source ceiling. After that the
+tool returns no rows and the description tells the model to refine the query.
+A 429 is reported as a rate limit rather than retried; a dead MCP session gets
+one fresh handshake.
 
-Verified against opencode v2.4.3: `serve` takes a server password through the
-environment, and every route wants Basic auth with user `opencode` and that
-password. `POST /api/websearch` needs `{"query", "providerID"}` — the provider
-is not inferred from the config on this route — and answers
-`{data: {providerID, results: [{url, title, content}]}}`, content included so
-the model can read the sources; keyless Exa serves it with no key configured.
-The provider list stays empty until providers register, about a second after
-`/api/info` answers, so the app gates instance readiness on the list containing
-its provider, and a search that still hits provider-not-found retries once.
-Loopback traffic rides a plain Rust socket rather than the HTTP plugin: the app
-process can inherit proxy environment from the dev terminal, which routed
-127.0.0.1 through a proxy and stalled or 502'd instance requests. A dev watcher
-kill orphans the child, so the next start reaps the recorded pid from
-`opencode-instance.json`.
+The tool loop has a 40-step safety ceiling. Hitting it appends a visible
+"reached the step limit" line to the reply; a run never just stops silently.
+The Stop control still aborts without a message, which is expected.
 
 The search UI is the stock `elements-web-search` registry element with its
 copy-only i18n treatment; it renders `web_search` tool calls standalone in the

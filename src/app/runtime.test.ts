@@ -24,6 +24,7 @@ import { streamText } from "ai";
 import {
   chatModel,
   cleanSessionTitle,
+  MAX_TOOL_STEPS,
   personaAnchor,
   sessionTitleTranscript,
   toModelMessages,
@@ -196,7 +197,7 @@ describe("chat runtime", () => {
     });
   });
 
-  it("answers the demo web_search without touching OpenCode", async () => {
+  it("answers the demo web_search without touching the network", async () => {
     const [prompt] = await capturePrompts(() =>
       run({ providerId: "demo", modelId: "showcase" }).next(),
     );
@@ -207,9 +208,7 @@ describe("chat runtime", () => {
 
     const result = await tools.web_search.execute({ query: "x" }, {} as never);
     expect(result).toEqual({ results: DEMO_SEARCH_RESULTS });
-    expect(
-      mockInvoke.mock.calls.some(([cmd]) => String(cmd).startsWith("opencode")),
-    ).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("rejects a run for an unconfigured provider", async () => {
@@ -346,6 +345,43 @@ describe("chat runtime", () => {
     );
     expect(toolDefinitions(other)).not.toEqual(toolDefinitions(first));
     expect(toolNames(other)).toEqual(["web_search"]);
+  });
+
+  it("lets the model set the search count and caps the tool loop", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: { websearch: true, fetch: false, python: false },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    const tools = prompt.tools as Record<
+      string,
+      { inputSchema?: { jsonSchema?: unknown } }
+    >;
+    const schema =
+      tools.web_search?.inputSchema?.jsonSchema ?? tools.web_search?.inputSchema;
+    expect(schema).toMatchObject({
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 40 },
+      },
+    });
+
+    const stop = prompt.stopWhen as (arg: { steps: unknown[] }) => boolean;
+    expect(
+      stop({ steps: Array.from({ length: MAX_TOOL_STEPS - 1 }, () => ({})) }),
+    ).toBe(false);
+    expect(
+      stop({ steps: Array.from({ length: MAX_TOOL_STEPS }, () => ({})) }),
+    ).toBe(true);
   });
 
   it("sends only webfetch when the agent disables web search", async () => {

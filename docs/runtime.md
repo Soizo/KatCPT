@@ -69,6 +69,14 @@ breakpoints, one on the system persona and one on the last message, at the
 default five-minute TTL (no `ttl` field). The history stays append-only and the
 persona anchor is deterministic, so the cached prefix survives later turns.
 
+## Tool loop
+
+The `streamText` loop feeds each tool result back until the model answers. A
+40-step ceiling bounds a model that keeps calling tools; when the ceiling is
+reached, the adapter appends a visible line to the reply instead of ending with
+no text and no error. The web search tool's `limit` is model-controlled (1–40);
+search transport and cursor details live in [tools.md](tools.md).
+
 ## Compaction
 
 `/compact` asks the session's current model for a structured continuation
