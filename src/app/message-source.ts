@@ -1,22 +1,35 @@
 /** Message source editing: one plain-text buffer for a whole message. Text
- * parts stay markdown; reasoning and tool calls use `<katcpt:…>` blocks so
- * they stay readable and editable in the same buffer. */
+ * parts stay raw markdown; every other part is a `<katcpt:type>` element whose
+ * fields use the universal JSON ⇄ XML codec. Message-level custom metadata
+ * travels in the optional `<katcpt:meta>` block, so compaction markers and
+ * future per-message info stay editable too. */
 
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
+import {
+  MarkupError,
+  markupLine,
+  parseBlock,
+  serializeBlock,
+} from "./json-markup";
 
 type Content = ThreadMessage["content"];
 type MessagePart = Content[number];
 
 export type MessageSourceErrorCode =
-  | "invalid-json"
   | "unclosed-tag"
   | "unexpected-tag"
   | "unexpected-text"
-  | "missing-name"
-  | "bad-format"
   | "bad-attribute"
-  | "missing-preserved"
-  | "wrong-role";
+  | "missing-name"
+  | "wrong-role"
+  | "invalid-xml"
+  | "bad-type"
+  | "bad-value"
+  | "bad-field"
+  | "missing-field"
+  | "duplicate-key"
+  | "duplicate-meta"
+  | "duplicate-id";
 
 export type MessageSourceError = {
   code: MessageSourceErrorCode;
@@ -24,30 +37,30 @@ export type MessageSourceError = {
   line: number;
   /** The tag the problem belongs to, when there is one. */
   tag?: string;
+  /** The field a missing or malformed value belongs to. */
+  field?: string;
 };
 
 export type MessageSourceResult =
-  { ok: true; content: Content } | { ok: false; error: MessageSourceError };
+  | { ok: true; content: Content; custom: Record<string, unknown> }
+  | { ok: false; error: MessageSourceError };
 
-const OPEN_TAG = /^<katcpt:([a-z][a-z-]*)((?:\s+[a-z-]+="[^"]*")*)\s*>$/;
-const SELF_TAG = /^<katcpt:([a-z][a-z-]*)((?:\s+[a-z-]+="[^"]*")*)\s*\/>$/;
+const OPEN_TAG = /^<katcpt:([a-z][a-z-]*)((?:\s+[A-Za-z:_-]+="[^"]*")*)\s*>$/;
+const SELF_TAG = /^<katcpt:([a-z][a-z-]*)((?:\s+[A-Za-z:_-]+="[^"]*")*)\s*\/>$/;
 const CLOSE_TAG = /^<\/katcpt:([a-z][a-z-]*)>$/;
-const ATTRIBUTE = /([a-z-]+)="([^"]*)"/g;
 const STRUCTURAL = /^<\/?katcpt:/;
 
-const escapeAttribute = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-
-const unescapeAttribute = (value: string) =>
-  value
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
+const USER_PARTS = new Set(["image", "file", "data", "audio"]);
+const ASSISTANT_PARTS = new Set([
+  "reasoning",
+  "tool-call",
+  "source",
+  "file",
+  "image",
+  "data",
+  "generative-ui",
+]);
+const KNOWN_PARTS = new Set([...USER_PARTS, ...ASSISTANT_PARTS]);
 
 type Fence = { char: "`" | "~"; length: number };
 
@@ -85,108 +98,68 @@ const mapTextLines = (text: string, map: (line: string) => string): string => {
     .join("\n");
 };
 
-const escapeText = (text: string) =>
+/** Raw markdown text keeps a line that looks like a part tag as text. */
+const escapeText = (text: string): string =>
   mapTextLines(text, (line) => (STRUCTURAL.test(line) ? `\\${line}` : line));
 
-const unescapeText = (text: string) =>
+const unescapeText = (text: string): string =>
   mapTextLines(text, (line) =>
     line.startsWith("\\<katcpt:") || line.startsWith("\\</katcpt:")
       ? line.slice(1)
       : line,
   );
 
-const escapeBody = (text: string) =>
-  text
-    .split("\n")
-    .map((line) => (STRUCTURAL.test(line) ? `\\${line}` : line))
-    .join("\n");
-
-const unescapeBody = (text: string) => text.replace(/^\\(<\/?katcpt:)/gm, "$1");
-
-const parseAttributes = (raw: string): Record<string, string> | null => {
-  const attributes: Record<string, string> = {};
-  for (const match of raw.matchAll(ATTRIBUTE)) {
-    attributes[match[1]] = unescapeAttribute(match[2]);
-  }
-  return raw.replace(ATTRIBUTE, "").trim() ? null : attributes;
-};
-
-const serializeToolCall = (part: ToolCallMessagePart): string => {
-  const lines = [
-    `<katcpt:tool-call name="${escapeAttribute(part.toolName)}" id="${escapeAttribute(part.toolCallId)}">`,
-    '<katcpt:args format="json">',
-    escapeBody(JSON.stringify(part.args ?? {}, null, 2)),
-    "</katcpt:args>",
-  ];
-
-  if (part.result !== undefined) {
-    const text = typeof part.result === "string";
-    const body = text
-      ? (part.result as string)
-      : (JSON.stringify(part.result, null, 2) ?? String(part.result));
-    lines.push(
-      `<katcpt:result format="${text ? "text" : "json"}" error="${part.isError ? "true" : "false"}">`,
-      escapeBody(body),
-      "</katcpt:result>",
-    );
-  }
-
-  lines.push("</katcpt:tool-call>");
-  return lines.join("\n");
-};
-
-export const serializeMessageSource = (message: ThreadMessage): string => {
-  const blocks: string[] = [];
-
-  message.content.forEach((part, index) => {
-    if (part.type === "text") {
-      if (part.text) blocks.push(escapeText(part.text));
-      return;
-    }
-    if (part.type === "reasoning") {
-      const redacted = part.unstable_redacted ? ' redacted="true"' : "";
-      blocks.push(
-        `<katcpt:reasoning${redacted}>\n${escapeBody(part.text)}\n</katcpt:reasoning>`,
-      );
-      return;
-    }
-    if (part.type === "tool-call") {
-      blocks.push(serializeToolCall(part));
-      return;
-    }
-    blocks.push(`<katcpt:preserved index="${index}" />`);
-  });
-
-  return blocks.join("\n\n");
-};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const newToolCallId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? `call_${crypto.randomUUID()}`
     : `call_${Math.random().toString(36).slice(2)}`;
 
+const fail = (
+  code: MessageSourceErrorCode,
+  line: number,
+  tag?: string,
+): { ok: false; error: MessageSourceError } => ({
+  ok: false,
+  error: { code, line, ...(tag ? { tag } : {}) },
+});
+
+const failField = (
+  code: MessageSourceErrorCode,
+  line: number,
+  tag: string,
+  field: string,
+): { ok: false; error: MessageSourceError } => ({
+  ok: false,
+  error: { code, line, tag, field },
+});
+
+type Block =
+  | { ok: true; text: string; end: number }
+  | { ok: false; error: MessageSourceError };
+
 const readBlock = (
   lines: readonly string[],
   start: number,
   tag: string,
   openingLine: number,
-):
-  | { ok: true; text: string; end: number }
-  | { ok: false; error: MessageSourceError } => {
+): Block => {
   const body: string[] = [];
   for (let index = start + 1; index < lines.length; index++) {
     const line = lines[index];
-    if (line === `</katcpt:${tag}>`) {
+    if (line === `</katcpt:${tag}>`)
       return { ok: true, text: body.join("\n"), end: index };
-    }
     if (line.startsWith("<katcpt:") || line.startsWith("</katcpt:")) {
       const close = CLOSE_TAG.exec(line);
+      const open = OPEN_TAG.exec(line);
       return {
         ok: false,
         error: {
           code: "unexpected-tag",
           line: index + 1,
-          tag: close?.[1] ?? OPEN_TAG.exec(line)?.[1] ?? tag,
+          tag: close?.[1] ?? open?.[1] ?? tag,
         },
       };
     }
@@ -198,132 +171,173 @@ const readBlock = (
   };
 };
 
-type ToolBody = {
-  args?: { text: string; line: number };
-  result?: {
-    text: string;
-    format: "json" | "text";
-    error: boolean;
-    line: number;
-  };
+const markupError = (error: unknown, blockLine: number): MessageSourceError => {
+  if (error instanceof MarkupError) {
+    const relative = markupLine(error);
+    return {
+      code: error.code,
+      line: relative ? blockLine + relative - 1 : blockLine,
+    };
+  }
+  return { code: "invalid-xml", line: blockLine };
 };
 
-const readToolCall = (
-  lines: readonly string[],
-  start: number,
-  openingLine: number,
+const parseFields = (
+  tag: string,
+  body: string,
+  line: number,
 ):
-  | { ok: true; body: ToolBody; end: number }
+  | { ok: true; value: Record<string, unknown> }
   | { ok: false; error: MessageSourceError } => {
-  const body: ToolBody = {};
-  for (let index = start + 1; index < lines.length; index++) {
-    const line = lines[index];
-    if (line === "</katcpt:tool-call>") {
-      return { ok: true, body, end: index };
-    }
-    if (line.startsWith("</katcpt:")) {
-      return {
-        ok: false,
-        error: {
-          code: "unexpected-tag",
-          line: index + 1,
-          tag: CLOSE_TAG.exec(line)?.[1] ?? "tool-call",
-        },
-      };
-    }
-    if (!line.trim()) continue;
+  try {
+    return { ok: true, value: parseBlock(tag, body) };
+  } catch (error) {
+    return { ok: false, error: markupError(error, line) };
+  }
+};
 
-    const open = OPEN_TAG.exec(line);
-    if (!open) {
-      return {
-        ok: false,
-        error: {
-          code: line.startsWith("<katcpt:")
-            ? "bad-attribute"
-            : "unexpected-text",
-          line: index + 1,
-        },
-      };
-    }
-    if (open[1] !== "args" && open[1] !== "result") {
-      return {
-        ok: false,
-        error: { code: "unexpected-tag", line: index + 1, tag: open[1] },
-      };
-    }
+const buildPart = (
+  tag: string,
+  body: string,
+  line: number,
+  message: ThreadMessage,
+  usedToolIds: Set<string>,
+):
+  | { ok: true; value: MessagePart }
+  | { ok: false; error: MessageSourceError } => {
+  const allowed = message.role === "assistant" ? ASSISTANT_PARTS : USER_PARTS;
+  if (!KNOWN_PARTS.has(tag)) return fail("unexpected-tag", line, tag);
+  if (!allowed.has(tag)) return fail("wrong-role", line, tag);
 
-    const attributes = parseAttributes(open[2]);
-    if (!attributes) {
-      return { ok: false, error: { code: "bad-attribute", line: index + 1 } };
-    }
+  const parsed = parseFields(tag, body, line);
+  if (!parsed.ok) return parsed;
+  const fields = parsed.value;
 
-    const block = readBlock(lines, index, open[1], index + 1);
-    if (!block.ok) return block;
+  if (tag === "reasoning") {
+    if (typeof fields.text !== "string")
+      return failField("missing-field", line, tag, "text");
+    if (
+      fields.unstable_redacted !== undefined &&
+      typeof fields.unstable_redacted !== "boolean"
+    )
+      return failField("bad-field", line, tag, "unstable_redacted");
+    return {
+      ok: true,
+      value: { ...fields, type: "reasoning" } as MessagePart,
+    };
+  }
 
-    if (open[1] === "args") {
-      if (attributes.format !== undefined && attributes.format !== "json") {
-        return { ok: false, error: { code: "bad-format", line: index + 1 } };
-      }
-      if (body.args) {
-        return {
-          ok: false,
-          error: { code: "unexpected-tag", line: index + 1, tag: "args" },
-        };
-      }
-      body.args = { text: block.text, line: index + 1 };
+  if (tag === "tool-call") {
+    if (typeof fields.toolName !== "string" || !fields.toolName)
+      return fail("missing-name", line, tag);
+    const args = fields.args === undefined ? {} : fields.args;
+    if (!isRecord(args)) return failField("bad-field", line, tag, "args");
+    if (
+      fields.toolCallId !== undefined &&
+      typeof fields.toolCallId !== "string"
+    )
+      return failField("bad-field", line, tag, "toolCallId");
+    const requestedId =
+      typeof fields.toolCallId === "string" && fields.toolCallId
+        ? fields.toolCallId
+        : undefined;
+    const toolCallId = requestedId ?? newToolCallId();
+    if (usedToolIds.has(toolCallId)) return fail("duplicate-id", line, tag);
+    usedToolIds.add(toolCallId);
+    const isError = fields.isError === undefined ? false : fields.isError;
+    if (typeof isError !== "boolean")
+      return failField("bad-field", line, tag, "isError");
+    const value = {
+      ...fields,
+      type: "tool-call",
+      toolName: fields.toolName,
+      toolCallId,
+      args: args as ToolCallMessagePart["args"],
+      argsText: JSON.stringify(args),
+      isError,
+    } as ToolCallMessagePart;
+    return { ok: true, value };
+  }
+
+  if (tag === "image") {
+    if (typeof fields.image !== "string")
+      return failField("missing-field", line, tag, "image");
+  } else if (tag === "file") {
+    if (typeof fields.data !== "string")
+      return failField("missing-field", line, tag, "data");
+    if (typeof fields.mimeType !== "string")
+      return failField("missing-field", line, tag, "mimeType");
+  } else if (tag === "data") {
+    if (typeof fields.name !== "string")
+      return failField("missing-field", line, tag, "name");
+  } else if (tag === "source") {
+    if (typeof fields.id !== "string")
+      return failField("missing-field", line, tag, "id");
+    if (fields.sourceType === "url") {
+      if (typeof fields.url !== "string")
+        return failField("missing-field", line, tag, "url");
+    } else if (fields.sourceType === "document") {
+      if (typeof fields.title !== "string")
+        return failField("missing-field", line, tag, "title");
+      if (typeof fields.mediaType !== "string")
+        return failField("missing-field", line, tag, "mediaType");
     } else {
-      if (body.result) {
-        return {
-          ok: false,
-          error: { code: "unexpected-tag", line: index + 1, tag: "result" },
-        };
-      }
-      const format = attributes.format ?? "json";
-      if (format !== "json" && format !== "text") {
-        return { ok: false, error: { code: "bad-format", line: index + 1 } };
-      }
-      const error = attributes.error ?? "false";
-      if (error !== "true" && error !== "false") {
-        return {
-          ok: false,
-          error: { code: "bad-attribute", line: index + 1 },
-        };
-      }
-      body.result = {
-        text: block.text,
-        format,
-        error: error === "true",
-        line: index + 1,
-      };
+      return failField("bad-field", line, tag, "sourceType");
     }
-
-    index = block.end;
+  } else if (tag === "audio") {
+    const audio = fields.audio;
+    if (
+      !isRecord(audio) ||
+      typeof audio.data !== "string" ||
+      (audio.format !== "mp3" && audio.format !== "wav")
+    )
+      return failField("missing-field", line, tag, "audio");
+  } else if (tag === "generative-ui") {
+    if (!isRecord(fields.spec))
+      return failField("missing-field", line, tag, "spec");
   }
 
   return {
-    ok: false,
-    error: { code: "unclosed-tag", line: openingLine, tag: "tool-call" },
+    ok: true,
+    value: { ...fields, type: tag } as MessagePart,
   };
 };
 
-const parseArgs = (text: string): ToolCallMessagePart["args"] | null => {
-  const trimmed = text.trim();
-  if (!trimmed) return {};
-  try {
-    const value: unknown = JSON.parse(trimmed);
-    if (typeof value !== "object" || value === null || Array.isArray(value))
-      return null;
-    return value as ToolCallMessagePart["args"];
-  } catch {
-    return null;
-  }
+/** The newest checkpoint's summary is the message text, not a second field
+ * the person has to keep in sync. */
+const withDerivedSummary = (
+  content: Content,
+  custom: Record<string, unknown>,
+): Record<string, unknown> => {
+  if (custom.compacted !== true) return custom;
+  const summary = content
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
+  return { ...custom, summary };
 };
 
-const parseResult = (text: string, format: "json" | "text"): unknown => {
-  if (format === "text") return text;
-  const trimmed = text.trim();
-  if (!trimmed) return undefined;
-  return JSON.parse(trimmed);
+export const serializeMessageSource = (message: ThreadMessage): string => {
+  const blocks: string[] = [];
+  const custom = { ...(message.metadata.custom ?? {}) };
+  if (custom.compacted === true) delete custom.summary;
+  if (Object.keys(custom).length) blocks.push(serializeBlock("meta", custom));
+
+  for (const part of message.content) {
+    if (part.type === "text") {
+      if (part.text) blocks.push(escapeText(part.text));
+      continue;
+    }
+    const fields = { ...(part as unknown as Record<string, unknown>) };
+    delete fields.type;
+    if (part.type === "tool-call") {
+      delete fields.argsText;
+      if (fields.args === undefined) fields.args = {};
+      if (fields.isError === undefined) fields.isError = false;
+    }
+    blocks.push(serializeBlock(part.type, fields));
+  }
+
+  return blocks.join("\n\n");
 };
 
 export const parseMessageSource = (
@@ -332,14 +346,9 @@ export const parseMessageSource = (
 ): MessageSourceResult => {
   const lines = source.split(/\r?\n/);
   const content: MessagePart[] = [];
-  const reasoningParts = message.content.filter(
-    (part) => part.type === "reasoning",
-  );
-  const toolParts = message.content.filter(
-    (part): part is ToolCallMessagePart => part.type === "tool-call",
-  );
   const usedToolIds = new Set<string>();
-  let reasoningCursor = 0;
+  let custom: Record<string, unknown> = {};
+  let sawMeta = false;
   let textLines: string[] = [];
   let fence: Fence | null = null;
 
@@ -371,166 +380,40 @@ export const parseMessageSource = (
     const self = SELF_TAG.exec(line);
     const open = self ? null : OPEN_TAG.exec(line);
     const close = CLOSE_TAG.exec(line);
-    if (!self && !open && !close) {
-      return { ok: false, error: { code: "bad-attribute", line: lineNumber } };
-    }
-    if (close) {
-      return {
-        ok: false,
-        error: {
-          code: "unexpected-tag",
-          line: lineNumber,
-          tag: close[1],
-        },
-      };
-    }
+    if (!self && !open && !close) return fail("bad-attribute", lineNumber);
+    if (close) return fail("unexpected-tag", lineNumber, close[1]);
 
     flushText();
+    const tag = self ? self[1] : open![1];
+    const attributes = self ? self[2] : open![2];
+    if (attributes.trim()) return fail("bad-attribute", lineNumber, tag);
 
-    if (self) {
-      if (self[1] !== "preserved") {
-        return {
-          ok: false,
-          error: {
-            code: "unexpected-tag",
-            line: lineNumber,
-            tag: self[1],
-          },
-        };
-      }
-      const attributes = parseAttributes(self[2]);
-      if (!attributes) {
-        return {
-          ok: false,
-          error: { code: "bad-attribute", line: lineNumber },
-        };
-      }
-      const partIndex = Number(attributes.index);
-      if (
-        !Number.isInteger(partIndex) ||
-        partIndex < 0 ||
-        partIndex >= message.content.length
-      ) {
-        return {
-          ok: false,
-          error: { code: "missing-preserved", line: lineNumber },
-        };
-      }
-      content.push(message.content[partIndex]);
-      continue;
-    }
-
-    const tag = open![1];
-    const attributes = parseAttributes(open![2]);
-    if (!attributes) {
-      return { ok: false, error: { code: "bad-attribute", line: lineNumber } };
-    }
-
-    if (tag === "reasoning") {
-      if (message.role !== "assistant") {
-        return { ok: false, error: { code: "wrong-role", line: lineNumber } };
-      }
+    let body = "";
+    if (!self) {
       const block = readBlock(lines, index, tag, lineNumber);
-      if (!block.ok) return block;
-      const original = reasoningParts[reasoningCursor++];
-      const text = unescapeBody(block.text);
-      const redacted =
-        attributes.redacted === undefined
-          ? original?.unstable_redacted
-          : attributes.redacted === "true";
-      content.push({
-        ...(original ?? { type: "reasoning" }),
-        text,
-        ...(redacted ? { unstable_redacted: true } : {}),
-      });
+      if (!block.ok) return { ok: false, error: block.error };
+      body = block.text;
       index = block.end;
+    }
+
+    if (tag === "meta") {
+      if (sawMeta) return fail("duplicate-meta", lineNumber);
+      sawMeta = true;
+      const parsed = parseFields(tag, body, lineNumber);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      custom = parsed.value;
       continue;
     }
 
-    if (tag === "tool-call") {
-      if (message.role !== "assistant") {
-        return { ok: false, error: { code: "wrong-role", line: lineNumber } };
-      }
-      const name = attributes.name;
-      if (!name) {
-        return {
-          ok: false,
-          error: { code: "missing-name", line: lineNumber },
-        };
-      }
-      const block = readToolCall(lines, index, lineNumber);
-      if (!block.ok) return block;
-
-      const args = parseArgs(block.body.args?.text ?? "");
-      if (!args) {
-        return {
-          ok: false,
-          error: {
-            code: "invalid-json",
-            line: block.body.args?.line ?? lineNumber,
-          },
-        };
-      }
-
-      let result: unknown;
-      if (block.body.result) {
-        try {
-          result = parseResult(
-            unescapeBody(block.body.result.text),
-            block.body.result.format,
-          );
-        } catch {
-          return {
-            ok: false,
-            error: {
-              code: "invalid-json",
-              line: block.body.result.line,
-            },
-          };
-        }
-      }
-
-      const requestedId = attributes.id;
-      const original =
-        (requestedId
-          ? toolParts.find(
-              (part) =>
-                part.toolCallId === requestedId &&
-                !usedToolIds.has(part.toolCallId),
-            )
-          : undefined) ??
-        toolParts.find(
-          (part) => part.toolName === name && !usedToolIds.has(part.toolCallId),
-        );
-      const toolCallId = requestedId || original?.toolCallId || newToolCallId();
-      usedToolIds.add(toolCallId);
-
-      content.push({
-        ...(original ?? {
-          type: "tool-call",
-          toolCallId,
-          toolName: name,
-          args: {},
-          argsText: "{}",
-        }),
-        toolName: name,
-        toolCallId,
-        args,
-        argsText: JSON.stringify(args),
-        ...(block.body.result
-          ? { result, isError: block.body.result.error }
-          : { result: undefined, isError: false }),
-      });
-      index = block.end;
-      continue;
-    }
-
-    return {
-      ok: false,
-      error: { code: "unexpected-tag", line: lineNumber, tag },
-    };
+    const part = buildPart(tag, body, lineNumber, message, usedToolIds);
+    if (!part.ok) return { ok: false, error: part.error };
+    content.push(part.value);
   }
 
   flushText();
-  return { ok: true, content: content as Content };
+  return {
+    ok: true,
+    content: content as Content,
+    custom: withDerivedSummary(content as Content, custom),
+  };
 };

@@ -160,20 +160,26 @@ const en = {
   "commands.compact.nothing": "Nothing new to compact.",
   "commands.compact.cardTitle": "Compaction",
   "commands.remove": "Remove command",
-  "editor.error.invalidJson":
-    "Line {{line}}: tool arguments or results must be valid JSON.",
   "editor.error.unclosedTag": "Line {{line}}: <katcpt:{{tag}}> is not closed.",
   "editor.error.unexpectedTag": "Line {{line}}: unexpected <katcpt:{{tag}}>.",
   "editor.error.unexpectedText":
-    "Line {{line}}: only <katcpt:args> and <katcpt:result> belong inside a tool call.",
+    "Line {{line}}: text between fields needs its own tag.",
   "editor.error.missingName": "Line {{line}}: a tool call needs a name.",
-  "editor.error.badFormat": "Line {{line}}: format must be json or text.",
   "editor.error.badAttribute":
     "Line {{line}}: the tag's attributes are malformed.",
-  "editor.error.missingPreserved":
-    "Line {{line}}: the preserved part was not found.",
   "editor.error.wrongRole":
-    "Line {{line}}: only model replies can contain thinking or tool calls.",
+    "Line {{line}}: only model replies can contain <katcpt:{{tag}}>.",
+  "editor.error.invalidXml":
+    "Line {{line}}: the message markup is not valid XML.",
+  "editor.error.badType":
+    "Line {{line}}: the value type must be n, b, z, a, o or s.",
+  "editor.error.badValue": "Line {{line}}: the value does not match its type.",
+  "editor.error.badField": "Line {{line}}: {{field}} has the wrong type.",
+  "editor.error.missingField": "Line {{line}}: {{type}} is missing {{field}}.",
+  "editor.error.duplicateKey": "Line {{line}}: a field appears more than once.",
+  "editor.error.duplicateMeta":
+    "Line {{line}}: there is more than one meta block.",
+  "editor.error.duplicateId": "Line {{line}}: tool call ids must be unique.",
   "editor.error.generic": "Line {{line}}: the message source is not valid.",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",

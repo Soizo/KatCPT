@@ -24,6 +24,8 @@ everything else stays byte-identical to upstream.
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
   stock item.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
+- `ThreadComponents.CommandProgress` renders a sent command's running row and
+  receipt after the messages, outside the composer.
 - `WebSearch` accepts an optional `error` string shown in place of its status
   line.
 - `WebSearch` accepts `collapsible` / `defaultOpen` to fold its source rows
@@ -61,11 +63,14 @@ upgrade:
   without reopening the composer; `AssistantActionBar` offers Edit too, so a
   reply can be corrected in place while keeping its reasoning and tool parts.
 - `EditComposer` edits the whole message source instead of just its text.
-- The composer textarea carries markdown plus `<katcpt:…>` blocks for thinking
-  and tool calls, and Save or Update parse it back before appending. Save forks
+- The composer textarea carries markdown plus one `<katcpt:type>` element per
+  non-text part, and Save or Update parse it back before appending. Save forks
   and re-appends the old reply and everything after it with `startRun: false`;
   Update, which only user messages get, starts a run. An assistant edit has no
-  reply to regenerate, so its composer offers Cancel and Save only.
+  reply to regenerate, so its composer offers Cancel and Save only; a compaction
+  checkpoint also gets Save only, and its Edit action lives on the card.
+- A compaction checkpoint's `custom.summary` is rewritten from the edited text,
+  so the card and the model boundary stay in sync.
 - The chat composer renders the slash menu, the command chip and the send
   interception. A sent command becomes a user turn; its running row, stop and
   receipt render after the messages through the `CommandProgress` slot, so the

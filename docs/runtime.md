@@ -137,15 +137,24 @@ read while the attachment's content keeps the data URL.
 ## Message source editing
 
 Editing any message opens its whole source as plain text. Markdown text stays
-raw; thinking and tool calls are `<katcpt:reasoning>` and `<katcpt:tool-call>`
-blocks with nested `<katcpt:args>` and `<katcpt:result>`. JSON blocks are
-pretty-printed and must parse back; a structural tag is only recognized at the
-start of a line outside a fenced code block, and a literal one is escaped with a
-leading backslash. Parts that have no text form keep their place as
-`<katcpt:preserved index="…" />`. `src/app/message-source.ts` owns the
-serialization, parsing and validation; the edit composer keeps the upstream
-textarea but bypasses its send path, because that path can only carry a single
-text part.
+raw; every other part is a `<katcpt:type>` element (`tool-call`, `reasoning`,
+`image`, `file`, `data`, `source`, `audio`, `generative-ui`). `json-markup.ts` is
+the universal codec: object keys become child tags, arrays become `<item>`
+children, strings stay text with real newlines, and `t="n" | "b" | "z" | "a" |
+"o"` marks numbers, booleans, null and empty containers. Unusual keys use
+`<entry name="…">`; `argsText` is derived and hidden. A structural tag is only
+recognized at the start of a line outside a fenced code block, and a literal
+one in markdown is escaped with a leading backslash. `DOMParser` parses each
+block as XML, so entities, whitespace and malformed markup are reported by a
+real parser; `DOCTYPE` and `ENTITY` declarations are rejected.
+
+The optional `<katcpt:meta>` block carries `metadata.custom` (the compaction
+marker today). A checkpoint's `summary` is derived from its text, so the card
+and the model boundary never disagree. Compaction cards get the same Edit
+action as other messages; their composer offers Save only, because an Update
+would try to send the summary as a new user turn. The edit composer keeps the
+upstream textarea but bypasses its send path, because that path can only carry a
+single text part.
 
 ## Slash commands
 

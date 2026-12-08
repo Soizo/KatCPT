@@ -30,6 +30,8 @@ src/
     session-storage.ts  thread-list adapter backed by the session folders
     message-source.ts  whole-message edit buffer: markdown plus tagged parts
     message-source.test.ts  source round-trip and validation regressions
+    json-markup.ts  universal JSON ⇄ XML codec for part fields
+    json-markup.test.ts  codec type, key and whitespace regressions
     commands.tsx  slash command adapter and popover for the composer
     command-message.ts  command-turn marker and model-history filters
     command-message.test.ts  command marker and filter regressions
@@ -56,6 +58,7 @@ src/
     github-tool.tsx  GitHub tool card
     model-selector.tsx   composer picker, reads the store and the catalog
     composer-tools-menu.tsx  session tool switches in Upload & Tools
+    chat-agent-context.ts  the chat window's agent for app-layer menus
     session-tools.ts  session override cache bridging the async write
     tool-registry.ts  tool catalogue, defaults and effective switch merge
     models-section.tsx   Preferences → Models / Model Edit: providers, keys, models

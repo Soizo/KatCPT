@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
 import {
@@ -16,18 +17,24 @@ const reasoning = (value: string, redacted = false) => ({
 
 const tool = (
   overrides: Partial<ToolCallMessagePart> = {},
-): ToolCallMessagePart => ({
-  type: "tool-call",
-  toolCallId: "call_1",
-  toolName: "web_search",
-  args: { query: "cats" },
-  argsText: '{"query":"cats"}',
-  result: { sources: [] },
-  isError: false,
-  ...overrides,
-});
+): ToolCallMessagePart => {
+  const args = overrides.args ?? { query: "cats" };
+  return {
+    type: "tool-call",
+    toolCallId: "call_1",
+    toolName: "web_search",
+    args,
+    argsText: JSON.stringify(args),
+    result: { sources: [] },
+    isError: false,
+    ...overrides,
+  };
+};
 
-const assistant = (content: ThreadMessage["content"]): ThreadMessage =>
+const assistant = (
+  content: ThreadMessage["content"],
+  custom: Record<string, unknown> = {},
+): ThreadMessage =>
   ({
     id: "m1",
     role: "assistant",
@@ -38,19 +45,22 @@ const assistant = (content: ThreadMessage["content"]): ThreadMessage =>
       unstable_state: null,
       unstable_annotations: [],
       unstable_data: [],
-      custom: {},
+      custom,
       steps: [],
     },
   }) as unknown as ThreadMessage;
 
-const user = (content: ThreadMessage["content"]): ThreadMessage =>
+const user = (
+  content: ThreadMessage["content"],
+  custom: Record<string, unknown> = {},
+): ThreadMessage =>
   ({
     id: "m1",
     role: "user",
     createdAt: new Date(0),
     content,
     attachments: [],
-    metadata: { custom: {} },
+    metadata: { custom },
   }) as unknown as ThreadMessage;
 
 const parse = (source: string, message: ThreadMessage) =>
@@ -66,6 +76,30 @@ const errorCode = (source: string, message: ThreadMessage) => {
   const result = parse(source, message);
   expect(result.ok).toBe(false);
   return result.ok ? null : (result.error.code as MessageSourceErrorCode);
+};
+
+const pythonTool = (): ToolCallMessagePart => {
+  const args = {
+    code: 'import matplotlib\nprint("hi")\nif a < b & c:\n    print(a & b)',
+  };
+  return {
+    type: "tool-call",
+    toolCallId: "call_python",
+    toolName: "python",
+    args,
+    argsText: JSON.stringify(args),
+    result: {
+      stdout: "hi\n1\n",
+      stderr: "",
+      files: [],
+      deleted: [],
+      skipped: [],
+      durationMs: 875,
+      agent: "kat",
+      session: "__LOCALID_x",
+    },
+    isError: false,
+  };
 };
 
 describe("message source", () => {
@@ -90,20 +124,19 @@ describe("message source", () => {
       source.indexOf("before"),
     );
     expect(source.indexOf("before")).toBeLessThan(
-      source.indexOf("<katcpt:tool-call"),
+      source.indexOf("<katcpt:tool-call>"),
     );
-    expect(source.indexOf("<katcpt:tool-call")).toBeLessThan(
+    expect(source.indexOf("<katcpt:tool-call>")).toBeLessThan(
       source.indexOf("after"),
     );
     expect(roundTrip(message)).toEqual(message.content);
   });
 
-  it("round-trips JSON args and results", () => {
+  it("round-trips nested args and results", () => {
     const message = assistant([
       tool({
         toolCallId: "call_json",
         args: { query: "a & b", nested: { flag: true } },
-        argsText: '{"query":"a & b","nested":{"flag":true}}',
         result: { sources: [{ title: "one", url: "https://example.com" }] },
       }),
     ]);
@@ -128,8 +161,8 @@ describe("message source", () => {
       }),
     ]);
     const source = serializeMessageSource(message);
-    expect(source).toContain('format="text"');
-    expect(source).toContain('error="true"');
+    expect(source).toContain("<result>plain result</result>");
+    expect(source).toContain('<isError t="b">true</isError>');
 
     expect(roundTrip(message)[0]).toMatchObject({
       result: "plain result",
@@ -137,15 +170,52 @@ describe("message source", () => {
     });
   });
 
-  it("preserves a part it cannot edit", () => {
-    const image = {
-      type: "image" as const,
-      image: "data:image/png;base64,AAAA",
-    };
-    const message = assistant([text("look:"), image]);
+  it("makes every part editable, not just tools", () => {
+    const message = assistant([
+      text("look:"),
+      { type: "image", image: "data:image/png;base64,AAAA" },
+      {
+        type: "file",
+        data: "data:text/plain;base64,QQ==",
+        mimeType: "text/plain",
+        filename: "a.txt",
+      },
+      { type: "data", name: "progress", data: { done: false } },
+      {
+        type: "source",
+        sourceType: "url",
+        id: "s1",
+        url: "https://example.com?a=1&b=2",
+        title: "Example",
+      },
+    ]);
+
     const source = serializeMessageSource(message);
-    expect(source).toContain('<katcpt:preserved index="1" />');
+    expect(source).toContain("<katcpt:image>");
+    expect(source).toContain("<katcpt:file>");
+    expect(source).toContain("<katcpt:data>");
+    expect(source).toContain("<katcpt:source>");
+    expect(source).toContain("a=1&amp;b=2");
     expect(roundTrip(message)).toEqual(message.content);
+  });
+
+  it("keeps Python code and output readable and exact", () => {
+    const message = assistant([pythonTool()]);
+    const source = serializeMessageSource(message);
+
+    expect(source).toContain(
+      '<code>import matplotlib\nprint("hi")\nif a &lt; b &amp; c:',
+    );
+    expect(source).not.toContain("\\n");
+    expect(roundTrip(message)[0]).toMatchObject({
+      type: "tool-call",
+      toolName: "python",
+      result: {
+        stdout: "hi\n1\n",
+        durationMs: 875,
+        files: [],
+      },
+    });
   });
 
   it("does not treat tags inside a fenced code block as structure", () => {
@@ -165,17 +235,17 @@ describe("message source", () => {
     expect(roundTrip(message)).toEqual(message.content);
   });
 
-  it("reports malformed tool JSON on the block's line", () => {
-    const message = assistant([tool()]);
+  it("reports malformed XML on the block's line", () => {
+    const message = assistant([reasoning("look around")]);
     const source = serializeMessageSource(message).replace(
-      '"query": "cats"',
-      '"query": cats',
+      "<text>look around</text>",
+      "<text>look around",
     );
     const result = parse(source, message);
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error.code).toBe("invalid-json");
+    expect(result.error.code).toBe("invalid-xml");
     expect(result.error.line).toBeGreaterThan(0);
   });
 
@@ -198,13 +268,16 @@ describe("message source", () => {
   it("rejects thinking and tools on a user message", () => {
     const message = user([text("hello")]);
     expect(
-      errorCode("<katcpt:reasoning>\nthinking\n</katcpt:reasoning>", message),
+      errorCode(
+        "<katcpt:reasoning>\n<text>x</text>\n</katcpt:reasoning>",
+        message,
+      ),
     ).toBe("wrong-role");
   });
 
   it("rejects an unknown katcpt tag", () => {
     const message = assistant([text("hello")]);
-    expect(errorCode("<katcpt:nonsense>\nx\n</katcpt:nonsense>", message)).toBe(
+    expect(errorCode("<katcpt:nonsense>\n</katcpt:nonsense>", message)).toBe(
       "unexpected-tag",
     );
   });
@@ -217,9 +290,12 @@ describe("message source", () => {
       }),
     ]);
     const source = serializeMessageSource(message)
-      .replace('name="web_search"', 'name="webfetch"')
-      .replace('"query": "cats"', '"url": "https://example.com"')
-      .replace('"value": 1', '"value": 2');
+      .replace(
+        "<toolName>web_search</toolName>",
+        "<toolName>webfetch</toolName>",
+      )
+      .replace("<query>cats</query>", "<url>https://example.com</url>")
+      .replace('<value t="n">1</value>', '<value t="n">2</value>');
     const result = parse(source, message);
 
     expect(result.ok).toBe(true);
@@ -236,7 +312,7 @@ describe("message source", () => {
   it("drops a tool result when its block is deleted", () => {
     const message = assistant([tool()]);
     const source = serializeMessageSource(message).replace(
-      /<katcpt:result[\s\S]*?<\/katcpt:result>/,
+      /\n  <result>[\s\S]*?\n  <\/result>/,
       "",
     );
     const result = parse(source, message);
@@ -245,9 +321,9 @@ describe("message source", () => {
     if (!result.ok) return;
     expect(result.content[0]).toMatchObject({
       type: "tool-call",
-      result: undefined,
       isError: false,
     });
+    expect((result.content[0] as ToolCallMessagePart).result).toBeUndefined();
   });
 
   it("matches repeated tool calls by id", () => {
@@ -268,14 +344,91 @@ describe("message source", () => {
     expect(content[1]).toMatchObject({ toolCallId: "call_b", result: "B" });
   });
 
+  it("rejects duplicate tool call ids", () => {
+    const message = assistant([tool(), tool()]);
+    const result = parse(serializeMessageSource(message), message);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("duplicate-id");
+  });
+
   it("preserves redacted reasoning", () => {
     const message = assistant([reasoning("", true)]);
     const source = serializeMessageSource(message);
-    expect(source).toContain('redacted="true"');
+    expect(source).toContain(
+      '<unstable_redacted t="b">true</unstable_redacted>',
+    );
     expect(roundTrip(message)[0]).toMatchObject({
       type: "reasoning",
       text: "",
       unstable_redacted: true,
     });
+  });
+
+  it("round-trips message custom metadata", () => {
+    const message = user([text("hello")], { model: "local/m" });
+    const source = serializeMessageSource(message);
+    expect(source).toContain("<katcpt:meta>");
+    expect(source).toContain("<model>local/m</model>");
+
+    const result = parse(source, message);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.custom).toEqual({ model: "local/m" });
+  });
+
+  it("derives a checkpoint summary from the edited text", () => {
+    const checkpoint = user([text("## Objective\n- new summary")], {
+      compacted: true,
+      summary: "old summary",
+    });
+    const source = serializeMessageSource(checkpoint);
+    expect(source).not.toContain("old summary");
+    expect(source).toContain('<compacted t="b">true</compacted>');
+
+    const result = parse(source, checkpoint);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.custom).toEqual({
+      compacted: true,
+      summary: "## Objective\n- new summary",
+    });
+  });
+
+  it("turns a message into a checkpoint when the meta says so", () => {
+    const message = user([text("## Objective\n- summary")]);
+    const source = `<katcpt:meta>\n  <compacted t="b">true</compacted>\n</katcpt:meta>\n\n${serializeMessageSource(message)}`;
+    const result = parse(source, message);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.custom).toEqual({
+      compacted: true,
+      summary: "## Objective\n- summary",
+    });
+  });
+
+  it("drops the checkpoint marker when the meta block is removed", () => {
+    const checkpoint = user([text("## Objective\n- summary")], {
+      compacted: true,
+      summary: "## Objective\n- summary",
+    });
+    const source = serializeMessageSource(checkpoint).replace(
+      /<katcpt:meta>[\s\S]*?<\/katcpt:meta>\n\n/,
+      "",
+    );
+    const result = parse(source, checkpoint);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.custom).toEqual({});
+  });
+
+  it("rejects more than one meta block", () => {
+    const message = user([text("hello")]);
+    const source =
+      "<katcpt:meta>\n</katcpt:meta>\n\n<katcpt:meta>\n</katcpt:meta>\n\nhello";
+    expect(errorCode(source, message)).toBe("duplicate-meta");
   });
 });

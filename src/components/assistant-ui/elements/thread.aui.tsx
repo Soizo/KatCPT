@@ -340,10 +340,23 @@ const CompactedMessage: FC = () => {
       className="fade-in slide-in-from-bottom-1 animate-in px-2 py-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div className="border-foreground/10 bg-muted/30 rounded-xl border px-4 py-3">
-        <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
-          <Minimize2Icon className="size-3.5" />
-          {t("commands.compact.cardTitle")}
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
+            <Minimize2Icon className="size-3.5" />
+            {t("commands.compact.cardTitle")}
+          </p>
+          <ActionBarPrimitive.Root
+            autohide="not-last"
+            className="aui-compacted-action-bar text-muted-foreground flex items-center gap-1"
+          >
+            <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip={t("action.copy")} className="size-6" />}><AuiIf condition={(s) => s.message.isCopied}>
+                            <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
+                          </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
+                            <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
+                          </AuiIf></ActionBarPrimitive.Copy>
+            <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="size-6" />}><PencilIcon /></ActionBarPrimitive.Edit>
+          </ActionBarPrimitive.Root>
+        </div>
         <div className="aui-md text-foreground text-sm leading-relaxed">
           <MessagePrimitive.Parts components={{ Text: MarkdownText }} />
         </div>
@@ -362,8 +375,8 @@ const ThreadMessage: FC = () => {
     (s) => s.message.metadata.custom?.compacted === true,
   );
 
-  if (compacted) return <CompactedMessage />;
   if (isEditing) return <EditComposer />;
+  if (compacted) return <CompactedMessage />;
   if (isSpoken) return <SpokenMessage />;
   if (role === "user") return <UserMessage />;
   return <AssistantMessageComponent />;
@@ -1007,6 +1020,8 @@ const EditComposer: FC = () => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const initializedFor = useRef<string | null>(null);
   const isUser = message.role === "user";
+  const isCheckpoint = message.metadata.custom?.compacted === true;
+  const canUpdate = isUser && !isCheckpoint;
 
   // The stock edit composer starts from the text parts only. Replace that
   // with the whole message source once, then leave the buffer to the user.
@@ -1018,8 +1033,6 @@ const EditComposer: FC = () => {
 
   const describeError = (error: MessageSourceError) => {
     switch (error.code) {
-      case "invalid-json":
-        return t("editor.error.invalidJson", { line: error.line });
       case "unclosed-tag":
         return t("editor.error.unclosedTag", {
           line: error.line,
@@ -1034,14 +1047,36 @@ const EditComposer: FC = () => {
         return t("editor.error.unexpectedText", { line: error.line });
       case "missing-name":
         return t("editor.error.missingName", { line: error.line });
-      case "bad-format":
-        return t("editor.error.badFormat", { line: error.line });
       case "bad-attribute":
         return t("editor.error.badAttribute", { line: error.line });
-      case "missing-preserved":
-        return t("editor.error.missingPreserved", { line: error.line });
       case "wrong-role":
-        return t("editor.error.wrongRole", { line: error.line });
+        return t("editor.error.wrongRole", {
+          line: error.line,
+          tag: error.tag,
+        });
+      case "invalid-xml":
+        return t("editor.error.invalidXml", { line: error.line });
+      case "bad-type":
+        return t("editor.error.badType", { line: error.line });
+      case "bad-value":
+        return t("editor.error.badValue", { line: error.line });
+      case "bad-field":
+        return t("editor.error.badField", {
+          line: error.line,
+          field: error.field,
+        });
+      case "missing-field":
+        return t("editor.error.missingField", {
+          line: error.line,
+          type: error.tag,
+          field: error.field,
+        });
+      case "duplicate-key":
+        return t("editor.error.duplicateKey", { line: error.line });
+      case "duplicate-meta":
+        return t("editor.error.duplicateMeta", { line: error.line });
+      case "duplicate-id":
+        return t("editor.error.duplicateId", { line: error.line });
       default:
         return t("editor.error.generic", { line: error.line });
     }
@@ -1087,7 +1122,7 @@ const EditComposer: FC = () => {
       content: parsed.content,
       attachments: message.attachments,
       metadata: {
-        custom: message.metadata.custom,
+        custom: parsed.custom,
         ...(message.metadata.modality
           ? { modality: message.metadata.modality }
           : {}),
@@ -1107,7 +1142,7 @@ const EditComposer: FC = () => {
       <ComposerPrimitive.Root
         onSubmit={(event) => {
           event.preventDefault();
-          submit(isUser);
+          submit(canUpdate);
         }}
         className={cn(
           "aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]",
@@ -1146,7 +1181,7 @@ const EditComposer: FC = () => {
           >
             {t("action.save")}
           </Button>
-          {isUser && (
+          {canUpdate && (
             <Button
               type="button"
               size="sm"
