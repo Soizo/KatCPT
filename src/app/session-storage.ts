@@ -9,7 +9,11 @@ import {
   createLocalStorageAdapter,
   type AsyncStorageLike,
 } from "@assistant-ui/core/react";
-import type { RemoteThreadListAdapter } from "@assistant-ui/react";
+import {
+  useAui,
+  type ExportedMessageRepositoryItem,
+  type RemoteThreadListAdapter,
+} from "@assistant-ui/react";
 import { invoke } from "@tauri-apps/api/core";
 import { generateThreadTitle } from "./session-title";
 import {
@@ -194,17 +198,79 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
   };
 };
 
+/** Removes messages from a stored repository and relinks their children to the
+ * nearest surviving ancestor, so no branch is left pointing at a tombstone. */
+const withoutMessages = (
+  repo: SessionRepository,
+  deleted: ReadonlySet<string>,
+): SessionRepository => {
+  const parents = new Map(
+    repo.messages.map((entry) => [String(entry.message.id), entry.parentId]),
+  );
+  const messages = repo.messages.flatMap((entry) => {
+    if (deleted.has(String(entry.message.id))) return [];
+    let parentId = entry.parentId;
+    const seen = new Set<string>();
+    while (parentId !== null && deleted.has(parentId)) {
+      if (seen.has(parentId)) {
+        parentId = null;
+        break;
+      }
+      seen.add(parentId);
+      parentId = parents.get(parentId) ?? null;
+    }
+    return [{ ...entry, parentId }];
+  });
+  const headId =
+    repo.headId != null && deleted.has(repo.headId) ? undefined : repo.headId;
+  return { ...(headId !== undefined ? { headId } : {}), messages };
+};
+
 /** One adapter per agent: sessions belong to their agent, and the storeKey
  * makes the runtime reload the list when the picker switches agents. */
 export const createSessionAdapter = (
   agentId: string,
 ): RemoteThreadListAdapter => {
+  const storage = createSessionStorage(agentId);
   const base = createLocalStorageAdapter({
-    storage: createSessionStorage(agentId),
+    storage,
     prefix: PREFIX,
   });
+  const useBaseAdapters = base.unstable_useAdapters;
+  if (!useBaseAdapters) return base;
+
+  // The stock history adapter appends and updates, but has no delete, so a
+  // deleted message would come back on the next load. Persist the removal in
+  // the same repository format the adapter reads.
+  const useSessionAdapters = () => {
+    const aui = useAui();
+    const adapters = useBaseAdapters();
+    if (!adapters?.history) return adapters;
+    // The adapter is a class instance, so its methods live on the prototype:
+    // keep that chain instead of spreading them away.
+    const history = Object.create(adapters.history) as typeof adapters.history;
+    history.delete = async (
+      items: readonly ExportedMessageRepositoryItem[],
+    ) => {
+      const remoteId = aui.threadListItem.getState().remoteId;
+      if (!remoteId || items.length === 0) return;
+      const key = `${MESSAGES_PREFIX}${remoteId}`;
+      const raw = await storage.getItem(key);
+      if (!raw) return;
+      const deleted = new Set(items.map((item) => item.message.id));
+      await storage.setItem(
+        key,
+        JSON.stringify(
+          withoutMessages(JSON.parse(raw) as SessionRepository, deleted),
+        ),
+      );
+    };
+    return { ...adapters, history };
+  };
+
   return {
     ...base,
+    unstable_useAdapters: useSessionAdapters,
     // Titles come from the Namer service, not the registry's truncation.
     generateTitle: (remoteId, messages) =>
       generateThreadTitle(remoteId, messages),

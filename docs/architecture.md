@@ -95,8 +95,9 @@ directory: `user-data.yaml` (profiles, prefs, agent order, provider entries)
 plus one folder per agent, `agents/<id>/`, holding its `agent.yaml` metadata,
 its `system.txt` persona as plain text, and its sessions under
 `sessions/<id>/` with a `session.json` sidecar and an append-only
-`messages.jsonl` transcript — settled messages append, a crash-torn tail line
-is skipped on read, and bloated logs compact on load.
+`messages.jsonl` transcript — settled messages append, a deleted message adds a
+`delete` line and its children relink to the nearest surviving parent, a
+crash-torn tail line is skipped on read, and bloated logs compact on load.
 
 `agent.yaml` also carries the per-agent `websearch`, `fetch` and `python`
 switches (default on, including for new agents). Its `connectors` block holds

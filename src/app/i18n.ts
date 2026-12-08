@@ -142,7 +142,6 @@ const en = {
   "action.rename": "Rename",
   "action.archive": "Archive",
   "action.delete": "Delete",
-  "action.deleteMessage": "Delete message",
   "action.add": "Add",
   "action.close": "Close",
   "action.cancel": "Cancel",
@@ -182,9 +181,6 @@ const en = {
     "Line {{line}}: there is more than one meta block.",
   "editor.error.duplicateId": "Line {{line}}: tool call ids must be unique.",
   "editor.error.generic": "Line {{line}}: the message source is not valid.",
-  "editor.deleteTitle": "Delete this message?",
-  "editor.deleteDescription":
-    "This message will be deleted from the conversation. Cannot be undone.",
   "diagram.expand": "Expand diagram",
   "diagram.label": "Diagram",
   "diagram.zoomIn": "Zoom in",

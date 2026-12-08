@@ -943,6 +943,71 @@ describe("transcript log", () => {
     expect(stored?.headId).toBe("m1");
   });
 
+  it("replays deletes, keeping relinked descendants", async () => {
+    const item = (id: string, parentId: string | null) => ({
+      message: {
+        id,
+        role: "user",
+        content: [{ type: "text", text: id }],
+      },
+      parentId,
+    });
+    sessionFiles.set(
+      "kat/s1/messages.jsonl",
+      [
+        JSON.stringify({ op: "append", item: item("a", null) }),
+        JSON.stringify({ op: "append", item: item("b", "a") }),
+        JSON.stringify({ op: "append", item: item("c", "b") }),
+        JSON.stringify({ op: "update", item: item("c", "a") }),
+        JSON.stringify({ op: "delete", id: "b" }),
+      ].join("\n"),
+    );
+    await initUserData();
+    const stored = await readSessionMessages("s1");
+    expect(stored?.messages.map((entry) => entry.message.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(stored?.messages[1].parentId).toBe("a");
+  });
+
+  it("writes a delete event when a message leaves the repository", async () => {
+    await initUserData();
+    const chain = (keepMiddle: boolean): SessionRepository => ({
+      messages: [
+        {
+          message: { id: "a", role: "user", content: [] },
+          parentId: null,
+        },
+        ...(keepMiddle
+          ? [
+              {
+                message: { id: "b", role: "assistant", content: [] },
+                parentId: "a",
+              },
+            ]
+          : []),
+        {
+          message: { id: "c", role: "user", content: [] },
+          parentId: keepMiddle ? "b" : "a",
+        },
+      ],
+    });
+    await writeSessionMessages("s1", chain(true));
+    await writeSessionMessages("s1", chain(false));
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toContain(
+      JSON.stringify({ op: "delete", id: "b" }),
+    );
+
+    await initUserData();
+    const stored = await readSessionMessages("s1");
+    expect(stored?.messages.map((entry) => entry.message.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(stored?.messages[1].parentId).toBe("a");
+  });
+
   it("normalizes a legacy compacted checkpoint on read", async () => {
     sessionFiles.set(
       "kat/s1/messages.jsonl",

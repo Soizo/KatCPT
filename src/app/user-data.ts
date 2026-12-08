@@ -213,7 +213,7 @@ const flushChains = new Map<string, Promise<void>>();
 /** One line of a session transcript: the append-only log format agent CLIs
  * use for session history. `head` marks branch switches explicitly. */
 type MessageLogEntry = {
-  op: "append" | "update" | "head";
+  op: "append" | "update" | "head" | "delete";
   item?: SessionRepository["messages"][number];
   id?: string | null;
 };
@@ -287,6 +287,7 @@ const normalizeCheckpoint = (item: StoredMessage): StoredMessage => {
 const replayMessageLog = (raw: string): SessionRepository => {
   const messages: SessionRepository["messages"] = [];
   const index = new Map<string, number>();
+  const deleted = new Set<string>();
   let headId: string | null | undefined;
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue;
@@ -296,13 +297,17 @@ const replayMessageLog = (raw: string): SessionRepository => {
     } catch {
       continue; // torn tail from a crash mid-write; earlier lines stand
     }
+    if (entry.op === "delete") {
+      if (typeof entry.id === "string") deleted.add(entry.id);
+      continue;
+    }
     if (entry.op === "head") {
       headId = entry.id ?? null;
       continue;
     }
     const item = entry.item;
     const id = item?.message?.id;
-    if (!item || typeof id !== "string") continue;
+    if (!item || typeof id !== "string" || deleted.has(id)) continue;
     const stored = normalizeCheckpoint(withoutAttachmentFiles(item));
     const at = index.get(id);
     if (at === undefined) {
@@ -313,7 +318,13 @@ const replayMessageLog = (raw: string): SessionRepository => {
     }
     if (entry.op === "append") headId = id;
   }
-  return { ...(headId !== undefined ? { headId } : {}), messages };
+  if (headId != null && deleted.has(headId)) headId = undefined;
+  return {
+    ...(headId !== undefined ? { headId } : {}),
+    messages: deleted.size
+      ? messages.filter((item) => !deleted.has(String(item.message.id)))
+      : messages,
+  };
 };
 
 /** True when the file exists but could not be read; the UI surfaces it. */
@@ -1323,6 +1334,12 @@ const diffLog = (
       JSON.stringify(withoutAttachmentFiles(old)) !== JSON.stringify(stored)
     )
       lines.push(JSON.stringify({ op: "update", item: stored }));
+  }
+  const after = new Set(next.messages.map((item) => String(item.message.id)));
+  for (const item of previous.messages) {
+    if (after.has(String(item.message.id))) continue;
+    lines.push(JSON.stringify({ op: "delete", id: item.message.id }));
+    settled = true;
   }
   // An append already carries the head; only branch switches need a marker.
   if (

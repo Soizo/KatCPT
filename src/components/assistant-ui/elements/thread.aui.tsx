@@ -45,16 +45,6 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { field } from "@/components/assistant-ui/elements/surfaces";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -805,11 +795,8 @@ const ACTION_BAR_MORE_CONTENT_CLASS =
 const ACTION_BAR_MORE_ITEM_CLASS =
   "aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
 
-/** Confirms, then deletes the message the action bar belongs to. */
-const DeleteMessageDialog: FC<{
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}> = ({ open, onOpenChange }) => {
+/** Deletes the message the action bar belongs to, with no extra step. */
+const DeleteMessageMenuItem: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
   const messageId = useAuiState((s) => s.message.id);
@@ -823,42 +810,12 @@ const DeleteMessageDialog: FC<{
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("editor.deleteTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("editor.deleteDescription")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => {
-              onOpenChange(false);
-              void deleteMessage();
-            }}
-          >
-            {t("action.delete")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-};
-
-const DeleteMessageMenuItem: FC<{ onRequestDelete: () => void }> = ({
-  onRequestDelete,
-}) => {
-  const { t } = useTranslation();
-  return (
     <ActionBarMorePrimitive.Item
       className={cn(
         ACTION_BAR_MORE_ITEM_CLASS,
         "text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive",
       )}
-      onSelect={onRequestDelete}
+      onSelect={() => void deleteMessage()}
     >
       <TrashIcon className="size-4" />
       {t("action.delete")}
@@ -868,7 +825,6 @@ const DeleteMessageMenuItem: FC<{ onRequestDelete: () => void }> = ({
 
 const AssistantMessage: FC = () => {
   const { t } = useTranslation();
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const {
     Indicator,
     ToolFallback: ToolFallbackComponent = ToolFallback,
@@ -972,20 +928,13 @@ const AssistantMessage: FC = () => {
         className={cn("ms-2 flex items-center", ACTION_BAR_HEIGHT)}
       >
         <BranchPicker />
-        <AssistantActionBar onRequestDelete={() => setConfirmingDelete(true)} />
+        <AssistantActionBar />
       </div>
-
-      <DeleteMessageDialog
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-      />
     </MessagePrimitive.Root>
   );
 };
 
-const AssistantActionBar: FC<{ onRequestDelete: () => void }> = ({
-  onRequestDelete,
-}) => {
+const AssistantActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
@@ -1014,7 +963,7 @@ const AssistantActionBar: FC<{ onRequestDelete: () => void }> = ({
         >
           <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className={ACTION_BAR_MORE_ITEM_CLASS} />}><DownloadIcon className="size-4" />Export as Markdown
                               </ActionBarPrimitive.ExportMarkdown>
-          <DeleteMessageMenuItem onRequestDelete={onRequestDelete} />
+          <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
     </ActionBarPrimitive.Root>
@@ -1052,7 +1001,6 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Select primitives: the command record is rebuilt on each read, and a new
   // object from the selector would look like a changed snapshot forever.
   const commandName = useAuiState((s) => commandOf(s.message)?.name);
@@ -1089,7 +1037,7 @@ const UserMessage: FC = () => {
           </div>
         )}
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-          <UserActionBar onRequestDelete={() => setConfirmingDelete(true)} />
+          <UserActionBar />
         </div>
       </div>
 
@@ -1097,18 +1045,11 @@ const UserMessage: FC = () => {
         data-slot="aui_user-branch-picker"
         className="col-span-full col-start-1 -me-1 justify-end"
       />
-
-      <DeleteMessageDialog
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-      />
     </MessagePrimitive.Root>
   );
 };
 
-const UserActionBar: FC<{ onRequestDelete: () => void }> = ({
-  onRequestDelete,
-}) => {
+const UserActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
@@ -1130,7 +1071,7 @@ const UserActionBar: FC<{ onRequestDelete: () => void }> = ({
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
-          <DeleteMessageMenuItem onRequestDelete={onRequestDelete} />
+          <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
     </ActionBarPrimitive.Root>
