@@ -337,7 +337,7 @@ describe("chat runtime", () => {
           id: "scholar",
           name: "Scholar",
           systemPrompt: "Be brief.",
-          tools: { websearch: true, fetch: false, python: false },
+          tools: { websearch: true, fetch: false, python: false, media: false },
         },
       ],
       activeAgentId: "scholar",
@@ -355,7 +355,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: true, fetch: false, python: false },
+          tools: { websearch: true, fetch: false, python: false, media: false },
         },
       ],
       activeAgentId: "kat",
@@ -393,7 +393,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: true, python: false },
+          tools: { websearch: false, fetch: true, python: false, media: false },
         },
       ],
       activeAgentId: "kat",
@@ -412,7 +412,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: true, fetch: false, python: false },
+          tools: { websearch: true, fetch: false, python: false, media: false },
         },
       ],
       activeAgentId: "kat",
@@ -431,7 +431,12 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: false, python: false },
+          tools: {
+            websearch: false,
+            fetch: false,
+            python: false,
+            media: false,
+          },
         },
       ],
       activeAgentId: "kat",
@@ -450,7 +455,12 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: false, python: false },
+          tools: {
+            websearch: false,
+            fetch: false,
+            python: false,
+            media: false,
+          },
         },
       ],
       activeAgentId: "kat",
@@ -476,7 +486,12 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: false, python: false },
+          tools: {
+            websearch: false,
+            fetch: false,
+            python: false,
+            media: false,
+          },
           connectors: { github: false },
         },
       ],
@@ -497,6 +512,7 @@ describe("chat runtime", () => {
     );
     expect(toolNames(prompt)).toEqual([
       "git",
+      "media",
       "python",
       "web_search",
       "webfetch",
@@ -510,7 +526,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: { websearch: false, fetch: false, python: true },
+          tools: { websearch: false, fetch: false, python: true, media: false },
         },
       ],
       activeAgentId: "kat",

@@ -12,6 +12,7 @@ export const TOOL_DEFINITIONS = [
   { id: "websearch", labelKey: "agent.tool.websearch", defaultEnabled: true },
   { id: "fetch", labelKey: "agent.tool.webfetch", defaultEnabled: true },
   { id: "python", labelKey: "agent.tool.python", defaultEnabled: true },
+  { id: "media", labelKey: "agent.tool.media", defaultEnabled: true },
 ] as const satisfies readonly ToolDefinition[];
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];

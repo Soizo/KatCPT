@@ -32,6 +32,7 @@ import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./exa-search";
 import { webFetchTool } from "./webfetch-tool";
 import { gitTool, pythonTool } from "./python";
+import { mediaTool } from "./media-tool";
 import { githubTool } from "./github";
 import {
   getProviderKey,
@@ -45,6 +46,7 @@ import {
   type Provider,
 } from "./user-data";
 import { readSessionToolOverrides } from "./session-tools";
+import { rasterizeSvgModelMessages } from "./svg-image";
 import { effectiveTools, hasEnabledTools } from "./tool-registry";
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
@@ -643,9 +645,15 @@ export const chatModel: ChatModelAdapter = {
           }
         : system
       : undefined;
-    const messages = toModelMessages(
-      messagesSinceCompaction(options.messages),
-      system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
+    const messages = await rasterizeSvgModelMessages(
+      toModelMessages(
+        messagesSinceCompaction(options.messages),
+        system ? personaAnchor(agent?.name ?? "this assistant") : undefined,
+      ),
+      {
+        images:
+          capabilities.attachment && capabilities.inputs.includes("image"),
+      },
     );
 
     // A duplicated window may be looking at the same session. Only one run
@@ -727,6 +735,14 @@ export const chatModel: ChatModelAdapter = {
                         session: sessionId ?? "",
                       }),
                       git: gitTool({
+                        agent: agent?.id ?? agentId,
+                        session: sessionId ?? "",
+                      }),
+                    }
+                  : {}),
+                ...(tools.media
+                  ? {
+                      media: mediaTool({
                         agent: agent?.id ?? agentId,
                         session: sessionId ?? "",
                       }),

@@ -297,7 +297,7 @@ describe("agent folders", () => {
         id: "kat",
         name: "Kat",
         systemPrompt: "Be kind.",
-        tools: { websearch: true, fetch: true, python: true },
+        tools: { websearch: true, fetch: true, python: true, media: true },
         connectors: { github: true },
       },
     ]);
@@ -309,7 +309,15 @@ describe("agent folders", () => {
       ...state,
       agents: state.agents.map((a) =>
         a.id === "kat"
-          ? { ...a, tools: { websearch: false, fetch: true, python: false } }
+          ? {
+              ...a,
+              tools: {
+                websearch: false,
+                fetch: true,
+                python: false,
+                media: false,
+              },
+            }
           : a,
       ),
     });
@@ -322,6 +330,7 @@ describe("agent folders", () => {
       websearch: false,
       fetch: true,
       python: false,
+      media: false,
     });
   });
 
@@ -386,6 +395,7 @@ describe("agent folders", () => {
       websearch: true,
       fetch: true,
       python: true,
+      media: true,
     });
   });
 
@@ -407,6 +417,7 @@ describe("agent folders", () => {
       websearch: true,
       fetch: false,
       python: true,
+      media: true,
     });
   });
 
@@ -425,7 +436,7 @@ describe("agent folders", () => {
       {
         id: "kat",
         name: "kat",
-        tools: { websearch: true, fetch: true, python: true },
+        tools: { websearch: true, fetch: true, python: true, media: true },
         connectors: { github: true },
       },
     ]);

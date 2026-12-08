@@ -3,6 +3,7 @@ import { webFetchToolkit } from "./webfetch-tool";
 import { webSearchToolkit } from "./web-search-tool";
 import { gitToolkit, pythonToolkit } from "./python-tool";
 import { githubToolkit } from "./github-tool";
+import { mediaToolkit } from "./media-tool";
 
 /** Every tool renderer the chat mounts; the model-facing definitions live in
  * the runtime. */
@@ -12,4 +13,5 @@ export const appToolkit: Toolkit = {
   ...pythonToolkit,
   ...gitToolkit,
   ...githubToolkit,
+  ...mediaToolkit,
 };
