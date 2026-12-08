@@ -98,9 +98,12 @@ describe("model capabilities", () => {
     });
   });
 
-  it("offers nothing to a model without file support", () => {
+  it("keeps text available to a model without file support", () => {
     setCurrentModel("test", "no-files");
-    expect(attachmentAccept()).toBe("");
+    expect(attachmentAccept()).not.toBe("");
+    expect(attachmentAccept()).not.toContain("image/*");
+    expect(attachmentAccept()).toContain("text/*");
+    expect(attachmentAccept()).toContain(".py");
   });
 
   it("adds images only when the model reads them", () => {
@@ -110,7 +113,7 @@ describe("model capabilities", () => {
     setCurrentModel("test", "text-only");
     expect(attachmentAccept()).not.toContain("image/*");
     expect(attachmentAccept()).not.toContain(".png");
-    expect(attachmentAccept()).toContain("text/plain");
+    expect(attachmentAccept()).toContain("text/*");
   });
 
   it("gates files through the accept list the composer core checks", () => {
@@ -120,12 +123,44 @@ describe("model capabilities", () => {
     setCurrentModel("test", "text-only");
     expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(false);
     expect(fileMatchesAccept(untyped, attachmentsAdapter.accept)).toBe(false);
+    expect(fileMatchesAccept(nameless, attachmentsAdapter.accept)).toBe(false);
     setCurrentModel("test", "vision");
     expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(true);
     expect(fileMatchesAccept(untyped, attachmentsAdapter.accept)).toBe(true);
     expect(fileMatchesAccept(nameless, attachmentsAdapter.accept)).toBe(false);
     setCurrentModel("test", "no-files");
-    expect(attachmentsAdapter.accept).toBe("");
+    expect(attachmentsAdapter.accept).not.toBe("");
+    expect(fileMatchesAccept(image, attachmentsAdapter.accept)).toBe(false);
+  });
+
+  it("accepts the text types the OS reports with no MIME or a code MIME", () => {
+    const textFiles = [
+      { name: "main.py", type: "text/x-python" },
+      { name: "main.ts", type: "" },
+      { name: "config.yaml", type: "text/yaml" },
+      { name: "README.md", type: "" },
+      { name: "notes.txt", type: "application/octet-stream" },
+      { name: "run.sh", type: "application/x-sh" },
+    ] as File[];
+    setCurrentModel("test", "text-only");
+    for (const file of textFiles)
+      expect(fileMatchesAccept(file, attachmentsAdapter.accept)).toBe(true);
+  });
+
+  it("routes SVG by the current model's image capability", async () => {
+    const svg = new File(["<svg/>"], "diagram.svg", { type: "" });
+    setCurrentModel("test", "vision");
+    expect(fileMatchesAccept(svg, attachmentsAdapter.accept)).toBe(true);
+    expect(await attachmentsAdapter.add({ file: svg })).toMatchObject({
+      type: "image",
+      contentType: "image/svg+xml",
+    });
+
+    setCurrentModel("test", "text-only");
+    expect(fileMatchesAccept(svg, attachmentsAdapter.accept)).toBe(true);
+    expect(await attachmentsAdapter.add({ file: svg })).toMatchObject({
+      type: "document",
+    });
   });
 
   it("accepts a file the current model reads", async () => {

@@ -2,10 +2,7 @@
  * (the attachment adapter) can read its capabilities. Undefined until a
  * picker mounts; reads then stay permissive. */
 
-import {
-  SimpleImageAttachmentAdapter,
-  SimpleTextAttachmentAdapter,
-} from "@assistant-ui/react";
+import { SimpleImageAttachmentAdapter } from "@assistant-ui/react";
 import {
   modelCapabilities,
   subscribeCatalog,
@@ -47,9 +44,121 @@ export const subscribeModelCapabilities = (listener: () => void) => {
 export const currentCapabilities = (): ModelCapabilities =>
   modelCapabilities(current?.providerId ?? "", current?.modelId ?? "");
 
-// The official adapters own the accept strings; one instance each, read once.
-const textAccept = new SimpleTextAttachmentAdapter().accept;
+// The official adapters own the image accept string; one instance, read once.
 const imageAccept = new SimpleImageAttachmentAdapter().accept;
+
+/** Text never needs a multimodal model: the text adapter turns the file into a
+ * text part. Keep the list broad because OS MIME types are unreliable, then
+ * fall back to extensions for the files that arrive with an empty type. */
+const TEXT_MIME = [
+  "text/*",
+  "application/json",
+  "application/xml",
+  "application/xhtml+xml",
+  "application/yaml",
+  "application/x-yaml",
+  "application/toml",
+  "application/javascript",
+  "application/typescript",
+  "application/x-sh",
+].join(",");
+
+const TEXT_EXTENSIONS = [
+  ".txt",
+  ".md",
+  ".markdown",
+  ".mdx",
+  ".rst",
+  ".csv",
+  ".tsv",
+  ".json",
+  ".jsonl",
+  ".ndjson",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".ini",
+  ".cfg",
+  ".conf",
+  ".env",
+  ".xml",
+  ".html",
+  ".htm",
+  ".css",
+  ".scss",
+  ".sass",
+  ".less",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".jsx",
+  ".ts",
+  ".mts",
+  ".cts",
+  ".tsx",
+  ".py",
+  ".pyi",
+  ".rb",
+  ".go",
+  ".rs",
+  ".java",
+  ".kt",
+  ".kts",
+  ".swift",
+  ".c",
+  ".h",
+  ".cc",
+  ".cpp",
+  ".cxx",
+  ".hpp",
+  ".hh",
+  ".cs",
+  ".php",
+  ".sh",
+  ".bash",
+  ".zsh",
+  ".fish",
+  ".ps1",
+  ".bat",
+  ".cmd",
+  ".sql",
+  ".graphql",
+  ".gql",
+  ".lua",
+  ".pl",
+  ".pm",
+  ".r",
+  ".m",
+  ".mm",
+  ".scala",
+  ".clj",
+  ".cljs",
+  ".ex",
+  ".exs",
+  ".erl",
+  ".hrl",
+  ".hs",
+  ".lhs",
+  ".fs",
+  ".fsx",
+  ".dart",
+  ".sol",
+  ".asm",
+  ".s",
+  ".vue",
+  ".svelte",
+  ".astro",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+  ".npmrc",
+  ".prettierrc",
+  ".eslintrc",
+  ".babelrc",
+  ".svg",
+];
+
+const textAccept = `${TEXT_MIME},${TEXT_EXTENSIONS.join(",")}`;
 
 /** OS pickers and drops can hand over a File with no MIME type (or a generic
  * one); the name's extension is then the only signal. The accept list carries
@@ -64,6 +173,7 @@ const IMAGE_EXTENSIONS: [extension: string, mimeType: string][] = [
   [".heif", "image/heif"],
   [".avif", "image/avif"],
   [".bmp", "image/bmp"],
+  [".svg", "image/svg+xml"],
 ];
 
 export const isImageFileName = (name: string): boolean =>
@@ -76,13 +186,18 @@ export const imageMimeType = (name: string): string | undefined =>
     name.toLowerCase().endsWith(extension),
   )?.[1];
 
-/** What the composer may offer: nothing for a model without file support,
- * otherwise the text list plus images when the model reads them. PDF, audio
- * and video stay out until an adapter can actually send them. */
-export const attachmentAccept = (): string => {
+/** Text is a text part in the request, so every chat model can take it. Only
+ * images need the catalog's file and vision flags. */
+export const modelAcceptsImages = (): boolean => {
   const capabilities = currentCapabilities();
-  if (!capabilities.attachment) return "";
-  if (!capabilities.inputs.includes("image")) return textAccept;
+  return capabilities.attachment && capabilities.inputs.includes("image");
+};
+
+/** What the composer may offer: the broad text list on every model, plus
+ * images when the model reads them. PDF, audio and video stay out until an
+ * adapter can actually send them. */
+export const attachmentAccept = (): string => {
+  if (!modelAcceptsImages()) return textAccept;
   const extensions = IMAGE_EXTENSIONS.map(([extension]) => extension);
   return `${imageAccept},${extensions.join(",")},${textAccept}`;
 };

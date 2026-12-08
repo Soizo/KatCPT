@@ -13,6 +13,7 @@ import {
   attachmentAccept,
   imageMimeType,
   isImageFileName,
+  modelAcceptsImages,
 } from "./model-capabilities";
 
 const image = new SimpleImageAttachmentAdapter();
@@ -30,11 +31,10 @@ const withImageType = (file: File): File => {
   return type ? new File([file], file.name, { type }) : file;
 };
 
-const isImageAttachment = (attachment: Attachment): boolean => {
-  if ((attachment.contentType ?? "").startsWith("image/")) return true;
-  if (attachment.file) return isImageFile(attachment.file);
-  return isImageFileName(attachment.name);
-};
+/** The adapter that produced the attachment records it as `image`; a text-only
+ * model can take the same SVG as text, where it becomes a document instead. */
+const isImageAttachment = (attachment: Attachment): boolean =>
+  attachment.type === "image";
 
 export const attachmentsAdapter: AttachmentAdapter = {
   // A getter keeps the accept list in step with the picker's model.
@@ -42,7 +42,7 @@ export const attachmentsAdapter: AttachmentAdapter = {
     return attachmentAccept();
   },
   add: (state) =>
-    isImageFile(state.file)
+    modelAcceptsImages() && isImageFile(state.file)
       ? image.add({ file: withImageType(state.file) })
       : text.add(state),
   send: (attachment, options) => {
