@@ -41,16 +41,22 @@ describe("tool registry", () => {
 
   it("applies session overrides over the agent defaults", () => {
     const defaults = normalizeAgentTools({ websearch: true, fetch: false });
-    expect(
-      effectiveTools(defaults, { fetch: true, python: false }),
-    ).toEqual({ websearch: true, fetch: true, python: false });
+    expect(effectiveTools(defaults, { fetch: true, python: false })).toEqual({
+      websearch: true,
+      fetch: true,
+      python: false,
+    });
   });
 
   it("reports when every tool is off", () => {
-    expect(hasEnabledTools(effectiveTools(DEFAULT_TOOLS, {
-      websearch: false,
-      fetch: false,
-      python: false,
-    }))).toBe(false);
+    expect(
+      hasEnabledTools(
+        effectiveTools(DEFAULT_TOOLS, {
+          websearch: false,
+          fetch: false,
+          python: false,
+        }),
+      ),
+    ).toBe(false);
   });
 });

@@ -22,9 +22,7 @@ describe("command turns", () => {
       name: "compact",
       args: "keep the API notes",
     });
-    expect(commandText(commandOf(turn)!)).toBe(
-      "/compact keep the API notes",
-    );
+    expect(commandText(commandOf(turn)!)).toBe("/compact keep the API notes");
   });
 
   it("leaves normal turns and assistant turns alone", () => {
@@ -36,9 +34,9 @@ describe("command turns", () => {
 
   it("ignores a malformed command marker", () => {
     expect(isCommandMessage(message("user", { command: true }))).toBe(false);
-    expect(
-      isCommandMessage(message("user", { command: { name: "" } })),
-    ).toBe(false);
+    expect(isCommandMessage(message("user", { command: { name: "" } }))).toBe(
+      false,
+    );
   });
 
   it("filters command turns out of model content", () => {

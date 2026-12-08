@@ -224,16 +224,13 @@ describe("compact", () => {
     ];
 
     expect(shouldCompact(messages, "")).toBe(false);
-    expect(compactSource(messages).messages.map((message) => message.id)).toEqual(
-      [],
-    );
+    expect(
+      compactSource(messages).messages.map((message) => message.id),
+    ).toEqual([]);
   });
 
   it("keeps command turns out of model messages", () => {
-    const converted = toModelMessages([
-      command("c1"),
-      user("u1", "real text"),
-    ]);
+    const converted = toModelMessages([command("c1"), user("u1", "real text")]);
     const text = JSON.stringify(converted);
 
     expect(text).toContain("real text");

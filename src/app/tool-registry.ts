@@ -51,8 +51,7 @@ export const normalizeToolOverrides = (value: unknown): ToolOverrides => {
   const tools: ToolOverrides = {};
   for (const definition of TOOL_DEFINITIONS) {
     const next = source[definition.id];
-    if (typeof next === "boolean")
-      tools[definition.id as ToolId] = next;
+    if (typeof next === "boolean") tools[definition.id as ToolId] = next;
   }
   return tools;
 };

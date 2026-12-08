@@ -4,12 +4,7 @@
 import type { CatalogProvider } from "./model-catalog";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
-import type {
-  AgentConnectors,
-  Prefs,
-  Provider,
-  UserData,
-} from "./user-data";
+import type { AgentConnectors, Prefs, Provider, UserData } from "./user-data";
 
 /** A release build has no Demo and no Dev mode switch; the stored value is
  * ignored there, so a profile carried over from a dev build stays clean. */

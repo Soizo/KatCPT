@@ -151,8 +151,7 @@ export const compactConversation = async (
 
   const messages = before.messages;
   const content = contentMessages(messages);
-  if (content.length === 0)
-    return { ok: true, count: 0, changed: false };
+  if (content.length === 0) return { ok: true, count: 0, changed: false };
 
   const source = compactSource(content);
   const extra = instructions.trim();
