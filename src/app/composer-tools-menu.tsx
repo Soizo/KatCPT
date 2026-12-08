@@ -6,12 +6,11 @@ import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Switch } from "@/components/ui/switch";
 import { ChatAgentContext } from "./chat-agent-context";
 import { currentChatAgent } from "./chat-agents";
 import {
@@ -90,25 +89,16 @@ export function ComposerToolsMenu() {
           const id = tool.id;
           const checked = effective[id];
           return (
-            <DropdownMenuItem
+            <DropdownMenuCheckboxItem
               key={id}
+              checked={checked}
+              onCheckedChange={(value) => setTool(id, value)}
               closeOnClick={false}
               disabled={disabled}
-              role="menuitemcheckbox"
-              aria-checked={checked}
               data-slot={`aui_composer-tool-${id}`}
-              className="justify-between gap-4"
-              onClick={() => setTool(id, !checked)}
             >
-              <span>{t(tool.labelKey)}</span>
-              <Switch
-                checked={checked}
-                disabled={disabled}
-                tabIndex={-1}
-                aria-hidden
-                className="pointer-events-none"
-              />
-            </DropdownMenuItem>
+              {t(tool.labelKey)}
+            </DropdownMenuCheckboxItem>
           );
         })}
       </DropdownMenuGroup>
