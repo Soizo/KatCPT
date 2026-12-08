@@ -69,6 +69,7 @@ export type ComposerCommandController = {
   compacting: boolean;
   run: CommandRun | null;
   submit: () => void;
+  resend: (record: CommandRecord, previousHead: string | undefined) => void;
   stop: () => void;
   dismiss: () => void;
   chip: ReactNode;
@@ -286,6 +287,78 @@ export function useSlashCommands(): ComposerCommandController {
     [aui],
   );
 
+  /** Run a command once its turn has landed. The caller passes the head that
+   * was current before appending, so the run waits for its own turn instead of
+   * the previous tail. Updating a sent command comes through here too. */
+  const execute = useCallback(
+    (record: CommandRecord, previousHead: string | undefined) => {
+      if (record.name !== "compact") return;
+      if (runRef.current) return;
+      if (aui.thread.getState().isRunning) {
+        setRun({
+          name: record.name,
+          phase: "error",
+          message: t("commands.compact.running"),
+        });
+        return;
+      }
+
+      const controller = new AbortController();
+      runRef.current = controller;
+      setRun({ name: record.name, phase: "running" });
+
+      const settle = (next: CommandRun | null) => {
+        if (runRef.current !== controller) return;
+        runRef.current = null;
+        setRun(next);
+      };
+      const stopped = () =>
+        settle({
+          name: record.name,
+          phase: "notice",
+          message: t("commands.compact.stopped"),
+        });
+
+      void waitForHeadChange(aui, previousHead)
+        .then(() => compactConversation(aui, record.args, controller.signal))
+        .then((result) => {
+          if (controller.signal.aborted) {
+            stopped();
+            return;
+          }
+          if (result.ok) {
+            settle(
+              result.changed
+                ? null
+                : {
+                    name: record.name,
+                    phase: "notice",
+                    message: t("commands.compact.nothing"),
+                  },
+            );
+            return;
+          }
+          settle({
+            name: record.name,
+            phase: "error",
+            message: result.message,
+          });
+        })
+        .catch((error) => {
+          if (controller.signal.aborted) {
+            stopped();
+            return;
+          }
+          settle({
+            name: record.name,
+            phase: "error",
+            message: error instanceof Error ? error.message : String(error),
+          });
+        });
+    },
+    [aui, t],
+  );
+
   /** Send/Enter with a chip clears the composer, appends the command turn
    * and runs it. The conversation, not the composer, carries the progress. */
   const submit = useCallback(() => {
@@ -305,8 +378,6 @@ export function useSlashCommands(): ComposerCommandController {
       inputRef.current?.value ?? aui.composer.getState().text
     ).trim();
     const record: CommandRecord = { name: chosen.name, args };
-    const controller = new AbortController();
-    runRef.current = controller;
     const previousHead = aui.thread.getState().messages.at(-1)?.id;
 
     setCommand(null);
@@ -314,10 +385,9 @@ export function useSlashCommands(): ComposerCommandController {
     tokenRef.current = null;
     setDismissed(false);
     setHighlighted(0);
-    setRun({ name: chosen.name, phase: "running" });
     aui.composer.setText("");
     const content: AppendMessage["content"] = [
-      { type: "data", name: "command", data: record },
+      { type: "data", name: "command", data: { name: record.name } },
       ...(args ? [{ type: "text" as const, text: args }] : []),
     ];
     aui.thread.append({
@@ -325,52 +395,17 @@ export function useSlashCommands(): ComposerCommandController {
       content,
       startRun: false,
     });
+    execute(record, previousHead);
+  }, [aui, command, execute, t]);
 
-    const settle = (next: CommandRun | null) => {
-      if (runRef.current !== controller) return;
-      runRef.current = null;
-      setRun(next);
-    };
-    const stopped = () =>
-      settle({
-        name: chosen.name,
-        phase: "notice",
-        message: t("commands.compact.stopped"),
-      });
-
-    void waitForHeadChange(aui, previousHead)
-      .then(() => compactConversation(aui, args, controller.signal))
-      .then((result) => {
-        if (controller.signal.aborted) {
-          stopped();
-          return;
-        }
-        if (result.ok) {
-          settle(
-            result.changed
-              ? null
-              : {
-                  name: chosen.name,
-                  phase: "notice",
-                  message: t("commands.compact.nothing"),
-                },
-          );
-          return;
-        }
-        settle({ name: chosen.name, phase: "error", message: result.message });
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) {
-          stopped();
-          return;
-        }
-        settle({
-          name: chosen.name,
-          phase: "error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-      });
-  }, [aui, command, t]);
+  /** Edit-then-Update on a sent command: the caller appends the edited turn,
+   * then reruns it with the same progress row as a fresh send. */
+  const resend = useCallback(
+    (record: CommandRecord, previousHead: string | undefined) => {
+      execute(record, previousHead);
+    },
+    [execute],
+  );
 
   const stop = useCallback(() => {
     const controller = runRef.current;
@@ -489,6 +524,7 @@ export function useSlashCommands(): ComposerCommandController {
     compacting,
     run,
     submit,
+    resend,
     stop,
     dismiss,
     chip,

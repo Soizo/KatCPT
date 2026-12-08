@@ -16,16 +16,16 @@ const message = (
   content: readonly Content[] = [],
 ) => ({ role, content, metadata: { custom: custom ?? {} } });
 
-const commandPart = (name: string, args = "") => ({
+const commandPart = (name: string) => ({
   type: "data",
   name: "command",
-  data: { name, args },
+  data: { name },
 });
 
 describe("command turns", () => {
   it("reads the command data part attached to a user turn", () => {
     const turn = message("user", undefined, [
-      commandPart("compact", "keep the API notes"),
+      commandPart("compact"),
       { type: "text", text: "keep the API notes" },
     ]);
 
@@ -99,7 +99,7 @@ describe("command turns", () => {
 
   it("reads the body as stored once the command is a data part", () => {
     const turn = message("user", undefined, [
-      commandPart("compact", "/compact is a command"),
+      commandPart("compact"),
       { type: "text", text: "/compact is a command" },
     ]);
 

@@ -204,7 +204,7 @@ describe("message source", () => {
       {
         type: "data",
         name: "command",
-        data: { name: "compact", args: "keep the API notes" },
+        data: { name: "compact" },
       },
       text("keep the API notes"),
     ]);

@@ -170,9 +170,11 @@ command as a real user turn — a `data` part named `command` plus the remaining
 draft as the text part — and runs it with the draft as args; Escape dismisses
 the menu and leaves the slash text alone. The turn stays visible as an
 attachment-style command chip above its message body, is editable, and is not
-model input: `toModelMessages`, summaries and title generation skip it. The
-running command and its stop or receipt render after the messages, not in the
-composer, and switching sessions clears them. Adding a
+model input: `toModelMessages`, summaries and title generation skip it.
+Update on a sent command is a resend: it forks to before the command turn and
+runs the command again, so the old command and whatever it produced leave the
+active branch. The running command and its stop or receipt render after the
+messages, not in the composer, and switching sessions clears them. Adding a
 command is one entry in `src/app/commands.tsx`. The first command is
 `/compact`, described above; `src/app/command-message.ts` owns the part and
 the filters.

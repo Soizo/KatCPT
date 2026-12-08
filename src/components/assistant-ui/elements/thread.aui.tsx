@@ -1056,6 +1056,7 @@ const copyTail = async (
 const EditComposer: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
+  const commands = useComposerCommandController();
   const message = useAuiState((s) => s.message);
   const canSend = useAuiState((s) => s.composer.canSend);
   const [error, setError] = useState<MessageSourceError | null>(null);
@@ -1063,8 +1064,9 @@ const EditComposer: FC = () => {
   const initializedFor = useRef<string | null>(null);
   const isUser = message.role === "user";
   const isCheckpoint = message.metadata.custom?.compacted === true;
-  const isCommand = commandOf(message) !== undefined;
-  const canUpdate = isUser && !isCheckpoint && !isCommand;
+  const command = commandOf(message);
+  // A command rerun needs the command controller; without one, only Save.
+  const canUpdate = isUser && !isCheckpoint && (!command || commands !== null);
 
   // The stock edit composer starts from the text parts only. Replace that
   // with the whole message source once, then leave the buffer to the user.
@@ -1154,9 +1156,35 @@ const EditComposer: FC = () => {
 
     const messages = aui.thread.getState().messages;
     const at = messages.findIndex((item) => item.id === message.id);
-    const tail = startRun || at === -1 ? [] : messages.slice(at + 1);
     const previousHead = messages.at(-1)?.id;
+    const editedCommand = commandOf({
+      role: message.role,
+      content: parsed.content,
+      metadata: { custom: parsed.custom },
+    });
 
+    // Updating a command reverts to before its turn was sent, then reruns it:
+    // fork off the command, drop its old result and tail, run it again.
+    if (startRun && editedCommand && commands) {
+      aui.composer.cancel();
+      aui.thread.append({
+        parentId: message.parentId,
+        role: message.role,
+        content: parsed.content,
+        attachments: message.attachments,
+        metadata: {
+          custom: parsed.custom,
+          ...(message.metadata.modality
+            ? { modality: message.metadata.modality }
+            : {}),
+        },
+        startRun: false,
+      } as CreateAppendMessage);
+      commands.resend(editedCommand, previousHead);
+      return;
+    }
+
+    const tail = startRun || at === -1 ? [] : messages.slice(at + 1);
     const landed = startRun ? null : waitForHeadChange(aui, previousHead);
     aui.composer.cancel();
     aui.thread.append({

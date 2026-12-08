@@ -34,13 +34,32 @@ const readCommand = (value: unknown): CommandRecord | undefined => {
 };
 
 /** The command a user turn carries, or undefined for a normal message. The
- * metadata fallback keeps turns sent before the data part existed readable. */
+ *  data part holds only the command name; its text body is the arguments, so
+ *  editing the message edits what a resend runs. The metadata fallback keeps
+ *  turns sent before the data part existed readable. */
 export const commandOf = (message: MessageLike): CommandRecord | undefined => {
   if (message.role !== "user") return undefined;
+  let name: string | undefined;
   for (const part of message.content ?? []) {
     if (part.type !== "data" || part.name !== "command") continue;
-    const command = readCommand(part.data);
-    if (command) return command;
+    if (
+      isRecord(part.data) &&
+      typeof part.data.name === "string" &&
+      part.data.name
+    ) {
+      name = part.data.name;
+      break;
+    }
+  }
+  if (name !== undefined) {
+    const args = (message.content ?? [])
+      .flatMap((part) =>
+        part.type === "text" && typeof part.text === "string"
+          ? [part.text]
+          : [],
+      )
+      .join("\n");
+    return { name, args };
   }
   return readCommand(message.metadata?.custom?.command);
 };

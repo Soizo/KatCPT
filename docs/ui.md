@@ -66,10 +66,11 @@ upgrade:
 - The composer textarea carries markdown plus one `<katcpt:type>` element per
   non-text part, and Save or Update parse it back before appending. Save forks
   and re-appends the old reply and everything after it with `startRun: false`;
-  Update, which only normal user messages get, starts a run. An assistant edit
-  has no reply to regenerate, so its composer offers Cancel and Save only; a
-  compaction checkpoint and a command turn also get Save only, and the
-  checkpoint's Edit action lives on the card.
+  Update, which only user messages get, starts a run. An assistant edit has no
+  reply to regenerate, so its composer offers Cancel and Save only; a
+  compaction checkpoint also gets Save only, and its Edit action lives on the
+  card. A command turn treats Update as resend: it forks to before the command
+  and runs it again, so the old command and its checkpoint leave the branch.
 - A compaction checkpoint's `custom.summary` is rewritten from the edited text,
   so the card and the model boundary stay in sync.
 - The chat composer renders the slash menu, the command chip and the send
@@ -77,8 +78,8 @@ upgrade:
   receipt render after the messages through the `CommandProgress` slot, so the
   conversation carries the working state. The sent turn renders as an
   attachment-style command chip above the message body it came with, and its
-  Edit action opens the whole-source editor with Save only. `ThreadMessage`
-  renders a
+  Edit action opens the whole-source editor: Save keeps the turn, Update forks
+  to before it and reruns the command. `ThreadMessage` renders a
   message whose `custom.compacted` is set as the checkpoint card.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
