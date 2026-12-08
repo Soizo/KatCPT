@@ -73,8 +73,8 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import {
+  DEFAULT_REMINDER,
   DEFAULT_VARIABLES_SCRIPT,
-  defaultReminder,
   localDate,
   normalizeTemplate,
   templateError,
@@ -182,7 +182,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       current.reminder !== undefined
         ? current.reminder
         : current.systemPrompt
-          ? defaultReminder(current.name)
+          ? DEFAULT_REMINDER
           : undefined;
     try {
       const result = await resolveAgentPrompts({
@@ -583,7 +583,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
             size="sm"
             onClick={() =>
               updateAgent(current.id, {
-                reminder: defaultReminder(current.name),
+                reminder: DEFAULT_REMINDER,
               })
             }
             data-slot="aui_agent-reminder-reset"
@@ -600,7 +600,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
               onChange={(e) =>
                 updateAgent(current.id, { reminder: e.target.value })
               }
-              placeholder={defaultReminder(current.name)}
+              placeholder={DEFAULT_REMINDER}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",

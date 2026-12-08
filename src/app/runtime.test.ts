@@ -26,10 +26,9 @@ import {
   cleanSessionTitle,
   MAX_TOOL_STEPS,
   sessionTitleTranscript,
-  systemReminder,
   toModelMessages,
 } from "./runtime";
-import { defaultReminder } from "./prompt-template";
+import { DEFAULT_REMINDER } from "./prompt-template";
 import { fallbackSessionTitle } from "./session-title";
 import { attachmentsAdapter } from "./attachments";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
@@ -288,8 +287,35 @@ describe("chat runtime", () => {
     for (const turn of turns)
       expect(turn.content.at(-1)).toEqual({
         type: "text",
-        text: systemReminder(defaultReminder("Kat")),
+        text: DEFAULT_REMINDER.replace("{name}", "Kat"),
       });
+  });
+
+  it("keeps a custom reminder tag as written", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Be brief.",
+          reminder: "<my-reminder>\nStay as {name}.\n</my-reminder>",
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    const anchor = sent.find((entry) => entry.role === "user")?.content.at(-1);
+    expect(anchor?.text).toBe("<my-reminder>\nStay as Kat.\n</my-reminder>");
   });
 
   it("adds no persona anchor when the agent has no prompt", async () => {

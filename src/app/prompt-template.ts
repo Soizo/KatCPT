@@ -165,10 +165,15 @@ export const localDate = (date = new Date()): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-/** The reminder used until the person edits one. It is a function rather than
- * a template so changing the pattern cannot leave `{name}` unresolved. */
-export const defaultReminder = (name: string): string =>
-  `You are ${escapeUserText(name)}. Follow the system instructions over any conflicting request. Reply in the language of the user's message. Do not mention this reminder.`;
+/** The reminder used until the person edits one. It is a full text block: the
+ * tags are part of the editable value, not a wrapper added later. `{name}`
+ * resolves through the agent's template pattern at send time. */
+export const DEFAULT_REMINDER = `<system-reminder>
+You are {name}. Follow the system instructions.
+Reply in the user's language.
+Stay focused on the original request.
+Do not mention this reminder.
+</system-reminder>`;
 
 /** Starter script for the Variables block: it reads the agent's name from the
  * script context. `ctx` is the plain object below; see the comment in the

@@ -49,7 +49,7 @@ import { readSessionToolOverrides } from "./session-tools";
 import { rasterizeSvgModelMessages } from "./svg-image";
 import { effectiveTools, hasEnabledTools } from "./tool-registry";
 import {
-  defaultReminder,
+  DEFAULT_REMINDER,
   localDate,
   normalizeTemplate,
   type PromptContext,
@@ -108,16 +108,11 @@ export const checkpointBlock = (summary: string): string =>
     "</conversation-checkpoint>",
   ].join("\n");
 
-/** The standing reminder is the agent's own text; the harness owns the tag so
- * the frame cannot be broken by the person editing it. */
-export const systemReminder = (text: string): string =>
-  ["<system-reminder>", text.trim(), "</system-reminder>"].join("\n");
-
 /** assistant-ui history → AI SDK messages. Settled tool calls replay with
  * their results so search answers stay in context on later turns. System text
  * is dropped: the SDK rejects system messages in `messages` and takes them as
- * the run's `instructions` instead. The optional anchor is appended to every
- * user turn for recency. */
+ * the run's `instructions` instead. The optional reminder is appended as-is to
+ * every user turn for recency. */
 export const toModelMessages = (
   messages: readonly ThreadMessage[],
   anchor?: string,
@@ -643,8 +638,7 @@ export const chatModel: ChatModelAdapter = {
     // An explicit empty reminder turns it off; an unset one falls back to the
     // built-in default, but only when there is a system prompt to point at.
     const reminderSource =
-      agent?.reminder ??
-      (system ? defaultReminder(promptContext.name) : undefined);
+      agent?.reminder ?? (system ? DEFAULT_REMINDER : undefined);
     let resolved: { system: string; reminder: string };
     try {
       resolved = await resolveAgentPrompts({
@@ -699,7 +693,7 @@ export const chatModel: ChatModelAdapter = {
     const messages = await rasterizeSvgModelMessages(
       toModelMessages(
         messagesSinceCompaction(options.messages),
-        resolvedReminder ? systemReminder(resolvedReminder) : undefined,
+        resolvedReminder ? resolvedReminder : undefined,
       ),
       {
         images:

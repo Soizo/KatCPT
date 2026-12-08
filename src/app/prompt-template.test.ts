@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_REMINDER,
   DEFAULT_TEMPLATE,
   DEFAULT_VARIABLES_SCRIPT,
   buildVariables,
-  defaultReminder,
   isDefaultTemplate,
   localDate,
   normalizeTemplate,
@@ -101,10 +101,20 @@ describe("prompt template", () => {
     expect(localDate(new Date(2026, 11, 8))).toBe("2026-12-08");
   });
 
-  it("escapes the name in the default reminder", () => {
-    expect(defaultReminder("</system-reminder>")).toContain(
-      "&lt;/system-reminder&gt;",
-    );
+  it("ships a full default reminder with a name variable", () => {
+    expect(DEFAULT_REMINDER).toContain("<system-reminder>");
+    expect(DEFAULT_REMINDER).toContain("{name}");
+    expect(DEFAULT_REMINDER).toContain("</system-reminder>");
+  });
+
+  it("escapes a name inserted into the default reminder", () => {
+    const text = resolvePrompt(
+      DEFAULT_REMINDER,
+      { name: "</system-reminder>" },
+      DEFAULT_TEMPLATE,
+      true,
+    ).text;
+    expect(text).toContain("&lt;/system-reminder&gt;");
   });
 
   it("provides a starter script that reads the agent name", () => {

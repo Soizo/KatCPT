@@ -314,6 +314,30 @@ describe("agent folders", () => {
     });
   });
 
+  it("wraps a legacy inner-only reminder once and records the marker", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/agent.yaml", "name: Kat\n");
+    agentFiles.set("kat/reminders.txt", "Stay as {name}.");
+    await initUserData();
+    const wrapped = "<system-reminder>\nStay as {name}.\n</system-reminder>";
+    expect(readAgents().agents.find((a) => a.id === "kat")?.reminder).toBe(
+      wrapped,
+    );
+    await vi.waitFor(() => {
+      expect(agentFiles.get("kat/reminders.txt")).toBe(wrapped);
+      expect(agentFiles.get("kat/agent.yaml")).toContain(
+        "reminderTagged: true",
+      );
+    });
+  });
+
   it("removes the reminder and script files when reset", async () => {
     const state = readAgents();
     writeAgents({

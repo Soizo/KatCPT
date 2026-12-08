@@ -145,6 +145,9 @@ export type Agent = {
 type AgentDoc = {
   name: string;
   template?: PromptTemplate;
+  /** True when `reminders.txt` is the full text, tags included. Absent on
+   * folders written before the tag became editable; those are wrapped once. */
+  reminderTagged?: boolean;
   defaultModel?: ModelSelection;
   tools?: AgentTools;
   connectors?: AgentConnectors;
@@ -369,6 +372,7 @@ const agentDoc = (agent: Agent): AgentDoc => {
   };
   if (agent.template && !isDefaultTemplate(agent.template))
     doc.template = agent.template;
+  if (agent.reminder !== undefined) doc.reminderTagged = true;
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   return doc;
@@ -623,6 +627,8 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
     const template = normalizeTemplate(doc.template);
     if (!isDefaultTemplate(template)) next.template = template;
   }
+  if (typeof doc.reminderTagged === "boolean")
+    next.reminderTagged = doc.reminderTagged;
   const model = cleanSelection(doc.defaultModel);
   if (model) next.defaultModel = model;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
@@ -686,12 +692,29 @@ const hydrateAgents = async (
           if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (prompt) agent.systemPrompt = prompt;
-          if (reminder !== null) agent.reminder = reminder;
+          let migratedReminder = false;
+          if (reminder !== null) {
+            if (doc?.reminderTagged === true) {
+              agent.reminder = reminder;
+            } else {
+              // Folders written before the tag became editable hold inner text
+              // only. Wrap once, then persist the marker so a later edit that
+              // removes the tags is not wrapped again.
+              if (reminder && !/<system-reminder\b/i.test(reminder)) {
+                agent.reminder = `<system-reminder>\n${reminder}\n</system-reminder>`;
+                migratedReminder = true;
+              } else {
+                agent.reminder = reminder;
+              }
+              rewrite = true;
+            }
+          }
           if (variables) agent.variables = variables;
           if (doc) {
             persistedAgentDocs.set(entry, stringify(doc));
             persistedPrompts.set(entry, prompt ?? "");
-            if (reminder !== null) persistedReminders.set(entry, reminder);
+            if (reminder !== null && !migratedReminder)
+              persistedReminders.set(entry, reminder);
             if (variables !== null) persistedVariables.set(entry, variables);
           }
           return agent;

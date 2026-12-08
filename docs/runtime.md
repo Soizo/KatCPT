@@ -42,15 +42,18 @@ The window's agent persona leads every run. The SDK takes it as
 `instructions`, never as a system message inside the history. Markdown is plain
 text to the model, so it rides as-is. When the persona is non-empty and the
 agent has not turned its reminder off, the agent's standing reminder is appended
-to every user turn (and to a compaction checkpoint) as a `<system-reminder>`
-block, so the rules stay near the newest message. The reminder is the agent's
-own text; the harness owns the tag. An unset reminder uses a short default, and
-an empty one turns it off.
+to every user turn (and to a compaction checkpoint) as-is, so the rules stay
+near the newest message. `reminders.txt` stores the whole block, tags included;
+the app does not add them. An unset reminder uses the default block, and an
+empty one turns it off. The default writes `{name}` rather than a frozen name,
+so a rename is picked up on the next run.
 
 `reminders.txt` sits beside the persona, and both are templates. `agent.yaml`
 holds the placeholder pattern and flags; the default is
 `\{([a-zA-Z_][\w.]*)\}` with global replacement, and the pattern must have
-exactly one capture group. The built-in variables are `name`, `agentId`,
+exactly one capture group. It also records `reminderTagged: true` once a
+reminder is stored; a folder from before that marker gets its inner text wrapped
+once and the marker written back. The built-in variables are `name`, `agentId`,
 `sessionId`, `today` (local calendar date), `now` (ISO timestamp) and
 `language`. An unknown name stays literal, so a typo is visible. `variables.ts`
 may return extra values from a synchronous TypeScript script; it runs in a
