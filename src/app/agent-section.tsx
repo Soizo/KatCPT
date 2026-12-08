@@ -76,6 +76,7 @@ import {
   DEFAULT_REMINDER,
   DEFAULT_VARIABLES_SCRIPT,
   localDate,
+  localDateTime,
   normalizeTemplate,
   templateError,
 } from "./prompt-template";
@@ -192,6 +193,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
           agentId: current.id,
           today: localDate(now),
           now: now.toISOString(),
+          currentDateTime: localDateTime(now),
           language: readPrefs().language,
         },
         template,

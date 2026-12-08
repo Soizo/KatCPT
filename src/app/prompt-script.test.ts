@@ -8,6 +8,7 @@ const context: PromptContext = {
   sessionId: "s1",
   today: "2026-12-08",
   now: "2026-12-08T12:00:00.000Z",
+  currentDateTime: "2026-12-08 20:00:00",
   language: "en",
 };
 

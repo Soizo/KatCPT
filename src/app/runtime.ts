@@ -51,6 +51,7 @@ import { effectiveTools, hasEnabledTools } from "./tool-registry";
 import {
   DEFAULT_REMINDER,
   localDate,
+  localDateTime,
   normalizeTemplate,
   type PromptContext,
 } from "./prompt-template";
@@ -633,6 +634,7 @@ export const chatModel: ChatModelAdapter = {
       sessionId,
       today: localDate(now),
       now: now.toISOString(),
+      currentDateTime: localDateTime(now),
       language: readPrefs().language,
     };
     // An explicit empty reminder turns it off; an unset one falls back to the

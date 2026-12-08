@@ -291,8 +291,8 @@ describe("agent folders", () => {
         a.id === "kat"
           ? {
               ...a,
-              systemPrompt: "You are {name}.",
-              reminder: "Stay as {name}.",
+              systemPrompt: "You are {{name}}.",
+              reminder: "Stay as {{name}}.",
               variables: "return { name: ctx.agent.name };",
               template: { pattern: "\\[\\[(\\w+)\\]\\]", flags: "g" },
             }
@@ -300,13 +300,13 @@ describe("agent folders", () => {
       ),
     });
     await vi.waitFor(() => {
-      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay as {name}.");
+      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay as {{name}}.");
       expect(agentFiles.get("kat/variables.ts")).toContain("ctx.agent.name");
       expect(agentFiles.get("kat/agent.yaml")).toContain("pattern:");
     });
     await initUserData();
     const agent = readAgents().agents.find((a) => a.id === "kat");
-    expect(agent?.reminder).toBe("Stay as {name}.");
+    expect(agent?.reminder).toBe("Stay as {{name}}.");
     expect(agent?.variables).toContain("ctx.agent.name");
     expect(agent?.template).toEqual({
       pattern: "\\[\\[(\\w+)\\]\\]",
@@ -324,9 +324,9 @@ describe("agent folders", () => {
       "activeProfileId: default",
     ].join("\n");
     agentFiles.set("kat/agent.yaml", "name: Kat\n");
-    agentFiles.set("kat/reminders.txt", "Stay as {name}.");
+    agentFiles.set("kat/reminders.txt", "Stay as {{name}}.");
     await initUserData();
-    const wrapped = "<system-reminder>\nStay as {name}.\n</system-reminder>";
+    const wrapped = "<system-reminder>\nStay as {{name}}.\n</system-reminder>";
     expect(readAgents().agents.find((a) => a.id === "kat")?.reminder).toBe(
       wrapped,
     );

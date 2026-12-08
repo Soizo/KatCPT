@@ -287,7 +287,7 @@ describe("chat runtime", () => {
     for (const turn of turns)
       expect(turn.content.at(-1)).toEqual({
         type: "text",
-        text: DEFAULT_REMINDER.replace("{name}", "Kat"),
+        text: DEFAULT_REMINDER.replace("{{name}}", "Kat"),
       });
   });
 
@@ -298,7 +298,7 @@ describe("chat runtime", () => {
           id: "kat",
           name: "Kat",
           systemPrompt: "Be brief.",
-          reminder: "<my-reminder>\nStay as {name}.\n</my-reminder>",
+          reminder: "<my-reminder>\nStay as {{name}}.\n</my-reminder>",
         },
       ],
       activeAgentId: "kat",
@@ -395,7 +395,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          systemPrompt: "{greeting}",
+          systemPrompt: "{{greeting}}",
           variables: 'return { greeting: "Hi from script" };',
         },
       ],
@@ -436,7 +436,7 @@ describe("chat runtime", () => {
 
   it("keeps an unknown placeholder literal", async () => {
     writeAgents({
-      agents: [{ id: "kat", name: "Kat", systemPrompt: "Hello {missing}" }],
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Hello {{missing}}" }],
       activeAgentId: "kat",
     });
     writeProviders([localProvider()]);
@@ -446,7 +446,7 @@ describe("chat runtime", () => {
         { messages: [message("user", [{ type: "text", text: "Hi" }])] },
       ).next(),
     );
-    expect(prompt.instructions).toBe("Hello {missing}");
+    expect(prompt.instructions).toBe("Hello {{missing}}");
   });
 
   it("lets an empty reminder turn the anchor off", async () => {

@@ -6,6 +6,7 @@ import {
   buildVariables,
   isDefaultTemplate,
   localDate,
+  localDateTime,
   normalizeTemplate,
   resolvePrompt,
   templateError,
@@ -17,14 +18,18 @@ const vars = {
   sessionId: "s1",
   today: "2026-12-08",
   now: "2026-12-08T12:00:00.000Z",
+  currentDateTime: "2026-12-08 20:00:00",
   language: "en",
 };
 
 describe("prompt template", () => {
   it("resolves the default braces once", () => {
     expect(
-      resolvePrompt("You are {name}. Today is {today}.", vars, DEFAULT_TEMPLATE)
-        .text,
+      resolvePrompt(
+        "You are {{name}}. Today is {{today}}.",
+        vars,
+        DEFAULT_TEMPLATE,
+      ).text,
     ).toBe("You are Kat. Today is 2026-12-08.");
   });
 
@@ -39,26 +44,26 @@ describe("prompt template", () => {
 
   it("does not expand a value again", () => {
     expect(
-      resolvePrompt("{name}", { name: "{today}" }, DEFAULT_TEMPLATE).text,
-    ).toBe("{today}");
+      resolvePrompt("{{name}}", { name: "{{today}}" }, DEFAULT_TEMPLATE).text,
+    ).toBe("{{today}}");
   });
 
   it("keeps an unknown name literal and reports it", () => {
-    const result = resolvePrompt("Hello {missing}", vars, DEFAULT_TEMPLATE);
-    expect(result.text).toBe("Hello {missing}");
+    const result = resolvePrompt("Hello {{missing}}", vars, DEFAULT_TEMPLATE);
+    expect(result.text).toBe("Hello {{missing}}");
     expect(result.unknown).toEqual(["missing"]);
   });
 
   it("does not read inherited object properties as variables", () => {
-    const result = resolvePrompt("{toString}", vars, DEFAULT_TEMPLATE);
-    expect(result.text).toBe("{toString}");
+    const result = resolvePrompt("{{toString}}", vars, DEFAULT_TEMPLATE);
+    expect(result.text).toBe("{{toString}}");
     expect(result.unknown).toEqual(["toString"]);
   });
 
   it("escapes values only when asked", () => {
     expect(
       resolvePrompt(
-        "<r>{name}</r>",
+        "<r>{{name}}</r>",
         { name: "</system-reminder>" },
         DEFAULT_TEMPLATE,
         true,
@@ -99,11 +104,14 @@ describe("prompt template", () => {
   it("builds the built-in variables and a local date", () => {
     expect(buildVariables(vars)).toEqual(vars);
     expect(localDate(new Date(2026, 11, 8))).toBe("2026-12-08");
+    expect(localDateTime(new Date(2026, 11, 8, 20, 5, 6))).toBe(
+      "2026-12-08 20:05:06",
+    );
   });
 
   it("ships a full default reminder with a name variable", () => {
     expect(DEFAULT_REMINDER).toContain("<system-reminder>");
-    expect(DEFAULT_REMINDER).toContain("{name}");
+    expect(DEFAULT_REMINDER).toContain("{{name}}");
     expect(DEFAULT_REMINDER).toContain("</system-reminder>");
   });
 

@@ -13,6 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { LOCALES, type Locale } from "./i18n";
 import {
+  DEFAULT_REMINDER,
   isDefaultTemplate,
   normalizeTemplate,
   type PromptTemplate,
@@ -208,6 +209,15 @@ const AGENT_DOC_FILE = "agent.yaml";
 const AGENT_PROMPT_FILE = "system.txt";
 const AGENT_REMINDER_FILE = "reminders.txt";
 const AGENT_VARIABLES_FILE = "variables.ts";
+
+/** The default reminder written by the previous single-brace build. Folders
+ * that still hold it are moved to the double-brace default on load. */
+const LEGACY_DEFAULT_REMINDER = `<system-reminder>
+You are {name}. Follow the system instructions.
+Reply in the user's language.
+Stay focused on the original request.
+Do not mention this reminder.
+</system-reminder>`;
 
 /** In-memory copy, loaded before the first render; writes flow through it. */
 let cache: UserData = seed();
@@ -694,17 +704,25 @@ const hydrateAgents = async (
           if (prompt) agent.systemPrompt = prompt;
           let migratedReminder = false;
           if (reminder !== null) {
+            const source =
+              reminder === LEGACY_DEFAULT_REMINDER
+                ? DEFAULT_REMINDER
+                : reminder;
+            if (source !== reminder) {
+              migratedReminder = true;
+              rewrite = true;
+            }
             if (doc?.reminderTagged === true) {
-              agent.reminder = reminder;
+              agent.reminder = source;
             } else {
               // Folders written before the tag became editable hold inner text
               // only. Wrap once, then persist the marker so a later edit that
               // removes the tags is not wrapped again.
-              if (reminder && !/<system-reminder\b/i.test(reminder)) {
-                agent.reminder = `<system-reminder>\n${reminder}\n</system-reminder>`;
+              if (source && !/<system-reminder\b/i.test(source)) {
+                agent.reminder = `<system-reminder>\n${source}\n</system-reminder>`;
                 migratedReminder = true;
               } else {
-                agent.reminder = reminder;
+                agent.reminder = source;
               }
               rewrite = true;
             }

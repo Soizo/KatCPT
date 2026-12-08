@@ -13,7 +13,7 @@ export type PromptTemplate = {
 };
 
 export const DEFAULT_TEMPLATE: PromptTemplate = {
-  pattern: "\\{([a-zA-Z_][\\w.]*)\\}",
+  pattern: "\\{\\{([a-zA-Z_][\\w.]*)\\}\\}",
   flags: "g",
 };
 
@@ -26,6 +26,7 @@ export type PromptContext = {
   sessionId?: string;
   today: string;
   now: string;
+  currentDateTime: string;
   language: string;
 };
 
@@ -106,7 +107,7 @@ export const templateError = (template: PromptTemplate): string | undefined => {
     return "The pattern is not a valid regular expression.";
   }
   if (captureCount(template.pattern) !== 1)
-    return "The pattern needs exactly one capture group, for example \\{([a-zA-Z_][\\w.]*)\\}.";
+    return "The pattern needs exactly one capture group, for example \\{\\{([a-zA-Z_][\\w.]*)\\}\\}.";
   const withoutGlobal = new RegExp(
     template.pattern,
     template.flags.replaceAll("g", ""),
@@ -156,20 +157,29 @@ export const buildVariables = (
   ...(context.sessionId ? { sessionId: context.sessionId } : {}),
   today: context.today,
   now: context.now,
+  currentDateTime: context.currentDateTime,
   language: context.language,
 });
 
-/** Local calendar date, so `{today}` matches the day the person sees. */
+/** Local calendar date, so `{{today}}` matches the day the person sees. */
 export const localDate = (date = new Date()): string => {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
+/** Local date and time to the second; `currentDateTime` is explicitly
+ * volatile, so it sits outside the cacheable prefix only if the person uses it
+ * in the reminder. */
+export const localDateTime = (date = new Date()): string => {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${localDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
 /** The reminder used until the person edits one. It is a full text block: the
- * tags are part of the editable value, not a wrapper added later. `{name}`
+ * tags are part of the editable value, not a wrapper added later. `{{name}}`
  * resolves through the agent's template pattern at send time. */
 export const DEFAULT_REMINDER = `<system-reminder>
-You are {name}. Follow the system instructions.
+You are {{name}}. Follow the system instructions.
 Reply in the user's language.
 Stay focused on the original request.
 Do not mention this reminder.
@@ -178,7 +188,7 @@ Do not mention this reminder.
 /** Starter script for the Variables block: it reads the agent's name from the
  * script context. `ctx` is the plain object below; see the comment in the
  * snippet for the fields a script can read. */
-export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, language }
+export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, currentDateTime, language }
 const { agent } = ctx;
 return {
   name: agent.name,
