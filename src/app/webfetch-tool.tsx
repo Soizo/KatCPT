@@ -5,20 +5,11 @@ import {
   type Toolkit,
 } from "@assistant-ui/react";
 import { jsonSchema, tool } from "ai";
-import { ChevronDownIcon, LinkIcon } from "lucide-react";
+import { LinkIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@/lib/utils";
-import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "@/components/assistant-ui/elements/collapsible-root";
-import {
-  field,
-  mono,
-  ShimmerLabel,
-} from "@/components/assistant-ui/elements/surfaces";
+import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import { EmojiText } from "./emoji-text";
+import { ToolCard } from "./tool-card";
 import { fetchPage } from "./webfetch";
 
 /** What the model calls; the description is part of the cached prompt prefix,
@@ -93,97 +84,51 @@ function WebFetchCard({
   const { t } = useTranslation();
   const paragraphs = previewParagraphs(markdown);
 
-  const pill = (
-    <span
-      className={cn(
-        field,
-        "text-foreground/70 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-3.5 py-2 text-xs",
-      )}
-    >
-      <LinkIcon className="text-muted-foreground size-3 shrink-0" />
-      <span className={cn(mono, "truncate")}>
-        {domain ?? t("webFetch.urlPlaceholder")}
-      </span>
-    </span>
-  );
-
-  const statusLine = (
-    <div className="text-muted-foreground text-xs">
-      {failed ? (
-        <span className="fade-in animate-in text-destructive duration-300">
-          {t("webFetch.failed")}
-        </span>
-      ) : reading ? (
-        <ShimmerLabel className="relative inline-block leading-none">
-          {t("webFetch.reading")}
-        </ShimmerLabel>
-      ) : (
-        <span className="fade-in animate-in duration-300">
-          {t("webFetch.read", { domain: domain ?? "" })}
-        </span>
-      )}
-    </div>
-  );
-
   return (
-    <CollapsibleRoot
-      data-slot="web-fetch"
-      defaultOpen={false}
-      className={cn("flex w-full max-w-sm flex-col gap-2.5", className)}
+    <ToolCard
+      slot="web-fetch"
+      icon={<LinkIcon className="text-muted-foreground size-3 shrink-0" />}
+      detail={domain ?? t("webFetch.urlPlaceholder")}
+      trailing={
+        title ? (
+          <span className="text-foreground/90 min-w-0 truncate text-[13.5px]">
+            <EmojiText text={title} />
+          </span>
+        ) : undefined
+      }
+      status={
+        failed ? (
+          <span className="fade-in animate-in text-destructive duration-300">
+            {t("webFetch.failed")}
+          </span>
+        ) : reading ? (
+          <ShimmerLabel className="relative inline-block leading-none">
+            {t("webFetch.reading")}
+          </ShimmerLabel>
+        ) : (
+          <span className="fade-in animate-in duration-300">
+            {t("webFetch.read", { domain: domain ?? "" })}
+          </span>
+        )
+      }
+      className={className}
     >
-      <CollapsibleTrigger className="group/trigger flex w-full items-start gap-2.5 text-start">
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <div className="flex max-w-full items-center gap-2">
-            {pill}
-            {title ? (
-              <span className="text-foreground/90 min-w-0 truncate text-[13.5px]">
-                <EmojiText text={title} />
-              </span>
-            ) : null}
-          </div>
-          {statusLine}
-        </div>
-        <ChevronDownIcon
-          className={cn(
-            "text-muted-foreground mt-2 size-3.5 shrink-0",
-            "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-            "-rotate-90",
-            "group-data-open/trigger:rotate-0",
-            "group-data-panel-open/trigger:rotate-0",
-          )}
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        className={cn(
-          "-mx-2.5 px-2.5",
-          "relative overflow-hidden text-sm outline-none",
-          "ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
-          "data-closed:animate-collapsible-up",
-          "data-open:animate-collapsible-down",
-          "data-closed:fill-mode-forwards",
-          "data-closed:pointer-events-none",
-          "[--tw-duration:200ms]",
-        )}
-      >
-        <div className="flex flex-col gap-2">
-          {error ? <p className="text-destructive text-xs">{error}</p> : null}
-          {paragraphs.length > 0 ? (
-            paragraphs.map((paragraph, index) => (
-              <p
-                key={index}
-                className="text-muted-foreground text-xs leading-relaxed"
-              >
-                {paragraph}
-              </p>
-            ))
-          ) : !failed ? (
-            <p className="text-muted-foreground text-xs">
-              {t("webFetch.empty")}
+      <div className="flex flex-col gap-2">
+        {error ? <p className="text-destructive text-xs">{error}</p> : null}
+        {paragraphs.length > 0 ? (
+          paragraphs.map((paragraph, index) => (
+            <p
+              key={index}
+              className="text-muted-foreground text-xs leading-relaxed"
+            >
+              {paragraph}
             </p>
-          ) : null}
-        </div>
-      </CollapsibleContent>
-    </CollapsibleRoot>
+          ))
+        ) : !failed ? (
+          <p className="text-muted-foreground text-xs">{t("webFetch.empty")}</p>
+        ) : null}
+      </div>
+    </ToolCard>
   );
 }
 

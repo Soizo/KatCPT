@@ -6,13 +6,8 @@ import { useTranslation } from "react-i18next";
 import type { ToolCallMessagePartProps, Toolkit } from "@assistant-ui/react";
 import { FilmIcon, ImageIcon } from "lucide-react";
 import { jsonSchema, tool } from "ai";
+import { Image } from "@/components/assistant-ui/elements/image";
 import {
-  CollapsibleContent,
-  CollapsibleRoot,
-  CollapsibleTrigger,
-} from "@/components/assistant-ui/elements/collapsible-root";
-import {
-  field,
   mono,
   ShimmerLabel,
 } from "@/components/assistant-ui/elements/surfaces";
@@ -33,6 +28,7 @@ import {
   writeWorkspaceFiles,
   workspacePathFromSrc,
 } from "./workspace";
+import { ToolCard } from "./tool-card";
 import { useWorkspaceBlob } from "./workspace-blob";
 import { WorkspaceFileRow } from "./workspace-file-row";
 
@@ -289,97 +285,73 @@ function MediaToolUI({
     : undefined;
 
   return (
-    <CollapsibleRoot
-      data-slot="media-tool"
+    <ToolCard
+      slot="media-tool"
+      icon={
+        args.action === "video_frame" ? (
+          <FilmIcon className="text-muted-foreground size-3 shrink-0" />
+        ) : (
+          <ImageIcon className="text-muted-foreground size-3 shrink-0" />
+        )
+      }
+      title={t("media.title")}
+      detail={args.action}
+      status={
+        running ? (
+          <ShimmerLabel className="relative inline-block leading-none">
+            {t("media.running")}
+          </ShimmerLabel>
+        ) : failed ? (
+          <span className="text-destructive fade-in animate-in duration-300">
+            {t("media.failed")}
+          </span>
+        ) : (
+          <span className="fade-in animate-in duration-300">
+            {result?.width && result?.height
+              ? t("media.done", {
+                  width: result.width,
+                  height: result.height,
+                })
+              : t("media.doneSimple")}
+          </span>
+        )
+      }
       defaultOpen={Boolean(result?.path)}
-      className="my-2 flex w-full max-w-none flex-col gap-2.5"
     >
-      <CollapsibleTrigger className="group/trigger flex w-full items-start gap-2.5 text-start">
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <span
+      <div className="flex flex-col gap-2.5">
+        {url && (
+          <Image.Root size="full" className="w-fit max-w-full">
+            <Image.Zoom src={url} alt={result?.path ?? t("media.preview")}>
+              <Image.Preview
+                src={url}
+                alt={result?.path ?? t("media.preview")}
+                className="max-h-96 w-auto max-w-full"
+              />
+            </Image.Zoom>
+          </Image.Root>
+        )}
+        {file && (
+          <WorkspaceFileRow
+            agent={result?.agent ?? ""}
+            session={result?.session ?? ""}
+            file={file}
+          />
+        )}
+        {result?.error && (
+          <pre
             className={cn(
-              field,
-              "text-foreground/80 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs",
+              mono,
+              "text-destructive max-h-72 overflow-auto leading-relaxed whitespace-pre-wrap",
             )}
           >
-            {args.action === "video_frame" ? (
-              <FilmIcon className="text-muted-foreground size-3 shrink-0" />
-            ) : (
-              <ImageIcon className="text-muted-foreground size-3 shrink-0" />
-            )}
-            {t("media.title")}
-            <span className={cn(mono, "text-muted-foreground")}>
-              {args.action}
-            </span>
-          </span>
-          <div className="text-muted-foreground text-xs">
-            {running ? (
-              <ShimmerLabel className="relative inline-block leading-none">
-                {t("media.running")}
-              </ShimmerLabel>
-            ) : failed ? (
-              <span className="text-destructive fade-in animate-in duration-300">
-                {t("media.failed")}
-              </span>
-            ) : (
-              <span className="fade-in animate-in duration-300">
-                {result?.width && result?.height
-                  ? t("media.done", {
-                      width: result.width,
-                      height: result.height,
-                    })
-                  : t("media.doneSimple")}
-              </span>
-            )}
-          </div>
-        </div>
-      </CollapsibleTrigger>
-      <CollapsibleContent
-        className={cn(
-          "-mx-2.5 px-2.5",
-          "relative overflow-hidden text-sm outline-none",
-          "ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
-          "data-closed:animate-collapsible-up",
-          "data-open:animate-collapsible-down",
-          "data-closed:fill-mode-forwards",
-          "data-closed:pointer-events-none",
-          "[--tw-duration:200ms]",
+            {result.error}
+          </pre>
         )}
-      >
-        <div className="flex flex-col gap-2.5">
-          {url && (
-            <img
-              src={url}
-              alt={result?.path ?? t("media.preview")}
-              loading="lazy"
-              className="border-border/60 bg-muted/30 max-h-96 w-auto max-w-full rounded-xl border object-contain"
-            />
-          )}
-          {file && (
-            <WorkspaceFileRow
-              agent={result?.agent ?? ""}
-              session={result?.session ?? ""}
-              file={file}
-            />
-          )}
-          {result?.error && (
-            <pre
-              className={cn(
-                mono,
-                "text-destructive max-h-72 overflow-auto leading-relaxed whitespace-pre-wrap",
-              )}
-            >
-              {result.error}
-            </pre>
-          )}
-          {!running && !result?.error && !result?.path && (
-            <p className="text-muted-foreground text-xs">
-              {t("media.noOutput")}
-            </p>
-          )}
-        </div>
-      </CollapsibleContent>
-    </CollapsibleRoot>
+        {!running && !result?.error && !result?.path && (
+          <p className="text-muted-foreground text-xs">{t("media.noOutput")}</p>
+        )}
+      </div>
+    </ToolCard>
   );
 }
 
