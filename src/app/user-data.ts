@@ -1244,6 +1244,7 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
 export const rememberSessionModel = async (
   id: string,
   model: ModelSelection,
+  agentId?: string,
 ): Promise<void> => {
   const meta = sessions.get(id);
   await writeSessionMeta(
@@ -1251,7 +1252,7 @@ export const rememberSessionModel = async (
       ? { ...meta, model }
       : {
           id,
-          agentId: activeProfile(readUserData()).activeAgentId,
+          agentId: agentId ?? activeProfile(readUserData()).activeAgentId,
           title: "",
           createdAt: Date.now(),
           model,

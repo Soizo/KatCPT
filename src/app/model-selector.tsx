@@ -26,6 +26,7 @@ import {
 } from "@/components/assistant-ui/elements/model-selector";
 import { readCatalog, subscribeCatalog, type Catalog } from "./model-catalog";
 import { setCurrentModel } from "./model-capabilities";
+import { currentChatAgent } from "./chat-agents";
 import {
   readAgents,
   readProviders,
@@ -134,7 +135,7 @@ function SessionModelPicker({ threadId }: { threadId?: string }) {
   const [selection, setSelection] = useState<ModelSelection>(() => {
     const meta = threadId ? readSessionMeta(threadId) : undefined;
     const state = readAgents();
-    const agentId = meta?.agentId ?? state.activeAgentId;
+    const agentId = meta?.agentId ?? currentChatAgent() ?? state.activeAgentId;
     const agent = state.agents.find((a) => a.id === agentId);
     const initial = meta?.model ?? agent?.defaultModel;
     if (initial && models.some((m) => m.id === initial.value)) return initial;

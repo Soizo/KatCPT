@@ -373,17 +373,22 @@ export type ModelRunConfig = {
 const resolveModel = async (
   config: ModelRunConfig | undefined,
   rememberThreadId?: string,
+  rememberAgentId?: string,
 ) => {
   const providerId = config?.providerId ?? readProviders()[0]?.id;
   const pickedModelId = config?.modelId ?? config?.modelName;
   // The session reopens on whatever it last ran, Demo included.
   if (rememberThreadId && pickedModelId)
-    void rememberSessionModel(rememberThreadId, {
-      value: `${providerId}/${pickedModelId}`,
-      ...(config?.reasoningEffort
-        ? { effort: config.reasoningEffort }
-        : undefined),
-    });
+    void rememberSessionModel(
+      rememberThreadId,
+      {
+        value: `${providerId}/${pickedModelId}`,
+        ...(config?.reasoningEffort
+          ? { effort: config.reasoningEffort }
+          : undefined),
+      },
+      rememberAgentId,
+    );
   const provider = readProviders().find((p) => p.id === providerId);
   if (!provider || !provider.enabled)
     throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));
@@ -596,18 +601,9 @@ export const MAX_TOOL_STEPS = 40;
 export const chatModel: ChatModelAdapter = {
   async *run(options) {
     const config = options.context.config as ModelRunConfig | undefined;
-    const { provider, modelId, key, capabilities } = await resolveModel(
-      config,
-      options.unstable_threadId,
-    );
-
-    // The session's agent (or, before it materializes, this window's agent)
-    // leads every run; the global active agent is only the final fallback.
-    // Markdown is plain text to the model, so the persona rides as-is. The
-    // SDK takes it as `instructions`, never as a system message inside the
-    // history. A short anchor on every user turn keeps it near the newest
-    // message. Anthropic alone needs an explicit breakpoint there to cache
-    // the prefix.
+    // Resolve the agent before the model: remembering the model may create a
+    // session meta, and an extra window's new session must get that window's
+    // agent, not the globally last-active one.
     const agentState = readAgents();
     const sessionId = options.unstable_threadId;
     const sessionMeta = sessionId ? readSessionMeta(sessionId) : undefined;
@@ -622,6 +618,20 @@ export const chatModel: ChatModelAdapter = {
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const githubEnabled =
       readPrefs().connect.github.enabled && connectors.github;
+
+    const { provider, modelId, key, capabilities } = await resolveModel(
+      config,
+      sessionId,
+      agentId,
+    );
+
+    // The session's agent (or, before it materializes, this window's agent)
+    // leads every run; the global active agent is only the final fallback.
+    // Markdown is plain text to the model, so the persona rides as-is. The
+    // SDK takes it as `instructions`, never as a system message inside the
+    // history. A short anchor on every user turn keeps it near the newest
+    // message. Anthropic alone needs an explicit breakpoint there to cache
+    // the prefix.
     const instructions = system
       ? provider.format === "anthropic"
         ? {

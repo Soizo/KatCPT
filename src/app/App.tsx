@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useTranslation } from "react-i18next";
 import { AgentSelector } from "./agent-selector";
+import { ChatAgentContext } from "./chat-agent-context";
 import {
   onSwitchChatAgent,
   registerChatAgent,
@@ -217,14 +218,16 @@ function ChatShell({
         </header>
         <div data-slot="aui_app-session" className="min-h-0 flex-1">
           <ComposerCommandProvider value={slash}>
-            <Thread
-              components={{
-                ComposerExtra: ComposerModelSelector,
-                ComposerMenuExtra: ComposerToolsMenu,
-                CommandProgress: ComposerCommandProgress,
-                Indicator: NoIndicator,
-              }}
-            />
+            <ChatAgentContext.Provider value={agentId}>
+              <Thread
+                components={{
+                  ComposerExtra: ComposerModelSelector,
+                  ComposerMenuExtra: ComposerToolsMenu,
+                  CommandProgress: ComposerCommandProgress,
+                  Indicator: NoIndicator,
+                }}
+              />
+            </ChatAgentContext.Provider>
           </ComposerCommandProvider>
         </div>
       </SidebarInset>

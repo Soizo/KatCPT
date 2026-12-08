@@ -2,7 +2,7 @@
  * they override the agent's defaults for every later run in that conversation
  * and leave other sessions untouched. */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
+import { ChatAgentContext } from "./chat-agent-context";
 import { currentChatAgent } from "./chat-agents";
 import {
   currentCapabilities,
@@ -28,15 +29,12 @@ import {
   type ToolId,
   type ToolOverrides,
 } from "./tool-registry";
-import {
-  readAgents,
-  readSessionMeta,
-  subscribeUserData,
-} from "./user-data";
+import { readAgents, readSessionMeta, subscribeUserData } from "./user-data";
 
 export function ComposerToolsMenu() {
   const { t } = useTranslation();
   const aui = useAui();
+  const windowAgent = useContext(ChatAgentContext);
   const threadId = useAuiState((state) => state.threadListItem?.id);
   const custom = useAuiState((state) => state.threadListItem.custom);
   const toolCall = useSyncExternalStore(
@@ -49,7 +47,7 @@ export function ComposerToolsMenu() {
       ? readSessionMeta(threadId)?.agentId
       : undefined;
     const agentId =
-      sessionAgent ?? currentChatAgent() ?? state.activeAgentId;
+      sessionAgent ?? windowAgent ?? currentChatAgent() ?? state.activeAgentId;
     return state.agents.find((entry) => entry.id === agentId);
   });
   // The write to the thread list is asynchronous; keep the switch's choice
@@ -85,9 +83,7 @@ export function ComposerToolsMenu() {
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {t("preferences.section.tools")}
-      </DropdownMenuLabel>
+      <DropdownMenuLabel>{t("preferences.section.tools")}</DropdownMenuLabel>
       {TOOL_DEFINITIONS.map((tool) => {
         const id = tool.id;
         const checked = effective[id];
