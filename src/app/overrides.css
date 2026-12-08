@@ -47,6 +47,21 @@ html,
   font-family: var(--font-mono);
 }
 
+/* Keep the current table look, but let a data table with four or more columns
+   keep its natural width (capped to a readable measure) and scroll sideways
+   inside the message instead of squeezing every column into a sliver. */
+.aui-md-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.aui-md-table:has(> thead > tr > th:nth-child(4)) {
+  width: max-content;
+  min-width: 100%;
+  max-width: 72rem;
+}
+
 .aui-emoji {
   font-family: var(--font-emoji);
 }

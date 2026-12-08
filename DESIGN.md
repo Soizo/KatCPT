@@ -95,8 +95,12 @@ language.
 
 Rendered markdown obeys Luma: shared tokens, never browser-default controls.
 GFM task boxes use the official Luma `Checkbox`; images get rounded corners and
-a token edge; strikethrough is muted. Mermaid renders through the registry
-`beautiful-mermaid` element, themed from the same variables.
+a token edge; strikethrough is muted. Tables keep the Luma grid: narrower
+tables fill the prose column and wrap, while four or more columns take their
+natural width, capped to a readable measure, and scroll sideways inside the
+message.
+Mermaid renders through the registry `beautiful-mermaid` element, themed from
+the same variables.
 
 ## Project overrides
 
