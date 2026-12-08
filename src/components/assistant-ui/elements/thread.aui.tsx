@@ -9,7 +9,10 @@ import {
   useSlashCommands,
   type ComposerCommandController,
 } from "@/app/commands";
-import { commandOf, type CommandRecord } from "@/app/command-message";
+import {
+  commandBodyOf,
+  commandOf,
+} from "@/app/command-message";
 import { waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
 import {
@@ -404,16 +407,19 @@ const SpokenText: TextMessagePartComponent = ({ text }) => (
 
 /** User text is plain prose, not markdown: keep the default `pre-line` layout
  *  and only add the emoji slots so a color glyph never paints the rest. */
-const UserText: TextMessagePartComponent = ({ text }) => (
+const UserProse: FC<{ text: string }> = ({ text }) => (
   <p style={{ whiteSpace: "pre-line" }}>
     <EmojiText text={text} />
   </p>
 );
 
-/** A sent command reads like an attachment chip, not a line of chat: the
- *  icon tile and the muted argument line make a command turn its own kind of
- *  message. */
-const UserCommandMessage: FC<{ command: CommandRecord }> = ({ command }) => {
+const UserText: TextMessagePartComponent = ({ text }) => (
+  <UserProse text={text} />
+);
+
+/** A sent command sits apart from its message, the way a file attachment does:
+ *  the chip carries the command, the bubble carries only what follows it. */
+const UserCommandAttachment: FC<{ name: string }> = ({ name }) => {
   return (
     <div
       data-slot="aui_command-message"
@@ -423,16 +429,9 @@ const UserCommandMessage: FC<{ command: CommandRecord }> = ({ command }) => {
       )}
     >
       <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
-        <CommandGlyph name={command.name} className="size-4" />
+        <CommandGlyph name={name} className="size-4" />
       </span>
-      <span className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium">/{command.name}</span>
-        {command.args && (
-          <span className="text-muted-foreground max-w-64 truncate text-[11px]">
-            <EmojiText text={command.args} />
-          </span>
-        )}
-      </span>
+      <span className="text-xs font-medium">/{name}</span>
     </div>
   );
 };
@@ -969,7 +968,7 @@ const UserMessage: FC = () => {
   // Select primitives: the command record is rebuilt on each read, and a new
   // object from the selector would look like a changed snapshot forever.
   const commandName = useAuiState((s) => commandOf(s.message)?.name);
-  const commandArgs = useAuiState((s) => commandOf(s.message)?.args ?? "");
+  const commandArgs = useAuiState((s) => commandBodyOf(s.message));
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -980,11 +979,16 @@ const UserMessage: FC = () => {
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
         {commandName !== undefined ? (
-          <div className="peer w-fit max-w-full">
-            <UserCommandMessage
-              command={{ name: commandName, args: commandArgs }}
-            />
-          </div>
+          <>
+            <div className="flex justify-end">
+              <UserCommandAttachment name={commandName} />
+            </div>
+            {commandArgs && (
+              <div className="aui-user-message-content peer mt-2 bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word">
+                <UserProse text={commandArgs} />
+              </div>
+            )}
+          </>
         ) : (
           <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
             <MessagePrimitive.Parts

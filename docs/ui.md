@@ -76,8 +76,9 @@ upgrade:
   interception. A sent command becomes a user turn; its running row, stop and
   receipt render after the messages through the `CommandProgress` slot, so the
   conversation carries the working state. The sent turn renders as an
-  attachment-style chip with its icon and argument line, and its Edit action
-  opens the whole-source editor with Save only. `ThreadMessage` renders a
+  attachment-style command chip above the message body it came with, and its
+  Edit action opens the whole-source editor with Save only. `ThreadMessage`
+  renders a
   message whose `custom.compacted` is set as the checkpoint card.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,

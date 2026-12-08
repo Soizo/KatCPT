@@ -199,6 +199,26 @@ describe("message source", () => {
     expect(roundTrip(message)).toEqual(message.content);
   });
 
+  it("keeps a command and its message body as separate editable parts", () => {
+    const message = user([
+      {
+        type: "data",
+        name: "command",
+        data: { name: "compact", args: "keep the API notes" },
+      },
+      text("keep the API notes"),
+    ]);
+
+    const source = serializeMessageSource(message);
+    expect(source).toContain("<katcpt:data>");
+    expect(source).toContain("<name>command</name>");
+    expect(source).toContain("keep the API notes");
+
+    const result = parse(source, message);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.content).toEqual(message.content);
+  });
+
   it("keeps Python code and output readable and exact", () => {
     const message = assistant([pythonTool()]);
     const source = serializeMessageSource(message);

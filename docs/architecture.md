@@ -33,7 +33,7 @@ src/
     json-markup.ts  universal JSON ⇄ XML codec for part fields
     json-markup.test.ts  codec type, key and whitespace regressions
     commands.tsx  slash command adapter and popover for the composer
-    command-message.ts  command-turn marker and model-history filters
+    command-message.ts  command data part and model-history filters
     command-message.test.ts  command marker and filter regressions
     thread-wait.ts  wait for an append to land on the active branch
     compact.ts    /compact summary, checkpoint and history rewrite

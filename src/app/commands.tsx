@@ -18,7 +18,7 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useAui, useAuiState } from "@assistant-ui/react";
+import { useAui, useAuiState, type AppendMessage } from "@assistant-ui/react";
 import {
   InfoIcon,
   Minimize2Icon,
@@ -37,7 +37,7 @@ import {
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { cn } from "@/lib/utils";
-import { commandText, type CommandRecord } from "./command-message";
+import { type CommandRecord } from "./command-message";
 import { compactConversation } from "./compact";
 import { waitForHeadChange } from "./thread-wait";
 
@@ -316,10 +316,13 @@ export function useSlashCommands(): ComposerCommandController {
     setHighlighted(0);
     setRun({ name: chosen.name, phase: "running" });
     aui.composer.setText("");
+    const content: AppendMessage["content"] = [
+      { type: "data", name: "command", data: record },
+      ...(args ? [{ type: "text" as const, text: args }] : []),
+    ];
     aui.thread.append({
       role: "user",
-      content: [{ type: "text", text: commandText(record) }],
-      metadata: { custom: { command: record } },
+      content,
       startRun: false,
     });
 
