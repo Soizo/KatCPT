@@ -31,6 +31,9 @@ src/
     message-source.ts  whole-message edit buffer: markdown plus tagged parts
     message-source.test.ts  source round-trip and validation regressions
     commands.tsx  slash command adapter and popover for the composer
+    command-message.ts  command-turn marker and model-history filters
+    command-message.test.ts  command marker and filter regressions
+    thread-wait.ts  wait for an append to land on the active branch
     compact.ts    /compact summary, checkpoint and history rewrite
     compact.test.ts  summary prompt and checkpoint regressions
     windows.ts    chat window and the pre-warmed Preferences webview

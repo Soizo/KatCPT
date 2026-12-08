@@ -6,7 +6,10 @@ import {
   ComposerCommandProvider,
   useComposerCommandController,
   useSlashCommands,
+  type ComposerCommandController,
 } from "@/app/commands";
+import { isCommandMessage } from "@/app/command-message";
+import { waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -151,6 +154,8 @@ export type ThreadComponents = {
   ComposerExtra?: ComponentType | undefined;
   /** Extra items inside the Upload and tools menu, after the stock one. */
   ComposerMenuExtra?: ComponentType | undefined;
+  /** A command running after its turn was sent; rendered after the messages. */
+  CommandProgress?: ComponentType | undefined;
 };
 
 const messageGroupBy = groupPartByType({
@@ -247,7 +252,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   isEmpty,
   autoFocus,
 }) => {
-  const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const {
+    Welcome = ThreadWelcome,
+    CommandProgress,
+  } = useContext(ThreadComponentsContext);
   const composerEmpty = useAuiState((s) => s.composer.isEmpty);
 
   return (
@@ -292,6 +300,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             <ThreadPrimitive.Messages>
               {() => <ThreadMessage />}
             </ThreadPrimitive.Messages>
+            {CommandProgress ? <CommandProgress /> : null}
           </div>
 
           <ThreadPrimitive.ViewportFooter
@@ -573,32 +582,51 @@ const ThreadSuggestionItem: FC = () => {
   );
 };
 
-const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+const ComposerBody: FC<{
+  autoFocus: boolean;
+  slash: ComposerCommandController;
+}> = ({ autoFocus, slash }) => {
   const { t } = useTranslation();
-  const slash = useSlashCommands();
+  return (
+    <ComposerPrimitive.Root
+      onSubmit={slash.onSubmit}
+      className="aui-composer-root relative flex w-full flex-col"
+    >
+      <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
+                    ref={slash.inputRef}
+                    placeholder={t("thread.placeholder")}
+                    data-slot="aui_composer-input"
+                    className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+                    rows={1}
+                    autoFocus={autoFocus}
+                    enterKeyHint="send"
+                    aria-label={t("thread.input")}
+                    onChange={slash.onChange}
+                    onKeyUp={slash.onKeyUp}
+                    onSelect={slash.onSelect}
+                  /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+      {slash.node}
+    </ComposerPrimitive.Root>
+  );
+};
 
+/** Standalone threads still own their controller; the app provides one so the
+ * conversation can render the command's progress outside the composer. */
+const StandaloneComposer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+  const slash = useSlashCommands();
   return (
     <ComposerCommandProvider value={slash}>
-      <ComposerPrimitive.Root
-        onSubmit={slash.onSubmit}
-        className="aui-composer-root relative flex w-full flex-col"
-      >
-        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}{slash.indicator}<ComposerPrimitive.Input
-                      ref={slash.inputRef}
-                      placeholder={t("thread.placeholder")}
-                      data-slot="aui_composer-input"
-                      className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-                      rows={1}
-                      autoFocus={autoFocus}
-                      enterKeyHint="send"
-                      aria-label={t("thread.input")}
-                      onChange={slash.onChange}
-                      onKeyUp={slash.onKeyUp}
-                      onSelect={slash.onSelect}
-                    /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-        {slash.node}
-      </ComposerPrimitive.Root>
+      <ComposerBody autoFocus={autoFocus} slash={slash} />
     </ComposerCommandProvider>
+  );
+};
+
+const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
+  const slash = useComposerCommandController();
+  return slash ? (
+    <ComposerBody autoFocus={autoFocus} slash={slash} />
+  ) : (
+    <StandaloneComposer autoFocus={autoFocus} />
   );
 };
 
@@ -896,6 +924,7 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
+  const command = useAuiState((s) => isCommandMessage(s.message));
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -915,7 +944,7 @@ const UserMessage: FC = () => {
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-          <UserActionBar />
+          <UserActionBar canEdit={!command} />
         </div>
       </div>
 
@@ -927,7 +956,7 @@ const UserMessage: FC = () => {
   );
 };
 
-const UserActionBar: FC = () => {
+const UserActionBar: FC<{ canEdit?: boolean }> = ({ canEdit = true }) => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
@@ -940,28 +969,15 @@ const UserActionBar: FC = () => {
                     </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
                       <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
                     </AuiIf></ActionBarPrimitive.Copy>
-      <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
+      {canEdit && (
+        <ActionBarPrimitive.Edit render={<TooltipIconButton tooltip={t("action.edit")} className="aui-user-action-edit" />}><PencilIcon /></ActionBarPrimitive.Edit>
+      )}
     </ActionBarPrimitive.Root>
   );
 };
 
 /** Resolves once the active branch's tail changes. The runtime's append API is
  * fire-and-forget, so this is how an edit knows the next copy can follow. */
-const waitForHeadChange = (
-  aui: ReturnType<typeof useAui>,
-  previous: string | undefined,
-) =>
-  new Promise<void>((resolve) => {
-    let unsubscribe = () => {};
-    const check = () => {
-      if (aui.thread.getState().messages.at(-1)?.id === previous) return;
-      unsubscribe();
-      resolve();
-    };
-    unsubscribe = aui.subscribe(check);
-    check();
-  });
-
 /** Copies the messages after an edited one onto the new branch, in order. */
 const copyTail = async (
   aui: ReturnType<typeof useAui>,

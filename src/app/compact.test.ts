@@ -29,6 +29,12 @@ const checkpoint = (id: string, text: string): ThreadMessage =>
     metadata: { custom: { compacted: true, summary: text } },
   }) as unknown as ThreadMessage;
 
+const command = (id: string, args = ""): ThreadMessage =>
+  ({
+    ...user(id, args ? `/compact ${args}` : "/compact"),
+    metadata: { custom: { command: { name: "compact", args } } },
+  }) as unknown as ThreadMessage;
+
 const assistant = (
   id: string,
   content: ThreadMessage["content"],
@@ -197,5 +203,54 @@ describe("compact", () => {
     expect(
       messagesSinceCompaction(messages).map((message) => message.id),
     ).toEqual(["c2", "u3"]);
+  });
+
+  it("keeps command turns out of the summary transcript", () => {
+    const transcript = transcriptForSummary([
+      command("c1", "keep the API notes"),
+      user("u1", "work on it"),
+    ]);
+
+    expect(transcript).toContain("work on it");
+    expect(transcript).not.toContain("/compact");
+    expect(transcript).not.toContain("keep the API notes");
+  });
+
+  it("ignores a command turn when the newest checkpoint is current", () => {
+    const messages = [
+      user("u1", "one"),
+      checkpoint("c1", "## Objective\n- old summary"),
+      command("c2"),
+    ];
+
+    expect(shouldCompact(messages, "")).toBe(false);
+    expect(compactSource(messages).messages.map((message) => message.id)).toEqual(
+      [],
+    );
+  });
+
+  it("keeps command turns out of model messages", () => {
+    const converted = toModelMessages([
+      command("c1"),
+      user("u1", "real text"),
+    ]);
+    const text = JSON.stringify(converted);
+
+    expect(text).toContain("real text");
+    expect(text).not.toContain("/compact");
+  });
+
+  it("does not treat a trailing command turn as new history", () => {
+    const messages = [
+      user("u1", "one"),
+      checkpoint("c1", "## Objective\n- old summary"),
+      command("c2"),
+    ];
+
+    expect(
+      messagesSinceCompaction(messages)
+        .filter((message) => message.metadata.custom?.command === undefined)
+        .map((message) => message.id),
+    ).toEqual(["c1"]);
   });
 });

@@ -109,4 +109,13 @@ describe("fallbackSessionTitle", () => {
     expect(title).toHaveLength(50);
     expect(title.endsWith("...")).toBe(true);
   });
+
+  it("skips a command turn and names the first real message", () => {
+    const command = {
+      ...message("/compact"),
+      metadata: { custom: { command: { name: "compact", args: "" } } },
+    } as unknown as ThreadMessage;
+    const title = fallbackSessionTitle([command, message("Real question")]);
+    expect(title).toBe("Real question");
+  });
 });

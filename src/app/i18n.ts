@@ -149,6 +149,7 @@ const en = {
   "action.saveHint": "Save without resending",
   "action.update": "Update",
   "commands.compact.description": "Summarize the conversation to free context.",
+  "commands.compact.busy": "Compacting conversation…",
   "commands.compact.running": "Finish the current reply before compacting.",
   "commands.compact.changed":
     "The conversation changed while compacting; try again.",
@@ -156,6 +157,7 @@ const en = {
   "commands.compact.invalidSummary":
     "The model did not return a summary; the conversation is unchanged.",
   "commands.compact.stopped": "Compacting stopped.",
+  "commands.compact.nothing": "Nothing new to compact.",
   "commands.compact.cardTitle": "Compaction",
   "commands.remove": "Remove command",
   "editor.error.invalidJson":

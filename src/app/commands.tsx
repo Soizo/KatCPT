@@ -18,8 +18,14 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useAui } from "@assistant-ui/react";
-import { Minimize2Icon, XIcon } from "lucide-react";
+import { useAui, useAuiState } from "@assistant-ui/react";
+import {
+  InfoIcon,
+  Minimize2Icon,
+  SquareIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import {
   ComposerCommandItem,
   ComposerMenu,
@@ -27,17 +33,31 @@ import {
   type ComposerCommand,
 } from "@/components/assistant-ui/elements/composer";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { cn } from "@/lib/utils";
+import { commandText, type CommandRecord } from "./command-message";
 import { compactConversation } from "./compact";
+import { waitForHeadChange } from "./thread-wait";
 
 type SlashToken = { start: number; end: number; query: string };
+
+/** A command has left the composer: it is running in the conversation, or it
+ * left a receipt there. */
+export type CommandRun = {
+  name: string;
+  phase: "running" | "error" | "notice";
+  message?: string;
+};
 
 export type ComposerCommandController = {
   hasCommand: boolean;
   compacting: boolean;
+  run: CommandRun | null;
   submit: () => void;
   stop: () => void;
+  dismiss: () => void;
   chip: ReactNode;
-  indicator: ReactNode;
+  progress: ReactNode;
   node: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
@@ -68,16 +88,18 @@ const findToken = (value: string, caret: number): SlashToken | null => {
   return { start, end, query: word.slice(1) };
 };
 
-function useElapsedLabel(): string | undefined {
+function useElapsedLabel(active = true): string | undefined {
   const [label, setLabel] = useState<string | undefined>(undefined);
   useEffect(() => {
+    if (!active) return;
     const start = Date.now();
+    setLabel("0s");
     const id = setInterval(() => {
       setLabel(`${Math.round((Date.now() - start) / 1000)}s`);
     }, 1000);
     return () => clearInterval(id);
-  }, []);
-  return label;
+  }, [active]);
+  return active ? label : undefined;
 }
 
 const CompactingIndicator: FC = () => {
@@ -87,22 +109,88 @@ const CompactingIndicator: FC = () => {
     <ThinkingIndicator
       label={t("commands.compact.busy")}
       elapsed={elapsed}
-      className="gap-2 px-2.5 py-1 text-xs"
+      className="gap-2 text-xs"
     />
   );
+};
+
+/** The command's row in the conversation: running with a stop control, or a
+ * receipt after a failure, stop or an empty compact. */
+const CommandRunRow: FC<{
+  run: CommandRun;
+  onStop: () => void;
+  onDismiss: () => void;
+}> = ({ run, onStop, onDismiss }) => {
+  const { t } = useTranslation();
+  if (run.phase === "running")
+    return (
+      <div
+        data-slot="aui_command-run"
+        role="status"
+        className="flex items-center gap-2 px-2 py-1"
+      >
+        <CompactingIndicator />
+        <TooltipIconButton
+          tooltip={t("action.stop")}
+          side="bottom"
+          type="button"
+          className="text-muted-foreground hover:text-foreground size-6"
+          aria-label={t("action.stop")}
+          onClick={onStop}
+        >
+          <SquareIcon className="size-3 fill-current" />
+        </TooltipIconButton>
+      </div>
+    );
+
+  const error = run.phase === "error";
+  return (
+    <div
+      data-slot="aui_command-receipt"
+      role={error ? "alert" : "status"}
+      className={cn(
+        "flex items-start gap-2 px-2 py-1 text-xs",
+        error ? "text-destructive" : "text-muted-foreground",
+      )}
+    >
+      {error ? (
+        <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+      ) : (
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+      )}
+      <span className="min-w-0 flex-1">{run.message}</span>
+      <TooltipIconButton
+        tooltip={t("action.close")}
+        side="bottom"
+        type="button"
+        className="size-5 shrink-0"
+        aria-label={t("action.close")}
+        onClick={onDismiss}
+      >
+        <XIcon className="size-3" />
+      </TooltipIconButton>
+    </div>
+  );
+};
+
+export const ComposerCommandProgress: FC = () => {
+  const commands = useComposerCommandController();
+  return commands?.progress ?? null;
 };
 
 export function useSlashCommands(): ComposerCommandController {
   const { t } = useTranslation();
   const aui = useAui();
+  const threadId = useAuiState((state) => state.threadListItem?.id);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const tokenRef = useRef<SlashToken | null>(null);
-  const compactingRef = useRef<AbortController | null>(null);
+  const runRef = useRef<AbortController | null>(null);
   const [command, setCommand] = useState<ComposerCommand | null>(null);
   const [token, setToken] = useState<SlashToken | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const [compacting, setCompacting] = useState(false);
+  const [run, setRun] = useState<CommandRun | null>(null);
+  const compacting = run?.phase === "running";
 
   const commands = useMemo<ComposerCommand[]>(
     () => [{ name: "compact", description: "", icon: Minimize2Icon }],
@@ -113,6 +201,22 @@ export function useSlashCommands(): ComposerCommandController {
   const active = matches.length
     ? ((highlighted % matches.length) + matches.length) % matches.length
     : 0;
+
+  // A run belongs to its session. Switching sessions must not leave the old
+  // command's progress or receipt behind in the new conversation.
+  const previousThread = useRef(threadId);
+  useEffect(() => {
+    if (previousThread.current === threadId) return;
+    previousThread.current = threadId;
+    runRef.current?.abort();
+    runRef.current = null;
+    setRun(null);
+    setCommand(null);
+    setToken(null);
+    tokenRef.current = null;
+    setDismissed(false);
+    setHighlighted(0);
+  }, [threadId]);
 
   const syncToken = useCallback(
     (value: string, caret: number) => {
@@ -133,6 +237,7 @@ export function useSlashCommands(): ComposerCommandController {
 
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     setDismissed(false);
+    if (run && run.phase !== "running") setRun(null);
     const input = event.currentTarget;
     syncToken(input.value, input.selectionStart ?? input.value.length);
   };
@@ -170,42 +275,96 @@ export function useSlashCommands(): ComposerCommandController {
     [aui],
   );
 
-  /** Send/Enter with a chip executes the command with the draft as args. */
+  /** Send/Enter with a chip clears the composer, appends the command turn
+   * and runs it. The conversation, not the composer, carries the progress. */
   const submit = useCallback(() => {
     const chosen = command;
-    if (!chosen || compactingRef.current) return;
+    if (!chosen || runRef.current) return;
     if (chosen.name !== "compact") return;
+    if (aui.thread.getState().isRunning) {
+      setRun({
+        name: chosen.name,
+        phase: "error",
+        message: t("commands.compact.running"),
+      });
+      return;
+    }
+
     const args = (
       inputRef.current?.value ?? aui.composer.getState().text
     ).trim();
+    const record: CommandRecord = { name: chosen.name, args };
     const controller = new AbortController();
-    compactingRef.current = controller;
-    setCompacting(true);
-    void compactConversation(aui, args, controller.signal)
+    runRef.current = controller;
+    const previousHead = aui.thread.getState().messages.at(-1)?.id;
+
+    setCommand(null);
+    setToken(null);
+    tokenRef.current = null;
+    setDismissed(false);
+    setHighlighted(0);
+    setRun({ name: chosen.name, phase: "running" });
+    aui.composer.setText("");
+    aui.thread.append({
+      role: "user",
+      content: [{ type: "text", text: commandText(record) }],
+      metadata: { custom: { command: record } },
+      startRun: false,
+    });
+
+    const settle = (next: CommandRun | null) => {
+      if (runRef.current !== controller) return;
+      runRef.current = null;
+      setRun(next);
+    };
+    const stopped = () =>
+      settle({
+        name: chosen.name,
+        phase: "notice",
+        message: t("commands.compact.stopped"),
+      });
+
+    void waitForHeadChange(aui, previousHead)
+      .then(() => compactConversation(aui, args, controller.signal))
       .then((result) => {
-        if (controller.signal.aborted) return;
-        if (!result.ok) {
-          console.error("compact failed", result.message);
+        if (controller.signal.aborted) {
+          stopped();
           return;
         }
-        setCommand(null);
-        setToken(null);
-        tokenRef.current = null;
-        aui.composer.setText("");
+        if (result.ok) {
+          settle(
+            result.changed
+              ? null
+              : {
+                  name: chosen.name,
+                  phase: "notice",
+                  message: t("commands.compact.nothing"),
+                },
+          );
+          return;
+        }
+        settle({ name: chosen.name, phase: "error", message: result.message });
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
-        console.error("compact failed", error);
-      })
-      .finally(() => {
-        if (compactingRef.current !== controller) return;
-        compactingRef.current = null;
-        setCompacting(false);
+        if (controller.signal.aborted) {
+          stopped();
+          return;
+        }
+        settle({
+          name: chosen.name,
+          phase: "error",
+          message: error instanceof Error ? error.message : String(error),
+        });
       });
-  }, [aui, command]);
+  }, [aui, command, t]);
 
   const stop = useCallback(() => {
-    compactingRef.current?.abort();
+    runRef.current?.abort();
+  }, []);
+
+  const dismiss = useCallback(() => {
+    if (runRef.current) return;
+    setRun(null);
   }, []);
 
   const removeCommand = () => {
@@ -248,12 +407,16 @@ export function useSlashCommands(): ComposerCommandController {
   }, [active, attach, matches, open]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    if (compactingRef.current) {
+    if (runRef.current) {
       event.preventDefault();
       stop();
       return;
     }
-    if (!command) return;
+    if (!command) {
+      // A normal send clears the previous command's receipt.
+      setRun(null);
+      return;
+    }
     event.preventDefault();
     submit();
   };
@@ -291,15 +454,19 @@ export function useSlashCommands(): ComposerCommandController {
       ))}
     </ComposerMenu>
   );
-  const indicator = compacting ? <CompactingIndicator /> : null;
+  const progress = run ? (
+    <CommandRunRow run={run} onStop={stop} onDismiss={dismiss} />
+  ) : null;
 
   return {
     hasCommand: command !== null,
     compacting,
+    run,
     submit,
     stop,
+    dismiss,
     chip,
-    indicator,
+    progress,
     node,
     inputRef,
     onChange,

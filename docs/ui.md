@@ -65,8 +65,10 @@ upgrade:
   and re-appends the old reply and everything after it with `startRun: false`;
   Update, which only user messages get, starts a run. An assistant edit has no
   reply to regenerate, so its composer offers Cancel and Save only.
-- The chat composer renders the slash menu, the command chip, the send
-  interception and the compacting indicator; `ThreadMessage` renders a message
+- The chat composer renders the slash menu, the command chip and the send
+  interception. A sent command becomes a user turn; its running row, stop and
+  receipt render after the messages through the `CommandProgress` slot, so the
+  conversation carries the working state. `ThreadMessage` renders a message
   whose `custom.compacted` is set as the checkpoint card.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,

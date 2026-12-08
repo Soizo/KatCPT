@@ -10,6 +10,7 @@ import type {
   ThreadMessage,
   ThreadMessageLike,
 } from "@assistant-ui/react";
+import { contentMessages, isCommandMessage } from "./command-message";
 import i18n from "./i18n";
 import {
   checkpointSummary,
@@ -46,6 +47,9 @@ export const transcriptForSummary = (
     // A previous checkpoint is passed separately as the existing summary;
     // replaying its card text as a user turn confuses the summarizer.
     if (isCompactionCheckpoint(message)) return [];
+    // Command turns are UI only; the summarizer sees the work they caused,
+    // never the command line itself.
+    if (isCommandMessage(message)) return [];
     if (message.role === "user") {
       const text = message.content
         .flatMap((part) => (part.type === "text" ? [part.text] : []))
@@ -100,17 +104,18 @@ export const compactCheckpoint = (summary: string): ThreadMessageLike => ({
 export const compactSource = (
   messages: readonly ThreadMessage[],
 ): { previousSummary?: string; messages: readonly ThreadMessage[] } => {
+  const content = contentMessages(messages);
   let index = -1;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (isCompactionCheckpoint(messages[i])) {
+  for (let i = content.length - 1; i >= 0; i--) {
+    if (isCompactionCheckpoint(content[i])) {
       index = i;
       break;
     }
   }
-  if (index < 0) return { messages };
-  const previousSummary = checkpointSummary(messages[index]);
-  if (!hasSummaryTemplate(previousSummary)) return { messages };
-  return { previousSummary, messages: messages.slice(index + 1) };
+  if (index < 0) return { messages: content };
+  const previousSummary = checkpointSummary(content[index]);
+  if (!hasSummaryTemplate(previousSummary)) return { messages: content };
+  return { previousSummary, messages: content.slice(index + 1) };
 };
 
 /** A checkpoint at the end already covers the conversation; only explicit
@@ -121,13 +126,14 @@ export const shouldCompact = (
   instructions: string,
 ): boolean => {
   if (instructions.trim()) return true;
-  const last = messages.at(-1);
+  const last = contentMessages(messages).at(-1);
   if (!last || !isCompactionCheckpoint(last)) return true;
   return !hasSummaryTemplate(checkpointSummary(last));
 };
 
 export type CompactResult =
-  { ok: true; count: number } | { ok: false; message: string };
+  | { ok: true; count: number; changed: boolean }
+  | { ok: false; message: string };
 
 /** Run the command against the live thread. Every failure leaves the
  * conversation untouched; the command palette shows the returned receipt. */
@@ -144,16 +150,19 @@ export const compactConversation = async (
     };
 
   const messages = before.messages;
-  if (messages.length === 0) return { ok: true, count: 0 };
+  const content = contentMessages(messages);
+  if (content.length === 0)
+    return { ok: true, count: 0, changed: false };
 
-  const source = compactSource(messages);
+  const source = compactSource(content);
   const extra = instructions.trim();
   // The newest checkpoint already covers everything and nothing was said
   // since; another card would just duplicate it.
-  if (!shouldCompact(messages, instructions)) return { ok: true, count: 0 };
+  if (!shouldCompact(content, instructions))
+    return { ok: true, count: 0, changed: false };
 
   const head = messages.at(-1)?.id;
-  const count = messages.length;
+  const count = content.length;
   const rawConfig = aui.modelContext.getModelContext().config as
     ModelRunConfig | undefined;
   const config: ModelRunConfig | undefined = rawConfig
@@ -192,7 +201,7 @@ export const compactConversation = async (
     const after = aui.thread.getState();
     if (
       after.isRunning ||
-      after.messages.length !== count ||
+      after.messages.length !== messages.length ||
       after.messages.at(-1)?.id !== head
     )
       return {
@@ -206,7 +215,7 @@ export const compactConversation = async (
       metadata: { custom: { compacted: true, summary } },
       startRun: false,
     });
-    return { ok: true, count };
+    return { ok: true, count, changed: true };
   } catch (error) {
     if (signal?.aborted)
       return {

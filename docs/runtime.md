@@ -150,10 +150,15 @@ with `useSlashMatches`, and renders the element's `ComposerMenu` and
 highlighted item; commands carry no description. A `/` token is detected at the
 caret anywhere at a word boundary. Click, Tab and Enter attach the chosen
 command as a composer chip and remove its `/token`; the remaining draft is that
-command's arguments. Send or Enter with a chip runs the command with the draft
-as args instead of sending a normal user message; Escape dismisses the menu and
-leaves the slash text alone. Adding a command is one entry in that file. The
-first command is `/compact`, described above.
+command's arguments. Send or Enter with a chip clears the composer, appends the
+command as a real user turn (`custom.command`) and runs it with the draft as
+args; Escape dismisses the menu and leaves the slash text alone. The turn stays
+visible but is not model input: `toModelMessages`, summaries and title
+generation skip it. The running command and its stop or receipt render after
+the messages, not in the composer, and switching sessions clears them. Adding a
+command is one entry in `src/app/commands.tsx`. The first command is
+`/compact`, described above; `src/app/command-message.ts` owns the marker and
+the filters.
 
 ## Background helpers
 

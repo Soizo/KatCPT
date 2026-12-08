@@ -32,6 +32,11 @@ import {
   setCurrentChatAgent,
   touchChatAgent,
 } from "./chat-agents";
+import {
+  ComposerCommandProgress,
+  ComposerCommandProvider,
+  useSlashCommands,
+} from "./commands";
 import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
@@ -179,6 +184,7 @@ function ChatShell({
   onSelectAgent: (agentId: string) => void;
   onPreferences: () => void;
 }) {
+  const slash = useSlashCommands();
   return (
     <SidebarProvider
       defaultOpen={!prefs.sidebarCollapsed}
@@ -209,12 +215,15 @@ function ChatShell({
           <SessionTitle />
         </header>
         <div data-slot="aui_app-session" className="min-h-0 flex-1">
-          <Thread
-            components={{
-              ComposerExtra: ComposerModelSelector,
-              Indicator: NoIndicator,
-            }}
-          />
+          <ComposerCommandProvider value={slash}>
+            <Thread
+              components={{
+                ComposerExtra: ComposerModelSelector,
+                CommandProgress: ComposerCommandProgress,
+                Indicator: NoIndicator,
+              }}
+            />
+          </ComposerCommandProvider>
         </div>
       </SidebarInset>
     </SidebarProvider>

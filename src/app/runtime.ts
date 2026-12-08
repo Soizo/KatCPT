@@ -22,6 +22,7 @@ import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
+import { isCommandMessage } from "./command-message";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
@@ -116,6 +117,7 @@ export const toModelMessages = (
 ): ModelMessage[] => {
   const reminder = anchor?.trim();
   return messages.flatMap((message): ModelMessage[] => {
+    if (isCommandMessage(message)) return [];
     if (message.role === "system") return [];
     if (isCompactionCheckpoint(message)) {
       const summary = checkpointSummary(message).trim();
@@ -407,6 +409,7 @@ export const sessionTitleTranscript = (
   const blocks: string[] = [];
   let used = 0;
   for (const message of messages) {
+    if (isCommandMessage(message)) continue;
     if (message.role !== "user" && message.role !== "assistant") continue;
     const text = message.content
       .flatMap((part) => (part.type === "text" ? [part.text] : []))

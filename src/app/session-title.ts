@@ -5,6 +5,7 @@
 
 import { createAssistantStream, type AssistantStream } from "assistant-stream";
 import type { ThreadMessage } from "@assistant-ui/react";
+import { isCommandMessage } from "./command-message";
 import { generateSessionTitle } from "./runtime";
 import {
   readPrefs,
@@ -18,6 +19,7 @@ export const fallbackSessionTitle = (
   messages: readonly ThreadMessage[],
 ): string => {
   for (const message of messages) {
+    if (isCommandMessage(message)) continue;
     if (message.role !== "user") continue;
     const text = message.content
       .flatMap((part) => (part.type === "text" ? [part.text] : []))
