@@ -102,20 +102,12 @@ const SessionOrderSync = ({ agentId }: { agentId: string }) => {
 const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
   const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning);
-  const pending = useRef(false);
   useEffect(() => {
     if (!sessionId) return;
-    pending.current = false;
     let disposed = false;
     let unlisten = () => {};
     void onOtherWindowSessionMessagesChange((id) => {
-      if (disposed || id !== sessionId) return;
-      // Read the live state: a send can start between the last render and
-      // this event, and reloadMainThread ends the run it touches.
-      if (aui.thread.getState().isRunning) {
-        pending.current = true;
-        return;
-      }
+      if (disposed || id !== sessionId || running) return;
       void aui.threads.reloadMainThread().catch(() => {});
     }).then((stop) => {
       if (disposed) stop();
@@ -125,13 +117,7 @@ const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
       disposed = true;
       unlisten();
     };
-  }, [aui, sessionId]);
-  // Apply the reload the other window's write asked for once the run ends.
-  useEffect(() => {
-    if (running || !pending.current) return;
-    pending.current = false;
-    void aui.threads.reloadMainThread().catch(() => {});
-  }, [aui, running]);
+  }, [aui, running, sessionId]);
   return null;
 };
 
