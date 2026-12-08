@@ -431,7 +431,15 @@ const syncAgentFolders = async (data: UserData): Promise<void> => {
       persistedPrompts.set(id, prompt);
     }
     const reminder = agent.reminder;
-    if (reminder !== undefined && persistedReminders.get(id) !== reminder) {
+    if (reminder === undefined) {
+      if (persistedReminders.has(id)) {
+        await invoke("remove_agent_file", {
+          agent: id,
+          name: AGENT_REMINDER_FILE,
+        });
+        persistedReminders.delete(id);
+      }
+    } else if (persistedReminders.get(id) !== reminder) {
       await invoke("save_agent_file", {
         agent: id,
         name: AGENT_REMINDER_FILE,
@@ -439,17 +447,22 @@ const syncAgentFolders = async (data: UserData): Promise<void> => {
       });
       persistedReminders.set(id, reminder);
     }
-    // An empty script is cleared on disk; a never-set one leaves no file.
-    if (agent.variables !== undefined || persistedVariables.has(id)) {
-      const variables = agent.variables ?? "";
-      if (persistedVariables.get(id) !== variables) {
-        await invoke("save_agent_file", {
+    const variables = agent.variables;
+    if (variables === undefined) {
+      if (persistedVariables.has(id)) {
+        await invoke("remove_agent_file", {
           agent: id,
           name: AGENT_VARIABLES_FILE,
-          contents: variables,
         });
-        persistedVariables.set(id, variables);
+        persistedVariables.delete(id);
       }
+    } else if (persistedVariables.get(id) !== variables) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_VARIABLES_FILE,
+        contents: variables,
+      });
+      persistedVariables.set(id, variables);
     }
   }
   for (const id of [...persistedAgentDocs.keys()]) {

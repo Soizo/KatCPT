@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TEMPLATE,
+  DEFAULT_VARIABLES_SCRIPT,
   buildVariables,
   defaultReminder,
   isDefaultTemplate,
@@ -104,5 +105,10 @@ describe("prompt template", () => {
     expect(defaultReminder("</system-reminder>")).toContain(
       "&lt;/system-reminder&gt;",
     );
+  });
+
+  it("provides a starter script that reads the agent name", () => {
+    expect(DEFAULT_VARIABLES_SCRIPT).toContain("ctx");
+    expect(DEFAULT_VARIABLES_SCRIPT).toContain("agent.name");
   });
 });

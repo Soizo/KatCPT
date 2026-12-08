@@ -105,6 +105,9 @@ beforeEach(async () => {
       case "save_agent_file":
         agentFiles.set(`${agent}/${name}`, a.contents as string);
         return null;
+      case "remove_agent_file":
+        agentFiles.delete(`${agent}/${name}`);
+        return null;
       case "remove_agent":
         for (const k of [...agentFiles.keys()])
           if (k.startsWith(`${agent}/`)) agentFiles.delete(k);
@@ -309,6 +312,40 @@ describe("agent folders", () => {
       pattern: "\\[\\[(\\w+)\\]\\]",
       flags: "g",
     });
+  });
+
+  it("removes the reminder and script files when reset", async () => {
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat"
+          ? { ...a, reminder: "Stay.", variables: "return {};" }
+          : a,
+      ),
+    });
+    await vi.waitFor(() => {
+      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay.");
+      expect(agentFiles.get("kat/variables.ts")).toBe("return {};");
+    });
+
+    const next = readAgents();
+    writeAgents({
+      ...next,
+      agents: next.agents.map((a) =>
+        a.id === "kat"
+          ? { ...a, reminder: undefined, variables: undefined }
+          : a,
+      ),
+    });
+    await vi.waitFor(() => {
+      expect(agentFiles.has("kat/reminders.txt")).toBe(false);
+      expect(agentFiles.has("kat/variables.ts")).toBe(false);
+    });
+    await initUserData();
+    const agent = readAgents().agents.find((a) => a.id === "kat");
+    expect(agent?.reminder).toBeUndefined();
+    expect(agent?.variables).toBeUndefined();
   });
 
   it("loads the name and persona from the agent's folder", async () => {

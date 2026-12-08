@@ -167,6 +167,21 @@ fn save_agent_file(
   atomic_write(&agent_path(&app, &agent)?.join(&name), &contents)
 }
 
+/// Remove one file from an agent folder; a missing one is already gone.
+#[tauri::command]
+fn remove_agent_file(
+  app: tauri::AppHandle,
+  agent: String,
+  name: String,
+) -> Result<(), String> {
+  safe_name(&name)?;
+  match fs::remove_file(agent_path(&app, &agent)?.join(&name)) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 /// Delete a whole agent folder, sessions included; a missing one is gone.
 #[tauri::command]
 fn remove_agent(app: tauri::AppHandle, agent: String) -> Result<(), String> {
@@ -1969,6 +1984,7 @@ pub fn run() {
       write_export,
       load_agent_file,
       save_agent_file,
+      remove_agent_file,
       remove_agent,
       rename_agent,
       list_sessions,

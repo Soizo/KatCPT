@@ -37,6 +37,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -72,6 +73,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import {
+  DEFAULT_VARIABLES_SCRIPT,
   defaultReminder,
   localDate,
   normalizeTemplate,
@@ -97,6 +99,16 @@ import { EmojiText } from "./emoji-text";
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** The flags the template accepts, in the order they are written. Global
+ * replacement is required, so `g` is always on. */
+const FLAG_OPTIONS = [
+  { id: "g", labelKey: "agent.flag.global" },
+  { id: "i", labelKey: "agent.flag.ignoreCase" },
+  { id: "m", labelKey: "agent.flag.multiline" },
+  { id: "s", labelKey: "agent.flag.dotAll" },
+  { id: "u", labelKey: "agent.flag.unicode" },
+] as const;
 
 const formatBytes = (n: number): string => {
   if (n < 1024) return `${n} B`;
@@ -384,15 +396,29 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       <FieldSet className="gap-3">
         <FieldLegend className="flex items-center justify-between gap-2">
           {t("preferences.section.variables")}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void testPrompt()}
-            disabled={testing}
-            data-slot="aui_agent-test"
-          >
-            {testing ? t("agent.testing") : t("agent.test")}
-          </Button>
+          <span className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                updateAgent(current.id, {
+                  variables: DEFAULT_VARIABLES_SCRIPT,
+                })
+              }
+              data-slot="aui_agent-variables-reset"
+            >
+              {t("agent.reset")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void testPrompt()}
+              disabled={testing}
+              data-slot="aui_agent-test"
+            >
+              {testing ? t("agent.testing") : t("agent.test")}
+            </Button>
+          </span>
         </FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
@@ -412,20 +438,52 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
             />
           </Field>
           <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-flags">
-              {t("agent.flags")}
-            </FieldLabel>
-            <Input
-              id="aui-agent-flags"
-              value={template.flags}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  template: { ...template, flags: e.target.value },
-                })
-              }
-              className={cn(mono, "w-24 text-xs")}
-              data-slot="aui_agent-flags"
-            />
+            <FieldTitle>{t("agent.flags")}</FieldTitle>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn(mono, "w-28 justify-between")}
+                    data-slot="aui_agent-flags"
+                  />
+                }
+              >
+                <span>{template.flags}</span>
+                <ChevronDown className="text-muted-foreground shrink-0" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {FLAG_OPTIONS.map((flag) => (
+                  <DropdownMenuCheckboxItem
+                    key={flag.id}
+                    checked={template.flags.includes(flag.id)}
+                    disabled={flag.id === "g"}
+                    onCheckedChange={(checked) => {
+                      const next = new Set(template.flags);
+                      if (flag.id === "g") next.add("g");
+                      else if (checked) next.add(flag.id);
+                      else next.delete(flag.id);
+                      updateAgent(current.id, {
+                        template: {
+                          ...template,
+                          flags: FLAG_OPTIONS.filter((option) =>
+                            next.has(option.id),
+                          )
+                            .map((option) => option.id)
+                            .join(""),
+                        },
+                      });
+                    }}
+                  >
+                    <span className={mono}>{flag.id}</span>
+                    <span className="text-muted-foreground">
+                      {t(flag.labelKey)}
+                    </span>
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </Field>
           <Field>
             <Textarea
@@ -510,7 +568,17 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       </FieldSet>
 
       <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.reminder")}</FieldLegend>
+        <FieldLegend className="flex items-center justify-between gap-2">
+          {t("preferences.section.reminder")}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => updateAgent(current.id, { reminder: undefined })}
+            data-slot="aui_agent-reminder-reset"
+          >
+            {t("agent.reset")}
+          </Button>
+        </FieldLegend>
         <FieldGroup className="gap-3">
           <Field>
             <Textarea
