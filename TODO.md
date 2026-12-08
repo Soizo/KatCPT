@@ -101,3 +101,11 @@ rules in [DESIGN.md](DESIGN.md).
 - [ ] Check text file types, SVG rendering, normal edit, raw references and the
       media tool by hand. (needs the running app)
 - [x] Commit in Conventional Commit batches; keep commits local.
+
+## Composer follow-ups
+
+- [ ] The edit composer's replace input snapshots `attachmentAccept()` at render;
+      subscribe to model capabilities so a model switch mid-edit updates it.
+- [ ] Command-attachment cleanup runs once per edit. Recheck if edit attachments
+      ever become asynchronous; the library currently lifts them synchronously.
+- [ ] The command chip opens a replace menu but has no chevron affordance.
