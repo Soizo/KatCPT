@@ -72,9 +72,4 @@ describe("conversation recall", () => {
     if (!("content" in second)) throw new Error("expected a read result");
     expect(first.content + second.content).toBe(whole);
   });
-
-  it("reports an unknown id", async () => {
-    const result = await run(messages, { action: "read", id: "missing" });
-    expect("error" in result && result.error).toContain("missing");
-  });
 });

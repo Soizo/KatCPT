@@ -40,6 +40,14 @@ directly instead of asking.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.
 
+## Tests
+
+- Keep only tests that pin a real regression, a security or data-loss boundary,
+  or non-obvious logic with several branches.
+- Extend an existing test file before adding another one.
+- Do not test trivial wiring, constants, type shapes or duplicate coverage;
+  never add tests just to raise the count.
+
 ## Read when
 
 | Touching                                    | Read                                         |

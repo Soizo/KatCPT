@@ -4,7 +4,6 @@ import {
   compactCheckpoint,
   compactSource,
   shouldCompact,
-  splitTranscript,
   transcriptForSummary,
 } from "./compact";
 import {
@@ -105,14 +104,6 @@ describe("compact", () => {
     expect(transcript).toContain("START-MARKER");
     expect(transcript).toContain("END-MARKER");
     expect(transcript.length).toBeGreaterThan(60_000);
-  });
-
-  it("splits a transcript in order without losing text", () => {
-    const chunks = splitTranscript("one\n\ntwo\n\nthree", 8);
-
-    expect(chunks.join(" ")).toContain("one");
-    expect(chunks.join(" ")).toContain("three");
-    expect(chunks.length).toBeGreaterThan(1);
   });
 
   it("stores the summary as data without a glued-on label", () => {
