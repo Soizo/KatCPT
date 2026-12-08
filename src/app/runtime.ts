@@ -56,6 +56,7 @@ import {
   type PromptContext,
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
+import { abortKind, traceRun } from "./run-trace";
 import { escapeUserText } from "./user-text";
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
@@ -615,6 +616,8 @@ export const MAX_TOOL_STEPS = 40;
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
   async *run(options) {
+    const runStartedAt = performance.now();
+    const elapsed = () => Math.round(performance.now() - runStartedAt);
     const config = options.context.config as ModelRunConfig | undefined;
     // Resolve the agent before the model: remembering the model may create a
     // session meta, and an extra window's new session must get that window's
@@ -673,6 +676,23 @@ export const chatModel: ChatModelAdapter = {
       sessionId,
       agentId,
     );
+    const trace = (event: string, detail: Record<string, unknown> = {}) =>
+      traceRun(event, {
+        thread: options.unstable_threadId,
+        assistant: options.unstable_assistantMessageId,
+        agent: agent?.id ?? agentId,
+        provider: provider.id,
+        model: modelId,
+        ...detail,
+      });
+    trace("start", { messages: options.messages.length });
+    const onAbort = () =>
+      trace("abort", {
+        kind: abortKind(options.abortSignal.reason),
+        ms: elapsed(),
+      });
+    options.abortSignal.addEventListener("abort", onAbort, { once: true });
+    if (options.abortSignal.aborted) onAbort();
 
     // The session's agent (or, before it materializes, this window's agent)
     // leads every run; the global active agent is only the final fallback.
@@ -708,10 +728,14 @@ export const chatModel: ChatModelAdapter = {
     // transcript.
     const runKey = sessionId ? `${agent?.id ?? agentId}:${sessionId}` : "";
     let claimed = false;
+    let partCount = 0;
     try {
       if (runKey) {
         claimed = await invoke<boolean>("claim_session_run", { key: runKey });
-        if (!claimed) throw new Error(i18n.t("runtime.sessionBusy"));
+        if (!claimed) {
+          trace("busy", { ms: elapsed() });
+          throw new Error(i18n.t("runtime.sessionBusy"));
+        }
       }
 
       let stoppedAtStepLimit = false;
@@ -819,7 +843,19 @@ export const chatModel: ChatModelAdapter = {
       const toolIndex = new Map<string, number>();
       const snapshot = () =>
         parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
+      let firstPart = false;
       for await (const part of result.fullStream) {
+        partCount++;
+        if (
+          !firstPart &&
+          (part.type === "text-delta" ||
+            part.type === "reasoning-delta" ||
+            part.type === "tool-call" ||
+            part.type === "error")
+        ) {
+          firstPart = true;
+          trace("first-part", { part: part.type, ms: elapsed() });
+        }
         if (options.abortSignal.aborted) return;
         if (part.type === "text-delta") {
           const last = parts[parts.length - 1];
@@ -875,7 +911,19 @@ export const chatModel: ChatModelAdapter = {
         });
         yield { content: snapshot() };
       }
+    } catch (error) {
+      trace("error", {
+        message: error instanceof Error ? error.message : String(error),
+        ms: elapsed(),
+      });
+      throw error;
     } finally {
+      options.abortSignal.removeEventListener("abort", onAbort);
+      trace("finish", {
+        aborted: options.abortSignal.aborted,
+        parts: partCount,
+        ms: elapsed(),
+      });
       if (claimed)
         await invoke("release_session_run", { key: runKey }).catch(() => {});
     }

@@ -112,6 +112,7 @@ const en = {
   "thread.loading": "Loading conversation",
   "thread.voice": "Voice conversation",
   "thread.speaking": "Assistant is speaking",
+  "thread.thinking": "Thinking…",
   "thread.working": "Assistant is working",
   "thread.input": "Message input",
   "thread.placeholder": "Message",

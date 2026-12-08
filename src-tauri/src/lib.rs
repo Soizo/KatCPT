@@ -1278,6 +1278,23 @@ fn save_model_catalog(app: tauri::AppHandle, contents: String) -> Result<(), Str
   atomic_write(&data_dir(&app)?.join(CATALOG_FILE), &contents)
 }
 
+/// Dev-only run diagnostics: one JSON line per event, beside the sessions so
+/// a cancelled run can say why it stopped. Release builds ignore it.
+#[tauri::command]
+fn append_run_trace(app: tauri::AppHandle, line: String) -> Result<(), String> {
+  if !cfg!(debug_assertions) {
+    return Ok(());
+  }
+  use std::io::Write;
+  let path = data_dir(&app)?.join("run-trace.log");
+  let mut file = fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(&path)
+    .map_err(|e| e.to_string())?;
+  writeln!(file, "{line}").map_err(|e| e.to_string())
+}
+
 /// macOS secrets: items live in the login keychain with an access list that
 /// trusts this app, so another application cannot read them silently. An
 /// ad-hoc dev build gets a new signature every time it is compiled, which the
@@ -2035,6 +2052,7 @@ pub fn run() {
       remove_pending_deletions,
       load_model_catalog,
       save_model_catalog,
+      append_run_trace,
       set_chat_agent,
       touch_chat_agent,
       focus_chat_agent,

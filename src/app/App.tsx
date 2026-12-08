@@ -17,6 +17,7 @@ import {
   useRemoteThreadListRuntime,
 } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
 import {
@@ -60,9 +61,18 @@ import {
   type Prefs,
 } from "./user-data";
 
-/** Suppress the registry's pulsing dot entirely; the streaming text's own
- * caret carries the "generating" cue once words start arriving. */
-const NoIndicator = () => null;
+/** A run can spend a while thinking before the first token; without this the
+ * screen is empty and the only cue is the Stop control. Once text or
+ * reasoning arrives the streaming caret takes over. */
+const ThreadIndicator = () => {
+  const { t } = useTranslation();
+  return (
+    <ThinkingIndicator
+      label={t("thread.thinking")}
+      className="gap-2 py-1 text-xs"
+    />
+  );
+};
 
 /** The thread list keeps the order it loaded with. When a session's latest
  * activity moves it, reload the metadata so the sidebar follows the new
@@ -224,7 +234,7 @@ function ChatShell({
                   ComposerExtra: ComposerModelSelector,
                   ComposerMenuExtra: ComposerToolsMenu,
                   CommandProgress: ComposerCommandProgress,
-                  Indicator: NoIndicator,
+                  Indicator: ThreadIndicator,
                 }}
               />
             </ChatAgentContext.Provider>
