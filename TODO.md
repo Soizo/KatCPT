@@ -60,8 +60,8 @@ rules in [DESIGN.md](DESIGN.md).
 - [x] Assistant and checkpoint messages keep the raw editor.
 - [x] Tests: round-trip, unknown id, duplicate id, dropped reference, copied
       reference rejected.
-- [ ] Document that raw attachments are references and do not travel with a
-      copied source. (P5 docs)
+- [x] Document that raw attachments are references and do not travel with a
+      copied source.
 
 ## P4 Media tool
 
@@ -90,4 +90,4 @@ rules in [DESIGN.md](DESIGN.md).
 - [x] Run `npm test`, `npm run build`, `npm run lint`, `npm run format:check`.
 - [ ] Check text file types, SVG rendering, normal edit, raw references and the
       media tool by hand. (needs the running app)
-- [ ] Commit in Conventional Commit batches; keep commits local.
+- [x] Commit in Conventional Commit batches; keep commits local.
