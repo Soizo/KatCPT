@@ -9,6 +9,7 @@ import {
   conflictedActions,
   DEFAULT_SHORTCUTS,
   formatShortcutParts,
+  moveShortcut,
   normalizeShortcut,
   normalizeShortcuts,
   parseShortcut,
@@ -94,6 +95,36 @@ describe("shortcut bindings", () => {
       DEFAULT_SHORTCUTS,
     );
     expect(normalizeShortcuts(null)).toEqual(DEFAULT_SHORTCUTS);
+  });
+
+  it("moves a binding between actions and unbinds it without a target", () => {
+    const moved = moveShortcut(
+      DEFAULT_SHORTCUTS,
+      "newSession",
+      "meta+shift+o",
+      "newWindow",
+    );
+    expect(moved.newSession).toEqual([]);
+    expect(moved.newWindow).toEqual(["meta+n", "meta+shift+o"]);
+    expect(
+      moveShortcut(moved, "newWindow", "meta+shift+o", null).newWindow,
+    ).toEqual(["meta+n"]);
+  });
+
+  it("ignores a self drop or a missing combo and dedupes the target", () => {
+    expect(
+      moveShortcut(DEFAULT_SHORTCUTS, "newWindow", "meta+n", "newWindow"),
+    ).toBe(DEFAULT_SHORTCUTS);
+    expect(
+      moveShortcut(DEFAULT_SHORTCUTS, "newWindow", "meta+k", "newSession"),
+    ).toBe(DEFAULT_SHORTCUTS);
+    const shared = moveShortcut(
+      { ...DEFAULT_SHORTCUTS, newSession: ["meta+n", "meta+shift+o"] },
+      "newSession",
+      "meta+n",
+      "newWindow",
+    );
+    expect(shared.newWindow).toEqual(["meta+n"]);
   });
 
   it("names both owners of a duplicate and dispatches the first", () => {

@@ -149,6 +149,24 @@ export const normalizeShortcuts = (value: unknown): Shortcuts => {
   return next;
 };
 
+/** Move one binding to another action; a null target unbinds it. A drop on the
+ * owner itself, or a combo the owner does not hold, leaves the map untouched,
+ * and a combo the target already answers to is not duplicated. */
+export const moveShortcut = (
+  shortcuts: Shortcuts,
+  source: ShortcutAction,
+  combo: string,
+  target: ShortcutAction | null,
+): Shortcuts => {
+  if (target === source || !shortcuts[source].includes(combo)) return shortcuts;
+  const next: Shortcuts = {
+    ...shortcuts,
+    [source]: shortcuts[source].filter((value) => value !== combo),
+  };
+  if (target) next[target] = [...new Set([...shortcuts[target], combo])];
+  return next;
+};
+
 export type ShortcutConflict = {
   combo: string;
   actions: ShortcutAction[];

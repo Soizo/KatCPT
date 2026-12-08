@@ -79,7 +79,6 @@ const en = {
   "preferences.shortcut.openPreferences": "Open Preferences",
   "preferences.shortcut.record": "Change {{action}} shortcut",
   "preferences.shortcut.add": "Add {{action}} shortcut",
-  "preferences.shortcut.addShort": "Add",
   "preferences.shortcut.recording": "Press Keys…",
   "preferences.shortcut.conflict": "Also used by {{actions}}.",
   "preferences.fonts.sans": "Sans",
