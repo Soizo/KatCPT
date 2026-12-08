@@ -63,9 +63,11 @@ const sectionKey = (id: SectionId) =>
 /** Standalone preferences view: sidebar nav left, sections right. */
 export function PreferencesPage({
   prefs,
+  thisAgentId,
   onPrefsChange,
 }: {
   prefs: Prefs;
+  thisAgentId: string;
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
@@ -258,8 +260,12 @@ export function PreferencesPage({
           {section === "shortcuts" && (
             <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
-          {section === "this-agent" && <ThisAgentSection />}
-          {section === "all-agents" && <AllAgentsSection />}
+          {section === "this-agent" && (
+            <ThisAgentSection activeAgentId={thisAgentId} />
+          )}
+          {section === "all-agents" && (
+            <AllAgentsSection activeAgentId={thisAgentId} />
+          )}
           {section === "models" && <ModelsSection onPathChange={setSubpath} />}
           {section === "connect" && <ConnectSection />}
           {section === "services" && <ServiceAgentsSection />}

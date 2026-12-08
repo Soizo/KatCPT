@@ -1,10 +1,12 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   AssistantRuntimeProvider,
   AuiConfig,
@@ -24,6 +26,12 @@ import {
 } from "@/components/ui/sidebar";
 import { useTranslation } from "react-i18next";
 import { AgentSelector } from "./agent-selector";
+import {
+  onSwitchChatAgent,
+  registerChatAgent,
+  setCurrentChatAgent,
+  touchChatAgent,
+} from "./chat-agents";
 import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
@@ -40,6 +48,7 @@ import {
   readPrefs,
   readSessions,
   subscribeUserData,
+  writeActiveAgent,
   writeActiveSessionId,
   type Prefs,
 } from "./user-data";
@@ -97,7 +106,13 @@ const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
 
 /** Window shortcuts need the runtime: New Session switches this window in
  * place, while Duplicate Window opens the current session in a second view. */
-const ChatShortcuts = ({ sessionId }: { sessionId?: string }) => {
+const ChatShortcuts = ({
+  agentId,
+  sessionId,
+}: {
+  agentId: string;
+  sessionId?: string;
+}) => {
   const aui = useAui();
   useEffect(() => {
     const newSession = () => {
@@ -105,7 +120,9 @@ const ChatShortcuts = ({ sessionId }: { sessionId?: string }) => {
     };
     const duplicate = () => {
       try {
-        openChatWindow(sessionId ? { sessionId } : { fresh: true });
+        openChatWindow(
+          sessionId ? { agentId, sessionId } : { agentId, fresh: true },
+        );
       } catch (error) {
         console.error("chat window failed", error);
       }
@@ -116,7 +133,7 @@ const ChatShortcuts = ({ sessionId }: { sessionId?: string }) => {
       window.removeEventListener("katcpt:new-session", newSession);
       window.removeEventListener("katcpt:duplicate-window", duplicate);
     };
-  }, [aui, sessionId]);
+  }, [agentId, aui, sessionId]);
   return null;
 };
 
@@ -153,9 +170,13 @@ const SessionTitle = () => {
  * ever renders the conversation and its sidebar. */
 function ChatShell({
   prefs,
+  agentId,
+  onSelectAgent,
   onPreferences,
 }: {
   prefs: Prefs;
+  agentId: string;
+  onSelectAgent: (agentId: string) => void;
   onPreferences: () => void;
 }) {
   return (
@@ -171,7 +192,7 @@ function ChatShell({
           >
             <TrafficLightRegion />
             <div className="min-w-0 flex-1">
-              <AgentSelector />
+              <AgentSelector agentId={agentId} onSelect={onSelectAgent} />
             </div>
           </div>
         }
@@ -207,24 +228,38 @@ function App() {
   return <ChatApp prefs={prefs} />;
 }
 
-/** The conversation window: per-agent session list and the chat runtime. */
+/** The conversation window: its own agent, session list and chat runtime. */
 function ChatApp({ prefs }: { prefs: Prefs }) {
-  const agentId = useSyncExternalStore(
-    subscribeUserData,
-    () => readAgents().activeAgentId,
-  );
-  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
   const params = useMemo(() => readWindowParams(), []);
-  // A created window carries its session in the URL; the launch window has
-  // none and reopens the profile's last active session.
-  const initialSessionId = (id: string) => {
-    if (params.sessionId)
-      return readSessions(id).some((session) => session.id === params.sessionId)
-        ? params.sessionId
-        : undefined;
-    if (params.fresh) return undefined;
-    return readActiveSessionId(id);
-  };
+  const agents = useSyncExternalStore(
+    subscribeUserData,
+    () => readAgents().agents,
+  );
+  const [agentId, setAgentId] = useState(() => {
+    const requested = params.agentId;
+    if (requested && agents.some((agent) => agent.id === requested))
+      return requested;
+    const stored = readAgents().activeAgentId;
+    return agents.some((agent) => agent.id === stored)
+      ? stored
+      : (agents[0]?.id ?? "");
+  });
+  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
+  // A created window carries its agent and session in the URL; the launch
+  // window has neither and reopens the profile's last active pair.
+  const initialSessionId = useCallback(
+    (id: string) => {
+      if (params.sessionId)
+        return readSessions(id).some(
+          (session) => session.id === params.sessionId,
+        )
+          ? params.sessionId
+          : readActiveSessionId(id);
+      if (params.fresh) return undefined;
+      return readActiveSessionId(id);
+    },
+    [params.fresh, params.sessionId],
+  );
   const [active, setActive] = useState(() => ({
     agentId,
     sessionId: initialSessionId(agentId),
@@ -235,6 +270,77 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
   const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
     ? active.sessionId
     : undefined;
+
+  const switchAgent = useCallback(
+    (id: string) => {
+      if (id === agentId) return;
+      setAgentId(id);
+      setActive({ agentId: id, sessionId: initialSessionId(id) });
+      // The launch window is the only one that restores an agent on the next
+      // start; extra windows keep their own choice.
+      if (isMainWindow()) writeActiveAgent(id);
+    },
+    [agentId, initialSessionId],
+  );
+
+  // A deleted or renamed agent can no longer back this window.
+  useEffect(() => {
+    if (agents.some((agent) => agent.id === agentId)) return;
+    const stored = readAgents().activeAgentId;
+    const fallback = agents.some((agent) => agent.id === stored)
+      ? stored
+      : agents[0]?.id;
+    if (fallback && fallback !== agentId) switchAgent(fallback);
+  }, [agents, agentId, switchAgent]);
+
+  // Report this window's agent and make focus the signal for This Agent.
+  useEffect(() => {
+    setCurrentChatAgent(agentId);
+    let disposed = false;
+    let unlisten = () => {};
+    const current = getCurrentWebviewWindow();
+    // Registration is an async command; a newly created window can receive
+    // its first focus event before the label is known, so touch once after it
+    // lands if this window is focused.
+    void registerChatAgent(agentId).then(() => {
+      if (disposed) return;
+      void current
+        .isFocused()
+        .then((focused) => {
+          if (focused) touchChatAgent();
+        })
+        .catch(() => {});
+    });
+    void current
+      .onFocusChanged(({ payload }) => {
+        if (payload) touchChatAgent();
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      });
+    return () => {
+      disposed = true;
+      unlisten();
+    };
+  }, [agentId]);
+
+  // Preferences picked this window for an agent with no existing window.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten = () => {};
+    void onSwitchChatAgent((id) => {
+      if (agents.some((agent) => agent.id === id)) switchAgent(id);
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten();
+    };
+  }, [agents, switchAgent]);
+
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,
     adapter,
@@ -251,8 +357,13 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
       <SessionOrderSync agentId={agentId} />
       <SessionMessagesSync sessionId={sessionId} />
-      <ChatShortcuts sessionId={sessionId} />
-      <ChatShell prefs={prefs} onPreferences={openPreferencesWindow} />
+      <ChatShortcuts agentId={agentId} sessionId={sessionId} />
+      <ChatShell
+        prefs={prefs}
+        agentId={agentId}
+        onSelectAgent={switchAgent}
+        onPreferences={openPreferencesWindow}
+      />
     </AssistantRuntimeProvider>
   );
 }

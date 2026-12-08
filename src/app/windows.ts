@@ -91,9 +91,10 @@ const chatLabel = () => {
  * otherwise the window starts on a fresh session. Every chat window is the
  * same document, so it owns its own runtime and session selection. */
 export const openChatWindow = (
-  options: { sessionId?: string; fresh?: boolean } = {},
+  options: { agentId?: string; sessionId?: string; fresh?: boolean } = {},
 ) => {
   const params = new URLSearchParams();
+  if (options.agentId) params.set("agent", options.agentId);
   if (options.sessionId) params.set("session", options.sessionId);
   else params.set("new", "1");
   const label = chatLabel();
@@ -243,11 +244,13 @@ export const keepPreferencesLoaded = () => {
   }
 };
 
-/** Closing the last chat with settings merely hidden would leave the app
- * running with no visible window, so drop the hidden warm window first. */
-export const dropHiddenPreferences = () => {
+/** Settings must not outlive every chat window. Closing the last one destroys
+ * Preferences whether it is hidden or on screen; while another chat window
+ * remains, settings stays loaded. */
+export const closePreferencesWithLastChat = () => {
   try {
     const current = getCurrentWebviewWindow();
+    if (!isChatWindowLabel(current.label)) return;
     void current
       .onCloseRequested(async () => {
         if (!(await noOtherChatWindow(current.label))) return;
@@ -256,8 +259,7 @@ export const dropHiddenPreferences = () => {
           const preferences = await WebviewWindow.getByLabel(
             PREFERENCES_WINDOW_LABEL,
           );
-          if (preferences && !(await preferences.isVisible()))
-            await preferences.destroy();
+          if (preferences) await preferences.destroy();
         } catch {
           // The settings window was already gone.
         }
@@ -269,6 +271,13 @@ export const dropHiddenPreferences = () => {
 };
 
 const open = async () => {
+  // Settings needs at least one chat window to follow; with none the window
+  // would immediately be closed again.
+  const windows = await getAllWebviewWindows().catch(
+    () => [] as WebviewWindow[],
+  );
+  if (!windows.some((window) => isChatWindowLabel(window.label))) return;
+
   const existing = await WebviewWindow.getByLabel(PREFERENCES_WINDOW_LABEL);
   if (existing) {
     await existing.show();

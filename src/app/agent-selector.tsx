@@ -14,23 +14,28 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
-import { readAgents, subscribeUserData, writeAgents } from "./user-data";
+import { focusChatAgent } from "./chat-agents";
+import { readAgents, subscribeUserData } from "./user-data";
 import { EmojiText } from "./emoji-text";
 
 /** Sidebar header agent picker: plain-text trigger and menu, stock
  * dropdown-menu. Reads the store directly so external reloads and writes
- * from elsewhere show up without a private copy going stale. */
-export function AgentSelector() {
+ * from elsewhere show up without a private copy going stale. This window owns
+ * the selection; choosing an agent another window already shows focuses that
+ * window instead of changing this one. */
+export function AgentSelector({
+  agentId,
+  onSelect,
+}: {
+  agentId: string;
+  onSelect: (agentId: string) => void;
+}) {
   const { t } = useTranslation();
   const agents = useSyncExternalStore(
     subscribeUserData,
     () => readAgents().agents,
   );
-  const activeAgentId = useSyncExternalStore(
-    subscribeUserData,
-    () => readAgents().activeAgentId,
-  );
-  const agent = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+  const agent = agents.find((a) => a.id === agentId) ?? agents[0];
 
   return (
     <SidebarMenu>
@@ -60,10 +65,13 @@ export function AgentSelector() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup
-              value={activeAgentId}
-              onValueChange={(value) =>
-                writeAgents({ agents, activeAgentId: value })
-              }
+              value={agentId}
+              onValueChange={(value) => {
+                if (value === agentId) return;
+                void focusChatAgent(value).then((focused) => {
+                  if (!focused) onSelect(value);
+                });
+              }}
             >
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
               {agents.map((a) => (

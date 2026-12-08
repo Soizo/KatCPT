@@ -159,17 +159,29 @@ with no runtime branch.
 `main` is the launch chat window. Every extra conversation is another webview
 of the same document with a unique `chat-<uuid>` label; a capability glob
 covers both labels in `src-tauri/capabilities/default.json`. Each chat window
-owns its runtime and current session. A created window carries its start in the
-URL: `?new=1` for a fresh session, `?session=<id>` to duplicate an existing
-one. Only `main` writes `activeSessionId`, so the next launch restores the
-launch window's conversation and extra windows stay ephemeral.
+owns its runtime, agent and current session. A created window carries its start
+in the URL: `?agent=<id>` for the agent, `?new=1` for a fresh session and
+`?session=<id>` to duplicate an existing one. Only `main` writes
+`activeAgentId` and `activeSessionId`, so the next launch restores the launch
+window's pair and extra windows stay ephemeral.
+
+A Rust `ChatAgents` registry maps each window label to its agent and remembers
+the last focused window. The sidebar picker asks whether another window already
+owns the selected agent: if so it focuses that window and leaves this one alone;
+if not, this window switches. Preferences → This Agent edits the last focused
+window's agent and its current selector follows the same rule, moving that
+window when no window owns the agent. Extra windows never change the launch
+window's stored agent.
 
 Preferences remains a separate document (`preferences.html`) with its own
 entry, so the settings webview never parses the chat runtime, transcript
 elements or highlighter bundles. Its webview is warmed in the background once
-the launch chat window is idle and kept loaded: closing it hides it, while the
-last chat window closing destroys it so the app can exit. A second launch
-focuses any chat window, not only `main`. Window creation lives in
+the launch chat window is idle and kept loaded: closing it hides it. Settings
+stays alive while any chat window exists; closing the last chat window destroys
+Preferences whether it is hidden or visible. When a chat window closes, the
+Rust registry moves the "last focused" slot to the most recently focused
+remaining window, so This Agent never points at a closed window. A second
+launch focuses any chat window, not only `main`. Window creation lives in
 `src/app/windows.ts`; the cross-window broadcasts live in
 `src/app/window-sync.ts`.
 

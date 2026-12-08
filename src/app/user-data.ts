@@ -1073,6 +1073,14 @@ export const writeAgents = (state: AgentState) => {
   );
 };
 
+/** The launch window's stored agent; extra windows keep their own. */
+export const writeActiveAgent = (id: string) => {
+  const state = readAgents();
+  if (!state.agents.some((agent) => agent.id === id)) return;
+  if (state.activeAgentId === id) return;
+  writeAgents({ ...state, activeAgentId: id });
+};
+
 /** Delete an agent and its whole folder (persona and sessions); the last
  * agent cannot go, the app always needs one. */
 export const removeAgent = async (id: string): Promise<void> => {

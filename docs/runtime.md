@@ -38,8 +38,9 @@ effort choice.
 
 ## Persona and history
 
-The active agent's persona leads every run. The SDK takes it as `instructions`,
-never as a system message inside the history. Markdown is plain text to the
+The window's agent persona leads every run. The SDK takes it as
+`instructions`, never as a system message inside the history. Markdown is plain
+text to the
 model, so it rides as-is. When the persona is non-empty, a short
 `<system-reminder>` anchor is appended to every user turn (and to a compaction
 checkpoint) so it stays near the newest message; because the same text is

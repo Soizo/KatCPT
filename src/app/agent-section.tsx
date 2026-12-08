@@ -1,9 +1,11 @@
-/** Preferences → This Agent and All Agents. This Agent is the active agent's
- * settings, picked from a selector at the top; All Agents is the separate
- * catalog page. Form rows use Field; the catalog is an ItemGroup list. */
+/** Preferences → This Agent and All Agents. This Agent edits the
+ * most recently focused chat window's agent, picked from a selector at the
+ * top; All Agents is the separate catalog page. Form rows use Field; the
+ * catalog is an ItemGroup list. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { focusChatAgent, switchLastChatAgent } from "./chat-agents";
 import {
   DndContext,
   KeyboardSensor,
@@ -100,17 +102,13 @@ const formatBytes = (n: number): string => {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
 };
 
-export function ThisAgentSection() {
+export function ThisAgentSection({ activeAgentId }: { activeAgentId: string }) {
   const { t } = useTranslation();
   // Select stable slices: readAgents builds a fresh object each call, which
   // useSyncExternalStore would loop on.
   const agents = useSyncExternalStore(
     subscribeUserData,
     () => readAgents().agents,
-  );
-  const activeAgentId = useSyncExternalStore(
-    subscribeUserData,
-    () => readAgents().activeAgentId,
   );
   const [idDraft, setIdDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -140,8 +138,18 @@ export function ThisAgentSection() {
   };
 
   const selectAgent = (id: string) => {
-    const state = readAgents();
-    writeAgents({ ...state, activeAgentId: id });
+    if (id === activeAgentId) return;
+    void focusChatAgent(id).then((focused) => {
+      if (focused) return;
+      // No window owns the agent: move the last focused chat window there.
+      void switchLastChatAgent(id).then((switched) => {
+        if (switched) return;
+        // No chat window at all: remember it for the next launch window.
+        const state = readAgents();
+        if (state.agents.some((agent) => agent.id === id))
+          writeAgents({ ...state, activeAgentId: id });
+      });
+    });
   };
 
   const commitId = async () => {
@@ -191,7 +199,7 @@ export function ThisAgentSection() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuRadioGroup
-                  value={activeAgentId}
+                  value={current.id}
                   onValueChange={selectAgent}
                 >
                   {agents.map((agent) => (
@@ -444,15 +452,11 @@ function SortableAgentRow({
   );
 }
 
-export function AllAgentsSection() {
+export function AllAgentsSection({ activeAgentId }: { activeAgentId: string }) {
   const { t } = useTranslation();
   const agents = useSyncExternalStore(
     subscribeUserData,
     () => readAgents().agents,
-  );
-  const activeAgentId = useSyncExternalStore(
-    subscribeUserData,
-    () => readAgents().activeAgentId,
   );
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);

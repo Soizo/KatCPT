@@ -9,7 +9,7 @@ import { initUserData, readPrefs } from "./app/user-data";
 import { WindowReady } from "./app/window-ready";
 import { applyDocumentPrefs } from "./app/window-effects";
 import {
-  dropHiddenPreferences,
+  closePreferencesWithLastChat,
   schedulePreferencesWarmup,
   syncWindowBackground,
 } from "./app/windows";
@@ -21,7 +21,7 @@ async function bootstrap() {
   applyDocumentPrefs(readPrefs());
   syncWindowBackground();
   addEventListener("katcpt:theme", syncWindowBackground);
-  dropHiddenPreferences();
+  closePreferencesWithLastChat();
 
   const container = document.getElementById("root");
   if (!container) throw new Error("Missing #root mount point in index.html");

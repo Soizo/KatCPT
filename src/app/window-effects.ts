@@ -3,6 +3,7 @@
  * and the cross-window store sync. Chat-runtime code stays in App. */
 
 import { useEffect } from "react";
+import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
 import i18n from "./i18n";
 import { openExternal } from "./external-link";
 import { applyFonts } from "./fonts";
@@ -15,6 +16,7 @@ import {
   onOtherWindowUserDataChange,
 } from "./window-sync";
 import {
+  readAgents,
   refreshSessionIndex,
   syncUserDataFromDisk,
   type Prefs,
@@ -44,13 +46,21 @@ export const useWindowEffects = (prefs: Prefs) => {
   // Shortcuts are user preferences, so they are matched on the page rather
   // than in a native menu. Both windows share the stored bindings.
   useEffect(() => {
-    const openChat = (options: { sessionId?: string; fresh?: boolean }) => {
+    const openChat = (options: {
+      agentId?: string;
+      sessionId?: string;
+      fresh?: boolean;
+    }) => {
       try {
         openChatWindow(options);
       } catch (error) {
         console.error("chat window failed", error);
       }
     };
+    // The current chat window knows its agent; Preferences falls back to the
+    // last focused chat, then the launch window's stored agent.
+    const newWindowAgent = () =>
+      currentChatAgent() ?? cachedLastChatAgent() ?? readAgents().activeAgentId;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const action = actionForCombo(prefs.shortcuts, comboFromEvent(event));
@@ -61,13 +71,13 @@ export const useWindowEffects = (prefs: Prefs) => {
           openPreferencesWindow();
           break;
         case "newWindow":
-          openChat({ fresh: true });
+          openChat({ agentId: newWindowAgent(), fresh: true });
           break;
         case "newSession":
           // A chat window swaps in place; Preferences can only open one.
           if (isChatWindow())
             window.dispatchEvent(new CustomEvent("katcpt:new-session"));
-          else openChat({ fresh: true });
+          else openChat({ agentId: newWindowAgent(), fresh: true });
           break;
         case "duplicateWindow":
           if (isChatWindow())
