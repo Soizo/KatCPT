@@ -359,8 +359,20 @@ export function useSlashCommands(): ComposerCommandController {
   }, [aui, command, t]);
 
   const stop = useCallback(() => {
-    runRef.current?.abort();
-  }, []);
+    const controller = runRef.current;
+    if (!controller) return;
+    controller.abort();
+    runRef.current = null;
+    setRun((current) =>
+      current
+        ? {
+            ...current,
+            phase: "notice",
+            message: t("commands.compact.stopped"),
+          }
+        : current,
+    );
+  }, [t]);
 
   const dismiss = useCallback(() => {
     if (runRef.current) return;
