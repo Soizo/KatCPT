@@ -1482,11 +1482,11 @@ fn set_secret(reference: String, secret: String) -> Result<(), String> {
 }
 
 /// A stored key never leaves Rust in full. The settings field gets a hint that
-/// keeps a recognizable prefix and the last four characters; short secrets
+/// keeps a recognizable prefix and the last two characters; short secrets
 /// expose nothing.
 fn mask_secret(secret: &str) -> String {
   let chars: Vec<char> = secret.chars().collect();
-  if chars.len() < 13 {
+  if chars.len() < 11 {
     return "••••".to_string();
   }
   let prefix_len = chars
@@ -1496,7 +1496,7 @@ fn mask_secret(secret: &str) -> String {
     .map(|index| index + 1)
     .unwrap_or(4);
   let prefix: String = chars.iter().take(prefix_len).collect();
-  let tail: String = chars.iter().skip(chars.len() - 4).collect();
+  let tail: String = chars.iter().skip(chars.len() - 2).collect();
   format!("{prefix}…{tail}")
 }
 
@@ -2037,10 +2037,10 @@ mod tests {
   }
 
   #[test]
-  fn key_hints_keep_a_prefix_and_last_four() {
-    assert_eq!(mask_secret("sk-1234567890abcd"), "sk-…abcd");
-    assert_eq!(mask_secret("AIzaSy1234567890"), "AIza…7890");
-    assert_eq!(mask_secret("gsk_1234567890"), "gsk_…7890");
+  fn key_hints_keep_a_prefix_and_last_two() {
+    assert_eq!(mask_secret("sk-1234567890abcd"), "sk-…cd");
+    assert_eq!(mask_secret("AIzaSy1234567890"), "AIza…90");
+    assert_eq!(mask_secret("gsk_1234567890"), "gsk_…90");
     assert_eq!(mask_secret("short-key"), "••••");
   }
 

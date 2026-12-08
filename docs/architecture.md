@@ -130,7 +130,7 @@ bytes; the folder is the durable copy.
 ## Keychain and signing
 
 Provider keys live in the OS keychain; the YAML holds references only and the
-key field shows a masked prefix and last four characters, never the full key.
+key field shows a masked prefix and last two characters, never the full key.
 Reads go through a process-wide cache in the command layer, so one grant per
 run covers every request; writes update the item in place instead of recreating
 it, which keeps the access list the user already approved.
