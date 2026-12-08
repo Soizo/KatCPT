@@ -126,8 +126,9 @@ search transport and cursor details live in [tools.md](tools.md).
 `/compact` asks the session's current model for a structured continuation
 checkpoint of the conversation before the command, then appends one checkpoint
 user message at that position. The summarizer follows OpenCode's shape: the
-transcript is wrapped in `<conversation>` tags, the instruction and template
-come after it, and the reply must use the sections Objective, Requirements,
+transcript is wrapped in `<conversation>` tags, or the reduced chunk notes in
+`<conversation-fragments>`, the instruction and template come after it, and
+the reply must use the sections Objective, Requirements,
 Decisions, Work State, Next Move, Relevant Files and Important Context. A reply
 that skips the template gets one nudge and then fails, so a chat reply is never
 stored as a summary.
@@ -149,6 +150,21 @@ model with a huge advertised window still compacts before the prompt gets slow
 or expensive. Unknown models, and providers that do not report usage, fall back
 to a CJK-aware estimate. Preferences → General has the "Auto Compact" switch;
 the manual command's indicator, Stop control and failure receipt are reused.
+
+A transcript longer than 40,000 characters is reduced in order before the
+template pass: each chunk yields compact notes, and the final call merges those
+notes with the previous checkpoint. The beginning of a conversation is never
+clipped away in favor of the tail.
+
+## Recall
+
+The `recall` tool is the counterpart to the wire diet. `search` covers the open
+conversation's stored text, reasoning and tool results and returns message ids,
+roles, dates and snippets; `read` returns one message's full stored text in
+chunks until `nextOffset` is absent. It reads the stored content, never the
+collapsed card, so a long reasoning block or tool page is recoverable even
+after the model boundary has reduced it. The per-agent Recall switch defaults
+on, and the tool stays local: no network, no workspace access.
 
 It refuses while a run is active and aborts if the thread changed while the
 summary was being generated. While it runs, the composer shows the official

@@ -24,6 +24,7 @@ describe("tool registry", () => {
       fetch: true,
       python: true,
       media: true,
+      recall: true,
     });
   });
 
@@ -47,6 +48,7 @@ describe("tool registry", () => {
       fetch: true,
       python: false,
       media: true,
+      recall: true,
     });
   });
 
@@ -58,6 +60,7 @@ describe("tool registry", () => {
           fetch: false,
           python: false,
           media: false,
+          recall: false,
         }),
       ),
     ).toBe(false);

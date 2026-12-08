@@ -261,8 +261,7 @@ export function useSlashCommands(
     if (isCompactionCheckpoint(last) || autoTried.current === last.id) return;
 
     const config = aui.modelContext.getModelContext().config as
-      | { providerId?: string; modelId?: string; modelName?: string }
-      | undefined;
+      { providerId?: string; modelId?: string; modelName?: string } | undefined;
     const providerId = config?.providerId;
     const modelId = config?.modelId ?? config?.modelName;
     const window =
@@ -288,7 +287,11 @@ export function useSlashCommands(
     };
     void compactConversation(aui, "", controller.signal)
       .then((result) => {
-        settle(result.ok ? null : { name: "compact", phase: "error", message: result.message });
+        settle(
+          result.ok
+            ? null
+            : { name: "compact", phase: "error", message: result.message },
+        );
       })
       .catch((error) => {
         settle({

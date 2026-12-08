@@ -46,8 +46,16 @@ src/
     media-tool.tsx  media tool definition and card (video frames, SVG PNGs)
     workspace-file-row.tsx  shared workspace File row for tool cards
     thread-wait.ts  wait for an append and copy a branch tail
-    compact.ts    /compact summary, checkpoint and history rewrite
-    compact.test.ts  summary prompt and checkpoint regressions
+    compact.ts    /compact summary, chunking, checkpoint and history rewrite
+    compact.test.ts  summary prompt, chunking and checkpoint regressions
+    recall.ts     model-facing conversation search and full-text read
+    recall-tool.tsx  recall card
+    recall.test.ts  search, read and pagination regressions
+    run-usage.ts  newest provider-reported input tokens per session
+    run-trace.ts  dev-only run diagnostics beside the sessions
+    run-trace.test.ts  abort-kind regressions
+    token-budget.ts  auto-compact budget and CJK-aware estimates
+    token-budget.test.ts  budget and estimate regressions
     windows.ts    chat window and the pre-warmed Preferences webview
     window-sync.ts  cross-window change broadcasts
     window-effects.ts  document, catalog, link and shortcut effects shared by both entries

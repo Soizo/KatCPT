@@ -23,8 +23,9 @@ export const rememberRunUsage = (
   });
 };
 
-export const readRunUsage = (threadId: string | undefined): RunUsage | undefined =>
-  threadId ? usage.get(threadId) : undefined;
+export const readRunUsage = (
+  threadId: string | undefined,
+): RunUsage | undefined => (threadId ? usage.get(threadId) : undefined);
 
 /** A deleted or switched-away session should not keep stale numbers. */
 export const forgetRunUsage = (threadId: string): void => {

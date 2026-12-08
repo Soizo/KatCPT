@@ -33,6 +33,17 @@ reply. The Demo rotation carries a mock search so the element is visible
 without a backend. A web search toggle in the composer's plus menu is per
 session and remembered the way the model selection is.
 
+## Conversation recall
+
+`recall` is local to the open conversation, not a network tool. `search` scans
+the stored text, reasoning, tool arguments and tool results and returns message
+ids with a short snippet and character count. `read` takes one of those ids and
+pages through the full stored text 8,000 characters at a time, returning
+`nextOffset` until the message is exhausted. The visible transcript may collapse
+long reasoning blocks or tool cards, but recall reads the stored content, not
+the collapsed preview. The per-agent switch defaults on; turning it off drops
+the whole tool block when every other switch is off too.
+
 ## Page reading
 
 `webfetch` runs in the app: `@mozilla/readability` finds the article and

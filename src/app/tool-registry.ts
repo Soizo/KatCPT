@@ -13,6 +13,7 @@ export const TOOL_DEFINITIONS = [
   { id: "fetch", labelKey: "agent.tool.webfetch", defaultEnabled: true },
   { id: "python", labelKey: "agent.tool.python", defaultEnabled: true },
   { id: "media", labelKey: "agent.tool.media", defaultEnabled: true },
+  { id: "recall", labelKey: "agent.tool.recall", defaultEnabled: true },
 ] as const satisfies readonly ToolDefinition[];
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];

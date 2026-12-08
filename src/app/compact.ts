@@ -16,15 +16,20 @@ import {
   checkpointSummary,
   hasSummaryTemplate,
   isCompactionCheckpoint,
+  summarizeFragment,
   summarizeText,
   summaryPrompt,
   type ModelRunConfig,
 } from "./runtime";
 import { escapeUserText } from "./user-text";
 
-/** Tool results can be whole pages; the summary only needs their gist. */
+/** Tool results can be whole pages; the summary only needs their gist. The
+ * recall tool has the full copy for a detail that really matters. */
 const CLIP = 2000;
-const MAX_TRANSCRIPT = 60_000;
+/** A transcript this large is reduced per chunk before the final template
+ * pass, so a long conversation never loses its beginning to a tail clip. */
+export const SUMMARY_CHUNK_CHARS = 40_000;
+const MAX_FRAGMENT_NOTES_CHARS = 4_000;
 
 const clip = (value: string, max = CLIP) =>
   value.length > max ? `${value.slice(0, max)}…` : value;
@@ -88,10 +93,25 @@ export const transcriptForSummary = (
     return [];
   });
 
-  const transcript = blocks.join("\n\n");
-  return transcript.length > MAX_TRANSCRIPT
-    ? `[…earlier transcript truncated…]\n\n${transcript.slice(-MAX_TRANSCRIPT)}`
-    : transcript;
+  return blocks.join("\n\n");
+};
+
+/** Split on a paragraph boundary near the requested size; a hard cut keeps
+ * a single oversized block from becoming one giant chunk. */
+export const splitTranscript = (
+  transcript: string,
+  maxChars = SUMMARY_CHUNK_CHARS,
+): string[] => {
+  const chunks: string[] = [];
+  let rest = transcript;
+  while (rest.length > maxChars) {
+    let cut = rest.lastIndexOf("\n\n", maxChars);
+    if (cut < maxChars / 2) cut = maxChars;
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest.length > 0) chunks.push(rest);
+  return chunks;
 };
 
 /** The checkpoint keeps the model-written summary as data, not as a sentence
@@ -188,10 +208,35 @@ export const compactConversation = async (
     const extraBlock = extra
       ? `\n\nAdditional instructions for the summary:\n${escapeUserText(extra)}`
       : "";
+
+    const chunks = splitTranscript(transcript);
+    let contextBlock: string;
+    let reduced = "";
+    if (chunks.length <= 1) {
+      contextBlock = `<conversation>\n${transcript}\n</conversation>`;
+    } else {
+      const notes: string[] = [];
+      for (const chunk of chunks) {
+        if (signal?.aborted)
+          return { ok: false, message: i18n.t("commands.compact.stopped") };
+        notes.push(
+          clip(
+            await summarizeFragment(chunk, config, signal),
+            MAX_FRAGMENT_NOTES_CHARS,
+          ),
+        );
+      }
+      contextBlock = `<conversation-fragments>\n${notes.join(
+        "\n\n---\n\n",
+      )}\n</conversation-fragments>`;
+      reduced =
+        "\n\nThe conversation above was reduced in order into fragment notes; merge them without dropping facts, names or identifiers.";
+    }
+
     // The instruction goes after the transcript so recency works for the
     // summary task instead of making the model answer the last turn.
     const summary = await summarizeText(
-      `${previous}<conversation>\n${transcript}\n</conversation>\n\n${summaryPrompt(source.previousSummary !== undefined)}${extraBlock}`,
+      `${previous}${contextBlock}\n\n${summaryPrompt(source.previousSummary !== undefined)}${reduced}${extraBlock}`,
       config,
       signal,
     );

@@ -22,7 +22,8 @@ export const compactBudget = (contextWindow?: number): number => {
   );
 };
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const CJK =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 
 /** A conservative estimate for providers that do not report usage. CJK
  * scripts tokenize near one character per token; Latin text is roughly one
@@ -34,7 +35,9 @@ export const estimateTextTokens = (text: string): number => {
 
 /** The exact prompt the next run would send, minus the persona and tool
  * block. The caller adds a fixed allowance for those. */
-export const estimateModelTokens = (messages: readonly ModelMessage[]): number =>
+export const estimateModelTokens = (
+  messages: readonly ModelMessage[],
+): number =>
   messages.reduce((total, message) => {
     if (typeof message.content === "string")
       return total + estimateTextTokens(message.content);

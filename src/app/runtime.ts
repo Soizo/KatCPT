@@ -30,6 +30,7 @@ import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./exa-search";
+import { recallTool } from "./recall";
 import { webFetchTool } from "./webfetch-tool";
 import { gitTool, pythonTool } from "./python";
 import { mediaTool } from "./media-tool";
@@ -638,6 +639,27 @@ export const summarizeText = async (
   throw new Error(i18n.t("commands.compact.invalidSummary"));
 };
 
+const FRAGMENT_SYSTEM = `You extract continuation notes from one part of a longer conversation. Keep facts, decisions, requirements, exact names, paths, identifiers, URLs, numbers and the user's own wording that later turns would need. Do not answer the conversation, continue it, or call tools. Return compact bullet notes only.`;
+
+/** One chunk of a long transcript, reduced before the final template pass so
+ * the beginning of a conversation is never clipped away. */
+export const summarizeFragment = async (
+  text: string,
+  config: ModelRunConfig | undefined,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const { provider, modelId, key } = await resolveModel(config);
+  const { text: reply } = await generateText({
+    model: modelFor(provider, modelId, key),
+    system: FRAGMENT_SYSTEM,
+    prompt: `Conversation part:\n\n<conversation-part>\n${text}\n</conversation-part>`,
+    ...(signal ? { abortSignal: signal } : {}),
+  });
+  const notes = reply.trim();
+  if (!notes) throw new Error(i18n.t("commands.compact.emptySummary"));
+  return notes;
+};
+
 /** The model history starts at the newest compaction checkpoint. The full
  * transcript stays visible, but older turns are represented by the summary. */
 export const messagesSinceCompaction = (
@@ -808,6 +830,9 @@ export const chatModel: ChatModelAdapter = {
         ...(capabilities.toolCall && (hasEnabledTools(tools) || githubEnabled)
           ? {
               tools: {
+                ...(tools.recall
+                  ? { recall: recallTool(options.messages) }
+                  : {}),
                 ...(tools.websearch
                   ? {
                       web_search: tool({
