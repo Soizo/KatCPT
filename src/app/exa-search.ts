@@ -99,8 +99,7 @@ export const parseExaText = (text: string): WebSource[] => {
       const parsed = new URL(url);
       // A source row is an anchor the app opens externally; only a web page
       // may take that role, never another scheme.
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-        continue;
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
       domain = parsed.hostname;
     } catch {
       continue;

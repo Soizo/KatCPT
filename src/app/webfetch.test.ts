@@ -117,7 +117,9 @@ describe("fetchPage", () => {
     const page = await fetchPage("https://example.com/long");
 
     expect(page.markdown.endsWith("\n\n[content truncated]")).toBe(true);
-    expect(page.markdown).toHaveLength(8_000 + "\n\n[content truncated]".length);
+    expect(page.markdown).toHaveLength(
+      8_000 + "\n\n[content truncated]".length,
+    );
   });
 
   it("falls back to the body text when Readability finds no article", async () => {

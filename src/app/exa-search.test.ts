@@ -178,18 +178,17 @@ describe("searchWeb", () => {
     mocks.callTool.mockResolvedValueOnce(
       textResult(
         ...Array.from({ length: 40 }, (_, index) =>
-          record(
-            `Source ${index}`,
-            `https://source${index}.test/page`,
-            long,
-          ),
+          record(`Source ${index}`, `https://source${index}.test/page`, long),
         ),
       ),
     );
 
     const { searchWeb } = await import("./exa-search");
     const sources = await searchWeb("long", 40);
-    const total = sources.reduce((sum, source) => sum + source.content.length, 0);
+    const total = sources.reduce(
+      (sum, source) => sum + source.content.length,
+      0,
+    );
 
     expect(sources).toHaveLength(40);
     expect(sources[0]?.content.length).toBeLessThanOrEqual(301);
