@@ -240,15 +240,13 @@ export const createSessionAdapter = (
   if (!useBaseAdapters) return base;
 
   // The stock history adapter appends and updates, but has no delete, so a
-  // deleted message would come back on the next load. Persist the removal in
-  // the same repository format the adapter reads.
+  // deleted message would come back on the next load. Keep the same adapter
+  // instance (the runtime reloads when its identity changes) and add delete.
   const useSessionAdapters = () => {
     const aui = useAui();
     const adapters = useBaseAdapters();
-    if (!adapters?.history) return adapters;
-    // The adapter is a class instance, so its methods live on the prototype:
-    // keep that chain instead of spreading them away.
-    const history = Object.create(adapters.history) as typeof adapters.history;
+    const history = adapters?.history;
+    if (!history) return adapters;
     history.delete = async (
       items: readonly ExportedMessageRepositoryItem[],
     ) => {
@@ -265,7 +263,7 @@ export const createSessionAdapter = (
         ),
       );
     };
-    return { ...adapters, history };
+    return adapters;
   };
 
   return {
