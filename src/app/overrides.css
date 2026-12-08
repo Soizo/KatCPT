@@ -16,6 +16,11 @@ body {
   height: var(--aui-header-height);
 }
 
+/* Section legends lead the form; keep them a step heavier than row labels. */
+[data-slot="field-legend"] {
+  font-weight: 600;
+}
+
 /* A tooltip is a label, not a surface: let the pointer through so the bubble
    never steals the hover from the small button that opened it. */
 [data-slot="tooltip-content"] {
