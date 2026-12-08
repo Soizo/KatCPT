@@ -6,6 +6,7 @@ import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -36,7 +37,7 @@ export function ComposerToolsMenu() {
   const aui = useAui();
   const windowAgent = useContext(ChatAgentContext);
   const threadId = useAuiState((state) => state.threadListItem?.id);
-  const custom = useAuiState((state) => state.threadListItem.custom);
+  const custom = useAuiState((state) => state.threadListItem?.custom);
   const toolCall = useSyncExternalStore(
     subscribeModelCapabilities,
     () => currentCapabilities().toolCall,
@@ -83,32 +84,34 @@ export function ComposerToolsMenu() {
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>{t("preferences.section.tools")}</DropdownMenuLabel>
-      {TOOL_DEFINITIONS.map((tool) => {
-        const id = tool.id;
-        const checked = effective[id];
-        return (
-          <DropdownMenuItem
-            key={id}
-            closeOnClick={false}
-            disabled={disabled}
-            role="menuitemcheckbox"
-            aria-checked={checked}
-            data-slot={`aui_composer-tool-${id}`}
-            className="justify-between gap-4"
-            onClick={() => setTool(id, !checked)}
-          >
-            <span>{t(tool.labelKey)}</span>
-            <Switch
-              checked={checked}
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{t("preferences.section.tools")}</DropdownMenuLabel>
+        {TOOL_DEFINITIONS.map((tool) => {
+          const id = tool.id;
+          const checked = effective[id];
+          return (
+            <DropdownMenuItem
+              key={id}
+              closeOnClick={false}
               disabled={disabled}
-              tabIndex={-1}
-              aria-hidden
-              className="pointer-events-none"
-            />
-          </DropdownMenuItem>
-        );
-      })}
+              role="menuitemcheckbox"
+              aria-checked={checked}
+              data-slot={`aui_composer-tool-${id}`}
+              className="justify-between gap-4"
+              onClick={() => setTool(id, !checked)}
+            >
+              <span>{t(tool.labelKey)}</span>
+              <Switch
+                checked={checked}
+                disabled={disabled}
+                tabIndex={-1}
+                aria-hidden
+                className="pointer-events-none"
+              />
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuGroup>
     </>
   );
 }
