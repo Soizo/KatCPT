@@ -6,7 +6,6 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Field,
-  FieldContent,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -149,9 +148,7 @@ export function PreferencesPage({
               <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
               <FieldGroup className="gap-3">
                 <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldTitle>{t("preferences.theme")}</FieldTitle>
-                  </FieldContent>
+                  <FieldTitle>{t("preferences.theme")}</FieldTitle>
                   <Tabs
                     value={prefs.theme}
                     aria-label={t("preferences.theme")}

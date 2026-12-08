@@ -44,7 +44,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Field,
-  FieldContent,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -177,9 +176,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>{t("agent.current")}</FieldTitle>
-            </FieldContent>
+            <FieldTitle>{t("agent.current")}</FieldTitle>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -243,9 +240,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
             />
           </Field>
           <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
-            </FieldContent>
+            <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
             <ModelPicker
               groups={groups}
               value={current.defaultModel?.value}

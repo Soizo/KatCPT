@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/command";
 import {
   Field,
-  FieldContent,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -350,9 +349,7 @@ export function ModelEditSection({
         <FieldLegend>{t("preferences.section.provider")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>{t("models.edit")}</FieldTitle>
-            </FieldContent>
+            <FieldTitle>{t("models.edit")}</FieldTitle>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={

@@ -6,7 +6,6 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Field,
-  FieldContent,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -53,9 +52,7 @@ export function ServiceAgentsSection() {
         <FieldLegend>{t("preferences.service.namer")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>{t("preferences.service.model")}</FieldTitle>
-            </FieldContent>
+            <FieldTitle>{t("preferences.service.model")}</FieldTitle>
             <ModelPicker
               groups={groups}
               value={namer.model?.value}

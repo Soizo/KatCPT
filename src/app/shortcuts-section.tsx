@@ -24,7 +24,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Field,
-  FieldContent,
   FieldGroup,
   FieldLegend,
   FieldSet,
@@ -250,9 +249,7 @@ function ShortcutRow({
       data-slot={`aui_preferences-shortcut-${action}-row`}
     >
       <Field orientation="horizontal">
-        <FieldContent>
-          <FieldTitle id={labelId}>{actionLabel}</FieldTitle>
-        </FieldContent>
+        <FieldTitle id={labelId}>{actionLabel}</FieldTitle>
         <div
           role="group"
           aria-labelledby={labelId}
