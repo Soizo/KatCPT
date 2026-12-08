@@ -46,7 +46,6 @@ function WebSearchToolUI({
       error={error}
       collapsible
       defaultOpen={false}
-      title={isError ? result?.error : undefined}
     />
   );
 }

@@ -404,6 +404,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
   const [modelInput, setModelInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmKeyRemoval, setConfirmKeyRemoval] = useState(false);
   const hasKey = keyHint !== null;
 
   // A different provider is a different credential: drop the typed key, the
@@ -595,7 +596,8 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                 {hasKey && (
                   <InputGroupButton
                     size="sm"
-                    onClick={() => void removeKey()}
+                    className="hover:text-destructive"
+                    onClick={() => setConfirmKeyRemoval(true)}
                     data-slot="aui_models-remove-key"
                   >
                     {t("models.removeKey")}
@@ -700,6 +702,33 @@ function ProviderEditor({ provider }: { provider: Provider }) {
           </ItemGroup>
         )}
       </section>
+      <AlertDialog
+        open={confirmKeyRemoval}
+        onOpenChange={(open) => {
+          if (!open) setConfirmKeyRemoval(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("models.removeKeyTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("models.removeKeyDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmKeyRemoval(false);
+                void removeKey();
+              }}
+            >
+              {t("models.removeKey")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

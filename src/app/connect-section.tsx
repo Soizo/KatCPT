@@ -6,12 +6,20 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { GitHubIcon } from "@/components/icons/github";
 import { Button } from "@/components/ui/button";
 import {
   Field,
-  FieldContent,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -56,6 +64,7 @@ export function ConnectSection() {
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -144,6 +153,14 @@ export function ConnectSection() {
 
   const cliMissing = status !== null && !status.cli;
   const message = error ?? status?.error ?? null;
+  const cliStatus =
+    checking && status === null
+      ? t("connect.github.checking")
+      : status?.cli
+        ? status.version
+          ? t("connect.github.cliFound", { version: status.version })
+          : t("connect.github.cliReady")
+        : t("connect.github.cliMissing");
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_connect-section">
@@ -154,20 +171,8 @@ export function ConnectSection() {
         </FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>{t("connect.github.cli")}</FieldTitle>
-              <FieldDescription>
-                {checking && status === null
-                  ? t("connect.github.checking")
-                  : status?.cli
-                    ? status.version
-                      ? t("connect.github.cliFound", {
-                          version: status.version,
-                        })
-                      : t("connect.github.cliReady")
-                    : t("connect.github.cliMissing")}
-              </FieldDescription>
-            </FieldContent>
+            <FieldTitle>{t("connect.github.cli")}</FieldTitle>
+            <span className="text-muted-foreground text-sm">{cliStatus}</span>
             {cliMissing && (
               <Button
                 variant="ghost"
@@ -181,14 +186,12 @@ export function ConnectSection() {
 
           {status?.connected ? (
             <Field orientation="horizontal">
-              <FieldContent>
-                <FieldTitle>{t("connect.github.account")}</FieldTitle>
-                <FieldDescription>
-                  {t("connect.github.connected", {
-                    login: status.login ?? "",
-                  })}
-                </FieldDescription>
-              </FieldContent>
+              <FieldTitle>{t("connect.github.account")}</FieldTitle>
+              <span className="text-muted-foreground text-sm">
+                {t("connect.github.connected", {
+                  login: status.login ?? "",
+                })}
+              </span>
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
@@ -202,7 +205,8 @@ export function ConnectSection() {
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  onClick={() => void handleDisconnect()}
+                  className="hover:text-destructive"
+                  onClick={() => setConfirmDisconnect(true)}
                 >
                   {t("connect.github.disconnect")}
                 </Button>
@@ -228,9 +232,6 @@ export function ConnectSection() {
                   }}
                   data-slot="aui_connect-github-token"
                 />
-                <FieldDescription>
-                  {t("connect.github.tokenHint")}
-                </FieldDescription>
               </Field>
               <div className="flex items-center justify-between gap-3">
                 <Button
@@ -256,9 +257,35 @@ export function ConnectSection() {
           {message && <p className="text-destructive text-sm">{message}</p>}
         </FieldGroup>
       </FieldSet>
-      <p className="text-muted-foreground text-sm">
-        {t("connect.github.readOnlyNote")}
-      </p>
+      <AlertDialog
+        open={confirmDisconnect}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDisconnect(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("connect.github.disconnectTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("connect.github.disconnectDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmDisconnect(false);
+                void handleDisconnect();
+              }}
+            >
+              {t("connect.github.disconnect")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

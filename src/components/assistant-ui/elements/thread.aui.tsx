@@ -1330,7 +1330,6 @@ const EditComposer: FC = () => {
             size="sm"
             className="h-8 px-3"
             disabled={!canSend}
-            title={t("action.saveHint")}
             onClick={() => submit(false)}
           >
             {t("action.save")}

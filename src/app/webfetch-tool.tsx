@@ -110,10 +110,7 @@ function WebFetchCard({
   const statusLine = (
     <div className="text-muted-foreground text-xs">
       {failed ? (
-        <span
-          title={error}
-          className="fade-in animate-in text-destructive duration-300"
-        >
+        <span className="fade-in animate-in text-destructive duration-300">
           {t("webFetch.failed")}
         </span>
       ) : reading ? (
@@ -169,6 +166,7 @@ function WebFetchCard({
         )}
       >
         <div className="flex flex-col gap-2">
+          {error ? <p className="text-destructive text-xs">{error}</p> : null}
           {paragraphs.length > 0 ? (
             paragraphs.map((paragraph, index) => (
               <p

@@ -271,7 +271,6 @@ export const UserEditMessage: FC = () => {
               size="sm"
               className="h-8 px-3"
               disabled={!canSubmit}
-              title={t("action.saveHint")}
               onClick={() => void submit(false)}
             >
               {t("action.save")}
