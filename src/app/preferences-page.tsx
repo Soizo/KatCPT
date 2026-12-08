@@ -131,12 +131,17 @@ export function PreferencesPage({
             data-slot="aui_preferences-path"
             className="flex min-w-0 items-center gap-1"
           >
-            <span
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-current="page"
+              tabIndex={-1}
+              className="pointer-events-none h-7 max-w-64 px-2 font-normal"
               data-slot="aui_preferences-page-path"
-              className="truncate text-sm font-medium"
             >
-              {pagePath}
-            </span>
+              <span className="truncate">{pagePath}</span>
+            </Button>
           </nav>
         </header>
         <div
