@@ -337,7 +337,7 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
               placeholder={t("agent.promptPlaceholder")}
               className={cn(
                 mono,
-                "field-sizing-fixed min-h-48 resize-y text-xs",
+                "field-sizing-fixed min-h-96 resize-y text-xs",
               )}
               data-slot="aui_agent-prompt"
             />
