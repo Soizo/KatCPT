@@ -13,6 +13,7 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -47,6 +48,25 @@ type DragBinding = { action: ShortcutAction; value: string };
 const rowId = (action: ShortcutAction) => `aui-shortcut-row-${action}`;
 const chipId = (action: ShortcutAction, value: string) =>
   `aui-shortcut-chip-${action}-${value}`;
+
+/** Pixels a row accepts a drop above and below its own box, so the gaps
+ * between rows count as the nearest row instead of delete space. */
+const ROW_HIT_SLOP = 16;
+
+/** A row only takes a drop under the pointer, but its box is inflated first;
+ * releasing outside every inflated row still means unbind. */
+const rowCollision: CollisionDetection = (args) => {
+  const rects = new Map(args.droppableRects);
+  for (const [id, rect] of rects) {
+    rects.set(id, {
+      ...rect,
+      top: rect.top - ROW_HIT_SLOP,
+      bottom: rect.bottom + ROW_HIT_SLOP,
+      height: rect.height + ROW_HIT_SLOP * 2,
+    });
+  }
+  return pointerWithin({ ...args, droppableRects: rects });
+};
 
 export function ShortcutsSection({
   prefs,
@@ -110,9 +130,7 @@ export function ShortcutsSection({
       <FieldLegend>{t("preferences.section.application")}</FieldLegend>
       <DndContext
         sensors={sensors}
-        // Only a pointer inside a row counts, so the gaps and the page around
-        // the rows stay a delete target instead of the nearest row.
-        collisionDetection={pointerWithin}
+        collisionDetection={rowCollision}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
