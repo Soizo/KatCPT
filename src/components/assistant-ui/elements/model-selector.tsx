@@ -66,18 +66,19 @@ function ModelSelectorRoot({
 }
 
 export const modelSelectorTriggerVariants = cva(
-  "focus-visible:ring-ring/50 flex w-fit items-center justify-between gap-2 overflow-hidden rounded-md text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "focus-visible:border-ring focus-visible:ring-ring/30 flex w-fit items-center justify-between gap-2 overflow-hidden rounded-4xl text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
         outline:
-          "border-input hover:bg-accent hover:text-accent-foreground border bg-transparent",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
+          "border-border bg-background hover:bg-foreground/[0.04] hover:text-foreground border dark:hover:bg-foreground/[0.06]",
+        ghost:
+          "hover:bg-foreground/[0.04] hover:text-foreground dark:hover:bg-foreground/[0.06]",
         muted: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
       },
       size: {
         default: "h-9 px-3 py-2",
-        sm: "h-8 px-2.5 py-1.5 text-xs",
+        sm: "h-8 px-3 py-1.5 text-xs",
         lg: "h-10 px-4 py-2.5",
       },
     },
@@ -257,7 +258,7 @@ function ModelSelectorContent({
       side={renderedSide ?? side ?? "bottom"}
       sideOffset={sideOffset}
       className={cn(
-        "bg-popover w-72 min-w-(--anchor-width) overflow-hidden rounded-xl p-0",
+        "bg-popover w-72 min-w-(--anchor-width) overflow-hidden rounded-3xl p-0",
         className,
       )}
       {...props}
@@ -389,7 +390,7 @@ function ModelSelectorItem({
         onSelect?.(selectedValue);
       }}
       className={cn(
-        "relative items-start gap-2 rounded-lg py-2 ps-3 pe-9 [&_svg:not([class*='size-'])]:size-3.5",
+        "relative items-start gap-2 rounded-2xl py-2 ps-3 pe-9 [&_svg:not([class*='size-'])]:size-3.5",
         className,
       )}
       {...props}
@@ -520,8 +521,8 @@ function ModelSelectorEffort({
                 setEffort("");
               }}
               className={cn(
-                "focus-visible:ring-ring/50 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-2 py-1 text-xs transition-colors outline-none focus-visible:ring-1",
-                "data-checked:bg-accent data-checked:text-accent-foreground data-checked:font-medium",
+                "focus-visible:ring-ring/50 text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-foreground/[0.09] rounded-full px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-1",
+                "data-checked:bg-foreground/[0.08] data-checked:text-foreground data-checked:font-medium",
               )}
             >
               {option.name}
