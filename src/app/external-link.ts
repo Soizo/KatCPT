@@ -50,8 +50,7 @@ export const handleLinkActivation = (
   const target = event.target;
   const anchor = target instanceof Element ? target.closest(ANCHOR) : null;
   if (!anchor) return;
-  const href =
-    anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+  const href = anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
   if (href === null || href.startsWith("#")) return;
 
   const url = externalHref(href, base);
