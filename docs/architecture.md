@@ -224,7 +224,7 @@ Duplicating a window opens the same session as a second view. A Rust
 per-session run lock lets only one window send at a time; the second send shows
 a visible error. Message flushes broadcast the session id and the idle copy
 reloads the main thread, so the two views stay together. Session sidecars
-broadcast structural changes (new session, rename, archive, model) and other
+broadcast structural changes (new session, rename, model) and other
 windows rescan the session index. The thread-list adapter only deletes
 sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.

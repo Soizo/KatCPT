@@ -1,5 +1,5 @@
-/** Session adapter regressions: a thread-list metadata write (rename, auto
- * title, archive) must not drop the model flags the runtime owns. */
+/** Session adapter regression: a thread-list metadata write (rename, auto
+ * title) must not drop the model flags the runtime owns. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";

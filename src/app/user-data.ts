@@ -98,7 +98,6 @@ export type SessionMeta = {
   title: string;
   createdAt: number;
   updatedAt?: number;
-  status?: "regular" | "archived";
   externalId?: string;
   custom?: Record<string, unknown>;
   formats?: string[];
@@ -1387,7 +1386,6 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
   const structural =
     !previous ||
     previous.title !== meta.title ||
-    previous.status !== meta.status ||
     previous.externalId !== meta.externalId ||
     previous.model?.value !== meta.model?.value ||
     previous.model?.effort !== meta.model?.effort ||

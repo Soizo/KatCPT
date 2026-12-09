@@ -37,7 +37,7 @@ export const onOtherWindowUserDataChange = (handler: () => void) =>
 export const onOtherWindowCatalogChange = (handler: () => void) =>
   subscribe(CATALOG_EVENT, handler);
 
-/** A session sidecar changed structure (new session, rename, archive, model),
+/** A session sidecar changed structure (new session, rename, model),
  * so every window should rescan the session index. */
 export const notifySessionMetaChanged = () => broadcast(SESSION_META_EVENT);
 

@@ -17,7 +17,8 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 import {
-  ArchiveIcon,
+  BugIcon,
+  CopyIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -26,6 +27,10 @@ import {
   SparklesIcon,
   TrashIcon,
 } from "lucide-react";
+import {
+  ContextMenu as ContextMenuPrimitive,
+  DropdownMenu as DropdownMenuPrimitive,
+} from "radix-ui";
 import {
   forwardRef,
   Fragment,
@@ -343,42 +348,49 @@ export const ThreadListItem: FC = () => {
   }, [isRenaming]);
 
   return (
-    <ThreadListItemPrimitive.Root
-      data-slot="aui_thread-list-item"
-      className="group hover:bg-muted focus-visible:bg-muted data-active:bg-muted has-focus-visible:bg-muted has-data-[state=open]:bg-muted relative flex h-8 items-center rounded-md transition-colors focus-visible:outline-none"
-    >
-      {isRenaming ? (
-        <ThreadListItemRename
-          onDone={(restoreFocus) => {
-            restoreFocusRef.current = restoreFocus;
-            setIsRenaming(false);
-          }}
-        />
-      ) : (
-        <ThreadListItemPrimitive.Trigger
-          ref={triggerRef}
-          data-slot="aui_thread-list-item-trigger"
-          className="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"
+    <ContextMenuPrimitive.Root>
+      <ContextMenuPrimitive.Trigger asChild>
+        <ThreadListItemPrimitive.Root
+          data-slot="aui_thread-list-item"
+          className="group hover:bg-muted focus-visible:bg-muted data-active:bg-muted has-focus-visible:bg-muted has-data-[state=open]:bg-muted relative flex h-8 items-center rounded-md transition-colors focus-visible:outline-none"
         >
-          {isRunning && (
-            <Loader2Icon
-              aria-hidden
-              data-slot="aui_thread-list-item-running"
-              className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin"
+          {isRenaming ? (
+            <ThreadListItemRename
+              onDone={(restoreFocus) => {
+                restoreFocusRef.current = restoreFocus;
+                setIsRenaming(false);
+              }}
             />
+          ) : (
+            <ThreadListItemPrimitive.Trigger
+              ref={triggerRef}
+              data-slot="aui_thread-list-item-trigger"
+              className="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"
+            >
+              {isRunning && (
+                <Loader2Icon
+                  aria-hidden
+                  data-slot="aui_thread-list-item-running"
+                  className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin"
+                />
+              )}
+              <span
+                data-slot="aui_thread-list-item-title"
+                className="min-w-0 flex-1 truncate"
+                onDoubleClick={() => setIsRenaming(true)}
+              >
+                <ThreadTitle fallback={t("session.new")} />
+              </span>
+              {isRunning && (
+                <span className="sr-only">{t("session.running")}</span>
+              )}
+            </ThreadListItemPrimitive.Trigger>
           )}
-          <span
-            data-slot="aui_thread-list-item-title"
-            className="min-w-0 flex-1 truncate"
-            onDoubleClick={() => setIsRenaming(true)}
-          >
-            <ThreadTitle fallback={t("session.new")} />
-          </span>
-          {isRunning && <span className="sr-only">{t("session.running")}</span>}
-        </ThreadListItemPrimitive.Trigger>
-      )}
-      <ThreadListItemMore onRename={() => setIsRenaming(true)} />
-    </ThreadListItemPrimitive.Root>
+          <ThreadListItemMore onRename={() => setIsRenaming(true)} />
+        </ThreadListItemPrimitive.Root>
+      </ContextMenuPrimitive.Trigger>
+      <ThreadListItemContextMenu onRename={() => setIsRenaming(true)} />
+    </ContextMenuPrimitive.Root>
   );
 };
 
@@ -455,8 +467,18 @@ export const ThreadListItemRename: FC<{
   );
 };
 
-const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
-  const { t } = useTranslation();
+// assistant-ui builds its more-menu primitives on a private Radix scope. A
+// nested Submenu must share that scope or it cannot find its parent menu.
+const useThreadMenuScope = DropdownMenuPrimitive.createDropdownMenuScope();
+
+const THREAD_MENU_CONTENT_CLASS =
+  "bg-popover text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-32 overflow-hidden rounded-xl border p-1.5";
+const THREAD_MENU_ITEM_CLASS =
+  "hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
+const THREAD_MENU_DESTRUCTIVE_ITEM_CLASS =
+  "text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
+
+const useSessionMenuActions = () => {
   const aui = useAui();
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
@@ -474,37 +496,138 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
     }
   };
 
+  const copySessionId = async () => {
+    if (!sessionId) return;
+    try {
+      await navigator.clipboard.writeText(sessionId);
+    } catch (error) {
+      console.error("copy session id failed", error);
+    }
+  };
+
+  return { sessionId, autoRename, copySessionId };
+};
+
+const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
+  const { t } = useTranslation();
+  const { sessionId, autoRename, copySessionId } = useSessionMenuActions();
+  const scope = useThreadMenuScope(undefined);
+  const threadScope = scope.__scopeDropdownMenu;
+  // The scope prop is part of the composed primitive, not its public types.
+  const threadScopeProps: Record<string, unknown> = {
+    __scopeThreadListItemMore: threadScope,
+  };
+
   return (
-    <ThreadListItemMorePrimitive.Root sharedFocusGroup>
-      <ThreadListItemMorePrimitive.Trigger render={<Button variant="ghost" size="icon" data-slot="aui_thread-list-item-more" className="data-[state=open]:bg-accent absolute end-1.5 top-1/2 size-6 -translate-y-1/2 p-0 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-active:opacity-100 data-[state=open]:opacity-100" />}><MoreHorizontalIcon className="size-3.5" /><span className="sr-only">{t("session.more")}</span></ThreadListItemMorePrimitive.Trigger>
+    <ThreadListItemMorePrimitive.Root sharedFocusGroup {...threadScopeProps}>
+      <ThreadListItemMorePrimitive.Trigger {...threadScopeProps} render={<Button variant="ghost" size="icon" data-slot="aui_thread-list-item-more" className="data-[state=open]:bg-accent absolute end-1.5 top-1/2 size-6 -translate-y-1/2 p-0 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-active:opacity-100 data-[state=open]:opacity-100" />}><MoreHorizontalIcon className="size-3.5" /><span className="sr-only">{t("session.more")}</span></ThreadListItemMorePrimitive.Trigger>
       <ThreadListItemMorePrimitive.Content
+        {...threadScopeProps}
         side="right"
         align="start"
         sideOffset={6}
         data-slot="aui_thread-list-item-more-content"
-        className="bg-popover text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-32 overflow-hidden rounded-xl border p-1.5"
+        className={THREAD_MENU_CONTENT_CLASS}
       >
         <ThreadListItemMorePrimitive.Item
+          {...threadScopeProps}
           data-slot="aui_thread-list-item-more-item"
-          className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+          className={THREAD_MENU_ITEM_CLASS}
           onSelect={onRename}
         >
           <PencilIcon className="size-4" />
           {t("action.rename")}
         </ThreadListItemMorePrimitive.Item>
         <ThreadListItemMorePrimitive.Item
+          {...threadScopeProps}
           data-slot="aui_thread-list-item-more-item"
-          className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+          className={THREAD_MENU_ITEM_CLASS}
           onSelect={() => void autoRename()}
         >
           <SparklesIcon className="size-4" />
           {t("session.autoRename")}
         </ThreadListItemMorePrimitive.Item>
-        <ThreadListItemPrimitive.Archive render={<ThreadListItemMorePrimitive.Item data-slot="aui_thread-list-item-more-item" className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><ArchiveIcon className="size-4" />{t("action.archive")}
-                        </ThreadListItemPrimitive.Archive>
-        <ThreadListItemPrimitive.Delete render={<ThreadListItemMorePrimitive.Item data-slot="aui_thread-list-item-more-item" className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><TrashIcon className="size-4" />{t("action.delete")}
+        <DropdownMenuPrimitive.Sub {...scope}>
+          <DropdownMenuPrimitive.SubTrigger
+            {...scope}
+            className={THREAD_MENU_ITEM_CLASS}
+          >
+            <BugIcon className="size-4" />
+            {t("session.dev")}
+          </DropdownMenuPrimitive.SubTrigger>
+          <DropdownMenuPrimitive.Portal {...scope}>
+            <DropdownMenuPrimitive.SubContent
+              {...scope}
+              className={cn(THREAD_MENU_CONTENT_CLASS, "w-auto")}
+            >
+              <DropdownMenuPrimitive.Item
+                {...scope}
+                className={THREAD_MENU_ITEM_CLASS}
+                disabled={!sessionId}
+                onSelect={() => void copySessionId()}
+              >
+                <CopyIcon className="size-4" />
+                {t("session.copySessionId")}
+              </DropdownMenuPrimitive.Item>
+            </DropdownMenuPrimitive.SubContent>
+          </DropdownMenuPrimitive.Portal>
+        </DropdownMenuPrimitive.Sub>
+        <ThreadListItemPrimitive.Delete render={<ThreadListItemMorePrimitive.Item {...threadScopeProps} data-slot="aui_thread-list-item-more-item" className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.delete")}
                         </ThreadListItemPrimitive.Delete>
       </ThreadListItemMorePrimitive.Content>
     </ThreadListItemMorePrimitive.Root>
+  );
+};
+
+const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
+  onRename,
+}) => {
+  const { t } = useTranslation();
+  const { sessionId, autoRename, copySessionId } = useSessionMenuActions();
+
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.Content
+        data-slot="aui_thread-list-item-context-menu"
+        className={THREAD_MENU_CONTENT_CLASS}
+      >
+        <ContextMenuPrimitive.Item
+          className={THREAD_MENU_ITEM_CLASS}
+          onSelect={onRename}
+        >
+          <PencilIcon className="size-4" />
+          {t("action.rename")}
+        </ContextMenuPrimitive.Item>
+        <ContextMenuPrimitive.Item
+          className={THREAD_MENU_ITEM_CLASS}
+          onSelect={() => void autoRename()}
+        >
+          <SparklesIcon className="size-4" />
+          {t("session.autoRename")}
+        </ContextMenuPrimitive.Item>
+        <ContextMenuPrimitive.Sub>
+          <ContextMenuPrimitive.SubTrigger className={THREAD_MENU_ITEM_CLASS}>
+            <BugIcon className="size-4" />
+            {t("session.dev")}
+          </ContextMenuPrimitive.SubTrigger>
+          <ContextMenuPrimitive.Portal>
+            <ContextMenuPrimitive.SubContent
+              className={cn(THREAD_MENU_CONTENT_CLASS, "w-auto")}
+            >
+              <ContextMenuPrimitive.Item
+                className={THREAD_MENU_ITEM_CLASS}
+                disabled={!sessionId}
+                onSelect={() => void copySessionId()}
+              >
+                <CopyIcon className="size-4" />
+                {t("session.copySessionId")}
+              </ContextMenuPrimitive.Item>
+            </ContextMenuPrimitive.SubContent>
+          </ContextMenuPrimitive.Portal>
+        </ContextMenuPrimitive.Sub>
+        <ThreadListItemPrimitive.Delete render={<ContextMenuPrimitive.Item className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.delete")}
+                        </ThreadListItemPrimitive.Delete>
+      </ContextMenuPrimitive.Content>
+    </ContextMenuPrimitive.Portal>
   );
 };

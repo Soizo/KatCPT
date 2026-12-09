@@ -52,6 +52,9 @@ workspace file in Finder; the rest of that file stays copy-only.
 These ride along in the copies and have to be re-applied after a registry
 upgrade:
 
+- `ThreadListItem` opens the same session menu on right-click. Its `Dev >
+Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
+  or opening the three-dot menu throws when the submenu mounts.
 - `WebSearch` reserves its result height only while searching and results are
   still landing (`searching && results.length > 0`), keys result rows by index
   because real providers repeat domains, and shows each source's real favicon

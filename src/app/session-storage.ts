@@ -40,7 +40,6 @@ const PENDING_KEY = `${PREFIX}pending-thread-deletions`;
 /** The subset of thread metadata the adapter stores; mirrors its codec. */
 type ThreadMetadata = {
   remoteId: string;
-  status: "regular" | "archived";
   title?: string;
   externalId?: string;
   custom?: Record<string, unknown>;
@@ -49,7 +48,6 @@ type ThreadMetadata = {
 
 const toMetadata = (session: SessionMeta): ThreadMetadata => ({
   remoteId: session.id,
-  status: session.status ?? "regular",
   ...(session.title ? { title: session.title } : {}),
   ...(session.externalId ? { externalId: session.externalId } : {}),
   ...(session.custom ? { custom: session.custom } : {}),
@@ -65,7 +63,6 @@ const metaKey = (m: SessionMeta) =>
     m.title,
     m.createdAt,
     m.updatedAt ?? null,
-    m.status ?? "regular",
     m.externalId ?? null,
     m.custom ?? null,
     m.formats ?? null,
@@ -136,9 +133,6 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
             title: meta.title ?? old?.title ?? "",
             createdAt: old?.createdAt ?? Date.now(),
             ...(old?.updatedAt ? { updatedAt: old.updatedAt } : {}),
-            ...(meta.status === "archived"
-              ? { status: "archived" as const }
-              : {}),
             ...(meta.externalId ? { externalId: meta.externalId } : {}),
             ...(meta.custom ? { custom: meta.custom } : {}),
             ...(meta.formats?.length ? { formats: meta.formats } : {}),
