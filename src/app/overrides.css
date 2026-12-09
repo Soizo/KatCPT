@@ -118,7 +118,8 @@ legend,
 [role="radio"],
 [data-slot="command"],
 img,
-[data-slot="aui_preferences-header"] {
+[data-slot="aui_preferences-header"],
+[data-slot="thinking-indicator"]{
   user-select: none;
   -webkit-user-select: none;
 }
