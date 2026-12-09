@@ -35,8 +35,8 @@ export type SectionId =
   | "about";
 
 /** Left nav: high-level groups, official sidebar group labels as dividers.
- * Small preferences live as sections inside a page; Agent Edit, Agents and
- * Model Edit stay separate pages because each is a different job. */
+ * Small preferences live as sections inside a page; the agent and provider
+ * editors are children of their list pages, opened from a row. */
 export const NAV: {
   groupKey: string;
   items: { id: SectionId; labelKey: string }[];
@@ -56,8 +56,6 @@ export const NAV: {
       { id: "agents", labelKey: "preferences.item.agents" },
       { id: "models", labelKey: "preferences.item.models" },
       { id: "services", labelKey: "preferences.item.services" },
-      { id: "agent-edit", labelKey: "preferences.item.agentEdit" },
-      { id: "model-edit", labelKey: "preferences.item.modelEdit" },
       { id: "connect", labelKey: "preferences.item.connect" },
     ],
   },

@@ -57,21 +57,24 @@ const sectionKey = (id: SectionId) =>
 /** Standalone preferences view: sidebar nav left, sections right. */
 export function PreferencesPage({
   prefs,
-  thisAgentId,
   onPrefsChange,
 }: {
   prefs: Prefs;
-  thisAgentId: string;
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("general");
+  const [agentEditId, setAgentEditId] = useState<string | null>(null);
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
   const pagePath = t(sectionKey(section));
   const trail: SectionId[] =
-    section === "model-edit" ? ["models", "model-edit"] : [section];
+    section === "agent-edit"
+      ? ["agents", "agent-edit"]
+      : section === "model-edit"
+        ? ["models", "model-edit"]
+        : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -251,9 +254,16 @@ export function PreferencesPage({
             <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
           {section === "agent-edit" && (
-            <AgentEditSection activeAgentId={thisAgentId} />
+            <AgentEditSection activeAgentId={agentEditId} />
           )}
-          {section === "agents" && <AgentsSection />}
+          {section === "agents" && (
+            <AgentsSection
+              onEdit={(agentId) => {
+                setAgentEditId(agentId);
+                setSection("agent-edit");
+              }}
+            />
+          )}
           {section === "model-edit" && (
             <ModelEditSection
               selectedId={modelEditId}

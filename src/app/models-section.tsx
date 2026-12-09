@@ -1,11 +1,11 @@
 /** Preferences → Models and Model Edit. Models lists configured providers and
- * the add-provider flow; Model Edit owns the per-provider editor, chosen with
- * an Edit dropdown. Form rows use Field; keys show only a masked hint and ride
- * an InputGroup beside their actions. */
+ * the add-provider flow; a row action opens Model Edit for that provider. Form
+ * rows use Field; keys show only a masked hint and ride an InputGroup beside
+ * their actions. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,7 +31,6 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -50,7 +49,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { ChoicePicker } from "./choice-picker";
-import { EmojiText } from "./emoji-text";
 import { PreferencesSection } from "./preferences-section";
 import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
@@ -264,6 +262,16 @@ export function ModelsSection({
                   <Button
                     variant="ghost"
                     size="icon-sm"
+                    aria-label={t("models.editProvider")}
+                    className="opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100"
+                    onClick={() => onEdit?.(provider.id)}
+                    data-slot="aui_models-edit"
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label={t("models.delete")}
                     className="hover:text-destructive"
                     onClick={() => setRemoving(provider)}
@@ -310,8 +318,8 @@ export function ModelsSection({
   );
 }
 
-/** Preferences → Model Edit: choose a provider with the Edit dropdown, then
- * edit that provider's connection, key and model list. */
+/** Preferences → Model Edit: edit one provider's connection, key and model
+ * list, opened from that provider's row. */
 export function ModelEditSection({
   selectedId,
   onSelect,
@@ -334,26 +342,6 @@ export function ModelEditSection({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_model-edit-section">
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.provider")}</FieldLegend>
-        <FieldGroup className="gap-3">
-          <Field orientation="horizontal">
-            <FieldTitle>{t("models.edit")}</FieldTitle>
-            <ChoicePicker
-              value={selected.id}
-              items={providers.map((provider) => ({
-                value: provider.id,
-                label: <EmojiText text={provider.name} />,
-              }))}
-              onValueChange={(value) => {
-                if (value) onSelect(value);
-              }}
-              label={t("models.edit")}
-              dataSlot="aui_model-edit-provider-trigger"
-            />
-          </Field>
-        </FieldGroup>
-      </FieldSet>
       <ProviderEditor provider={selected} />
     </div>
   );

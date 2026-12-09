@@ -1,11 +1,9 @@
-/** Preferences → Agent Edit and Agents. Agent Edit edits the most recently
- * focused chat window's agent, picked from a selector at the top; Agents is
- * the separate catalog page. Form rows use Field; the catalog is an ItemGroup
- * list. */
+/** Preferences → Agent Edit and Agents. Agents is the catalog page, and its
+ * row action opens Agent Edit for that one agent. Form rows use Field; the
+ * catalog is an ItemGroup list. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { focusChatAgent, switchLastChatAgent } from "./chat-agents";
 import {
   DndContext,
   KeyboardSensor,
@@ -23,7 +21,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, GripVertical, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -68,7 +66,6 @@ import {
 } from "@/components/ui/item";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-import { ChoicePicker } from "./choice-picker";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import {
@@ -127,7 +124,11 @@ const formatBytes = (n: number): string => {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
 };
 
-export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
+export function AgentEditSection({
+  activeAgentId,
+}: {
+  activeAgentId: string | null;
+}) {
   const { t } = useTranslation();
   // Select stable slices: readAgents builds a fresh object each call, which
   // useSyncExternalStore would loop on.
@@ -137,7 +138,8 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
   );
   const [idDraft, setIdDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const current = agents.find((a) => a.id === activeAgentId) ?? agents[0];
+  const current =
+    agents.find((agent) => agent.id === activeAgentId) ?? agents[0];
   const tools = current.tools ?? DEFAULT_AGENT_TOOLS;
   const connectors = current.connectors ?? DEFAULT_AGENT_CONNECTORS;
   const template = normalizeTemplate(current.template);
@@ -215,21 +217,6 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
     }
   };
 
-  const selectAgent = (id: string) => {
-    if (id === activeAgentId) return;
-    void focusChatAgent(id).then((focused) => {
-      if (focused) return;
-      // No window owns the agent: move the last focused chat window there.
-      void switchLastChatAgent(id).then((switched) => {
-        if (switched) return;
-        // No chat window at all: remember it for the next launch window.
-        const state = readAgents();
-        if (state.agents.some((agent) => agent.id === id))
-          writeAgents({ ...state, activeAgentId: id });
-      });
-    });
-  };
-
   const commitId = async () => {
     const oldId = current.id;
     const newId = idDraft.trim();
@@ -254,21 +241,6 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal">
-            <FieldTitle>{t("agent.current")}</FieldTitle>
-            <ChoicePicker
-              value={current.id}
-              items={agents.map((agent) => ({
-                value: agent.id,
-                label: <EmojiText text={agent.name} />,
-              }))}
-              onValueChange={(value) => {
-                if (value !== current.id) selectAgent(value);
-              }}
-              label={t("agent.current")}
-              dataSlot="aui_agent-current-trigger"
-            />
-          </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
             <Input
@@ -598,10 +570,12 @@ export function AgentEditSection({ activeAgentId }: { activeAgentId: string }) {
 function SortableAgentRow({
   agent,
   lastOne,
+  onEdit,
   onRemove,
 }: {
   agent: Agent;
   lastOne: boolean;
+  onEdit: (agent: Agent) => void;
   onRemove: (agent: Agent) => void;
 }) {
   const { t } = useTranslation();
@@ -646,6 +620,16 @@ function SortableAgentRow({
         <Button
           variant="ghost"
           size="icon-sm"
+          aria-label={t("agent.edit")}
+          className="opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100"
+          onClick={() => onEdit(agent)}
+          data-slot="aui_agent-edit"
+        >
+          <Pencil />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
           aria-label={t("agent.remove")}
           disabled={lastOne}
           className="hover:text-destructive"
@@ -659,7 +643,11 @@ function SortableAgentRow({
   );
 }
 
-export function AgentsSection() {
+export function AgentsSection({
+  onEdit,
+}: {
+  onEdit: (agentId: string) => void;
+}) {
   const { t } = useTranslation();
   const agents = useSyncExternalStore(
     subscribeUserData,
@@ -792,6 +780,7 @@ export function AgentsSection() {
                   key={agent.id}
                   agent={agent}
                   lastOne={agents.length <= 1}
+                  onEdit={(a) => onEdit(a.id)}
                   onRemove={(a) => void askRemove(a)}
                 />
               ))}
