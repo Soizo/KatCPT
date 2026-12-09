@@ -51,8 +51,17 @@ import {
   type Prefs,
 } from "./user-data";
 
+/** Child pages have breadcrumb labels but no sidebar row of their own. */
+const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
+  "agent-edit": "preferences.item.agentEdit",
+  "model-edit": "preferences.item.modelEdit",
+};
+
 const sectionKey = (id: SectionId) =>
-  NAV.flatMap((group) => group.items).find((item) => item.id === id)!.labelKey;
+  NAV.flatMap((group) => group.items).find((item) => item.id === id)
+    ?.labelKey ??
+  CHILD_PAGE_KEYS[id] ??
+  id;
 
 /** Standalone preferences view: sidebar nav left, sections right. */
 export function PreferencesPage({
