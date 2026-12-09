@@ -394,6 +394,7 @@ describe("agent folders", () => {
           fetch: true,
           python: true,
           media: true,
+          files: true,
           recall: true,
         },
         connectors: { github: true },
@@ -414,6 +415,7 @@ describe("agent folders", () => {
                 fetch: true,
                 python: false,
                 media: false,
+                files: false,
                 recall: false,
               },
             }
@@ -430,6 +432,7 @@ describe("agent folders", () => {
       fetch: true,
       python: false,
       media: false,
+      files: false,
       recall: false,
     });
   });
@@ -496,6 +499,7 @@ describe("agent folders", () => {
       fetch: true,
       python: true,
       media: true,
+      files: true,
       recall: true,
     });
   });
@@ -519,6 +523,7 @@ describe("agent folders", () => {
       fetch: false,
       python: true,
       media: true,
+      files: true,
       recall: true,
     });
   });
@@ -543,6 +548,7 @@ describe("agent folders", () => {
           fetch: true,
           python: true,
           media: true,
+          files: true,
           recall: true,
         },
         connectors: { github: true },

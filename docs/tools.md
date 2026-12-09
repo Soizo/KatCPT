@@ -118,6 +118,34 @@ through `workspace_read`, and swaps in a blob URL; a missing file shows its alt
 text instead of a broken-image icon. The tool description tells the model to
 save an image first and reference it this way.
 
+## Workspace files
+
+The Files tool gives the model direct text-file access to the conversation's
+workspace. One agent switch, on by default, mounts four tools: `read` (a
+line-numbered, paged view), `write` (create or replace), `edit` (replace an
+exact snippet, or every occurrence) and `delete_file`. Reading a directory
+returns its listing, so there is no separate list action. Images, PDFs and
+notebooks stay out: the read tool gets `converters: []`, so a binary file is
+refused as not text. Optional `offset`, `limit` and `replace_all` accept both
+the JSON type and the numeric or boolean string some OpenAI-compatible
+providers emit; the signature coerces the string before the package's input
+check.
+
+The tools come from `@better-fs-tools/ai-sdk` and run over
+`src/app/workspace-fs.ts`, a `WritableFileSystem` that maps the virtual
+`/workspace` root onto `workspace_stat`, `workspace_list_dir`,
+`workspace_read`, `workspace_write` and `workspace_remove`. Rust keeps the real
+root, the `.git` denial, the 8 MB file cap and the symlink checks; the package
+owns bounded reads, exact and normalized edit matching, read-before-write,
+strict schemas and result formatting. The delete tool is the one action the
+package does not ship, so `files.ts` adds it over the same backend. The
+package's `apply_patch` and `bash` tools stay off.
+
+The read state is per run: an edit or overwrite must follow a read in the same
+run, so a file changed by another window is never written blind. The file
+switch is independent of the Python switch; the workspace folder is created by
+whichever tool touches it first.
+
 ## Media
 
 The `media` tool has two actions. `video_frame` seeks a video to a timestamp and
@@ -145,8 +173,9 @@ first. The repository lives in the workspace, is configured with a local
 `*.pyc`, `.katcpt/` and `.mplconfig/`, and has no remotes. Auto-commits are
 deliberate: the model commits when it has something worth keeping, and the
 description tells it to commit before restoring changes it needs. The per-agent
-Python switch turns the tool, the git tool and the workspace off together; it
-defaults on for new and existing agents.
+Python switch turns the Python and git tools off together; it defaults on for
+new and existing agents. The Files tool has its own switch and can still use
+the workspace when Python is off.
 
 ## GitHub
 
@@ -170,8 +199,8 @@ Connect switch sits in Agent Edit beside Tools and defaults on.
 
 ## Tool gating
 
-`tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`, `media`)
-and the agent defaults; Preferences edits those defaults. The Upload & Tools menu lists
+`tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`, `files`,
+`media`, `recall`) and the agent defaults; Preferences edits those defaults. The Upload & Tools menu lists
 the same catalogue and writes a sparse `custom.tools` override on the session,
 so a switch changes only that conversation's later runs. A model without tool
 calling, and a run with every switch off, send no tool block. The GitHub

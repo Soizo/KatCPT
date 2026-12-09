@@ -457,6 +457,84 @@ fn ignored_workspace_path(path: &str) -> bool {
     || path.starts_with(".katcpt/mpl/")
 }
 
+/// One workspace path as the file-tool backend sees it. `kind` is "file",
+/// "directory", "symlink" or "other"; it is empty when the path is missing.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceStat {
+  exists: bool,
+  kind: String,
+  size: u64,
+  mtime_ms: u64,
+  version: String,
+  missing_directories: Vec<String>,
+}
+
+fn workspace_kind(meta: &fs::Metadata) -> &'static str {
+  if meta.file_type().is_symlink() {
+    "symlink"
+  } else if meta.is_file() {
+    "file"
+  } else if meta.is_dir() {
+    "directory"
+  } else {
+    "other"
+  }
+}
+
+fn workspace_mtime_ms(meta: &fs::Metadata) -> u64 {
+  meta
+    .modified()
+    .ok()
+    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+    .map(|duration| duration.as_millis() as u64)
+    .unwrap_or(0)
+}
+
+fn workspace_version(meta: &fs::Metadata) -> String {
+  format!("{}:{}", meta.len(), workspace_mtime_ms(meta))
+}
+
+/// The missing parent folders of a path, outermost first. The nearest existing
+/// ancestor is canonicalized, so a parent symlink cannot leave the workspace.
+fn workspace_missing_parents(dir: &Path, target: &Path) -> Result<Vec<String>, String> {
+  let root = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+  let mut current = target.parent();
+  let mut missing = Vec::new();
+  while let Some(parent) = current {
+    if parent == dir {
+      break;
+    }
+    match fs::symlink_metadata(parent) {
+      Ok(meta) => {
+        if meta.file_type().is_symlink() {
+          return Err("workspace symlinks are not writable".into());
+        }
+        if !meta.is_dir() {
+          return Err("a parent is not a directory".into());
+        }
+        let resolved = fs::canonicalize(parent).map_err(|e| e.to_string())?;
+        if !resolved.starts_with(&root) {
+          return Err("path escapes the workspace".into());
+        }
+        break;
+      }
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        let relative = parent
+          .strip_prefix(dir)
+          .unwrap_or(parent)
+          .to_string_lossy()
+          .replace('\\', "/");
+        missing.push(relative);
+        current = parent.parent();
+      }
+      Err(error) => return Err(error.to_string()),
+    }
+  }
+  missing.reverse();
+  Ok(missing)
+}
+
 fn ensure_workspace(
   app: &tauri::AppHandle,
   agent: &str,
@@ -640,6 +718,145 @@ fn workspace_read(
   ensure_inside(&dir, &target)?;
   let bytes = fs::read(&target).map_err(|e| e.to_string())?;
   Ok(Some(base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// One workspace path for the file-tool backend. Missing paths are not an
+/// error: the caller gets the missing folders so a later write can create them.
+#[tauri::command]
+fn workspace_stat(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+) -> Result<WorkspaceStat, String> {
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  let target = if path.is_empty() {
+    dir.clone()
+  } else {
+    let relative = workspace_relative(&path)?;
+    dir.join(relative)
+  };
+  match fs::symlink_metadata(&target) {
+    Ok(meta) => {
+      if target != dir {
+        let parent = target.parent().unwrap_or(&dir);
+        let root = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+        let resolved = fs::canonicalize(parent).map_err(|e| e.to_string())?;
+        if !resolved.starts_with(&root) {
+          return Err("path escapes the workspace".into());
+        }
+      }
+      let kind = workspace_kind(&meta);
+      let is_file = meta.is_file();
+      Ok(WorkspaceStat {
+        exists: true,
+        kind: kind.into(),
+        size: if is_file { meta.len() } else { 0 },
+        mtime_ms: workspace_mtime_ms(&meta),
+        version: if kind == "symlink" {
+          String::new()
+        } else {
+          workspace_version(&meta)
+        },
+        missing_directories: Vec::new(),
+      })
+    }
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(WorkspaceStat {
+      exists: false,
+      kind: String::new(),
+      size: 0,
+      mtime_ms: 0,
+      version: String::new(),
+      missing_directories: workspace_missing_parents(&dir, &target)?,
+    }),
+    Err(error) => Err(error.to_string()),
+  }
+}
+
+#[derive(serde::Serialize)]
+struct WorkspaceDirEntry {
+  name: String,
+  kind: String,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDirListing {
+  entries: Vec<WorkspaceDirEntry>,
+  truncated: bool,
+}
+
+/// The direct children of one workspace folder, sorted, with symlinks and
+/// app-managed folders left out. Used by the file tool's directory read.
+#[tauri::command]
+fn workspace_list_dir(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+  path: String,
+  limit: u64,
+) -> Result<WorkspaceDirListing, String> {
+  let dir = ensure_workspace(&app, &agent, &session)?;
+  let target = if path.is_empty() {
+    dir.clone()
+  } else {
+    let relative = workspace_relative(&path)?;
+    dir.join(relative)
+  };
+  let meta = match fs::symlink_metadata(&target) {
+    Ok(meta) => meta,
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+      return Ok(WorkspaceDirListing {
+        entries: Vec::new(),
+        truncated: false,
+      });
+    }
+    Err(error) => return Err(error.to_string()),
+  };
+  if meta.file_type().is_symlink() {
+    return Err("workspace symlinks are not readable".into());
+  }
+  if !meta.is_dir() {
+    return Err("workspace path is not a directory".into());
+  }
+  if target != dir {
+    ensure_inside(&dir, &target)?;
+  }
+  let cap = if limit == 0 {
+    200
+  } else {
+    limit.min(2000) as usize
+  };
+  let mut entries = Vec::new();
+  let reader = fs::read_dir(&target).map_err(|e| e.to_string())?;
+  for entry in reader.flatten() {
+    let name = entry.file_name().to_string_lossy().to_string();
+    if ignored_workspace_path(&name) || name == ".katcpt" {
+      continue;
+    }
+    let file_type = match entry.file_type() {
+      Ok(file_type) => file_type,
+      Err(_) => continue,
+    };
+    if file_type.is_symlink() {
+      continue;
+    }
+    let kind = if file_type.is_file() {
+      "file"
+    } else if file_type.is_dir() {
+      "directory"
+    } else {
+      "other"
+    };
+    entries.push(WorkspaceDirEntry {
+      name,
+      kind: kind.into(),
+    });
+  }
+  entries.sort_by(|a, b| a.name.cmp(&b.name));
+  let truncated = entries.len() > cap;
+  entries.truncate(cap);
+  Ok(WorkspaceDirListing { entries, truncated })
 }
 
 /// Select a workspace file in Finder (or the platform's file manager). The
@@ -2042,6 +2259,8 @@ pub fn run() {
       workspace_write,
       workspace_remove,
       workspace_read,
+      workspace_stat,
+      workspace_list_dir,
       reveal_workspace_file,
       workspace_git,
       list_legacy_sessions,
@@ -2155,6 +2374,29 @@ mod tests {
     assert!(workspace_relative("../escape").is_err());
     assert!(workspace_relative("/etc/passwd").is_err());
     assert!(workspace_relative(".git/config").is_err());
+  }
+
+  #[test]
+  fn workspace_stats_report_missing_parents() {
+    let stamp = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|duration| duration.as_nanos())
+      .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+      "katcpt-workspace-test-{}-{stamp}",
+      std::process::id()
+    ));
+    fs::create_dir_all(dir.join("notes")).unwrap();
+
+    assert!(workspace_missing_parents(&dir, &dir.join("notes/todo.md"))
+      .unwrap()
+      .is_empty());
+    assert_eq!(
+      workspace_missing_parents(&dir, &dir.join("new/deep/todo.md")).unwrap(),
+      vec!["new".to_string(), "new/deep".to_string()]
+    );
+
+    fs::remove_dir_all(&dir).ok();
   }
 
   #[test]

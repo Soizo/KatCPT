@@ -16,6 +16,9 @@ src/
     python-tool.tsx  renderers for the Python and git cards
     workspace.ts  session workspace reads/writes over the Tauri commands
     workspace.test.ts  MIME, base64 and workspace-path helpers
+    workspace-fs.ts  file-tool backend over the workspace commands
+    files.ts      model-facing file delete tool
+    files-tool.tsx  file tool cards: read, write, edit, delete
     workspace-blob.ts  blob URL hook for one workspace file
     workspace-image.tsx  markdown images that resolve /workspace/ paths
     rehype-image-paragraphs.ts  keep block images out of <p>
@@ -118,11 +121,10 @@ messages append, a deleted message adds a `delete` line and its children relink
 to the nearest surviving parent, a crash-torn tail line is skipped on read, and
 bloated logs compact on load.
 
-`agent.yaml` also carries the per-agent `websearch`, `fetch` and `python`
-switches (default on, including for new agents). Its `connectors` block holds
-the matching per-agent switch for each connected CLI (today `github`), also
-defaulting on; the profile-level connection still has to exist before the tool
-is offered. The optional `template` block holds the regex pattern and flags used
+`agent.yaml` also carries the per-agent tool switches (default on, including
+for new agents). Its `connectors` block holds the matching per-agent switch for
+each connected CLI (today `github`), also defaulting on; the profile-level
+connection still has to exist before the tool is offered. The optional `template` block holds the regex pattern and flags used
 by the persona's placeholders. `reminders.txt` holds the standing reminder
 repeated on user turns, and `variables.ts` holds an optional TypeScript script
 that supplies extra placeholder values.
@@ -153,8 +155,9 @@ broadcast `katcpt:catalog-changed` so the model picker in the chat window picks
 up new names and capabilities.
 
 Each session may also carry a `workspace/` directory: the files its Python runs
-and its git history. It is created on the first Python or git call, so sessions
-that never use the sandbox stay as small as before. Deleting a session removes
+and its git history, plus the text files its file tools read and edit. It is
+created on the first Python, git or file-tool call, so sessions that never use
+the sandbox stay as small as before. Deleting a session removes
 the workspace with it, and the delete confirmation's size counts the workspace
 recursively. The single-file export carries the transcript, not the workspace
 bytes; the folder is the durable copy.

@@ -107,7 +107,16 @@ const capturePrompts = async (
   return prompts;
 };
 
-/** Only the serializable tool definition matters: execute is a function. */
+/** Only the serializable tool definition matters: execute is a function, and
+ * a schema may carry a local `validate`; only its JSON reaches the provider. */
+const stableSchema = (value: unknown): unknown => {
+  try {
+    return JSON.parse(JSON.stringify(value ?? null));
+  } catch {
+    return value;
+  }
+};
+
 const toolDefinitions = (prompt: Record<string, unknown>) => {
   const tools = prompt.tools as Record<
     string,
@@ -116,7 +125,10 @@ const toolDefinitions = (prompt: Record<string, unknown>) => {
   return Object.fromEntries(
     Object.entries(tools).map(([name, entry]) => [
       name,
-      { description: entry.description, inputSchema: entry.inputSchema },
+      {
+        description: entry.description,
+        inputSchema: stableSchema(entry.inputSchema),
+      },
     ]),
   );
 };
@@ -554,6 +566,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -578,6 +591,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -622,6 +636,7 @@ describe("chat runtime", () => {
             fetch: true,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -647,6 +662,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -672,6 +688,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -697,6 +714,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -729,6 +747,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: false,
             media: false,
+            files: false,
             recall: false,
           },
           connectors: { github: false },
@@ -750,12 +769,16 @@ describe("chat runtime", () => {
       run({ providerId: "local", modelId: "m" }).next(),
     );
     expect(toolNames(prompt)).toEqual([
+      "delete_file",
+      "edit",
       "git",
       "media",
       "python",
+      "read",
       "recall",
       "web_search",
       "webfetch",
+      "write",
     ]);
     expect(prompt.stopWhen).toBeDefined();
   });
@@ -771,6 +794,7 @@ describe("chat runtime", () => {
             fetch: false,
             python: true,
             media: false,
+            files: false,
             recall: false,
           },
         },
@@ -1218,6 +1242,41 @@ describe("model history conversion", () => {
             toolCallId: "call-1",
             toolName: "web_search",
             output: { type: "json", value: result },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("replays a file tool's model-facing content without the report", () => {
+    const result = {
+      status: "ok",
+      content: [{ type: "text", text: "1|# Notes" }],
+      view: { lines: [{ number: 1, text: "# Notes" }] },
+    };
+    const converted = toModelMessages([
+      message("assistant", [webSearchCall({ result })]),
+    ]);
+    expect(converted).toEqual([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "web_search",
+            input: { query: "katcpt" },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "web_search",
+            output: { type: "text", value: "1|# Notes" },
           },
         ],
       },

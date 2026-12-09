@@ -21,6 +21,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { createAiSdkFsTools } from "@better-fs-tools/ai-sdk";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import { currentChatAgent } from "./chat-agents";
@@ -34,6 +35,13 @@ import { searchWeb } from "./exa-search";
 import { recallTool } from "./recall";
 import { createWebFetchTool } from "./webfetch-tool";
 import { gitTool, pythonTool } from "./python";
+import {
+  deleteFileTool,
+  fileEditSignature,
+  fileReadSignature,
+  readBeforeWrite,
+} from "./files";
+import { workspaceFileSystem, workspaceReadState } from "./workspace-fs";
 import { mediaTool } from "./media-tool";
 import { githubTool } from "./github";
 import {
@@ -72,11 +80,41 @@ type AssistantPart =
   | { type: "reasoning"; text: string }
   | ToolCallPart;
 
+/** Static signatures: a model that fills optional fields with numeric or
+ * boolean strings still passes the package's strict input check. */
+const FILE_READ_SIGNATURE = fileReadSignature();
+const FILE_EDIT_SIGNATURE = fileEditSignature();
+
 /** Our runtime stores tool errors as { error: string }; the SDK wants text. */
 const errorText = (result: unknown): string =>
   typeof result === "object" && result !== null && "error" in result
     ? String((result as { error: unknown }).error)
     : String(result);
+
+/** The file tools return a report plus the exact text the model should see.
+ * Replaying the report would duplicate the file (the view and the content), so
+ * a text `content` block becomes the tool result and the report stays in the
+ * transcript for its card. */
+const toolResultValue = (
+  result: unknown,
+): { type: "text"; value: string } | { type: "json"; value: JSONValue } => {
+  if (typeof result === "object" && result !== null && !Array.isArray(result)) {
+    const content = (result as { content?: unknown }).content;
+    if (Array.isArray(content)) {
+      const text = content
+        .flatMap((part) => {
+          if (typeof part !== "object" || part === null) return [];
+          const record = part as { type?: unknown; text?: unknown };
+          return record.type === "text" && typeof record.text === "string"
+            ? [record.text]
+            : [];
+        })
+        .join("\n");
+      if (text) return { type: "text", value: text };
+    }
+  }
+  return { type: "json", value: result as JSONValue };
+};
 
 /** The label older checkpoints glued onto their text. Kept only so legacy
  * sessions can be normalized when they are sent back to a model. */
@@ -234,7 +272,7 @@ export const toModelMessages = (
             output: keepResult
               ? part.isError
                 ? { type: "error-text", value: errorText(part.result) }
-                : { type: "json", value: part.result as JSONValue }
+                : toolResultValue(part.result)
               : {
                   type: "text",
                   value: `[earlier ${part.toolName} ${
@@ -928,6 +966,32 @@ export const chatModel: ChatModelAdapter = {
                         session: sessionId ?? "",
                       }),
                     }
+                  : {}),
+                ...(tools.files
+                  ? (() => {
+                      const fs = workspaceFileSystem({
+                        agent: agent?.id ?? agentId,
+                        session: sessionId ?? "",
+                      });
+                      const bundle = createAiSdkFsTools({
+                        fs,
+                        state: workspaceReadState(
+                          agent?.id ?? agentId,
+                          sessionId ?? "",
+                        ),
+                        read: {
+                          converters: [],
+                          signature: FILE_READ_SIGNATURE,
+                        },
+                        edit: { signature: FILE_EDIT_SIGNATURE },
+                      });
+                      return {
+                        ...bundle.tools,
+                        edit: readBeforeWrite(bundle.edit, bundle.read),
+                        write: readBeforeWrite(bundle.write, bundle.read),
+                        delete_file: deleteFileTool(fs),
+                      };
+                    })()
                   : {}),
                 ...(tools.media
                   ? {

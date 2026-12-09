@@ -7,6 +7,7 @@ import {
   workspacePathFromSrc,
   type WorkspaceFile,
 } from "./workspace";
+import { resolveWorkspacePath } from "./workspace-fs";
 
 describe("workspace helpers", () => {
   it("maps common output extensions to MIME types", () => {
@@ -54,5 +55,39 @@ describe("workspace helpers", () => {
     expect(workspacePathFromSrc("/workspace/")).toBeNull();
     expect(workspacePathFromSrc("/workspace/../etc/passwd")).toBeNull();
     expect(workspacePathFromSrc("/workspace/./a.png")).toBeNull();
+  });
+
+  it("resolves file-tool paths against the virtual workspace root", () => {
+    expect(resolveWorkspacePath("notes/todo.md")).toEqual({
+      virtual: "/workspace/notes/todo.md",
+      relative: "notes/todo.md",
+    });
+    expect(resolveWorkspacePath("/workspace/notes/todo.md")).toEqual({
+      virtual: "/workspace/notes/todo.md",
+      relative: "notes/todo.md",
+    });
+    expect(resolveWorkspacePath("notes/../todo.md")).toEqual({
+      virtual: "/workspace/todo.md",
+      relative: "todo.md",
+    });
+    expect(resolveWorkspacePath("/workspace")).toEqual({
+      virtual: "/workspace",
+      relative: "",
+    });
+  });
+
+  it("refuses file-tool paths outside the workspace or in .git", () => {
+    expect(resolveWorkspacePath("../escape.md")).toEqual({
+      reason: "outside-allowed-roots",
+    });
+    expect(resolveWorkspacePath("/etc/passwd")).toEqual({
+      reason: "outside-allowed-roots",
+    });
+    expect(resolveWorkspacePath(".git/config")).toMatchObject({
+      reason: "dangerous-path",
+    });
+    expect(resolveWorkspacePath("notes/.git/config")).toMatchObject({
+      reason: "dangerous-path",
+    });
   });
 });

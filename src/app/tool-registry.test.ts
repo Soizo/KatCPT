@@ -51,6 +51,7 @@ describe("tool registry", () => {
       websearch: true,
       fetch: true,
       python: false,
+      files: true,
       media: true,
       recall: true,
     });

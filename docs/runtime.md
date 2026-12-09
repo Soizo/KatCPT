@@ -93,13 +93,14 @@ transcript use the same helper where user text enters a framed prompt.
 ## Prompt caching
 
 A cache hit needs a byte-stable prompt prefix, so the tool block only changes
-when the person changes a switch: `web_search`, `webfetch`, `python` and `git`
-appear when the agent enables them and the session's overrides do not turn them
-off, while the profile-level `github` connector appears only while it is on and
-the agent's connectors block allows it. Every description and schema stays
-untouched independent of message content. The Python and git tools capture the
-current agent and session in their `execute` closure, never in the schema, so
-opening another conversation does not invalidate the prefix. Models without
+when the person changes a switch: `web_search`, `webfetch`, `python`, `git`,
+`read`, `write`, `edit` and `delete_file` appear when the agent enables them and
+the session's overrides do not turn them off, while the profile-level `github`
+connector appears only while it is on and the agent's connectors block allows
+it. Every description and schema stays untouched independent of message
+content. The Python, git and file tools capture the current agent and session
+in their `execute` closure, never in the schema, so opening another
+conversation does not invalidate the prefix. Models without
 tool calling get no tool block at all, and a run with every switch off and no
 connector sends none either.
 
