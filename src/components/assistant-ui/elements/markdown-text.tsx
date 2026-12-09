@@ -16,10 +16,18 @@ import rehypeKatex from "rehype-katex";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { type FC, memo, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  type FC,
+  type ReactNode,
+  memo,
+  useMemo,
+  useState,
+} from "react";
 import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
+import { rehypeCopySource } from "@/app/rehype-copy-source";
 import { rehypeEmoji } from "@/app/emoji-rehype";
 import { rehypeImageParagraphs } from "@/app/rehype-image-paragraphs";
 import { remarkDisplayMath } from "@/app/remark-display-math";
@@ -80,7 +88,12 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
   return (
     <MarkdownTextPrimitive
       remarkPlugins={[remarkGfm, remarkMath, remarkBreaks, remarkDisplayMath]}
-      rehypePlugins={[rehypeImageParagraphs, rehypeEmoji, rehypeKatex]}
+      rehypePlugins={[
+        rehypeImageParagraphs,
+        rehypeEmoji,
+        rehypeCopySource,
+        rehypeKatex,
+      ]}
       className="aui-md"
       components={markdownComponents}
       componentsByLanguage={markdownComponentsByLanguage}
@@ -112,6 +125,94 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
           <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
         )}
       </TooltipIconButton>
+    </div>
+  );
+};
+
+const CopyBlockButton: FC<{ value: string; label: string }> = ({
+  value,
+  label,
+}) => {
+  const { isCopied, copyToClipboard } = useCopyToClipboard();
+  return (
+    <span className="absolute end-2 top-2 opacity-0 transition-opacity group-hover/block:opacity-100 focus-within:opacity-100">
+      <TooltipIconButton tooltip={label} onClick={() => copyToClipboard(value)}>
+        {!isCopied && (
+          <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
+        )}
+        {isCopied && (
+          <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
+        )}
+      </TooltipIconButton>
+    </span>
+  );
+};
+
+const LatexBlock: FC<{
+  source: string;
+  className?: string;
+  children?: ReactNode;
+}> = ({ source, className, children }) => {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={cn("aui-latex-block group/block relative my-3 block", className)}
+    >
+      {children}
+      <CopyBlockButton value={source} label={t("action.copyLatex")} />
+    </span>
+  );
+};
+
+const MarkdownSpan: FC<ComponentProps<"span">> = ({
+  className,
+  children,
+  ...props
+}) => {
+  const {
+    "data-latex": source,
+    ...rest
+  } = props as ComponentProps<"span"> & { "data-latex"?: string };
+  if (typeof source !== "string") {
+    return (
+      <span className={className} {...rest}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <LatexBlock source={source} className={className}>
+      {children}
+    </LatexBlock>
+  );
+};
+
+const MarkdownTable: FC<ComponentProps<"table">> = ({
+  className,
+  children,
+  ...props
+}) => {
+  const { t } = useTranslation();
+  const {
+    "data-markdown": markdown,
+    ...rest
+  } = props as ComponentProps<"table"> & { "data-markdown"?: string };
+  return (
+    <div className="aui-md-table-block group/block relative my-3">
+      <div className="aui-md-table-wrapper">
+        <table
+          className={cn(
+            "aui-md-table w-full border-separate border-spacing-0",
+            className,
+          )}
+          {...rest}
+        >
+          {children}
+        </table>
+      </div>
+      {typeof markdown === "string" && markdown.length > 0 && (
+        <CopyBlockButton value={markdown} label={t("action.copyTable")} />
+      )}
     </div>
   );
 };
@@ -223,17 +324,8 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  table: ({ className, ...props }) => (
-    <div className="aui-md-table-wrapper my-3 overflow-x-auto">
-      <table
-        className={cn(
-          "aui-md-table w-full border-separate border-spacing-0",
-          className,
-        )}
-        {...props}
-      />
-    </div>
-  ),
+  table: MarkdownTable,
+  span: MarkdownSpan,
   th: ({ className, ...props }) => (
     <th
       className={cn(
