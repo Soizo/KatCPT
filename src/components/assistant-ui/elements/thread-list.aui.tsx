@@ -18,6 +18,7 @@ import {
 } from "@assistant-ui/react";
 import {
   BugIcon,
+  ChevronRightIcon,
   CopyIcon,
   Loader2Icon,
   MoreHorizontalIcon,
@@ -471,12 +472,23 @@ export const ThreadListItemRename: FC<{
 // nested Submenu must share that scope or it cannot find its parent menu.
 const useThreadMenuScope = DropdownMenuPrimitive.createDropdownMenuScope();
 
+// Mirrors the stock ui/dropdown-menu look (ring surface, foreground-opacity
+// highlight, fade-only 100ms motion); Radix state attributes instead of
+// Base UI's data-open because these menus ride the registry's Radix scope.
 const THREAD_MENU_CONTENT_CLASS =
-  "bg-popover text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-32 overflow-hidden rounded-xl border p-1.5";
+  "bg-popover text-popover-foreground z-50 min-w-32 overflow-hidden rounded-[var(--radius-surface,var(--radius-lg))] p-1.5 ring-1 ring-foreground/10 duration-100 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2";
 const THREAD_MENU_ITEM_CLASS =
-  "hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
+  "flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden select-none data-[highlighted]:bg-foreground/[0.06] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 const THREAD_MENU_DESTRUCTIVE_ITEM_CLASS =
-  "text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none";
+  "text-destructive data-[highlighted]:bg-destructive/10 flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+const THREAD_MENU_SUBTRIGGER_CLASS = cn(
+  THREAD_MENU_ITEM_CLASS,
+  "data-[state=open]:bg-foreground/[0.06]",
+);
+const THREAD_MENU_SUBCONTENT_CLASS = cn(
+  THREAD_MENU_CONTENT_CLASS,
+  "w-auto min-w-24 p-1",
+);
 
 const useSessionMenuActions = () => {
   const aui = useAui();
@@ -550,15 +562,16 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
         <DropdownMenuPrimitive.Sub {...scope}>
           <DropdownMenuPrimitive.SubTrigger
             {...scope}
-            className={THREAD_MENU_ITEM_CLASS}
+            className={THREAD_MENU_SUBTRIGGER_CLASS}
           >
             <BugIcon className="size-4" />
             {t("session.dev")}
+            <ChevronRightIcon className="ms-auto size-4 rtl:rotate-180" />
           </DropdownMenuPrimitive.SubTrigger>
           <DropdownMenuPrimitive.Portal {...scope}>
             <DropdownMenuPrimitive.SubContent
               {...scope}
-              className={cn(THREAD_MENU_CONTENT_CLASS, "w-auto")}
+              className={THREAD_MENU_SUBCONTENT_CLASS}
             >
               <DropdownMenuPrimitive.Item
                 {...scope}
@@ -572,7 +585,7 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
             </DropdownMenuPrimitive.SubContent>
           </DropdownMenuPrimitive.Portal>
         </DropdownMenuPrimitive.Sub>
-        <ThreadListItemPrimitive.Delete render={<ThreadListItemMorePrimitive.Item {...threadScopeProps} data-slot="aui_thread-list-item-more-item" className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.delete")}
+        <ThreadListItemPrimitive.Delete render={<ThreadListItemMorePrimitive.Item {...threadScopeProps} data-slot="aui_thread-list-item-more-item" className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.remove")}
                         </ThreadListItemPrimitive.Delete>
       </ThreadListItemMorePrimitive.Content>
     </ThreadListItemMorePrimitive.Root>
@@ -606,13 +619,16 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
           {t("session.autoRename")}
         </ContextMenuPrimitive.Item>
         <ContextMenuPrimitive.Sub>
-          <ContextMenuPrimitive.SubTrigger className={THREAD_MENU_ITEM_CLASS}>
+          <ContextMenuPrimitive.SubTrigger
+            className={THREAD_MENU_SUBTRIGGER_CLASS}
+          >
             <BugIcon className="size-4" />
             {t("session.dev")}
+            <ChevronRightIcon className="ms-auto size-4 rtl:rotate-180" />
           </ContextMenuPrimitive.SubTrigger>
           <ContextMenuPrimitive.Portal>
             <ContextMenuPrimitive.SubContent
-              className={cn(THREAD_MENU_CONTENT_CLASS, "w-auto")}
+              className={THREAD_MENU_SUBCONTENT_CLASS}
             >
               <ContextMenuPrimitive.Item
                 className={THREAD_MENU_ITEM_CLASS}
@@ -625,7 +641,7 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
             </ContextMenuPrimitive.SubContent>
           </ContextMenuPrimitive.Portal>
         </ContextMenuPrimitive.Sub>
-        <ThreadListItemPrimitive.Delete render={<ContextMenuPrimitive.Item className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.delete")}
+        <ThreadListItemPrimitive.Delete render={<ContextMenuPrimitive.Item className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.remove")}
                         </ThreadListItemPrimitive.Delete>
       </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>

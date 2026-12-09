@@ -55,6 +55,11 @@ upgrade:
 - `ThreadListItem` opens the same session menu on right-click. Its `Dev >
 Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   or opening the three-dot menu throws when the submenu mounts.
+- The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
+  `ui/dropdown-menu` look (ring surface, foreground-opacity highlight,
+  fade-only 100ms motion, `›` on submenu triggers) because they ride raw
+  Radix primitives, which ship none of that styling. Keep both menu
+  implementations (three-dot and right-click) on the shared constants.
 - `WebSearch` reserves its result height only while searching and results are
   still landing (`searching && results.length > 0`), keys result rows by index
   because real providers repeat domains, and shows each source's real favicon
