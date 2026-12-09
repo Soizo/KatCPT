@@ -93,7 +93,8 @@ import {
   type Agent,
 } from "./user-data";
 import { EmojiText } from "./emoji-text";
-import { PreferencesSection } from "./preferences-section";
+import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { PreviewBlock } from "./preview-block";
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -349,13 +350,13 @@ export function AgentEditSection({
         </FieldGroup>
       </FieldSet>
 
-      <FieldSet className="gap-3">
-        <FieldLegend className="flex items-center justify-between gap-2">
-          {t("preferences.section.variables")}
+      <PreferencesSection
+        title={t("preferences.section.variables")}
+        action={
           <span className="flex items-center gap-1">
             <Button
               variant="ghost"
-              size="sm"
+              size="xs"
               onClick={() =>
                 updateAgent(current.id, {
                   variables: DEFAULT_VARIABLES_SCRIPT,
@@ -367,7 +368,7 @@ export function AgentEditSection({
             </Button>
             <Button
               variant="ghost"
-              size="sm"
+              size="xs"
               onClick={() => void testPrompt()}
               disabled={testing}
               data-slot="aui_agent-test"
@@ -375,7 +376,8 @@ export function AgentEditSection({
               {testing ? t("agent.testing") : t("agent.test")}
             </Button>
           </span>
-        </FieldLegend>
+        }
+      >
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-pattern">
@@ -468,40 +470,16 @@ export function AgentEditSection({
           )}
           {preview?.agentId === current.id && (
             <>
-              <div className="flex flex-col gap-1">
-                <span
-                  className={cn(monoField, "text-muted-foreground text-xs")}
-                >
-                  {t("agent.previewSystem")}
-                </span>
-                <pre
-                  className={cn(
-                    monoField,
-                    "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
-                  )}
-                >
-                  {preview.system || "—"}
-                </pre>
-              </div>
-              <div className="flex flex-col gap-1">
-                <span
-                  className={cn(monoField, "text-muted-foreground text-xs")}
-                >
-                  {t("agent.previewReminder")}
-                </span>
-                <pre
-                  className={cn(
-                    monoField,
-                    "bg-muted/50 max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap",
-                  )}
-                >
-                  {preview.reminder || "—"}
-                </pre>
-              </div>
+              <PreviewBlock label={t("agent.previewSystem")}>
+                {preview.system || "—"}
+              </PreviewBlock>
+              <PreviewBlock label={t("agent.previewReminder")}>
+                {preview.reminder || "—"}
+              </PreviewBlock>
             </>
           )}
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
 
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.persona")}</FieldLegend>
@@ -527,12 +505,12 @@ export function AgentEditSection({
         </FieldGroup>
       </FieldSet>
 
-      <FieldSet className="gap-3">
-        <FieldLegend className="flex items-center justify-between gap-2">
-          {t("preferences.section.reminder")}
+      <PreferencesSection
+        title={t("preferences.section.reminder")}
+        action={
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             onClick={() =>
               updateAgent(current.id, {
                 reminder: DEFAULT_REMINDER,
@@ -542,7 +520,8 @@ export function AgentEditSection({
           >
             {t("agent.reset")}
           </Button>
-        </FieldLegend>
+        }
+      >
         <FieldGroup className="gap-3">
           <Field>
             <Textarea
@@ -561,7 +540,7 @@ export function AgentEditSection({
             />
           </Field>
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
     </div>
   );
 }
@@ -621,7 +600,7 @@ function SortableAgentRow({
           variant="ghost"
           size="icon-sm"
           aria-label={t("agent.edit")}
-          className="opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100"
+          className={rowActionReveal}
           onClick={() => onEdit(agent)}
           data-slot="aui_agent-edit"
         >
@@ -632,7 +611,7 @@ function SortableAgentRow({
           size="icon-sm"
           aria-label={t("agent.remove")}
           disabled={lastOne}
-          className="hover:text-destructive"
+          className={cn(rowActionReveal, "hover:text-destructive")}
           onClick={() => onRemove(agent)}
           data-slot="aui_agent-remove"
         >

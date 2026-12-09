@@ -9,6 +9,7 @@
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
 import { Image } from "@/components/assistant-ui/elements/image";
+import { floating } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { readAgents } from "./user-data";
 import { useWorkspaceBlob } from "./workspace-blob";
@@ -59,9 +60,10 @@ export function WorkspaceImage({
 
   return (
     <span
-      data-slot="workspace-image-placeholder"
+      data-slot="aui_workspace-image-placeholder"
       className={cn(
-        "text-muted-foreground bg-muted/30 flex min-h-32 w-full items-center justify-center rounded-lg border border-border/60 px-4 py-6 text-sm",
+        floating,
+        "text-muted-foreground flex min-h-32 w-full items-center justify-center rounded-xl px-4 py-6 text-sm",
         frame,
         className,
       )}

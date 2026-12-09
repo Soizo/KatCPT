@@ -49,7 +49,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { ChoicePicker } from "./choice-picker";
-import { PreferencesSection } from "./preferences-section";
+import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
@@ -263,7 +263,7 @@ export function ModelsSection({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.editProvider")}
-                    className="opacity-0 transition-opacity group-hover/item:opacity-100 focus-visible:opacity-100"
+                    className={rowActionReveal}
                     onClick={() => onEdit?.(provider.id)}
                     data-slot="aui_models-edit"
                   >
@@ -273,7 +273,7 @@ export function ModelsSection({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.delete")}
-                    className="hover:text-destructive"
+                    className={cn(rowActionReveal, "hover:text-destructive")}
                     onClick={() => setRemoving(provider)}
                     data-slot="aui_models-remove"
                   >
@@ -358,6 +358,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmKeyRemoval, setConfirmKeyRemoval] = useState(false);
+  const [removingModel, setRemovingModel] = useState<string | null>(null);
   const hasKey = keyHint !== null;
 
   // A different provider is a different credential: drop the typed key, the
@@ -448,8 +449,6 @@ function ProviderEditor({ provider }: { provider: Provider }) {
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_models-editor">
-      {error && <p className="text-destructive text-sm">{error}</p>}
-
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.connection")}</FieldLegend>
         <FieldGroup className="gap-3">
@@ -548,6 +547,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                 )}
               </InputGroupAddon>
             </InputGroup>
+            {error && <p className="text-destructive text-sm">{error}</p>}
           </Field>
         </FieldGroup>
       </FieldSet>
@@ -626,14 +626,8 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.delete")}
-                    className="hover:text-destructive"
-                    onClick={() =>
-                      update({
-                        models: provider.models.filter(
-                          (m) => m.id !== model.id,
-                        ),
-                      })
-                    }
+                    className={cn(rowActionReveal, "hover:text-destructive")}
+                    onClick={() => setRemovingModel(model.id)}
                     data-slot="aui_models-model-remove"
                   >
                     <Trash2 />
@@ -667,6 +661,40 @@ function ProviderEditor({ provider }: { provider: Provider }) {
               }}
             >
               {t("models.removeKey")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={removingModel !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemovingModel(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("models.removeModelTitle", { id: removingModel ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("models.removeModelDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (removingModel)
+                  update({
+                    models: provider.models.filter(
+                      (m) => m.id !== removingModel,
+                    ),
+                  });
+                setRemovingModel(null);
+              }}
+            >
+              {t("action.delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -155,6 +155,7 @@ const en = {
   "action.stopDictationAria": "Stop voice input",
   "action.rename": "Rename",
   "action.delete": "Delete",
+  "action.remove": "Remove",
   "action.add": "Add",
   "action.close": "Close",
   "action.cancel": "Cancel",
@@ -315,7 +316,7 @@ const en = {
   "agent.flag.multiline": "Multiline",
   "agent.flag.dotAll": "Dot All",
   "agent.flag.unicode": "Unicode",
-  "agent.variables": "Script",
+  "agent.variables": "Variables",
   "agent.variablesPlaceholder":
     "const { agent, today } = ctx;\nreturn { name: agent.name, today };",
   "agent.reminder": "Reminder",
@@ -344,6 +345,9 @@ const en = {
   "models.editProvider": "Edit Provider",
   "models.delete": "Remove",
   "models.removeTitle": "Remove {{name}}?",
+  "models.removeModelTitle": "Remove {{id}}?",
+  "models.removeModelDescription":
+    "The model is removed from this provider's list.",
   "models.removeDescription":
     "Deletes the provider configuration and its stored key. Cannot be undone.",
   "models.name": "Name",

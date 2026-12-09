@@ -15,7 +15,7 @@ import { CommandGlyph } from "./commands";
 
 const commandChipClass = cn(
   field,
-  "flex w-fit max-w-full items-center gap-2.5 rounded-[14px] py-1.5 ps-1.5 pe-2.5",
+  "flex w-fit max-w-full items-center gap-2.5 rounded-2xl py-1.5 ps-1.5 pe-2.5",
 );
 
 export const CommandChip: FC<{
@@ -40,7 +40,12 @@ export const CommandChip: FC<{
 }) => {
   const body = (
     <>
-      <span className="bg-background text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-[10px] dark:bg-white/10">
+      <span
+        className={cn(
+          field,
+          "text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-xl",
+        )}
+      >
         <CommandGlyph name={name} className="size-4" />
       </span>
       <span className="text-base leading-6">/{name}</span>
@@ -79,7 +84,7 @@ export const CommandChip: FC<{
                 aria-label={
                   replaceLabel ? `${replaceLabel}: /${name}` : undefined
                 }
-                className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-2.5 rounded-[10px] text-start outline-none focus-visible:ring-1"
+                className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-2.5 rounded-2xl text-start outline-none focus-visible:ring-1"
               />
             }
           >

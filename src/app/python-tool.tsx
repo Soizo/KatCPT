@@ -13,6 +13,7 @@ import {
 import { Code2Icon, GitBranchIcon } from "lucide-react";
 import { Image } from "@/components/assistant-ui/elements/image";
 import {
+  field,
   mono,
   ShimmerLabel,
 } from "@/components/assistant-ui/elements/surfaces";
@@ -107,7 +108,8 @@ function PythonToolUI({
           <pre
             className={cn(
               mono,
-              "bg-muted/40 max-h-72 overflow-auto rounded-lg p-3 leading-relaxed whitespace-pre",
+              field,
+              "max-h-72 overflow-auto rounded-xl p-3 leading-relaxed whitespace-pre",
             )}
           >
             {propStatus.code === "streaming" ? `${code}\n…` : code}

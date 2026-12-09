@@ -104,7 +104,7 @@ function WebFetchCard({
       detail={domain ?? t("webFetch.urlPlaceholder")}
       trailing={
         title ? (
-          <span className="text-foreground/90 min-w-0 truncate text-[13.5px]">
+          <span className="text-foreground/90 min-w-0 truncate text-xs">
             <EmojiText text={title} />
           </span>
         ) : undefined

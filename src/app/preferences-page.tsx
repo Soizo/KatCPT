@@ -231,7 +231,7 @@ export function PreferencesPage({
                     onCheckedChange={(value) =>
                       onPrefsChange({ ...prefs, autoCompact: value })
                     }
-                    data-slot="aui-preferences-switch"
+                    data-slot="aui_preferences-switch"
                   />
                 </Field>
                 <Field orientation="horizontal">
