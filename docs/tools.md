@@ -20,8 +20,11 @@ tool returns no rows and the description tells the model to refine the query.
 The cursor keeps the full source pool, but the copy handed to the model is
 capped: 1,200 characters per source and 12,000 for the batch, spread evenly, so
 a 40-source request cannot become a page-sized prompt. The description points
-the model to `webfetch` when it needs the whole page. A 429 is reported as a
-rate limit rather than retried; a dead MCP session gets one fresh handshake.
+the model to `webfetch` when it needs the whole page. Provider calls are
+serialized with a small gap so parallel tool calls cannot burst the free
+endpoint; a 429 starts a 60-second cooldown and fails fast instead of retrying,
+and one run may spend eight searches before the runtime tells the model to use
+the sources it already has. A dead MCP session gets one fresh handshake.
 
 The tool loop has a 40-step safety ceiling. Hitting it appends a visible
 "reached the step limit" line to the reply; a run never just stops silently.
@@ -50,12 +53,18 @@ the whole tool block when every other switch is off too.
 `turndown` converts it to markdown, and both track their latest releases through
 `^` ranges in `package.json`. When local extraction fails, the page is retried
 through Jina Reader (`r.jina.ai`, anonymous 20 requests per minute), which
-sends the URL to a third-party service only on that fallback path. If the
-reader fails too, the tool reports the page as unreadable. The markdown handed
-to the model is capped at 8,000 characters with a visible truncation marker;
-the card preview reads no more than 600 characters, so the display does not
-lose anything. A page that needs more should be read in parts rather than
-carried whole through every later turn.
+sends the URL to a third-party service only on that fallback path. A Cloudflare
+challenge is not content: a `cf-mitigated: challenge` header, a "Just a
+moment…" title, or the verification body is detected, and a reader CAPTCHA
+warning fails the read instead of being stripped as metadata. A bot check skips
+Jina, because the same challenge usually catches it, and goes straight to Exa's
+`web_fetch_exa` crawler; the URL is sent to Exa only on this fallback, and the
+crawler is also the last resort when neither local extraction nor Jina can read
+the page. If every reader fails, the tool reports the page as unreadable. The
+markdown handed to the model is capped at 8,000 characters with a visible
+truncation marker; the card preview reads no more than 600 characters, so the
+display does not lose anything. A page that needs more should be read in parts
+rather than carried whole through every later turn.
 
 A `focus` argument asks one question of the page: the runtime runs a second
 generation against the session's model, keeps only the passages that answer

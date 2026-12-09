@@ -19,11 +19,20 @@ vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
   return { ...actual, streamText: vi.fn(actual.streamText) };
 });
+// Search and the crawler are provider calls; the runtime tests never make one.
+vi.mock("./exa-search", () => ({
+  searchWeb: vi.fn(async () => []),
+  fetchPageViaExa: vi.fn(async () => {
+    throw new Error("exa down");
+  }),
+}));
 
 import { streamText } from "ai";
+import { searchWeb } from "./exa-search";
 import {
   chatModel,
   cleanSessionTitle,
+  MAX_SEARCHES_PER_RUN,
   MAX_TOOL_STEPS,
   sessionTitleTranscript,
   toModelMessages,
@@ -45,9 +54,12 @@ const mockStreamText = vi.mocked(streamText);
 
 const mockInvoke = vi.mocked(invoke);
 const mockFetch = vi.mocked(tauriFetch);
+const mockSearch = vi.mocked(searchWeb);
 
 beforeEach(async () => {
   mockFetch.mockReset();
+  mockSearch.mockReset();
+  mockSearch.mockResolvedValue([]);
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
@@ -803,8 +815,28 @@ describe("chat runtime", () => {
       {} as never,
     );
     expect(failed).toEqual({
-      error: "Couldn't read the page (direct: network down; reader: HTTP 429)",
+      error:
+        "Couldn't read the page (direct: network down; reader: HTTP 429; exa: exa down)",
     });
+  });
+
+  it("stops a run after its search budget", async () => {
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    const tools = prompt.tools as Record<
+      string,
+      { execute: (input: unknown, options: never) => Promise<unknown> }
+    >;
+
+    for (let index = 0; index < MAX_SEARCHES_PER_RUN; index++)
+      await tools.web_search.execute({ query: `query ${index}` }, {} as never);
+
+    await expect(
+      tools.web_search.execute({ query: "one too many" }, {} as never),
+    ).rejects.toThrow(/budget/i);
+    expect(mockSearch).toHaveBeenCalledTimes(MAX_SEARCHES_PER_RUN);
   });
 
   it("marks the persona and the last message for anthropic caching", async () => {

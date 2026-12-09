@@ -26,9 +26,18 @@ function WebSearchToolUI({
 
   if (status.type === "incomplete") return null;
 
-  // A failed call shows the pill with a reason rather than vanishing.
+  // A failed call shows the pill with a reason rather than vanishing. A
+  // rate limit and the per-turn budget are actionable, so they get their own
+  // copy instead of the generic failure label.
   const results = isError ? [] : (result?.results ?? []);
-  const error = isError ? t("webSearch.failed") : undefined;
+  const reason = result?.error ?? "";
+  const error = isError
+    ? /rate limit|\b429\b/i.test(reason)
+      ? t("search.rateLimited")
+      : /budget/i.test(reason)
+        ? t("search.budget")
+        : t("webSearch.failed")
+    : undefined;
   return (
     <WebSearch
       // Standalone parts have no outer margin, so space them from neighbours;

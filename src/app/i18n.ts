@@ -249,7 +249,10 @@ const en = {
   "webFetch.failed": "Couldn't read that page",
   "webFetch.urlPlaceholder": "Reading a page…",
   "webFetch.empty": "No readable text on that page",
-  "search.rateLimited": "Web search is rate limited. Try again later.",
+  "search.rateLimited": "Web search is rate limited. Try again in a minute.",
+  "search.budget": "Search limit reached for this turn.",
+  "search.budgetModel":
+    "The web search budget for this turn is used ({{count}}). Answer with the sources you already have.",
   "model.select": "Select model",
   "model.aria": "Model: {{name}}{{effort}}",
   "model.input": "Model",

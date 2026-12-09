@@ -22,7 +22,7 @@ type WebFetchOptions = {
 export const createWebFetchTool = (options: WebFetchOptions = {}) =>
   tool({
     description:
-      "Read a web page and return its main content as markdown. Use it when the user gives you a URL, or after a search when you need the page itself. Pass focus with the specific detail you need to get only the relevant passages; omit it to read the page whole. It cannot run scripts and returns text only.",
+      "Read a web page and return its main content as markdown. Use it when the user gives you a URL, or after a search when you need the page itself. Pass focus with the specific detail you need to get only the relevant passages; omit it to read the page whole. It cannot run scripts. If a site's bot check blocks the read, use web_search on the page title or a mirror instead of retrying.",
     inputSchema: jsonSchema<{ url: string; focus?: string }>({
       type: "object",
       properties: {

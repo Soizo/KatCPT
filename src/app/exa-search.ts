@@ -1,15 +1,18 @@
-/** Web search through Exa's hosted MCP server. The app speaks the protocol
- * directly instead of going through the managed OpenCode instance: OpenCode's
- * Exa plugin hardcodes eight results and its route has no count parameter.
- * The keyless endpoint needs no API key; a custom fetch keeps the request on
- * Tauri's IPC bridge, so the webview CSP never sees the HTTPS call. */
+/** Web search and page reading through Exa's hosted MCP server. The app
+ * speaks the protocol directly instead of going through the managed OpenCode
+ * instance: OpenCode's Exa plugin hardcodes eight results and its route has no
+ * count parameter. The keyless endpoint needs no API key; a custom fetch keeps
+ * the request on Tauri's IPC bridge, so the webview CSP never sees the HTTPS
+ * call. The free endpoint is rate limited, so calls are serialized and a 429
+ * starts a short cooldown instead of letting the model hammer it. */
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import i18n from "./i18n";
 
 const ENDPOINT = "https://mcp.exa.ai/mcp";
-const TOOL = "web_search_exa";
+const SEARCH_TOOL = "web_search_exa";
+const FETCH_TOOL = "web_fetch_exa";
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 40;
 /** The model gets an excerpt per source; a page it really needs is one
@@ -22,6 +25,13 @@ const MAX_PER_QUERY = 100;
 const REQUEST_TIMEOUT_MS = 90_000;
 const CURSOR_TTL_MS = 10 * 60_000;
 const CURSOR_LIMIT = 8;
+/** The fallback page read keeps the same budget as the local extractor. */
+const MAX_FETCH_CHARS = 8_000;
+/** Parallel tool calls would otherwise all reach Exa at once. */
+const CALL_GAP_MS = 300;
+/** A provider 429 is a quota answer; retrying inside the same turn only
+ * deepens it, so every call fails fast for this long. */
+const RATE_LIMIT_COOLDOWN_MS = 60_000;
 
 /** A source as the model reads it and the element shows it. */
 export type WebSource = {
@@ -29,6 +39,15 @@ export type WebSource = {
   domain: string;
   url: string;
   content: string;
+};
+
+/** One page read through Exa's crawler, shaped like the local extractor's
+ * result so the webfetch fallback can return it unchanged. */
+export type ExaPage = {
+  title: string;
+  domain: string;
+  url: string;
+  markdown: string;
 };
 
 type Cursor = {
@@ -79,11 +98,42 @@ const resetConnection = async () => {
 };
 
 /** A provider 429 is a quota answer, not a dead session, so it must not
- * trigger the reconnect retry. */
-const isRateLimit = (error: unknown): boolean => {
+ * trigger the reconnect retry. The SDK exposes the HTTP status as `code`, and
+ * some transports only surface it in the message. */
+export const isRateLimit = (error: unknown): boolean => {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === 429) return true;
-  return error instanceof Error && /\b429\b/.test(error.message);
+  return (
+    error instanceof Error &&
+    (/\b429\b/.test(error.message) || /rate limit/i.test(error.message))
+  );
+};
+
+/** The model reads this text; it must stop instead of retrying the same turn. */
+const rateLimitError = () =>
+  new Error(
+    "Exa's free rate limit is exhausted. Do not retry in this turn; use the sources you already have.",
+  );
+
+let blockedUntil = 0;
+let queue: Promise<unknown> = Promise.resolve();
+let nextCallAt = 0;
+
+/** Serialize provider calls so a step with several parallel tool calls cannot
+ * burst through the free endpoint. A call that waited for a slot still starts
+ * promptly; the gap only spaces the starts. */
+const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+  const run = queue.then(async () => {
+    const wait = nextCallAt - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    nextCallAt = Date.now() + CALL_GAP_MS;
+    return task();
+  });
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 };
 
 /** Exa returns one text block of `Title / URL / Published / Highlights`
@@ -157,37 +207,95 @@ const cursorFor = (key: string, now: number): Cursor => {
 type ToolContent = { type?: string; text?: string };
 type ToolResult = { content?: ToolContent[]; isError?: boolean };
 
-const callSearch = async (
+const callOnce = async (
   target: Client,
-  query: string,
-  count: number,
-): Promise<WebSource[]> => {
-  const result = (await target.callTool(
-    { name: TOOL, arguments: { query, numResults: count } },
-    undefined,
-    { timeout: REQUEST_TIMEOUT_MS, maxTotalTimeout: REQUEST_TIMEOUT_MS },
-  )) as ToolResult;
+  name: string,
+  args: Record<string, unknown>,
+): Promise<string> => {
+  const result = (await target.callTool({ name, arguments: args }, undefined, {
+    timeout: REQUEST_TIMEOUT_MS,
+    maxTotalTimeout: REQUEST_TIMEOUT_MS,
+  })) as ToolResult;
   const text =
     result.content?.find((part) => part.type === "text" && part.text)?.text ??
     "";
   if (result.isError) throw new Error(text || i18n.t("webSearch.failed"));
-  return parseExaText(text);
+  return text;
 };
 
-const requestSearch = async (
+/** One provider call, serialized, with the one reconnect a dead MCP session
+ * gets. A 429 sets a cooldown and fails fast for the rest of the turn. */
+const requestTool = async (
+  name: string,
+  args: Record<string, unknown>,
+): Promise<string> => {
+  if (Date.now() < blockedUntil) throw rateLimitError();
+  return enqueue(async () => {
+    // A parallel call may have queued before the 429 that opened the
+    // cooldown; do not let it reach the provider after the fact.
+    if (Date.now() < blockedUntil) throw rateLimitError();
+    try {
+      return await callOnce(await connect(), name, args);
+    } catch (error) {
+      if (isRateLimit(error)) {
+        blockedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+        throw rateLimitError();
+      }
+      // A dead MCP session (server restart, expired session id) is worth one
+      // fresh handshake; a provider failure would just repeat itself.
+      await resetConnection();
+      try {
+        return await callOnce(await connect(), name, args);
+      } catch (next) {
+        if (isRateLimit(next)) {
+          blockedUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
+          throw rateLimitError();
+        }
+        throw next;
+      }
+    }
+  });
+};
+
+const callSearch = async (
   query: string,
   count: number,
 ): Promise<WebSource[]> => {
-  const active = await connect();
+  const text = await requestTool(SEARCH_TOOL, { query, numResults: count });
+  return parseExaText(text);
+};
+
+/** The text after Exa's `# title` and `URL:` header is the page body. */
+export const parseExaPage = (text: string, fallbackUrl: string): ExaPage => {
+  const rawUrl = /^URL:\s*(\S+)\s*$/m.exec(text)?.[1];
+  const candidate = rawUrl && /^https?:/i.test(rawUrl) ? rawUrl : fallbackUrl;
+  let parsed: URL;
   try {
-    return await callSearch(active, query, count);
-  } catch (error) {
-    if (isRateLimit(error)) throw new Error(i18n.t("search.rateLimited"));
-    // A dead MCP session (server restart, expired session id) is worth one
-    // fresh handshake; a provider failure would just repeat itself.
-    await resetConnection();
-    return await callSearch(await connect(), query, count);
+    parsed = new URL(candidate);
+  } catch {
+    parsed = new URL(fallbackUrl);
   }
+  const heading = /^#\s+(.+)$/m.exec(text)?.[1]?.trim();
+  return {
+    title: heading || parsed.hostname,
+    domain: parsed.hostname,
+    url: parsed.href,
+    markdown: text
+      .replace(/^#\s+.+\r?\n/, "")
+      .replace(/^URL:\s*.+\r?\n?/, "")
+      .trim(),
+  };
+};
+
+/** Read a page through Exa's crawler. This is the fallback for pages the
+ * local extractor and Jina cannot read, including Cloudflare challenges. */
+export const fetchPageViaExa = async (url: string): Promise<ExaPage> => {
+  const text = await requestTool(FETCH_TOOL, {
+    urls: [url],
+    maxCharacters: MAX_FETCH_CHARS,
+  });
+  if (!text.trim()) throw new Error(i18n.t("webSearch.failed"));
+  return parseExaPage(text, url);
 };
 
 /** One model-facing search. The first call returns `limit` new sources;
@@ -213,12 +321,12 @@ export const searchWeb = async (
   if (!unseenInPool.length) {
     if (!cursor.pool.length) {
       // First round asks for exactly what the model wanted.
-      sources = await requestSearch(text, limit);
+      sources = await callSearch(text, limit);
       cursor.pool = sources;
     } else if (!cursor.poolComplete) {
       // A repeat asks for the whole query pool so later rounds can be served
       // locally; only one extra provider call per query.
-      sources = await requestSearch(text, MAX_PER_QUERY);
+      sources = await callSearch(text, MAX_PER_QUERY);
       cursor.pool = sources;
       cursor.poolComplete = true;
     } else {

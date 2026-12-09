@@ -701,6 +701,11 @@ export const messagesSinceCompaction = (
  * ending silently. */
 export const MAX_TOOL_STEPS = 40;
 
+/** The free Exa endpoint is shared and rate limited. One research turn that
+ * keeps fanning out queries spends its budget, so stop before every call is a
+ * 429 and tell the model to answer with the sources it already has. */
+export const MAX_SEARCHES_PER_RUN = 8;
+
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
@@ -828,6 +833,7 @@ export const chatModel: ChatModelAdapter = {
       }
 
       let stoppedAtStepLimit = false;
+      let searchCalls = 0;
       const result = streamText({
         model: modelFor(provider, modelId, key),
         ...(instructions ? { instructions } : {}),
@@ -862,7 +868,7 @@ export const chatModel: ChatModelAdapter = {
                   ? {
                       web_search: tool({
                         description:
-                          "Search the web for current information. Returns sources with title, url and an excerpt of content; use webfetch on a URL when the full page matters. limit sets how many new sources to return (1-40, default 8); values above 40 are capped. Repeating the same query returns the next batch, up to 100 sources per query; refine the query after that.",
+                          "Search the web for current information. Returns sources with title, url and an excerpt of content; use webfetch on a URL when the full page matters. limit sets how many new sources to return (1-40, default 8); values above 40 are capped. Repeating the same query returns the next batch, up to 100 sources per query; refine the query after that. The provider is rate limited: keep to a few focused queries per turn instead of fanning out many similar ones.",
                         inputSchema: jsonSchema<{
                           query: string;
                           limit?: number;
@@ -883,10 +889,18 @@ export const chatModel: ChatModelAdapter = {
                           },
                           required: ["query"],
                         }),
-                        execute: async ({ query, limit }) =>
-                          provider.format === "demo"
-                            ? { results: DEMO_SEARCH_RESULTS }
-                            : { results: await searchWeb(query, limit) },
+                        execute: async ({ query, limit }) => {
+                          if (provider.format === "demo")
+                            return { results: DEMO_SEARCH_RESULTS };
+                          if (searchCalls >= MAX_SEARCHES_PER_RUN)
+                            throw new Error(
+                              i18n.t("search.budgetModel", {
+                                count: MAX_SEARCHES_PER_RUN,
+                              }),
+                            );
+                          searchCalls++;
+                          return { results: await searchWeb(query, limit) };
+                        },
                       }),
                     }
                   : {}),

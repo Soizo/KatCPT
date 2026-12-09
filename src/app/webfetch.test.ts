@@ -2,11 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+vi.mock("./exa-search", () => ({ fetchPageViaExa: vi.fn() }));
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { fetchPage, MAX_EXCERPT_CHARS, readPage } from "./webfetch";
+import { fetchPageViaExa } from "./exa-search";
+import {
+  fetchPage,
+  isChallengePage,
+  MAX_EXCERPT_CHARS,
+  readPage,
+} from "./webfetch";
 
 const mockFetch = vi.mocked(tauriFetch);
+const mockExa = vi.mocked(fetchPageViaExa);
 
 const respond = (body: string, contentType = "text/html") =>
   new Response(body, {
@@ -48,8 +56,24 @@ ${body}
 
 const prose = (word: string) => `<p>${`${word} `.repeat(40)}</p>`;
 
+const challenge = (status = 200) =>
+  new Response(
+    `<html><head><title>Just a moment...</title></head><body>Performing security verification</body></html>`,
+    { status, headers: { "content-type": "text/html" } },
+  );
+
+const exaPage = (markdown = "Thread body.") => ({
+  url: "https://example.com/forum",
+  title: "Forum thread",
+  domain: "example.com",
+  markdown,
+});
+
 beforeEach(() => {
   mockFetch.mockReset();
+  mockExa.mockReset();
+  // The crawler is the last resort; tests that exercise it opt in.
+  mockExa.mockRejectedValue(new Error("exa down"));
 });
 
 describe("fetchPage", () => {
@@ -195,7 +219,7 @@ describe("fetchPage", () => {
       .mockRejectedValueOnce(new Error("direct down"))
       .mockRejectedValueOnce(new Error("HTTP 429"));
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
-      "Couldn't read the page (direct: direct down; reader: HTTP 429)",
+      "Couldn't read the page (direct: direct down; reader: HTTP 429; exa: exa down)",
     );
   });
 
@@ -206,6 +230,83 @@ describe("fetchPage", () => {
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
       /reader: HTTP 429/,
     );
+  });
+
+  it("skips Jina and reads through Exa when the page is a challenge", async () => {
+    mockFetch.mockResolvedValueOnce(challenge());
+    mockExa.mockResolvedValueOnce(exaPage());
+
+    const page = await fetchPage("https://example.com/forum");
+
+    expect(page.markdown).toBe("Thread body.");
+    // The direct read saw the challenge; the browser reader would only hit
+    // the same wall, so the crawler is next.
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockExa).toHaveBeenCalledWith("https://example.com/forum");
+  });
+
+  it("treats a cf-mitigated response as a bot check", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response("<html></html>", {
+        status: 403,
+        headers: {
+          "content-type": "text/html",
+          "cf-mitigated": "challenge",
+        },
+      }),
+    );
+    mockExa.mockResolvedValueOnce(exaPage());
+
+    const page = await fetchPage("https://example.com/forum");
+
+    expect(page.markdown).toBe("Thread body.");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not return the reader's CAPTCHA page", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("direct down"))
+      .mockResolvedValueOnce(
+        readerRespond(
+          [
+            "Title: Just a moment...",
+            "URL Source: https://example.com/forum",
+            "Warning: This page maybe requiring CAPTCHA, please make sure you are authorized to access this page.",
+            "",
+            "Markdown Content:",
+            "## Performing security verification",
+          ].join("\n"),
+        ),
+      );
+    mockExa.mockResolvedValueOnce(exaPage());
+
+    const page = await fetchPage("https://example.com/forum");
+
+    expect(page.markdown).toBe("Thread body.");
+  });
+
+  it("names the bot check when the crawler also fails", async () => {
+    mockFetch.mockResolvedValueOnce(challenge());
+    mockExa.mockRejectedValueOnce(new Error("exa down"));
+
+    await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
+      "Couldn't read the page (direct: bot check; exa: exa down)",
+    );
+  });
+});
+
+describe("isChallengePage", () => {
+  it("recognizes a bot check by title or body", () => {
+    expect(isChallengePage({ title: "Just a moment..." })).toBe(true);
+    expect(
+      isChallengePage({ markdown: "Attention Required! | Cloudflare" }),
+    ).toBe(true);
+    expect(
+      isChallengePage({ markdown: "Performing security verification" }),
+    ).toBe(true);
+    expect(
+      isChallengePage({ title: "Thread", markdown: "A normal forum post." }),
+    ).toBe(false);
   });
 });
 

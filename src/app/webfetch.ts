@@ -2,6 +2,7 @@ import { gfm } from "@joplin/turndown-plugin-gfm";
 import { Readability } from "@mozilla/readability";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import TurndownService from "turndown";
+import { fetchPageViaExa } from "./exa-search";
 
 export type FetchedPage = {
   url: string;
@@ -26,6 +27,27 @@ const FOCUS_THRESHOLD_CHARS = 2_000;
 /** The focused read's budget: a few relevant passages, not the article. */
 export const MAX_EXCERPT_CHARS = 3_000;
 const EXCERPT_TRUNCATED = "\n\n[excerpt truncated]";
+
+/** Cloudflare's managed challenge announces itself in the title/body, and a
+ * direct response also carries the header. A challenge page is not content. */
+const CHALLENGE_TITLE = /^just a moment\.{0,3}$/i;
+const CHALLENGE_BODY =
+  /performing security verification|verify(?:ing)? (?:that )?you are (?:a )?human|verify(?:ing)? you are not a bot|enable javascript and cookies to continue|attention required!?\s*\|\s*cloudflare|checking your browser before accessing/i;
+
+export const isChallengePage = (page: {
+  title?: string;
+  markdown?: string;
+}): boolean =>
+  CHALLENGE_TITLE.test((page.title ?? "").trim()) ||
+  CHALLENGE_BODY.test(page.markdown ?? "");
+
+/** A bot check is a reason to try the crawler, not a page read. */
+export class BotCheckError extends Error {
+  constructor() {
+    super("The page is behind a bot check.");
+    this.name = "BotCheckError";
+  }
+}
 
 const turndown = new TurndownService({
   headingStyle: "atx",
@@ -102,6 +124,10 @@ const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
       redirect: "follow",
       signal: controller.signal,
     });
+    // A challenge can carry a 403 or a 200 with the page body; the header is
+    // the cheapest signal, so check it before the status.
+    if (res.headers.get("cf-mitigated") === "challenge")
+      throw new BotCheckError();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
     if (
@@ -121,13 +147,14 @@ const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
     const article = new Readability(doc, { charThreshold: 250 }).parse();
     const content = article?.content ?? body;
     const title = article?.title?.trim() || doc.title.trim() || parsed.hostname;
-
-    return {
+    const page: FetchedPage = {
       url: parsed.href,
       title,
       domain: parsed.hostname,
       markdown: capMarkdown(collapseBlankLines(turndown.turndown(content))),
     };
+    if (isChallengePage(page)) throw new BotCheckError();
+    return page;
   } finally {
     clearTimeout(timer);
   }
@@ -152,6 +179,11 @@ const readViaReader = async (
     const marker = READER_MARKER.exec(body);
     const preamble = marker ? body.slice(0, marker.index) : body;
     const content = marker ? body.slice(marker.index + marker[0].length) : body;
+    // The reader reports a page it could not pass as a warning line; that is
+    // a bot check, not metadata to strip.
+    const warning = /^Warning:\s*(.*)$/m.exec(preamble)?.[1] ?? "";
+    if (/captcha|security verification|bot check/i.test(warning))
+      throw new BotCheckError();
     const title = READER_TITLE.exec(preamble)?.[1]?.trim() || parsed.hostname;
     const markdown = capMarkdown(
       collapseBlankLines(
@@ -162,12 +194,14 @@ const readViaReader = async (
       ),
     );
 
-    return {
+    const page: FetchedPage = {
       url: parsed.href,
       title,
       domain: parsed.hostname,
       markdown,
     };
+    if (isChallengePage(page)) throw new BotCheckError();
+    return page;
   } finally {
     clearTimeout(timer);
   }
@@ -206,9 +240,11 @@ export const readPage = async (
   }
 };
 
-/** Read a page directly, then retry through Jina Reader when extraction
- * failed or came back empty. An empty page is not a successful read, but a
- * short one is: only a blank result triggers the fallback. */
+/** Read a page directly, then through Jina Reader when extraction failed or
+ * came back empty, and finally through Exa's crawler. A bot check skips Jina,
+ * because the same challenge usually catches it too, and a challenge page is
+ * never returned as content. An empty page is not a successful read; only a
+ * blank result triggers the next reader. */
 export const fetchPage = async (url: string): Promise<FetchedPage> => {
   const parsed = new URL(url);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -216,20 +252,43 @@ export const fetchPage = async (url: string): Promise<FetchedPage> => {
   if (isLocalHost(parsed.hostname))
     throw new Error("Refusing to fetch a local address.");
 
-  let directReason: string;
+  const reasons: string[] = [];
+  let blocked = false;
   try {
     const page = await readDirect(url, parsed);
     if (page.markdown.trim().length > 0) return page;
-    directReason = "no readable text";
+    reasons.push("direct: no readable text");
   } catch (e) {
-    directReason = errorMessage(e);
+    blocked = e instanceof BotCheckError;
+    reasons.push(`direct: ${blocked ? "bot check" : errorMessage(e)}`);
+  }
+
+  // Jina runs a browser of its own; a Cloudflare challenge usually catches it
+  // too. Go straight to the crawler instead of spending that round-trip.
+  if (!blocked) {
+    try {
+      const page = await readViaReader(url, parsed);
+      if (page.markdown.trim().length > 0) return page;
+      reasons.push("reader: no readable text");
+    } catch (e) {
+      reasons.push(
+        `reader: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
+      );
+    }
   }
 
   try {
-    return await readViaReader(url, parsed);
+    const page = await fetchPageViaExa(url);
+    if (isChallengePage(page)) throw new BotCheckError();
+    return {
+      ...page,
+      markdown: capMarkdown(collapseBlankLines(page.markdown)),
+    };
   } catch (e) {
-    throw new Error(
-      `Couldn't read the page (direct: ${directReason}; reader: ${errorMessage(e)})`,
+    reasons.push(
+      `exa: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
     );
   }
+
+  throw new Error(`Couldn't read the page (${reasons.join("; ")})`);
 };

@@ -195,10 +195,12 @@ describe("searchWeb", () => {
     expect(total).toBeLessThanOrEqual(12_040);
   });
 
-  it("does not retry a rate limit", async () => {
+  it("fails fast for the rest of the rate-limit cooldown", async () => {
     mocks.callTool.mockRejectedValueOnce({ code: 429 });
     const { searchWeb } = await import("./exa-search");
-    await expect(searchWeb("cats")).rejects.toThrow("rate limited");
+    await expect(searchWeb("cats")).rejects.toThrow(/rate limit/i);
+    await expect(searchWeb("dogs")).rejects.toThrow(/rate limit/i);
+    // The second query never reached the provider.
     expect(mocks.callTool).toHaveBeenCalledTimes(1);
   });
 
@@ -211,5 +213,55 @@ describe("searchWeb", () => {
     expect(await searchWeb("cats")).toHaveLength(1);
     expect(mocks.callTool).toHaveBeenCalledTimes(2);
     expect(mocks.connect).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("page reads", () => {
+  it("reads the title, url and body of a fetched page", async () => {
+    const { parseExaPage } = await import("./exa-search");
+    expect(
+      parseExaPage(
+        "# Doomworld thread\nURL: https://www.doomworld.com/forum/topic/1\n\nPost body.",
+        "https://fallback.test/page",
+      ),
+    ).toEqual({
+      title: "Doomworld thread",
+      domain: "www.doomworld.com",
+      url: "https://www.doomworld.com/forum/topic/1",
+      markdown: "Post body.",
+    });
+  });
+
+  it("fetches a page through web_fetch_exa", async () => {
+    mocks.callTool.mockResolvedValueOnce({
+      content: [
+        {
+          type: "text",
+          text: "# Thread\nURL: https://www.doomworld.com/forum/topic/1\n\nBody",
+        },
+      ],
+    });
+
+    const { fetchPageViaExa } = await import("./exa-search");
+    const page = await fetchPageViaExa(
+      "https://www.doomworld.com/forum/topic/1",
+    );
+
+    expect(page).toMatchObject({
+      title: "Thread",
+      domain: "www.doomworld.com",
+      markdown: "Body",
+    });
+    expect(mocks.callTool).toHaveBeenLastCalledWith(
+      {
+        name: "web_fetch_exa",
+        arguments: {
+          urls: ["https://www.doomworld.com/forum/topic/1"],
+          maxCharacters: 8_000,
+        },
+      },
+      undefined,
+      expect.anything(),
+    );
   });
 });
