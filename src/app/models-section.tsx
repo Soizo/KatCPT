@@ -251,14 +251,6 @@ export function ModelsSection({
                   <ItemTitle>{provider.name}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
-                    checked={provider.enabled}
-                    onCheckedChange={(value) =>
-                      update(provider.id, { enabled: value })
-                    }
-                    aria-label={t("models.enabled")}
-                    data-slot="aui_models-enabled"
-                  />
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -279,6 +271,14 @@ export function ModelsSection({
                   >
                     <Trash2 />
                   </Button>
+                  <Switch
+                    checked={provider.enabled}
+                    onCheckedChange={(value) =>
+                      update(provider.id, { enabled: value })
+                    }
+                    aria-label={t("models.enabled")}
+                    data-slot="aui_models-enabled"
+                  />
                 </ItemActions>
               </Item>
             ))}
