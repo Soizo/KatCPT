@@ -56,6 +56,7 @@ import {
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
 import { rememberRunUsage } from "./run-usage";
+import { contentFilterReason, isContentFilterError } from "./run-errors";
 import { abortKind, traceRun } from "./run-trace";
 import { escapeUserText } from "./user-text";
 
@@ -134,6 +135,14 @@ export const checkpointBlock = (summary: string): string =>
     "</summary>",
     "</conversation-checkpoint>",
   ].join("\n");
+
+/** A content-filtered reply restarts once with the provider's own words as a
+ * factual context note — never an instruction — so the model knows why the
+ * previous attempt stopped and can answer gracefully. */
+const providerNotice = (reason: string): ModelMessage => ({
+  role: "user",
+  content: [{ type: "text", text: `Provider notice: ${reason}` }],
+});
 
 /** Only the newest tool turns travel with their full results. Older results
  * stay on disk and in the UI, but the model gets a stable placeholder so a
@@ -529,111 +538,6 @@ export const chatModel: ChatModelAdapter = {
       }
 
       let stoppedAtStepLimit = false;
-      const result = streamText({
-        model: modelFor(provider, modelId, key),
-        ...(instructions ? { instructions } : {}),
-        messages:
-          provider.format === "anthropic"
-            ? withCacheBreakpoint(messages)
-            : messages,
-        abortSignal: options.abortSignal,
-        providerOptions: providerOptionsFor(
-          provider,
-          config?.reasoningEffort,
-          options.unstable_threadId,
-          capabilities,
-        ),
-        // The tool block is fixed per agent and profile, never per session:
-        // each agent tool appears only when that agent enables it, and the
-        // profile-level connector appears while it is on and the agent allows
-        // it, so the same setup always caches the same prefix. A model without
-        // tool calling, or an agent with every switch off and no connector,
-        // gets no block at all.
-        // Search speaks MCP to Exa directly, page reads go through Tauri's
-        // HTTP plugin, Python runs in a worker over the session's workspace,
-        // and GitHub runs the user's gh; the loop feeds results back until the
-        // model answers.
-        ...(capabilities.toolCall && (hasEnabledTools(tools) || githubEnabled)
-          ? {
-              tools: {
-                ...(tools.recall
-                  ? { recall: recallTool(options.messages) }
-                  : {}),
-                ...(tools.websearch
-                  ? { web_search: createWebSearchTool(provider) }
-                  : {}),
-                ...(tools.fetch
-                  ? {
-                      webfetch: createWebFetchTool({
-                        condense: (page, focus) =>
-                          condensePage(
-                            page,
-                            focus,
-                            config,
-                            options.abortSignal,
-                          ),
-                      }),
-                    }
-                  : {}),
-                ...(tools.python
-                  ? {
-                      python: pythonTool({
-                        agent: agent?.id ?? agentId,
-                        session: sessionId ?? "",
-                      }),
-                      git: gitTool({
-                        agent: agent?.id ?? agentId,
-                        session: sessionId ?? "",
-                      }),
-                    }
-                  : {}),
-                ...(tools.files
-                  ? (() => {
-                      const fs = workspaceFileSystem({
-                        agent: agent?.id ?? agentId,
-                        session: sessionId ?? "",
-                      });
-                      const bundle = createAiSdkFsTools({
-                        fs,
-                        state: workspaceReadState(
-                          agent?.id ?? agentId,
-                          sessionId ?? "",
-                        ),
-                        read: {
-                          converters: [],
-                          signature: FILE_READ_SIGNATURE,
-                        },
-                        edit: { signature: FILE_EDIT_SIGNATURE },
-                      });
-                      return {
-                        ...bundle.tools,
-                        edit: readBeforeWrite(bundle.edit, bundle.read),
-                        write: readBeforeWrite(bundle.write, bundle.read),
-                        delete_file: deleteFileTool(fs),
-                      };
-                    })()
-                  : {}),
-                ...(tools.media
-                  ? {
-                      media: mediaTool({
-                        agent: agent?.id ?? agentId,
-                        session: sessionId ?? "",
-                      }),
-                    }
-                  : {}),
-                ...(githubEnabled
-                  ? { github: githubTool(githubConnectRef()) }
-                  : {}),
-              },
-              stopWhen: ({ steps }) => {
-                if (steps.length < MAX_TOOL_STEPS) return false;
-                stoppedAtStepLimit = true;
-                return true;
-              },
-            }
-          : {}),
-      });
-
       // Parts keep their arrival order: a model that writes, searches and then
       // keeps writing must render exactly that way, not with every tool card
       // hoisted above the prose.
@@ -650,86 +554,239 @@ export const chatModel: ChatModelAdapter = {
       // final `finish` part only carries the sum across every tool step, and
       // a long tool loop can multiply that by an order of magnitude.
       let lastStepUsage: LanguageModelUsage | undefined;
-      for await (const part of result.fullStream) {
-        partCount++;
-        if (
-          !firstPart &&
-          (part.type === "text-delta" ||
-            part.type === "reasoning-delta" ||
-            part.type === "tool-call" ||
-            part.type === "error")
-        ) {
-          firstPart = true;
-          trace("first-part", { part: part.type, ms: elapsed() });
+
+      // One graceful continuation per run: a content-filtered reply restarts
+      // with the provider's reason as context. Transient failures are the
+      // fetch layer's job and an abort is the user's choice; neither
+      // continues here. A second filter, or any other error, fails the run
+      // for the red bar and a manual Retry.
+      let continued = false;
+      let continuationReason: string | undefined;
+
+      const makeStream = (reason?: string) => {
+        const history = reason
+          ? [...messages, providerNotice(reason)]
+          : messages;
+        return streamText({
+          model: modelFor(provider, modelId, key),
+          ...(instructions ? { instructions } : {}),
+          messages:
+            provider.format === "anthropic"
+              ? withCacheBreakpoint(history)
+              : history,
+          abortSignal: options.abortSignal,
+          providerOptions: providerOptionsFor(
+            provider,
+            config?.reasoningEffort,
+            options.unstable_threadId,
+            capabilities,
+          ),
+          // The tool block is fixed per agent and profile, never per session:
+          // each agent tool appears only when that agent enables it, and the
+          // profile-level connector appears while it is on and the agent allows
+          // it, so the same setup always caches the same prefix. A model without
+          // tool calling, or an agent with every switch off and no connector,
+          // gets no block at all.
+          // Search speaks MCP to Exa directly, page reads go through Tauri's
+          // HTTP plugin, Python runs in a worker over the session's workspace,
+          // and GitHub runs the user's gh; the loop feeds results back until the
+          // model answers.
+          ...(capabilities.toolCall && (hasEnabledTools(tools) || githubEnabled)
+            ? {
+                tools: {
+                  ...(tools.recall
+                    ? { recall: recallTool(options.messages) }
+                    : {}),
+                  ...(tools.websearch
+                    ? { web_search: createWebSearchTool(provider) }
+                    : {}),
+                  ...(tools.fetch
+                    ? {
+                        webfetch: createWebFetchTool({
+                          condense: (page, focus) =>
+                            condensePage(
+                              page,
+                              focus,
+                              config,
+                              options.abortSignal,
+                            ),
+                        }),
+                      }
+                    : {}),
+                  ...(tools.python
+                    ? {
+                        python: pythonTool({
+                          agent: agent?.id ?? agentId,
+                          session: sessionId ?? "",
+                        }),
+                        git: gitTool({
+                          agent: agent?.id ?? agentId,
+                          session: sessionId ?? "",
+                        }),
+                      }
+                    : {}),
+                  ...(tools.files
+                    ? (() => {
+                        const fs = workspaceFileSystem({
+                          agent: agent?.id ?? agentId,
+                          session: sessionId ?? "",
+                        });
+                        const bundle = createAiSdkFsTools({
+                          fs,
+                          state: workspaceReadState(
+                            agent?.id ?? agentId,
+                            sessionId ?? "",
+                          ),
+                          read: {
+                            converters: [],
+                            signature: FILE_READ_SIGNATURE,
+                          },
+                          edit: { signature: FILE_EDIT_SIGNATURE },
+                        });
+                        return {
+                          ...bundle.tools,
+                          edit: readBeforeWrite(bundle.edit, bundle.read),
+                          write: readBeforeWrite(bundle.write, bundle.read),
+                          delete_file: deleteFileTool(fs),
+                        };
+                      })()
+                    : {}),
+                  ...(tools.media
+                    ? {
+                        media: mediaTool({
+                          agent: agent?.id ?? agentId,
+                          session: sessionId ?? "",
+                        }),
+                      }
+                    : {}),
+                  ...(githubEnabled
+                    ? { github: githubTool(githubConnectRef()) }
+                    : {}),
+                },
+                stopWhen: ({ steps }) => {
+                  if (steps.length < MAX_TOOL_STEPS) return false;
+                  stoppedAtStepLimit = true;
+                  return true;
+                },
+              }
+            : {}),
+        });
+      };
+
+      for (;;) {
+        const result = makeStream(continuationReason);
+        let filtered: string | undefined;
+        try {
+          for await (const part of result.fullStream) {
+            partCount++;
+            if (
+              !firstPart &&
+              (part.type === "text-delta" ||
+                part.type === "reasoning-delta" ||
+                part.type === "tool-call" ||
+                part.type === "error")
+            ) {
+              firstPart = true;
+              trace("first-part", { part: part.type, ms: elapsed() });
+            }
+            if (options.abortSignal.aborted) return;
+            if (part.type === "text-delta") {
+              const last = parts[parts.length - 1];
+              if (last?.type === "text")
+                parts[parts.length - 1] = {
+                  type: "text",
+                  text: last.text + part.text,
+                };
+              else parts.push({ type: "text", text: part.text });
+            } else if (part.type === "reasoning-delta") {
+              const last = parts[parts.length - 1];
+              if (last?.type === "reasoning")
+                parts[parts.length - 1] = {
+                  type: "reasoning",
+                  text: last.text + part.text,
+                };
+              else parts.push({ type: "reasoning", text: part.text });
+            } else if (part.type === "error") {
+              // A filter gets one continuation; anything else fails as before.
+              if (!continued && isContentFilterError(part.error)) {
+                filtered = contentFilterReason(part.error);
+                break;
+              }
+              throw new Error(`${provider.name}: ${String(part.error)}`);
+            } else if (part.type === "tool-call") {
+              const known = toolIndex.get(part.toolCallId);
+              const call: ToolCallMessagePart = {
+                type: "tool-call",
+                toolCallId: part.toolCallId,
+                toolName: part.toolName,
+                // Complete-args meta keeps the query pill readable while running.
+                args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
+                argsText: JSON.stringify(part.input),
+              };
+              if (known === undefined) {
+                toolIndex.set(part.toolCallId, parts.push(call) - 1);
+              } else parts[known] = call;
+            } else if (
+              part.type === "tool-result" ||
+              part.type === "tool-error"
+            ) {
+              const at = toolIndex.get(part.toolCallId);
+              const call = at === undefined ? undefined : parts[at];
+              if (at !== undefined && call?.type === "tool-call")
+                parts[at] = {
+                  ...call,
+                  result:
+                    part.type === "tool-result"
+                      ? part.output
+                      : { error: String(part.error) },
+                  isError: part.type === "tool-error",
+                };
+            } else if (part.type === "finish-step") {
+              lastStepUsage = part.usage;
+              rememberRunUsage(
+                options.unstable_threadId,
+                part.usage.inputTokens,
+                part.usage.outputTokens,
+              );
+            } else if (part.type === "finish") {
+              // Every provider that reports usage emits a finish-step, so this is
+              // only a fallback for a stream that skipped it.
+              const prompt = lastStepUsage ?? part.totalUsage;
+              rememberRunUsage(
+                options.unstable_threadId,
+                prompt.inputTokens,
+                prompt.outputTokens,
+              );
+              trace("usage", {
+                input: prompt.inputTokens,
+                output: prompt.outputTokens,
+                totalInput: part.totalUsage.inputTokens,
+                totalOutput: part.totalUsage.outputTokens,
+              });
+            } else continue;
+            yield { content: snapshot() };
+          }
+        } catch (error) {
+          // A filter can also arrive as a thrown provider error before any
+          // part lands; it gets the same single continuation.
+          if (
+            continued ||
+            options.abortSignal.aborted ||
+            !isContentFilterError(error)
+          )
+            throw error;
+          filtered = contentFilterReason(error);
         }
-        if (options.abortSignal.aborted) return;
-        if (part.type === "text-delta") {
-          const last = parts[parts.length - 1];
-          if (last?.type === "text")
-            parts[parts.length - 1] = {
-              type: "text",
-              text: last.text + part.text,
-            };
-          else parts.push({ type: "text", text: part.text });
-        } else if (part.type === "reasoning-delta") {
-          const last = parts[parts.length - 1];
-          if (last?.type === "reasoning")
-            parts[parts.length - 1] = {
-              type: "reasoning",
-              text: last.text + part.text,
-            };
-          else parts.push({ type: "reasoning", text: part.text });
-        } else if (part.type === "error")
-          throw new Error(`${provider.name}: ${String(part.error)}`);
-        else if (part.type === "tool-call") {
-          const known = toolIndex.get(part.toolCallId);
-          const call: ToolCallMessagePart = {
-            type: "tool-call",
-            toolCallId: part.toolCallId,
-            toolName: part.toolName,
-            // Complete-args meta keeps the query pill readable while running.
-            args: parsePartialJsonObject(JSON.stringify(part.input)) ?? {},
-            argsText: JSON.stringify(part.input),
-          };
-          if (known === undefined) {
-            toolIndex.set(part.toolCallId, parts.push(call) - 1);
-          } else parts[known] = call;
-        } else if (part.type === "tool-result" || part.type === "tool-error") {
-          const at = toolIndex.get(part.toolCallId);
-          const call = at === undefined ? undefined : parts[at];
-          if (at !== undefined && call?.type === "tool-call")
-            parts[at] = {
-              ...call,
-              result:
-                part.type === "tool-result"
-                  ? part.output
-                  : { error: String(part.error) },
-              isError: part.type === "tool-error",
-            };
-        } else if (part.type === "finish-step") {
-          lastStepUsage = part.usage;
-          rememberRunUsage(
-            options.unstable_threadId,
-            part.usage.inputTokens,
-            part.usage.outputTokens,
-          );
-        } else if (part.type === "finish") {
-          // Every provider that reports usage emits a finish-step, so this is
-          // only a fallback for a stream that skipped it.
-          const prompt = lastStepUsage ?? part.totalUsage;
-          rememberRunUsage(
-            options.unstable_threadId,
-            prompt.inputTokens,
-            prompt.outputTokens,
-          );
-          trace("usage", {
-            input: prompt.inputTokens,
-            output: prompt.outputTokens,
-            totalInput: part.totalUsage.inputTokens,
-            totalOutput: part.totalUsage.outputTokens,
-          });
-        } else continue;
-        yield { content: snapshot() };
+        if (filtered === undefined) break;
+        continued = true;
+        continuationReason = filtered;
+        // The filtered attempt's parts never reach the transcript; the
+        // continuation starts clean and its last step is the run's usage.
+        parts.length = 0;
+        toolIndex.clear();
+        firstPart = false;
+        lastStepUsage = undefined;
+        trace("content-filter", { reason: filtered, ms: elapsed() });
       }
 
       if (stoppedAtStepLimit && !options.abortSignal.aborted) {

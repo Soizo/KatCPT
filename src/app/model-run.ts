@@ -8,9 +8,10 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { isOnline, setActivity, waitForOnline } from "./connection";
 import { demoModel } from "./demo-provider";
-import { errorMessage } from "./error-message";
 import i18n from "./i18n";
+import { isTransientError } from "./run-errors";
 import { modelCapabilities } from "./model-catalog";
 import {
   getProviderKey,
@@ -28,28 +29,64 @@ export type ModelRunConfig = {
   reasoningEffort?: string;
 };
 
-/** A transport-level send failure (a stale pooled connection the server
- * closed, a reset, a brief network drop) surfaces as "error sending request";
- * a fresh attempt usually succeeds. Retry those a few times with a short
- * backoff before giving up. An abort is the user's choice and never retries. */
-const TRANSIENT_SEND =
-  /error sending request|connection (closed|reset|refused)|broken pipe|socket hang up|network|timed out|ECONNRESET|EPIPE/i;
+/** A backoff that a Stop can interrupt: the run ends at the abort instead of
+ * sleeping through it and retrying a request nobody wants anymore. */
+const backoff = (ms: number, signal?: AbortSignal | null): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const fail = () => {
+      const error = new Error("The operation was aborted.");
+      error.name = "AbortError";
+      reject(error);
+    };
+    if (signal?.aborted) {
+      fail();
+      return;
+    }
+    const timer = setTimeout(() => done(), ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      fail();
+    };
+    const done = () => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 
+/** Transient send failures retry a few times with a short backoff; while the
+ * machine is offline the attempt waits for the connection instead, so a run
+ * pauses and resumes on its own. An abort is the user's choice and never
+ * retries or waits. */
 export const resilientFetch = (async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => {
   for (let attempt = 0; ; attempt++) {
     try {
+      if (!isOnline()) {
+        setActivity("waiting");
+        try {
+          await waitForOnline(init?.signal);
+        } finally {
+          setActivity("idle");
+        }
+      }
       return await tauriFetch(
         input as string,
         init as Parameters<typeof tauriFetch>[1],
       );
     } catch (error) {
+      if (init?.signal?.aborted) throw error;
       if (error instanceof Error && error.name === "AbortError") throw error;
-      if (attempt >= 2 || !TRANSIENT_SEND.test(errorMessage(error)))
-        throw error;
-      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      if (attempt >= 2 || !isTransientError(error)) throw error;
+      setActivity("retrying");
+      try {
+        await backoff(400 * (attempt + 1), init?.signal);
+      } finally {
+        setActivity("idle");
+      }
     }
   }
 }) as typeof globalThis.fetch;

@@ -123,6 +123,8 @@ const en = {
   "thread.loadingEarlier": "Loading earlier messages",
   "thread.loadEarlier": "Load earlier messages",
   "thread.welcome": "How can I help you today?",
+  "connection.offline": "Offline — waiting for connection",
+  "connection.retrying": "Connection interrupted — retrying…",
   "conversationMap.aria": "Conversation map",
   "conversationMap.toolCalls_one": "{{count}} tool call",
   "conversationMap.toolCalls_other": "{{count}} tool calls",

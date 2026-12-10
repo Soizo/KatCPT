@@ -105,6 +105,10 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   Edit action opens the normal user editor with the command chip: Save keeps the
   turn, Update forks to before it and reruns the command. `ThreadMessage`
   renders a message whose `custom.compacted` is set as the checkpoint card.
+- The chat composer carries a connection banner above the input
+  (`ConnectionBanner`, `src/app/connection-banner.tsx`): offline/waiting and
+  retrying states come from `src/app/connection.ts`, which `resilientFetch`
+  drives; online and idle renders nothing.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:

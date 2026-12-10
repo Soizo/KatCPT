@@ -42,6 +42,19 @@ OpenCode does. Native OpenAI providers also route the cache by
 `promptCacheKey` set to the thread id, merged into the same options bag as
 the effort choice.
 
+Connection resilience lives in two layers. `resilientFetch`
+(`model-run.ts`) waits for the connection while the machine is offline and
+retries transient transport failures and retryable HTTP statuses (408, 429,
+5xx) up to three attempts with a short backoff; aborts end both immediately.
+The shared classification (`run-errors.ts`) keeps content-filter errors out
+of the retry path. A content-filtered reply gets one graceful continuation
+in `chatModel.run`: the stream restarts with the provider's own reason as a
+factual `Provider notice:` note appended to the history, the filtered
+attempt's parts are dropped, and the continuation's last step is the run's
+usage. A second filter, or any other error, fails the run for the red bar
+and a manual Retry. The composer banner (`connection-banner.tsx`) shows the
+offline wait and the retry backoff above the input.
+
 ## Persona and history
 
 The window's agent persona leads every run. The SDK takes it as

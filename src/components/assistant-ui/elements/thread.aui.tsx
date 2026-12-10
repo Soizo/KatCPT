@@ -13,6 +13,7 @@ import {
   commandOf,
 } from "@/app/command-message";
 import { CommandChip } from "@/app/command-chip";
+import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
@@ -632,25 +633,30 @@ const ComposerBody: FC<{
 }> = ({ autoFocus, slash }) => {
   const { t } = useTranslation();
   return (
-    <ComposerPrimitive.Root
-      onSubmit={slash.onSubmit}
-      className="aui-composer-root relative flex w-full flex-col"
-    >
-      <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
-                    ref={slash.inputRef}
-                    placeholder={t("thread.placeholder")}
-                    data-slot="aui_composer-input"
-                    className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-                    rows={1}
-                    autoFocus={autoFocus}
-                    enterKeyHint="send"
-                    aria-label={t("thread.input")}
-                    onChange={slash.onChange}
-                    onKeyUp={slash.onKeyUp}
-                    onSelect={slash.onSelect}
-                  /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-      {slash.node}
-    </ComposerPrimitive.Root>
+    <>
+      {/* The connection banner sits above the input: a paused or retrying
+          run is visible right where the person is waiting. */}
+      <ConnectionBanner />
+      <ComposerPrimitive.Root
+        onSubmit={slash.onSubmit}
+        className="aui-composer-root relative flex w-full flex-col"
+      >
+        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
+                      ref={slash.inputRef}
+                      placeholder={t("thread.placeholder")}
+                      data-slot="aui_composer-input"
+                      className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+                      rows={1}
+                      autoFocus={autoFocus}
+                      enterKeyHint="send"
+                      aria-label={t("thread.input")}
+                      onChange={slash.onChange}
+                      onKeyUp={slash.onKeyUp}
+                      onSelect={slash.onSelect}
+                    /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+        {slash.node}
+      </ComposerPrimitive.Root>
+    </>
   );
 };
 

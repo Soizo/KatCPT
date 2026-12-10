@@ -1154,6 +1154,163 @@ describe("chat runtime", () => {
   });
 });
 
+describe("content-filter continuation", () => {
+  const filterError = () =>
+    new Error(
+      "AI_StreamProviderError: Output data may contain inappropriate content.",
+    );
+
+  const restoreStreamText = async () => {
+    const actual = await vi.importActual<typeof import("ai")>("ai");
+    mockStreamText.mockImplementation(actual.streamText);
+  };
+
+  it("continues once with the provider's reason as a factual note", async () => {
+    writeProviders([localProvider()]);
+    const prompts: Record<string, unknown>[] = [];
+    mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+      prompts.push(options);
+      const first = prompts.length === 1;
+      return {
+        fullStream: (async function* () {
+          if (first) {
+            yield { type: "text-delta", text: "partial" };
+            yield {
+              type: "finish-step",
+              usage: { inputTokens: 100, outputTokens: 5 },
+            };
+            yield { type: "error", error: filterError() };
+            return;
+          }
+          yield { type: "text-delta", text: "fresh reply" };
+          yield {
+            type: "finish-step",
+            usage: { inputTokens: 200, outputTokens: 10 },
+          };
+          yield {
+            type: "finish",
+            totalUsage: { inputTokens: 200, outputTokens: 10 },
+          };
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run(
+        { providerId: "local", modelId: "m" },
+        {
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+          threadId: "filter-continue",
+        },
+      ))
+        updates.push(update);
+      expect(prompts).toHaveLength(2);
+      // The filtered attempt's parts never reach the transcript.
+      expect(updates.at(-1)?.content).toEqual([
+        { type: "text", text: "fresh reply" },
+      ]);
+      const firstSent = prompts[0]?.messages as unknown[];
+      expect(firstSent).toHaveLength(1);
+      const sent = prompts[1]?.messages as {
+        role: string;
+        content: { type: string; text?: string }[];
+      }[];
+      expect(sent.at(-1)).toEqual({
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: "Provider notice: Output data may contain inappropriate content.",
+          },
+        ],
+      });
+      // The continuation's last step is the run's usage, not the sum.
+      expect(readRunUsage("filter-continue")).toMatchObject({
+        inputTokens: 200,
+        outputTokens: 10,
+      });
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("fails the run when the continuation filters again", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "error", error: filterError() };
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).rejects.toThrow(/inappropriate content/);
+      expect(calls).toBe(2);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("does not continue a non-content-filter stream error", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield {
+            type: "error",
+            error: new Error("error sending request for url (x)"),
+          };
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).rejects.toThrow("error sending request");
+      expect(calls).toBe(1);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("continues a filter that arrives as a thrown provider error", async () => {
+    writeProviders([localProvider()]);
+    const prompts: Record<string, unknown>[] = [];
+    mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+      prompts.push(options);
+      const first = prompts.length === 1;
+      return {
+        fullStream: (async function* () {
+          if (first)
+            throw Object.assign(new Error("data_inspection_failed"), {
+              statusCode: 400,
+            });
+          yield { type: "text-delta", text: "ok" };
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run({ providerId: "local", modelId: "m" }))
+        updates.push(update);
+      expect(prompts).toHaveLength(2);
+      expect(updates.at(-1)?.content).toEqual([{ type: "text", text: "ok" }]);
+      const sent = prompts[1]?.messages as {
+        content: { text?: string }[];
+      }[];
+      expect(sent.at(-1)?.content.at(-1)?.text).toBe(
+        "Provider notice: data_inspection_failed",
+      );
+    } finally {
+      await restoreStreamText();
+    }
+  });
+});
+
 describe("session titles", () => {
   it("cleans labels, quotes, spacing and trailing punctuation", () => {
     expect(cleanSessionTitle('  Title: "React Hook Debugging." ')).toBe(
