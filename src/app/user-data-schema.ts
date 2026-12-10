@@ -1,0 +1,350 @@
+/** The store's shapes and read-time repairs: pure types, validation and
+ * normalization, so every load path fills defaults the same way. */
+
+import { LOCALES, type Locale } from "./i18n";
+import {
+  isDefaultTemplate,
+  normalizeTemplate,
+  type PromptTemplate,
+} from "./prompt-template";
+import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
+import {
+  normalizeAgentTools as cleanAgentTools,
+  type AgentTools,
+} from "./tool-registry";
+import { DEFAULT_AGENT_CONNECTORS, DEFAULT_PREFS, DEV_BUILD } from "./defaults";
+
+export type Prefs = {
+  /** Open the chat with the session list hidden. */
+  sidebarCollapsed: boolean;
+  /** Theme override; "system" follows the OS. */
+  theme: "system" | "light" | "dark";
+  /** UI locale; only English ships today. */
+  language: Locale;
+  /** Show the built-in Demo provider; on only in dev builds by default. */
+  devMode: boolean;
+  /** Compact a conversation automatically when its prompt outgrows the
+   * working budget, instead of waiting for the model's hard window. */
+  autoCompact: boolean;
+  /** Rebindable app shortcuts, as canonical key combos. */
+  shortcuts: Shortcuts;
+  /** Background helpers that run outside a conversation. */
+  services: {
+    /** Names new sessions from their first exchange. */
+    namer: {
+      /** Automatically name every new session. */
+      auto: boolean;
+      /** Model used for titles; unset leaves the simple first-message title. */
+      model?: ModelSelection;
+    };
+  };
+  /** CLI connectors. The token itself lives in the OS keychain; the document
+   * only remembers whether the connector is on. */
+  connect: {
+    /** GitHub through the gh CLI, with a read-only token. */
+    github: {
+      /** Offer the model the github tool. */
+      enabled: boolean;
+    };
+  };
+  /** CSS font-family stacks per slot; var() and local fonts allowed. */
+  fonts: {
+    sans: string;
+    mono: string;
+    serif: string;
+    latex: string;
+    emoji: string;
+  };
+};
+
+/** assistant-ui's stored message repository, kept as plain YAML nodes so the
+ * file stays hand-editable; the runtime's codec owns the inner shape. */
+export type SessionRepository = {
+  headId?: string | null;
+  messages: {
+    message: Record<string, unknown>;
+    parentId: string | null;
+    runConfig?: Record<string, unknown>;
+  }[];
+};
+
+/** One session folder's metadata file, `…/sessions/<id>/session.json`. */
+export type SessionMeta = {
+  id: string;
+  agentId: string;
+  title: string;
+  createdAt: number;
+  updatedAt?: number;
+  externalId?: string;
+  custom?: Record<string, unknown>;
+  formats?: string[];
+  /** The model this session last ran; the picker reopens on it. */
+  model?: ModelSelection;
+};
+
+/** A picker choice: `providerId/modelId` plus the effort level, if any. */
+export type ModelSelection = {
+  value: string;
+  effort?: string;
+};
+
+/** Per-agent switches for the tools the runtime may offer. */
+export type { AgentTools };
+
+/** Per-agent switches for connected CLIs; the profile still owns the
+ * connection and its token. */
+export type AgentConnectors = {
+  github: boolean;
+};
+
+export type Agent = {
+  id: string;
+  name: string;
+  /** Markdown persona, sent as the system message on every run. */
+  systemPrompt?: string;
+  /** Inner text repeated in a `<system-reminder>` on every user turn. An empty
+   * string turns the reminder off; unset uses the built-in default. */
+  reminder?: string;
+  /** Optional TypeScript variable script; empty means no script. */
+  variables?: string;
+  /** Regex placeholders shared by the persona and the reminder. */
+  template?: PromptTemplate;
+  /** What new sessions of this agent start on. */
+  defaultModel?: ModelSelection;
+  /** Which web tools this agent may use. */
+  tools?: AgentTools;
+  /** Which connected CLIs this agent may use. */
+  connectors?: AgentConnectors;
+  /** Reopened on launch; cleared when the user starts a fresh session. */
+  activeSessionId?: string;
+};
+
+/** Request dialects the runtime can speak; most catalog providers ride
+ * openai-compatible with a base-URL override. */
+export const PROVIDER_FORMATS = [
+  "openai",
+  "openai-compatible",
+  "anthropic",
+  "google",
+  "azure",
+  "bedrock",
+  "demo",
+] as const;
+export type ProviderFormat = (typeof PROVIDER_FORMATS)[number];
+
+/** One model entry on a provider; the catalog supplies names and
+ * capabilities, the store keeps only the user's own choices. */
+export type ProviderModel = {
+  id: string;
+  enabled: boolean;
+};
+
+/** One configured provider on the profile. The key itself lives in the OS
+ * keychain; keyRef is the reference the thin commands resolve. */
+export type Provider = {
+  /** Catalog id (models.dev), or a user-chosen id for custom entries. */
+  id: string;
+  name: string;
+  format: ProviderFormat;
+  baseUrl?: string;
+  keyRef?: string;
+  enabled: boolean;
+  models: ProviderModel[];
+};
+
+export type Profile = {
+  id: string;
+  name: string;
+  prefs: Prefs;
+  agents: Agent[];
+  activeAgentId: string;
+  providers: Provider[];
+};
+
+export type UserData = {
+  profiles: Profile[];
+  activeProfileId: string;
+};
+
+const THEMES = ["system", "light", "dark"] as const;
+
+/** Providers predate nothing yet, but hand edits happen: malformed entries
+ * break the file, unknown dialects and flags are repaired in normalize. */
+const isValidProvider = (p: Provider): boolean =>
+  !!p &&
+  typeof p.id === "string" &&
+  p.id.length > 0 &&
+  typeof p.name === "string" &&
+  Array.isArray(p.models) &&
+  p.models.every((m) => !!m && typeof m.id === "string" && m.id.length > 0) &&
+  new Set(p.models.map((m) => m.id)).size === p.models.length;
+
+/** A YAML agent entry: an id in the folder layout, or the whole record from
+ * the single-file era (rewritten into a folder on the next save). */
+type RawAgent = Partial<Agent> & { id: string; name?: unknown };
+type RawProfile = Omit<Profile, "agents"> & { agents: (string | RawAgent)[] };
+export type RawUserData = {
+  profiles: RawProfile[];
+  activeProfileId: string;
+};
+
+/** Structural gate: anything malformed is a broken file, left untouched.
+ * Semantic repairs (unknown pref values, dangling ids) happen in normalize. */
+export const isValid = (data: RawUserData | null): data is RawUserData =>
+  !!data &&
+  typeof data.activeProfileId === "string" &&
+  Array.isArray(data.profiles) &&
+  data.profiles.length > 0 &&
+  data.profiles.every(
+    (p) =>
+      !!p &&
+      typeof p.id === "string" &&
+      p.id.length > 0 &&
+      typeof p.name === "string" &&
+      typeof p.activeAgentId === "string" &&
+      Array.isArray(p.agents) &&
+      p.agents.length > 0 &&
+      p.agents.every((a) =>
+        typeof a === "string"
+          ? a.length > 0
+          : !!a &&
+            typeof a.id === "string" &&
+            a.id.length > 0 &&
+            (a.name === undefined || typeof a.name === "string"),
+      ) &&
+      new Set(p.agents.map((a) => (typeof a === "string" ? a : a.id))).size ===
+        p.agents.length &&
+      (p.providers === undefined ||
+        (Array.isArray(p.providers) &&
+          p.providers.every(isValidProvider) &&
+          new Set(p.providers.map((x) => x.id)).size === p.providers.length)),
+  );
+
+/** Stored trees predate newer slots and may carry hand-edited values; fill
+ * defaults and repair dangling references on every read. Pure: never mutate
+ * the input, so writeUserData can diff it against cache. */
+export const cleanSelection = (value: unknown): ModelSelection | undefined => {
+  const s = value as ModelSelection | undefined;
+  if (!s || typeof s.value !== "string" || !s.value) return undefined;
+  return typeof s.effort === "string"
+    ? { value: s.value, effort: s.effort }
+    : { value: s.value };
+};
+
+/** A missing connector block means the agent predates it, so it starts on. */
+export const normalizeAgentConnectors = (value: unknown): AgentConnectors => {
+  const connectors = (value ?? {}) as Partial<AgentConnectors>;
+  return {
+    github:
+      typeof connectors.github === "boolean"
+        ? connectors.github
+        : DEFAULT_AGENT_CONNECTORS.github,
+  };
+};
+
+/** Service agents predate nothing yet, but a hand edit can still drop a key:
+ * the Namer keeps its own switch and model. */
+const normalizeServices = (value: unknown): Prefs["services"] => {
+  const services = (value ?? {}) as Partial<Prefs["services"]>;
+  const raw = (services.namer ?? {}) as Partial<Prefs["services"]["namer"]>;
+  const namer: Prefs["services"]["namer"] = {
+    auto:
+      typeof raw.auto === "boolean"
+        ? raw.auto
+        : DEFAULT_PREFS.services.namer.auto,
+  };
+  const model = cleanSelection(raw.model);
+  if (model) namer.model = model;
+  return { namer };
+};
+
+/** A hand-edited connector flag falls back to off; the keychain remains the
+ * source of truth for whether a token exists. */
+const normalizeConnect = (value: unknown): Prefs["connect"] => {
+  const connect = (value ?? {}) as Partial<Prefs["connect"]>;
+  const github = (connect.github ?? {}) as Partial<Prefs["connect"]["github"]>;
+  return {
+    github: {
+      enabled:
+        typeof github.enabled === "boolean"
+          ? github.enabled
+          : DEFAULT_PREFS.connect.github.enabled,
+    },
+  };
+};
+
+const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
+  (providers ?? []).map((provider) => {
+    const next: Provider = {
+      ...provider,
+      format: PROVIDER_FORMATS.includes(provider.format)
+        ? provider.format
+        : "openai-compatible",
+      enabled: typeof provider.enabled === "boolean" ? provider.enabled : true,
+      models: provider.models.map((m) => ({
+        ...m,
+        enabled: typeof m.enabled === "boolean" ? m.enabled : true,
+      })),
+    };
+    if (typeof next.baseUrl !== "string") delete next.baseUrl;
+    if (typeof next.keyRef !== "string") delete next.keyRef;
+    return next;
+  });
+
+export const normalize = (data: UserData): UserData => {
+  const profiles = data.profiles.map((profile) => {
+    const prefs = { ...DEFAULT_PREFS, ...profile.prefs };
+    if (!THEMES.includes(prefs.theme)) prefs.theme = DEFAULT_PREFS.theme;
+    if (!LOCALES.some((l) => l.id === prefs.language))
+      prefs.language = DEFAULT_PREFS.language;
+    if (typeof prefs.sidebarCollapsed !== "boolean")
+      prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+    if (typeof prefs.autoCompact !== "boolean")
+      prefs.autoCompact = DEFAULT_PREFS.autoCompact;
+    // Release builds never show the Demo, whatever a dev profile stored.
+    prefs.devMode =
+      DEV_BUILD && typeof prefs.devMode === "boolean"
+        ? prefs.devMode
+        : DEV_BUILD;
+    prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
+    prefs.services = normalizeServices(prefs.services);
+    prefs.connect = normalizeConnect(prefs.connect);
+    const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
+    for (const key of Object.keys(
+      DEFAULT_PREFS.fonts,
+    ) as (keyof Prefs["fonts"])[])
+      if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
+    prefs.fonts = fonts;
+    const activeAgentId = profile.agents.some(
+      (a) => a.id === profile.activeAgentId,
+    )
+      ? profile.activeAgentId
+      : profile.agents[0].id;
+    const agents = profile.agents.map((a) => {
+      const next = { ...a };
+      if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+      if (typeof next.reminder !== "string") delete next.reminder;
+      if (typeof next.variables !== "string") delete next.variables;
+      const template = normalizeTemplate(next.template);
+      if (isDefaultTemplate(template)) delete next.template;
+      else next.template = template;
+      const defaultModel = cleanSelection(next.defaultModel);
+      if (defaultModel) next.defaultModel = defaultModel;
+      else delete next.defaultModel;
+      next.tools = cleanAgentTools(next.tools);
+      next.connectors = normalizeAgentConnectors(next.connectors);
+      return next;
+    });
+    return {
+      ...profile,
+      prefs,
+      agents,
+      activeAgentId,
+      providers: normalizeProviders(profile.providers),
+    };
+  });
+  const activeProfileId = profiles.some((p) => p.id === data.activeProfileId)
+    ? data.activeProfileId
+    : profiles[0].id;
+  return { ...data, profiles, activeProfileId };
+};

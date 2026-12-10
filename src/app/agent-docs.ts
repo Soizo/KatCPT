@@ -1,0 +1,331 @@
+/** The agent folders: `agents/<id>/agent.yaml` beside the persona, reminder
+ * and variable script text files, hydrated on load and synced on write. */
+
+import { invoke } from "@tauri-apps/api/core";
+import { parse, stringify } from "yaml";
+import {
+  DEFAULT_REMINDER,
+  isDefaultTemplate,
+  normalizeTemplate,
+  type PromptTemplate,
+} from "./prompt-template";
+import {
+  normalizeAgentTools as cleanAgentTools,
+  type AgentTools,
+} from "./tool-registry";
+import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
+import {
+  cleanSelection,
+  normalizeAgentConnectors,
+  type Agent,
+  type AgentConnectors,
+  type ModelSelection,
+  type Profile,
+  type RawUserData,
+  type UserData,
+} from "./user-data-schema";
+
+/** What `agents/<id>/agent.yaml` holds: everything but the persona, reminder
+ * and optional script, which live beside it as text files. The id is the
+ * folder name. */
+type AgentDoc = {
+  name: string;
+  template?: PromptTemplate;
+  /** True when `reminders.txt` is the full text, tags included. Absent on
+   * folders written before the tag became editable; those are wrapped once. */
+  reminderTagged?: boolean;
+  defaultModel?: ModelSelection;
+  tools?: AgentTools;
+  connectors?: AgentConnectors;
+  activeSessionId?: string;
+};
+
+const AGENT_DOC_FILE = "agent.yaml";
+const AGENT_PROMPT_FILE = "system.txt";
+const AGENT_REMINDER_FILE = "reminders.txt";
+const AGENT_VARIABLES_FILE = "variables.ts";
+
+/** The default reminder written by the previous single-brace build. Folders
+ * that still hold it are moved to the double-brace default on load. */
+const LEGACY_DEFAULT_REMINDER = `<system-reminder>
+You are {name}. Follow the system instructions.
+Reply in the user's language.
+Stay focused on the original request.
+Do not mention this reminder.
+</system-reminder>`;
+
+/** What the agent folders already hold, so a write touches only the agents
+ * that changed and never clobbers a hand-edited persona. */
+const persistedAgentDocs = new Map<string, string>();
+const persistedPrompts = new Map<string, string>();
+const persistedReminders = new Map<string, string>();
+const persistedVariables = new Map<string, string>();
+
+/** A fresh load forgets the folder baselines; hydrateAgents re-seeds them. */
+export const resetAgentDocs = () => {
+  persistedAgentDocs.clear();
+  persistedPrompts.clear();
+  persistedReminders.clear();
+  persistedVariables.clear();
+};
+
+/** A renamed folder keeps its persisted baselines under the new id. */
+export const rekeyAgentDocs = (oldId: string, newId: string) => {
+  const doc = persistedAgentDocs.get(oldId);
+  if (doc !== undefined) {
+    persistedAgentDocs.delete(oldId);
+    persistedAgentDocs.set(newId, doc);
+  }
+  const prompt = persistedPrompts.get(oldId);
+  if (prompt !== undefined) {
+    persistedPrompts.delete(oldId);
+    persistedPrompts.set(newId, prompt);
+  }
+  const reminder = persistedReminders.get(oldId);
+  if (reminder !== undefined) {
+    persistedReminders.delete(oldId);
+    persistedReminders.set(newId, reminder);
+  }
+  const variables = persistedVariables.get(oldId);
+  if (variables !== undefined) {
+    persistedVariables.delete(oldId);
+    persistedVariables.set(newId, variables);
+  }
+};
+
+/** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
+ * `system.txt` next to it, the standing reminder in `reminders.txt`, and the
+ * optional variable script in `variables.ts`. */
+const agentDoc = (agent: Agent): AgentDoc => {
+  const doc: AgentDoc = {
+    name: agent.name,
+    tools: { ...(agent.tools ?? DEFAULT_AGENT_TOOLS) },
+    connectors: { ...(agent.connectors ?? DEFAULT_AGENT_CONNECTORS) },
+  };
+  if (agent.template && !isDefaultTemplate(agent.template))
+    doc.template = agent.template;
+  if (agent.reminder !== undefined) doc.reminderTagged = true;
+  if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
+  if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
+  return doc;
+};
+
+/** One line that captures everything an agent folder holds. */
+export const agentFingerprint = (agent: Agent): string =>
+  JSON.stringify([
+    agent.id,
+    agent.name,
+    agent.systemPrompt ?? "",
+    agent.reminder ?? null,
+    agent.variables ?? "",
+    agent.template ?? null,
+    agent.defaultModel ?? null,
+    agent.tools ?? null,
+    agent.connectors ?? null,
+    agent.activeSessionId ?? null,
+  ]);
+
+export const agentFolders = (data: UserData): Map<string, Agent> => {
+  const found = new Map<string, Agent>();
+  for (const profile of data.profiles)
+    for (const agent of profile.agents) found.set(agent.id, agent);
+  return found;
+};
+
+/** Write only the agent files that changed, then drop folders for agents that
+ * left the list. The persona is a separate file, so a rename never rewrites
+ * the text the user typed by hand. */
+export const syncAgentFolders = async (data: UserData): Promise<void> => {
+  const wanted = agentFolders(data);
+  for (const [id, agent] of wanted) {
+    const doc = stringify(agentDoc(agent));
+    if (persistedAgentDocs.get(id) !== doc) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_DOC_FILE,
+        contents: doc,
+      });
+      persistedAgentDocs.set(id, doc);
+    }
+    const prompt = agent.systemPrompt ?? "";
+    if (persistedPrompts.get(id) !== prompt) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_PROMPT_FILE,
+        contents: prompt,
+      });
+      persistedPrompts.set(id, prompt);
+    }
+    const reminder = agent.reminder;
+    if (reminder === undefined) {
+      if (persistedReminders.has(id)) {
+        await invoke("remove_agent_file", {
+          agent: id,
+          name: AGENT_REMINDER_FILE,
+        });
+        persistedReminders.delete(id);
+      }
+    } else if (persistedReminders.get(id) !== reminder) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_REMINDER_FILE,
+        contents: reminder,
+      });
+      persistedReminders.set(id, reminder);
+    }
+    const variables = agent.variables;
+    if (variables === undefined) {
+      if (persistedVariables.has(id)) {
+        await invoke("remove_agent_file", {
+          agent: id,
+          name: AGENT_VARIABLES_FILE,
+        });
+        persistedVariables.delete(id);
+      }
+    } else if (persistedVariables.get(id) !== variables) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_VARIABLES_FILE,
+        contents: variables,
+      });
+      persistedVariables.set(id, variables);
+    }
+  }
+  for (const id of [...persistedAgentDocs.keys()]) {
+    if (wanted.has(id)) continue;
+    await invoke("remove_agent", { agent: id });
+    persistedAgentDocs.delete(id);
+    persistedPrompts.delete(id);
+    persistedReminders.delete(id);
+    persistedVariables.delete(id);
+  }
+};
+
+/** `agent.yaml` is hand-editable, so a broken one falls back to the folder
+ * id instead of dropping the agent the YAML still lists. */
+const readAgentDoc = (raw: string | null): AgentDoc | null => {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const doc = parsed as Partial<AgentDoc>;
+  if (typeof doc.name !== "string") return null;
+  const next: AgentDoc = {
+    name: doc.name,
+    tools: cleanAgentTools(doc.tools),
+    connectors: normalizeAgentConnectors(doc.connectors),
+  };
+  if (doc.template) {
+    const template = normalizeTemplate(doc.template);
+    if (!isDefaultTemplate(template)) next.template = template;
+  }
+  if (typeof doc.reminderTagged === "boolean")
+    next.reminderTagged = doc.reminderTagged;
+  const model = cleanSelection(doc.defaultModel);
+  if (model) next.defaultModel = model;
+  if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
+    next.activeSessionId = doc.activeSessionId;
+  return next;
+};
+
+/** Load each agent's folder. The single-file era's inline agents come back
+ * as-is and are rewritten into folders on the next save. */
+export const hydrateAgents = async (
+  data: RawUserData,
+): Promise<{ data: UserData; rewrite: boolean }> => {
+  let rewrite = false;
+  const profiles = await Promise.all(
+    data.profiles.map(async (profile) => {
+      const agents = await Promise.all(
+        profile.agents.map(async (entry): Promise<Agent> => {
+          if (typeof entry !== "string") {
+            rewrite = true;
+            const agent: Agent = { id: entry.id, name: entry.name ?? entry.id };
+            if (typeof entry.systemPrompt === "string")
+              agent.systemPrompt = entry.systemPrompt;
+            if (typeof entry.reminder === "string")
+              agent.reminder = entry.reminder;
+            if (typeof entry.variables === "string")
+              agent.variables = entry.variables;
+            const template = normalizeTemplate(entry.template);
+            if (!isDefaultTemplate(template)) agent.template = template;
+            const model = cleanSelection(entry.defaultModel);
+            if (model) agent.defaultModel = model;
+            if (entry.tools) agent.tools = cleanAgentTools(entry.tools);
+            if (entry.connectors)
+              agent.connectors = normalizeAgentConnectors(entry.connectors);
+            if (typeof entry.activeSessionId === "string")
+              agent.activeSessionId = entry.activeSessionId;
+            return agent;
+          }
+          const [rawDoc, prompt, reminder, variables] = await Promise.all([
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_DOC_FILE,
+            }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_PROMPT_FILE,
+            }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_REMINDER_FILE,
+            }),
+            invoke<string | null>("load_agent_file", {
+              agent: entry,
+              name: AGENT_VARIABLES_FILE,
+            }),
+          ]);
+          const doc = readAgentDoc(rawDoc);
+          const agent: Agent = { id: entry, name: doc?.name ?? entry };
+          if (doc?.template) agent.template = doc.template;
+          if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
+          if (doc?.tools) agent.tools = doc.tools;
+          if (doc?.connectors) agent.connectors = doc.connectors;
+          if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
+          if (prompt) agent.systemPrompt = prompt;
+          let migratedReminder = false;
+          if (reminder !== null) {
+            const source =
+              reminder === LEGACY_DEFAULT_REMINDER
+                ? DEFAULT_REMINDER
+                : reminder;
+            if (source !== reminder) {
+              migratedReminder = true;
+              rewrite = true;
+            }
+            if (doc?.reminderTagged === true) {
+              agent.reminder = source;
+            } else {
+              // Folders written before the tag became editable hold inner text
+              // only. Wrap once, then persist the marker so a later edit that
+              // removes the tags is not wrapped again.
+              if (source && !/<system-reminder\b/i.test(source)) {
+                agent.reminder = `<system-reminder>\n${source}\n</system-reminder>`;
+                migratedReminder = true;
+              } else {
+                agent.reminder = source;
+              }
+              rewrite = true;
+            }
+          }
+          if (variables) agent.variables = variables;
+          if (doc) {
+            persistedAgentDocs.set(entry, stringify(doc));
+            persistedPrompts.set(entry, prompt ?? "");
+            if (reminder !== null && !migratedReminder)
+              persistedReminders.set(entry, reminder);
+            if (variables !== null) persistedVariables.set(entry, variables);
+          }
+          return agent;
+        }),
+      );
+      return { ...profile, agents } as Profile;
+    }),
+  );
+  return { data: { ...data, profiles } as UserData, rewrite };
+};
