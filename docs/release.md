@@ -42,11 +42,12 @@ not notarized, so the first open is right-click → Open, or
 
 ## Signing
 
-Release builds need a real signing identity. Dev builds pin a self-signed
-"KatCPT Dev" certificate (`src-tauri/scripts/dev-cert.sh` and the cargo runner
-in `src-tauri/.cargo/config.toml`) so each recompile does not ask for keychain
-access again. Without that identity the runner launches the ad-hoc binary and a
-rebuild asks again.
+Release builds need a real signing identity; the bundles published by the
+Release workflow are unsigned and not notarized, hence the install note
+above. Dev builds pin the self-signed "KatCPT Dev" identity
+(`src-tauri/scripts/dev-cert.sh` plus the cargo runner in
+`src-tauri/.cargo/config.toml`) so a rebuild keeps its keychain grant; the
+rules live in [architecture.md](architecture.md).
 
 ## CI
 

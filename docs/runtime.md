@@ -6,266 +6,291 @@ compaction, capabilities or attachments.
 ## Providers and requests
 
 Providers are profile-level entries in `user-data.yaml`: id, display name,
-request dialect, optional base-URL override, a keychain reference, an enabled
-flag, and a model list with per-model toggles. The secret lives in the OS
-keychain, never in the YAML or a transcript; the preferences key field shows
-only a masked prefix and the last two characters, never the full key.
+request dialect, optional base-URL override, a keychain reference, an
+enabled flag, and a model list with per-model toggles. The secret lives in
+the OS keychain, never in the YAML or a transcript; the preferences key
+field shows only a masked prefix and the last two characters, never the full
+key.
 
 The catalog is app state, not user data: fetched on demand from models.dev's
 open API, cached beside the sessions directory, with a hand-curated seed in
 `defaults.ts` as the offline fallback. Authentication is API keys only — no
 OAuth or account linking.
 
-Requests run through Vercel AI SDK provider packages in the webview, HTTP via
-Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI SDK
-runtime. Most providers ride the openai-compatible package with a base URL;
-only the big native dialects (OpenAI, Anthropic, Google, Azure, Bedrock) get
-their own packages. `runtime.ts` resolves the provider, model and key the same
-way for a chat run and a background summary; only a chat run remembers the
-model on the session. Each session reopens on the model it last ran, Demo
-included; new sessions start on the agent's default.
+Requests run through Vercel AI SDK provider packages in the webview, HTTP
+via Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI
+SDK runtime. Most providers ride the openai-compatible package with a base
+URL; only the big native dialects (OpenAI, Anthropic, Google, Azure,
+Bedrock) get their own packages. Model resolution (`modelFor`,
+`resolveModel`, `ModelRunConfig`) lives in `model-run.ts` and resolves the
+provider, model and key the same way for a chat run and a background
+summary; only a chat run remembers the model on the session. Each session
+reopens on the model it last ran, Demo included; new sessions start on the
+agent's default. `runtime.ts` is the chat adapter and re-exports the public
+API of its wrapper modules (`session-title.ts`, `compact.ts`, `webfetch.ts`,
+`web-search.ts`, `model-run.ts`).
 
 Effort rides in each dialect's own provider options and is dropped when the
 catalog does not list the picked level. `none` is the exception: it is an
-explicit no-reasoning choice, mapped per dialect instead of omitted. OpenAI and
-Azure send `reasoningEffort: "none"`, Anthropic sends
-`thinking: { type: "disabled" }`, Google sends `thinkingConfig: { thinkingBudget: 0 }`,
-and OpenAI-compatible providers send `reasoningEffort` under their camelCased
-provider key; the official DeepSeek endpoint sends `thinking: { type: "disabled" }`
-the same way OpenCode does. Native OpenAI providers also route the cache by
-`promptCacheKey` set to the thread id, merged into the same options bag as the
-effort choice.
+explicit no-reasoning choice, mapped per dialect instead of omitted. OpenAI
+and Azure send `reasoningEffort: "none"`, Anthropic sends
+`thinking: { type: "disabled" }`, Google sends
+`thinkingConfig: { thinkingBudget: 0 }`, and OpenAI-compatible providers
+send `reasoningEffort` under their camelCased provider key; the official
+DeepSeek endpoint sends `thinking: { type: "disabled" }` the same way
+OpenCode does. Native OpenAI providers also route the cache by
+`promptCacheKey` set to the thread id, merged into the same options bag as
+the effort choice.
 
 ## Persona and history
 
 The window's agent persona leads every run. The SDK takes it as
-`instructions`, never as a system message inside the history. Markdown is plain
-text to the model, so it rides as-is. When the persona is non-empty and the
-agent has not turned its reminder off, the agent's standing reminder is appended
-to the newest user turn (or the newest checkpoint when that is the last turn)
-as-is, so the rules stay near the newest message without repeating on every
-earlier turn. `reminders.txt` stores the whole block, tags included;
-the app does not add them. An unset reminder uses the default block, and an
-empty one turns it off. The default writes `{{name}}` rather than a frozen name,
-so a rename is picked up on the next run.
+`instructions`, never as a system message inside the history. Markdown is
+plain text to the model, so it rides as-is. When the persona is non-empty
+and the agent has not turned its reminder off, the agent's standing reminder
+is appended to the newest user turn (or the newest checkpoint when that is
+the last turn) as-is — never repeated on earlier turns. `reminders.txt`
+stores the whole block, tags included; the app does not add them. An unset
+reminder uses the default block, and an empty one turns it off. The default
+writes `{{name}}` rather than a frozen name, so a rename is picked up on the
+next run.
 
-`reminders.txt` sits beside the persona, and both are templates. `agent.yaml`
-holds the placeholder pattern and flags; the default is
-`\{\{([a-zA-Z_][\w.]*)\}\}` with global replacement, and the pattern must have
-exactly one capture group. It also records `reminderTagged: true` once a
-reminder is stored; a folder from before that marker gets its inner text wrapped
-once and the marker written back. The built-in variables are `name`, `agentId`,
-`sessionId`, `today` (local calendar date), `now` (ISO timestamp) and
-`language`. A script also sees `localDateTime` as `YYYY-MM-DD-HH:mm`, but that
-is script context, not a template variable; the default script maps it to
-`currentDateTime`. An unknown name stays literal, so a typo is visible.
-`variables.ts` may return extra values from a synchronous TypeScript script; it
-runs in a QuickJS/WASM worker with a memory cap and a short timeout, never on
-the UI thread. A syntax, runtime or template error fails the run with a visible
-message instead of sending a broken prompt. Values inserted into the reminder
-are XML-escaped; persona values are not.
+`reminders.txt` sits beside the persona, and both are templates.
+`agent.yaml` holds the placeholder pattern and flags; the default is
+`\{\{([a-zA-Z_][\w.]*)\}\}` with global replacement, and the pattern must
+have exactly one capture group. It also records `reminderTagged: true` once
+a reminder is stored; a folder from before that marker gets its inner text
+wrapped once and the marker written back. The built-in variables are `name`,
+`agentId`, `sessionId`, `today` (local calendar date), `now` (ISO timestamp)
+and `language`. A script also sees `localDateTime` as `YYYY-MM-DD-HH:mm`,
+but that is script context, not a template variable; the default script
+maps it to `currentDateTime`. An unknown name stays literal, so a typo is
+visible. `variables.ts` may return extra values from a synchronous
+TypeScript script; it runs in a QuickJS/WASM worker with a memory cap and a
+short timeout, never on the UI thread. A syntax, runtime or template error
+fails the run with a visible message instead of sending a broken prompt.
+Values inserted into the reminder are XML-escaped; persona values are not.
 
-Dynamic values are the person's choice: `today` changes once a day, `now` and a
-script-derived `currentDateTime` change every run, and a changing value in the
-system prompt or the reminder invalidates the prompt cache from that point.
+Dynamic values are the person's choice: `today` changes once a day, `now`
+and a script-derived `currentDateTime` change every run, and a changing
+value in the system prompt or the reminder invalidates the prompt cache
+from that point.
 
-`toModelMessages` maps thread messages to AI SDK messages. Settled tool calls
-replay with their results, images and files replay from their data, unsettled
-calls are skipped, and system messages are dropped (they belong in
-`instructions`). Only the newest assistant turn replays its reasoning: the
-current turn's reasoning is generated by the SDK's own tool loop, and older
-thoughts are the largest avoidable part of a long prompt. The newest two
-assistant turns replay full tool results; older results become a stable
+`toModelMessages` maps thread messages to AI SDK messages. Settled tool
+calls replay with their results, images and files replay from their data,
+unsettled calls are skipped, and system messages are dropped (they belong
+in `instructions`). Only the newest assistant turn replays its reasoning:
+the current turn's reasoning is generated by the SDK's own tool loop, and
+older thoughts are the largest avoidable part of a long prompt. The newest
+two assistant turns replay full tool results; older results become a stable
 `[earlier <tool> result omitted: N chars]` placeholder, while the stored
 transcript and the UI keep the full copy and the tool can be run again. A
 compaction checkpoint is wrapped in
-`<conversation-checkpoint><summary>…</summary></conversation-checkpoint>` only
-at the model boundary; the full transcript stays visible.
+`<conversation-checkpoint><summary>…</summary></conversation-checkpoint>`
+only at the model boundary; the full transcript stays visible.
 
-User text is escaped at that boundary: `user-text.ts` turns `&`, `<` and `>` into
-entities and replaces control characters XML cannot carry. A typed
-`</system-reminder>` or checkpoint tag therefore stays literal and cannot close
-a frame; stored messages, the UI and Copy keep the original text. Attachment
-content is not escaped because it is already data or the adapter's file text.
-The compaction transcript, its summary, extra instructions and the title
-transcript use the same helper where user text enters a framed prompt.
+User text is escaped at that boundary: `user-text.ts` turns `&`, `<` and `>`
+into entities and replaces control characters XML cannot carry. A typed
+`</system-reminder>` or checkpoint tag therefore stays literal and cannot
+close a frame; stored messages, the UI and Copy keep the original text.
+Attachment content is not escaped because it is already data or the
+adapter's file text. The compaction transcript, its summary, extra
+instructions and the title transcript use the same helper where user text
+enters a framed prompt.
 
 ## Prompt caching
 
-A cache hit needs a byte-stable prompt prefix, so the tool block only changes
-when the person changes a switch: `web_search`, `webfetch`, `python`, `git`,
-`read`, `write`, `edit` and `delete_file` appear when the agent enables them and
-the session's overrides do not turn them off, while the profile-level `github`
-connector appears only while it is on and the agent's connectors block allows
-it. Every description and schema stays untouched independent of message
-content. The Python, git and file tools capture the current agent and session
-in their `execute` closure, never in the schema, so opening another
-conversation does not invalidate the prefix. Models without
-tool calling get no tool block at all, and a run with every switch off and no
-connector sends none either.
+A cache hit needs a byte-stable prompt prefix, so the tool block only
+changes when the person changes a switch: `web_search`, `webfetch`,
+`python`, `git`, `read`, `write`, `edit` and `delete_file` appear when the
+agent enables them and the session's overrides do not turn them off, while
+the profile-level `github` connector appears only while it is on and the
+agent's connectors block allows it. Every description and schema stays
+untouched independent of message content. The Python, git and file tools
+capture the current agent and session in their `execute` closure, never in
+the schema, so opening another conversation does not invalidate the prefix.
+Models without tool calling get no tool block at all, and a run with every
+switch off and no connector sends none either.
 
-The composer's Upload & Tools menu lists the same catalogue as Preferences. A
-session stores only the tools it changed in `custom.tools`; the runtime merges
-them over the agent defaults for later runs, so a choice in one conversation
-never changes another. A brand-new thread inherits the agent defaults.
+The composer's Upload & Tools menu lists the same catalogue as Preferences.
+A session stores only the tools it changed in `custom.tools`; the runtime
+merges them over the agent defaults for later runs, so a choice in one
+conversation never changes another. A brand-new thread inherits the agent
+defaults.
 
-Anthropic caches nothing implicitly, so that dialect gets two ephemeral cache
-breakpoints, one on the system persona and one on the last message, at the
-default five-minute TTL (no `ttl` field). The history stays append-only and the
-persona anchor is deterministic, so the cached prefix survives later turns.
+Anthropic caches nothing implicitly, so that dialect gets two ephemeral
+cache breakpoints, one on the system persona and one on the last message,
+at the default five-minute TTL (no `ttl` field). The history stays
+append-only and the persona anchor is deterministic, so the cached prefix
+survives later turns.
 
 ## Tool loop
 
 The `streamText` loop feeds each tool result back until the model answers. A
 40-step ceiling bounds a model that keeps calling tools; when the ceiling is
-reached, the adapter appends a visible line to the reply instead of ending with
-no text and no error. The web search tool's `limit` is model-controlled (1–40);
-search transport and cursor details live in [tools.md](tools.md).
+reached, the adapter appends a visible line to the reply instead of ending
+with no text and no error. The web search tool's `limit` is model-controlled
+(1–40); search transport and cursor details live in [tools.md](tools.md).
 
 ## Compaction
 
-`/compact` asks the session's current model for a structured continuation
-checkpoint of the conversation before the command, then appends one checkpoint
-user message at that position. The summarizer follows OpenCode's shape: the
-transcript is wrapped in `<conversation>` tags, or the reduced chunk notes in
+`compact.ts` owns the summary prompts, chunking and checkpoint predicates;
+`use-auto-compact.ts` owns the automatic trigger. `/compact` asks the
+session's current model for a structured continuation checkpoint of the
+conversation before the command, then appends one checkpoint user message
+at that position. The summarizer follows OpenCode's shape: the transcript is
+wrapped in `<conversation>` tags, or the reduced chunk notes in
 `<conversation-fragments>`, the instruction and template come after it, and
-the reply must use the sections Objective, Requirements,
-Decisions, Work State, Next Move, Relevant Files and Important Context. A reply
-that skips the template gets one nudge and then fails, so a chat reply is never
-stored as a summary.
+the reply must use the sections Objective, Requirements, Decisions, Work
+State, Next Move, Relevant Files and Important Context. A reply that skips
+the template gets one nudge and then fails, so a chat reply is never stored
+as a summary.
 
-With an existing checkpoint, only the messages after it are new, and the prompt
-asks for an updated checkpoint instead of re-summarizing the raw history.
-Running compact with nothing new and no arguments is a no-op, unless the newest
-checkpoint is not a template summary, in which case the command rebuilds it
-from the visible transcript. The checkpoint keeps the summary as data
-(`metadata.custom.compacted` and `metadata.custom.summary`) and its content is
-the summary alone. `messagesSinceCompaction` starts the model history at the
-newest checkpoint, so older turns exist in the UI but only the summary plus
-later turns reaches the model.
+With an existing checkpoint, only the messages after it are new, and the
+prompt asks for an updated checkpoint instead of re-summarizing the raw
+history. Running compact with nothing new and no arguments is a no-op,
+unless the newest checkpoint is not a template summary, in which case the
+command rebuilds it from the visible transcript. The checkpoint keeps the
+summary as data (`metadata.custom.compacted` and `metadata.custom.summary`)
+and its content is the summary alone. `messagesSinceCompaction` starts the
+model history at the newest checkpoint, so older turns exist in the UI but
+only the summary plus later turns reaches the model.
 
-After a turn settles, the app reads the input tokens from that run's last model
-step — not the summed usage of every tool step, which resends the growing
-prompt once per step and can overstate the context many times over. When the
-last step crosses the working budget — 75% of the catalog's context window,
-capped at 120k — the same compaction path runs automatically, so a model with a
-huge advertised window still compacts before the prompt gets slow or expensive.
-Unknown models, and providers that do not report usage, fall back to a
-CJK-aware estimate. Preferences → General has the "Auto Compact" switch; the
-manual command's indicator, Stop control and failure receipt are reused.
+After a turn settles, the app reads the input tokens from that run's last
+model step — not the summed usage of every tool step, which resends the
+growing prompt once per step and can overstate the context many times over.
+When the last step crosses the working budget — 75% of the catalog's context
+window, capped at 120k — the same compaction path runs automatically, so a
+model with a huge advertised window still compacts before the prompt gets
+slow or expensive. Unknown models, and providers that do not report usage,
+fall back to a CJK-aware estimate (`token-budget.ts`). Preferences → General
+has the "Auto Compact" switch; the manual command's indicator, Stop control
+and failure receipt are reused.
 
 A transcript longer than 40,000 characters is reduced in order before the
-template pass: each chunk yields compact notes, and the final call merges those
-notes with the previous checkpoint. The beginning of a conversation is never
-clipped away in favor of the tail.
+template pass: each chunk yields compact notes, and the final call merges
+those notes with the previous checkpoint. The beginning of a conversation
+is never clipped away in favor of the tail.
+
+Compaction refuses while a run is active and aborts if the thread changed
+while the summary was being generated. While it runs, the composer shows
+the official `ThinkingIndicator` with the label "Compacting conversation…"
+and a live elapsed badge, and the send control becomes a Stop button.
+Stopping aborts the summary and keeps the command chip and draft for a
+retry; a running model turn uses the same stop control.
 
 ## Recall
 
-The `recall` tool is the counterpart to the wire diet. `search` covers the open
-conversation's stored text, reasoning and tool results and returns message ids,
-roles, dates and snippets; `read` returns one message's full stored text in
-chunks until `nextOffset` is absent. It reads the stored content, never the
-collapsed card, so a long reasoning block or tool page is recoverable even
-after the model boundary has reduced it. The per-agent Recall switch defaults
-on, and the tool stays local: no network, no workspace access.
-
-It refuses while a run is active and aborts if the thread changed while the
-summary was being generated. While it runs, the composer shows the official
-`ThinkingIndicator` with the label "Compacting conversation…" and a live
-elapsed badge, and the send control becomes a Stop button. Stopping aborts the
-summary and keeps the command chip and draft for a retry; a running model turn
-uses the same stop control.
+The `recall` tool is the counterpart to the wire diet: it reads the stored
+content of the open conversation, never the collapsed card, so a long
+reasoning block or tool page is recoverable even after the model boundary
+has reduced it. It stays local — no network, no workspace access — and its
+per-agent switch defaults on. The search/read mechanics and paging limits
+live in [tools.md](tools.md).
 
 ## Model capabilities and attachments
 
-The catalog's `toolCall`, `attachment` and input modalities decide what a run
-sends and what the composer offers: tools only where the model calls them,
-effort only at the levels it lists, and images only where the model reads them.
-Text files are a text part after the adapter reads them, so every chat model can
-take them; the broad `text/*` plus extension list in `model-capabilities.ts`
-keeps code and config files from being rejected by an empty OS MIME type.
-`modelCapabilities` in `model-catalog.ts` answers for one model, while
-`model-capabilities.ts` holds the picker's current selection so the attachment
-adapter and `ComposerAddAttachment` can read it outside React. Unknown
-providers and models (custom endpoints, Demo, and caches written before
-modalities were mapped) stay permissive.
+The catalog's `toolCall`, `attachment` and input modalities decide what a
+run sends and what the composer offers: tools only where the model calls
+them, effort only at the levels it lists, and images only where the model
+reads them. Text files are a text part after the adapter reads them, so
+every chat model can take them; the broad `text/*` plus extension list in
+`model-capabilities.ts` keeps code and config files from being rejected by
+an empty OS MIME type. `modelCapabilities` in `model-catalog.ts` answers for
+one model, while `model-capabilities.ts` holds the picker's current
+selection so the attachment adapter and `ComposerAddAttachment` can read it
+outside React. Unknown providers and models (custom endpoints, Demo, and
+caches written before modalities were mapped) stay permissive.
 
-Dropped and picked files reach the composer through assistant-ui's dropzone and
-file input; `tauri.conf.json` keeps `dragDropEnabled` off so Tauri's native
-handler does not consume OS file drops before HTML5 sees them. The adapter in
-`attachments.ts` hands image and text files to the official adapters, guessing
-an image's MIME type from its name when the OS leaves the File without one, and
-the accept list carries extensions alongside the MIME types for the same
-reason. SVG stays an image attachment for preview and raw references; only the
-request copy is rasterized to PNG in `svg-image.ts`, because the major model
-APIs do not accept `image/svg+xml` as image input. A text-only model gets the
-SVG source as text instead. A transcript never stores the File handle: JSON
-turns it into `{}`, which reads back as a truthy non-Blob and makes the preview
-call `createObjectURL` on it, so `user-data.ts` strips the handle on write and
-on read while the attachment's content keeps the data URL.
+Dropped and picked files reach the composer through assistant-ui's dropzone
+and file input; `tauri.conf.json` keeps `dragDropEnabled` off so Tauri's
+native handler does not consume OS file drops before HTML5 sees them. The
+adapter in `attachments.ts` hands image and text files to the official
+adapters, guessing an image's MIME type from its name when the OS leaves
+the File without one, and the accept list carries extensions alongside the
+MIME types for the same reason. SVG stays an image attachment for preview
+and raw references; only the request copy is rasterized to PNG in
+`svg-image.ts`, because the major model APIs do not accept `image/svg+xml`
+as image input. A text-only model gets the SVG source as text instead. A
+transcript never stores the File handle: JSON turns it into `{}`, which
+reads back as a truthy non-Blob and makes the preview call `createObjectURL`
+on it, so `user-data.ts` strips the handle on write and on read while the
+attachment's content keeps the data URL.
 
 ## Message source editing
 
-A normal user edit is plain text plus the message's attachments and its single
-command. `edit-user-message.tsx` owns that composer; attachments and images
-render as their normal tiles with replace and remove actions, the command is one
-chip with replace and remove, and `ComposerAddAttachment` adds either kind. The
-command becomes a `{ type: "data", name: "command" }` part again on send.
-Assistant messages and the compacted card keep the raw source editor, and a user
-message reaches it through More → Edit as raw XML.
+A normal user edit is plain text plus the message's attachments and its
+single command. `edit-user-message.tsx` owns that composer; attachments and
+images render as their normal tiles with replace and remove actions, the
+command is one chip with replace and remove, and `ComposerAddAttachment`
+adds either kind. The command becomes a `{ type: "data", name: "command" }`
+part again on send. Assistant messages and the compacted card keep the raw
+source editor, and a user message reaches it through More → Edit as raw XML.
 
 The raw source shows markdown text and every other content part as a
 `<katcpt:type>` element (`tool-call`, `reasoning`, `image`, `file`, `data`,
-`source`, `audio`, `generative-ui`). `json-markup.ts` is the universal codec:
-object keys become child tags, arrays become `<item>` children, strings stay
-text with real newlines, and `t="n" | "b" | "z" | "a" | "o"` marks numbers,
-booleans, null and empty containers. Unusual keys use `<entry name="…">`;
-`argsText` is derived and hidden. A structural tag is only recognized at the
-start of a line outside a fenced code block, and a literal one in markdown is
-escaped with a leading backslash. `DOMParser` parses each block as XML, so
-entities, whitespace and malformed markup are reported by a real parser;
-`DOCTYPE` and `ENTITY` declarations are rejected.
+`source`, `audio`, `generative-ui`). `json-markup.ts` is the universal
+codec: object keys become child tags, arrays become `<item>` children,
+strings stay text with real newlines, and `t="n" | "b" | "z" | "a" | "o"`
+marks numbers, booleans, null and empty containers. Unusual keys use
+`<entry name="…">`; `argsText` is derived and hidden. A structural tag is
+only recognized at the start of a line outside a fenced code block, and a
+literal one in markdown is escaped with a leading backslash. `DOMParser`
+parses each block as XML, so entities, whitespace and malformed markup are
+reported by a real parser; `DOCTYPE` and `ENTITY` declarations are rejected.
 
 Attachments appear in raw source as `<katcpt:attachment>` references with
-`id`, `type`, `name` and `contentType`, never as payloads. Parsing resolves each
-id against the message's stored attachments; an unknown or duplicate id is an
-error, and an unreferenced attachment is removed. Raw source is therefore not
-portable: copying a reference to another message leaves it dangling.
+`id`, `type`, `name` and `contentType`, never as payloads. Parsing resolves
+each id against the message's stored attachments; an unknown or duplicate
+id is an error, and an unreferenced attachment is removed. Raw source is
+therefore not portable: copying a reference to another message leaves it
+dangling.
 
 The optional `<katcpt:meta>` block carries `metadata.custom` (the compaction
-marker today). A checkpoint's `summary` is derived from its text, so the card
-and the model boundary never disagree. Compaction cards get the same Edit
-action as other messages; their composer offers Save only, because an Update
-would try to send the summary as a new user turn. Both editors keep the
-upstream textarea but bypass its send path, because that path can only carry a
-single text part.
+marker today). A checkpoint's `summary` is derived from its text, so the
+card and the model boundary never disagree. Compaction cards get the same
+Edit action as other messages; their composer offers Save only, because an
+Update would try to send the summary as a new user turn. Both editors keep
+the upstream textarea but bypass its send path, because that path can only
+carry a single text part.
 
 ## Slash commands
 
-The commands menu uses the assistant-ui composer slash commands element:
-`src/app/commands.tsx` keeps the command list and the composer draft, filters it
-with `useSlashMatches`, and renders the element's `ComposerMenu` and
-`ComposerCommandItem` directly. The row is icon, `/name` and the ⇥ hint on the
-highlighted item; commands carry no description. A `/` token is detected at the
-caret anywhere at a word boundary. Click, Tab and Enter attach the chosen
-command as a composer chip and remove its `/token`; the remaining draft is that
-command's arguments. Send or Enter with a chip clears the composer, appends the
-command as a real user turn — a `data` part named `command` plus the remaining
-draft as the text part — and runs it with the draft as args; Escape dismisses
-the menu and leaves the slash text alone. The turn stays visible as an
-attachment-style command chip above its message body, is editable, and is not
-model input: `toModelMessages`, summaries and title generation skip it.
-Update on a sent command is a resend: it forks to before the command turn and
-runs the command again, so the old command and whatever it produced leave the
-active branch. The running command and its stop or receipt render after the
-messages, not in the composer, and switching sessions clears them. Adding a
-command is one entry in `src/app/commands.tsx`. The first command is
-`/compact`, described above; `src/app/command-message.ts` owns the part and
-the filters.
+The commands menu uses the assistant-ui composer slash commands element.
+`src/app/commands.tsx` composes the pieces that live beside it:
+`command-list.ts` (the catalogue), `use-slash-menu.tsx` (the composer draft
+and `useSlashMatches` filtering), `command-run.tsx` (the running row and
+receipt) and `command-execution.ts` (the shared run-slot helpers and the
+execute path). The menu renders the element's `ComposerMenu` and
+`ComposerCommandItem` directly. The row is icon, `/name` and the ⇥ hint on
+the highlighted item; commands carry no description. A `/` token is detected
+at the caret anywhere at a word boundary. Click, Tab and Enter attach the
+chosen command as a composer chip and remove its `/token`; the remaining
+draft is that command's arguments. Send or Enter with a chip clears the
+composer, appends the command as a real user turn — a `data` part named
+`command` plus the remaining draft as the text part — and runs it with the
+draft as args; Escape dismisses the menu and leaves the slash text alone.
+The turn stays visible as an attachment-style command chip above its
+message body, is editable, and is not model input: `toModelMessages`,
+summaries and title generation skip it. Update on a sent command is a
+resend: it forks to before the command turn and runs the command again, so
+the old command and whatever it produced leave the active branch. The
+running command and its stop or receipt render after the messages, not in
+the composer, and switching sessions clears them.
+
+Only `/compact` executes today: `isRunnableCommand` in
+`command-execution.ts` hard-returns for any other name, in both the execute
+and submit paths. Adding a command therefore takes an entry in
+`command-list.ts` plus handling in the execute/submit paths, not one entry
+in `commands.tsx`. `src/app/command-message.ts` owns the part and the
+filters.
 
 ## Background helpers
 
-The Namer writes session titles from the transcript; automatic naming and the
-sidebar's Auto Rename share it, and the first user message is the fallback.
-Background calls (`summarizeText`, the Namer) use the session's chosen model with
-no tools and no persona: the caller owns the prompt and the output.
+The Namer (`session-title.ts`) writes session titles from the transcript;
+automatic naming and the sidebar's Auto Rename share it, and the first user
+message is the fallback. Auto Rename works on demand, including on a
+session that is not open, and still works while automatic naming is off.
+Background calls (`summarizeText` in `compact.ts`, the Namer) use the
+session's chosen model with no tools and no persona: the caller owns the
+prompt and the output.

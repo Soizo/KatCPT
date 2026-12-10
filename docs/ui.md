@@ -107,7 +107,7 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:
 `ComposerCommandItem` accepts a `hint` prop so the app can show ⇥ instead of
 the stock return glyph. `thinking-indicator.tsx` is used as shipped; the label
-and elapsed time come from `commands.tsx`.
+and elapsed time come from `command-run.tsx`.
 
 Project menus use Base UI. Its `DropdownMenuItem` action prop is `onClick`;
 `onSelect` is the DOM text-selection event and never runs a menu action. Both
