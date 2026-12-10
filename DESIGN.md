@@ -114,8 +114,10 @@ keep their upstream motion.
 
 ## Inspectability
 
-Every structural node carries `data-slot="aui_<component>-<part>"` (app layer
-`aui_app-*`). Semantic tags where natural: `<header>`, `<nav>`, `<main>`.
+Every structural node carries `data-slot="aui_<component>-<part>"`, app-layer
+nodes included (e.g. `aui_preferences-nav`); only the chat shell's own chrome
+uses the `aui_app-*` component name. Semantic tags where natural: `<header>`,
+`<nav>`, `<main>`.
 
 ## Product rules (current conclusions)
 

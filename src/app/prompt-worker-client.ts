@@ -2,6 +2,8 @@
  * script-less resolution stays on the caller's thread because it is just a
  * regex pass over a short prompt. */
 
+import { asError } from "./error-message";
+import i18n from "./i18n";
 import {
   buildVariables,
   isDefaultTemplate,
@@ -69,7 +71,7 @@ const ensureWorker = (): Worker => {
       });
   };
   created.onerror = (event) =>
-    failAll(event.message || "The prompt script failed.");
+    failAll(event.message || i18n.t("prompt.workerFailed"));
   worker = created;
   return created;
 };
@@ -109,7 +111,7 @@ export const resolveAgentPrompts = (
   const id = nextId++;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      failAll("The prompt script timed out.");
+      failAll(i18n.t("prompt.timedOut"));
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
     try {
@@ -117,7 +119,7 @@ export const resolveAgentPrompts = (
     } catch (error) {
       clearTimeout(timer);
       pending.delete(id);
-      reject(error instanceof Error ? error : new Error(String(error)));
+      reject(asError(error));
     }
   });
 };

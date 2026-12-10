@@ -27,8 +27,9 @@ provider, model and key the same way for a chat run and a background
 summary; only a chat run remembers the model on the session. Each session
 reopens on the model it last ran, Demo included; new sessions start on the
 agent's default. `runtime.ts` is the chat adapter and re-exports the public
-API of its wrapper modules (`session-title.ts`, `compact.ts`, `webfetch.ts`,
-`web-search.ts`, `model-run.ts`).
+API of `session-title.ts` and `compact.ts` plus the `ModelRunConfig` type;
+`webfetch.ts`, `web-search.ts` and the rest of `model-run.ts` stay private
+imports.
 
 Effort rides in each dialect's own provider options and is dropped when the
 catalog does not list the picked level. `none` is the exception: it is an
@@ -172,13 +173,14 @@ only the summary plus later turns reaches the model.
 After a turn settles, the app reads the input tokens from that run's last
 model step — not the summed usage of every tool step, which resends the
 growing prompt once per step and can overstate the context many times over.
-When the last step crosses the working budget — 75% of the catalog's context
-window, capped at 120k — the same compaction path runs automatically, so a
-model with a huge advertised window still compacts before the prompt gets
-slow or expensive. Unknown models, and providers that do not report usage,
-fall back to a CJK-aware estimate (`token-budget.ts`). Preferences → General
-has the "Auto Compact" switch; the manual command's indicator, Stop control
-and failure receipt are reused.
+When the last step crosses the working budget — 75% of the catalog's
+context window, floored at 32k and capped at 120k — the same compaction
+path runs automatically, so a model with a huge advertised window still
+compacts before the prompt gets slow or expensive. Unknown models, and
+providers that do not report usage, fall back to a CJK-aware estimate
+(`token-budget.ts`). Preferences → General has the "Auto Compact" switch;
+the manual command's indicator, Stop control and failure receipt are
+reused.
 
 A transcript longer than 40,000 characters is reduced in order before the
 template pass: each chunk yields compact notes, and the final call merges
@@ -304,6 +306,7 @@ The Namer (`session-title.ts`) writes session titles from the transcript;
 automatic naming and the sidebar's Auto Rename share it, and the first user
 message is the fallback. Auto Rename works on demand, including on a
 session that is not open, and still works while automatic naming is off.
-Background calls (`summarizeText` in `compact.ts`, the Namer) use the
-session's chosen model with no tools and no persona: the caller owns the
-prompt and the output.
+Background calls run with no tools and no persona: the caller owns the
+prompt and the output. Compaction (`summarizeText` in `compact.ts`) uses the
+session's chosen model; the Namer uses its own configured service model
+(`prefs.services.namer.model`), independent of the chat model.

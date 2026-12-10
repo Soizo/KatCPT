@@ -41,8 +41,9 @@ export const DEFAULT_PREFS: Prefs = {
   },
 };
 
-/** A new agent may search, read pages and run Python until its owner turns
- * one off. The catalogue owns the list; this is its seed. */
+/** A new agent starts with all five catalogue tools on — websearch, fetch,
+ * python, files and recall — until its owner turns one off. The catalogue
+ * owns the list; this is its seed. */
 export const DEFAULT_AGENT_TOOLS = DEFAULT_TOOLS;
 
 /** A connected CLI starts available to every agent; its owner can turn it

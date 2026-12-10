@@ -43,12 +43,14 @@ per session, remembered the way the model selection is.
 
 `recall` is local to the open conversation, not a network tool. `search`
 scans the stored text, reasoning, tool arguments and tool results and
-returns message ids with a short snippet and character count. `read` takes
-one of those ids and pages through the full stored text 8,000 characters at
-a time, returning `nextOffset` until the message is exhausted. Recall reads
-the stored content, not the collapsed preview, so long reasoning blocks and
-tool cards stay recoverable. The per-agent switch defaults on; turning it
-off drops the whole tool block when every other switch is off too.
+returns message ids with a short snippet and character count; it returns 6
+matches by default and at most 50 per call. `read` takes one of those ids
+and pages through the full stored text, 4,000 characters per page by
+default and at most 8,000, returning `nextOffset` until the message is
+exhausted. Recall reads the stored content, not the collapsed preview, so
+long reasoning blocks and tool cards stay recoverable. The per-agent switch
+defaults on; turning it off drops the whole tool block when every other
+switch is off too.
 
 ## Page reading
 
@@ -101,7 +103,8 @@ A run copies the session's `workspace/` into the worker's in-memory
 files; the main window writes them through Tauri. Python variables do not
 survive a run, so multi-step work travels through files, which is also what
 makes the git history useful. Limits: 8 MB per file, a 16 MB snapshot, a
-30 second run, and a 24 MB write-back; a file over the limit is reported to
+30 second run, a 24 MB write-back, and 40,000 characters each for stdout,
+stderr and the result or error text; a file over the limit is reported to
 the model instead of silently dropped. Missing files, `..`, absolute paths,
 `.git` and symlinks are rejected in Rust before a write or read leaves the
 session folder.
@@ -145,23 +148,28 @@ read-before-write, strict schemas and result formatting. The delete tool is
 the one action the package does not ship, so `files.ts` adds it over the
 same backend. The package's `apply_patch` and `bash` tools stay off.
 
-The read state is per run: an edit or overwrite must follow a read in the
-same run, so a file changed by another window is never written blind. The
-file switch is independent of the Python switch; the workspace folder is
-created by whichever tool touches it first.
+The read state is kept per conversation across runs: an edit or overwrite
+must follow a read of the file, but a read from an earlier run counts, so a
+file read once stays editable later without re-reading. The map holds at
+most 32 sessions and refreshes the oldest entry on use; the package's own
+store adds an entry cap and a TTL. The file switch is independent of the
+Python switch; the workspace folder is created by whichever tool first
+touches it.
 
 ## Git
 
 The git tool is not a shell: the model picks `status`, `diff`, `log`,
 `commit` or `restore`, and Rust maps that to libgit2 calls whose paths are
-validated first. The repository lives in the workspace, is configured with
-a local `KatCPT <katcpt@localhost>` identity and a `.gitignore` for
-`__pycache__`, `*.pyc`, `.katcpt/` and `.mplconfig/`, and has no remotes.
-Auto-commits are deliberate: the model commits when it has something worth
-keeping, and the description tells it to commit before restoring changes it
-needs. The per-agent Python switch turns the Python and git tools off
-together; it defaults on for new and existing agents. The Files tool has its
-own switch and can still use the workspace when Python is off.
+validated first. Every action's output is capped at 60,000 characters with
+a visible truncation marker. The repository lives in the workspace, is
+configured with a local `KatCPT <katcpt@localhost>` identity and a
+`.gitignore` for `__pycache__`, `*.pyc`, `.katcpt/` and `.mplconfig/`, and
+has no remotes. Auto-commits are deliberate: the model commits when it has
+something worth keeping, and the description tells it to commit before
+restoring changes it needs. The per-agent Python switch turns the Python
+and git tools off together; it defaults on for new and existing agents. The
+Files tool has its own switch and can still use the workspace when Python
+is off.
 
 ## GitHub
 

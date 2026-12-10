@@ -41,7 +41,7 @@ export type RecallArgs = {
 };
 
 const SEARCH_LIMIT = 6;
-const MAX_SEARCH_LIMIT = 12;
+const MAX_SEARCH_LIMIT = 50;
 const MAX_READ_LIMIT = 8_000;
 const MIN_READ_LIMIT = 200;
 
@@ -153,8 +153,9 @@ export const recallTool = (messages: readonly ThreadMessage[]) => {
         limit: {
           type: "integer",
           minimum: 1,
+          // The shared ceiling is read's; the description names each action's cap.
           maximum: MAX_READ_LIMIT,
-          description: `Matches for search (default ${SEARCH_LIMIT}), or characters for read (default 4000).`,
+          description: `Matches for action=search (default ${SEARCH_LIMIT}, max ${MAX_SEARCH_LIMIT}), or characters for action=read (default 4000, max ${MAX_READ_LIMIT}).`,
         },
       },
       required: ["action"],

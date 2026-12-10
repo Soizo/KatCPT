@@ -9,8 +9,6 @@ import type { ThreadMessage } from "@assistant-ui/react";
 import { isCommandMessage } from "./command-message";
 import i18n from "./i18n";
 import { modelFor, resolveModel } from "./model-run";
-// Calls through the runtime's public entry, which re-exports this module's copy.
-import { generateSessionTitle as runtimeGenerateSessionTitle } from "./runtime";
 import { escapeUserText } from "./user-text";
 import {
   readPrefs,
@@ -124,7 +122,7 @@ const titleFor = async (
   const model = readPrefs().services.namer.model;
   if (!model) return fallbackSessionTitle(messages);
   try {
-    return await runtimeGenerateSessionTitle(model, messages);
+    return await generateSessionTitle(model, messages);
   } catch (error) {
     console.error("session title generation failed", error);
     return fallbackSessionTitle(messages);

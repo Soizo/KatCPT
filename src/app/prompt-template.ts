@@ -3,6 +3,7 @@
  * capture group: that group names the variable. Unknown names stay literal so a
  * typo is visible in the prompt instead of silently becoming an empty string. */
 
+import i18n from "./i18n";
 import { escapeUserText } from "./user-text";
 
 export type PromptTemplate = {
@@ -97,24 +98,23 @@ const captureCount = (pattern: string): number => {
 
 /** Why a template cannot run, or undefined when it is usable. */
 export const templateError = (template: PromptTemplate): string | undefined => {
-  if (!template.pattern) return "The pattern is empty.";
+  if (!template.pattern) return i18n.t("template.empty");
   if (template.pattern.length > MAX_PATTERN)
-    return `The pattern is longer than ${MAX_PATTERN} characters.`;
-  if (!ALLOWED_FLAGS.test(template.flags))
-    return "Use only g, i, m, s and u flags.";
+    return i18n.t("template.tooLong", { max: MAX_PATTERN });
+  if (!ALLOWED_FLAGS.test(template.flags)) return i18n.t("template.badFlags");
   try {
     new RegExp(template.pattern, template.flags);
   } catch {
-    return "The pattern is not a valid regular expression.";
+    return i18n.t("template.invalidRegex");
   }
   if (captureCount(template.pattern) !== 1)
-    return "The pattern needs exactly one capture group, for example \\{\\{([a-zA-Z_][\\w.]*)\\}\\}.";
+    return i18n.t("template.captureGroup");
   const withoutGlobal = new RegExp(
     template.pattern,
     template.flags.replaceAll("g", ""),
   );
   const empty = withoutGlobal.exec("");
-  if (empty && empty[0] === "") return "The pattern matches an empty string.";
+  if (empty && empty[0] === "") return i18n.t("template.emptyMatch");
   return undefined;
 };
 

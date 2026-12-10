@@ -48,6 +48,10 @@ The media tool returns reworked for V2: video frame extraction and SVG-to-PNG
 rendering were removed from the tool catalogue while the approach is
 redesigned; bring the tool back once the rework lands.
 
+Custom MCP search gains arg-shape configurability: the tool name is already
+a preference, but the call hardcodes Exa's `{query, numResults}` arguments,
+so a server whose tool takes different parameter names cannot work today.
+
 Attachments grow richer: docx/xlsx and other formats, PDF, audio and video,
 gated by the catalog's input modalities. Old image/file parts stop replaying
 every turn (keep the recent turns, drop older ones from model history, UI still

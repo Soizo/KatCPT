@@ -45,6 +45,12 @@ describe("prompt script", () => {
     );
   });
 
+  it("keeps the message of a runtime error dumped from QuickJS", async () => {
+    await expect(
+      runPromptScript('throw new Error("boom");', context),
+    ).rejects.toThrow(/boom/);
+  });
+
   it("stops a runaway loop", async () => {
     await expect(
       runPromptScript("while (true) {}", context, 10),

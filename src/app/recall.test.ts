@@ -51,6 +51,20 @@ describe("conversation recall", () => {
     expect("matches" in result && result.matches[0]?.id).toBe("a1");
   });
 
+  it("defaults search to 6 matches and clamps a larger limit to 50", async () => {
+    const many = Array.from({ length: 60 }, (_, index) =>
+      message(`m${index}`, "user", [{ type: "text", text: `needle ${index}` }]),
+    );
+    const capped = await run(many, {
+      action: "search",
+      query: "needle",
+      limit: 100,
+    });
+    expect("matches" in capped && capped.matches).toHaveLength(50);
+    const defaulted = await run(many, { action: "search", query: "needle" });
+    expect("matches" in defaulted && defaulted.matches).toHaveLength(6);
+  });
+
   it("reads a full message in chunks", async () => {
     const first = await run(messages, {
       action: "read",

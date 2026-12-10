@@ -6,6 +6,8 @@
 import RELEASE_SYNC from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { transform } from "sucrase";
+import { asError } from "./error-message";
+import i18n from "./i18n";
 import type { PromptContext } from "./prompt-template";
 
 const MAX_SCRIPT_BYTES = 20_000;
@@ -31,11 +33,6 @@ const contextValue = (context: PromptContext) => ({
   language: context.language,
 });
 
-const messageOf = (value: unknown): string =>
-  value && typeof value === "object" && "message" in value
-    ? String((value as { message: unknown }).message)
-    : String(value);
-
 /** Execute one synchronous script and return its flat variable object. */
 export const runPromptScript = async (
   code: string,
@@ -43,7 +40,7 @@ export const runPromptScript = async (
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Record<string, string>> => {
   if (code.length > MAX_SCRIPT_BYTES)
-    throw new PromptScriptError("The prompt script is too long.");
+    throw new PromptScriptError(i18n.t("prompt.tooLong"));
 
   let source: string;
   try {
@@ -53,7 +50,7 @@ export const runPromptScript = async (
     ).code;
   } catch (error) {
     throw new PromptScriptError(
-      `The prompt script has a syntax error: ${messageOf(error)}`,
+      i18n.t("prompt.syntax", { error: asError(error).message }),
     );
   }
 
@@ -75,40 +72,36 @@ export const runPromptScript = async (
       result.error.dispose();
       throw new PromptScriptError(
         Date.now() - started > timeoutMs
-          ? "The prompt script timed out."
-          : `The prompt script failed: ${messageOf(dumped)}`,
+          ? i18n.t("prompt.timedOut")
+          : i18n.t("prompt.failed", { error: asError(dumped).message }),
       );
     }
     const dumped = vm.dump(result.value);
     result.value.dispose();
     if (!dumped || typeof dumped !== "object" || Array.isArray(dumped))
-      throw new PromptScriptError("The prompt script must return an object.");
+      throw new PromptScriptError(i18n.t("prompt.notObject"));
 
     const values: Record<string, string> = Object.create(null);
     for (const [name, value] of Object.entries(dumped)) {
       if (!NAME_PATTERN.test(name))
-        throw new PromptScriptError(
-          `The prompt script returned an invalid variable name: ${name}`,
-        );
+        throw new PromptScriptError(i18n.t("prompt.badName", { name }));
       if (
         typeof value !== "string" &&
         typeof value !== "number" &&
         typeof value !== "boolean"
       )
-        throw new PromptScriptError(
-          `The prompt script variable ${name} must be a string, number or boolean.`,
-        );
+        throw new PromptScriptError(i18n.t("prompt.badType", { name }));
       values[name] = String(value);
     }
     if (JSON.stringify(values).length > MAX_OUTPUT_BYTES)
-      throw new PromptScriptError("The prompt script returned too much data.");
+      throw new PromptScriptError(i18n.t("prompt.tooMuchData"));
     return values;
   } catch (error) {
     if (error instanceof PromptScriptError) throw error;
     throw new PromptScriptError(
       Date.now() - started > timeoutMs
-        ? "The prompt script timed out."
-        : `The prompt script failed: ${messageOf(error)}`,
+        ? i18n.t("prompt.timedOut")
+        : i18n.t("prompt.failed", { error: asError(error).message }),
     );
   } finally {
     vm.dispose();
