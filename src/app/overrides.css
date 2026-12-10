@@ -140,17 +140,38 @@ textarea {
 
 /* ---- Quiet surfaces & motion ---- */
 
-/* Placeholder, New Session and search rest at half ink until engaged. */
-[data-slot="aui_composer-input"]::placeholder,
-[data-slot="aui_thread-list-new"],
-[data-slot="aui_thread-list-search"] {
+/* Sidebar engagement knobs; foreground-opacity fills step equally in both
+   themes, where --muted mixes vanish against the light sidebar surface. */
+:root {
+  --aui-sidebar-fill-hover: color-mix(
+    in srgb,
+    var(--foreground) 6%,
+    transparent
+  );
+  --aui-sidebar-fill-active: color-mix(
+    in srgb,
+    var(--foreground) 10%,
+    transparent
+  );
+  --aui-sidebar-ink-rest: 66%;
+  --aui-sidebar-ink-hover: 80%;
+  --aui-sidebar-search-rest: 80%;
+}
+
+/* The composer placeholder is a hint, so it rests at half ink. */
+[data-slot="aui_composer-input"]::placeholder {
   opacity: 50%;
+}
+
+/* Search rests a shade back until approached; New Session keeps full ink. */
+[data-slot="aui_thread-list-search"] {
+  opacity: var(--aui-sidebar-search-rest);
 }
 
 /* Secondary sessions keep two-thirds ink so the active row leads gently. */
 [data-slot="aui_thread-list-item"]:not([data-active])
   [data-slot="aui_thread-list-item-title"] {
-  opacity: 66%;
+  opacity: var(--aui-sidebar-ink-rest);
 }
 
 /* Hover or engagement lifts a session one step toward the active ink. */
@@ -162,22 +183,26 @@ textarea {
     :has([data-state="open"])
   )
   [data-slot="aui_thread-list-item-title"] {
-  opacity: 80%;
+  opacity: var(--aui-sidebar-ink-hover);
 }
 
-/* Hover rests halfway to the active fill: a cue, not a second active row. */
-[data-slot="aui_thread-list-item"]:not([data-active]):hover {
-  background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+/* Hover is a clear wash one step below the active fill, on rows and New. */
+[data-slot="aui_thread-list-item"]:not([data-active]):hover,
+[data-slot="aui_thread-list-new"]:hover {
+  background-color: var(--aui-sidebar-fill-hover);
 }
 
-/* Engaged rows (keyboard focus, open menu) keep the full muted surface. */
+/* The active row leads; engaged rows (keyboard focus, open menu) and a New
+   Session holding the current thread borrow the same top fill. */
 [data-slot="aui_thread-list-item"]:not([data-active]):is(
     :focus-visible,
     [data-state="open"],
     :has(:focus-visible),
     :has([data-state="open"])
-  ) {
-  background-color: var(--muted);
+  ),
+[data-slot="aui_thread-list-item"][data-active],
+[data-slot="aui_thread-list-new"][data-active] {
+  background-color: var(--aui-sidebar-fill-active);
 }
 
 /* Row fill and title ink ease on the shared pressable curve. */
