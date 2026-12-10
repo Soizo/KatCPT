@@ -43,15 +43,20 @@ export const copyTail = async (
   for (const message of tail) {
     const head = aui.thread.getState().messages.at(-1)?.id;
     const landed = waitForHeadChange(aui, head);
-    const append = aui.thread.append({
-      role: message.role,
-      content: message.content,
-      attachments: message.attachments,
-      metadata: message.metadata,
-      createdAt: message.createdAt,
-      startRun: false,
-    });
-    void Promise.resolve(append).catch(() => {});
-    await landed;
+    const append = Promise.resolve(
+      aui.thread.append({
+        role: message.role,
+        content: message.content,
+        attachments: message.attachments,
+        metadata: message.metadata,
+        createdAt: message.createdAt,
+        startRun: false,
+      }),
+    );
+    // A rejected append surfaces its real cause now, not as the head timeout.
+    await Promise.race([
+      landed,
+      append.then(() => new Promise<never>(() => {})),
+    ]);
   }
 };

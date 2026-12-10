@@ -100,6 +100,7 @@ export function ModelsSection({
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
 
   useEffect(() => {
@@ -112,9 +113,15 @@ export function ModelsSection({
     );
 
   const remove = async (provider: Provider) => {
+    setKeyError(null);
     writeProviders(providers.filter((p) => p.id !== provider.id));
-    if (provider.keyRef)
-      await removeProviderKey(provider.keyRef).catch(() => {});
+    if (provider.keyRef) {
+      try {
+        await removeProviderKey(provider.keyRef);
+      } catch {
+        setKeyError(t("models.keyRemoveFailed"));
+      }
+    }
   };
 
   const addFromCatalog = (entry: CatalogProvider) => {
@@ -284,6 +291,7 @@ export function ModelsSection({
             ))}
           </ItemGroup>
         )}
+        {keyError && <p className="text-destructive text-sm">{keyError}</p>}
       </PreferencesSection>
       <AlertDialog
         open={removing !== null}

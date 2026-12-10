@@ -830,7 +830,7 @@ export const chatModel: ChatModelAdapter = {
     // leads every run; the global active agent is only the final fallback.
     // Markdown is plain text to the model, so the persona rides as-is. The
     // SDK takes it as `instructions`, never as a system message inside the
-    // history. A short reminder on every user turn keeps the agent's own rules
+    // history. A short reminder on the newest user turn keeps the agent's rules
     // near the newest message. Anthropic alone needs an explicit breakpoint
     // there to cache the prefix.
     const instructions = resolvedSystem

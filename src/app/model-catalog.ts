@@ -215,22 +215,30 @@ export const loadCatalog = async (): Promise<void> => {
   }
 };
 
-/** Fetch the live catalog and cache it; a failed fetch keeps the old one. */
-export const refreshCatalog = async (): Promise<Catalog> => {
-  const res = await tauriFetch(CATALOG_URL);
-  if (!res.ok) throw new Error(`catalog fetch failed: ${res.status}`);
-  const providers = mapCatalog((await res.json()) as RawCatalog);
-  if (providers.length === 0) throw new Error("catalog fetch came back empty");
-  catalog = { fetchedAt: Date.now(), providers };
-  emit();
-  // The cache is a convenience; losing it only costs one extra fetch.
-  try {
-    await invoke("save_model_catalog", { contents: JSON.stringify(catalog) });
-    notifyCatalogChanged();
-  } catch (e) {
-    console.error("save model catalog failed", e);
-  }
-  return catalog;
+/** Fetch the live catalog and cache it; a failed fetch keeps the old one.
+ * Concurrent callers share one in-flight fetch instead of bursting the API. */
+let refreshing: Promise<Catalog> | null = null;
+export const refreshCatalog = (): Promise<Catalog> => {
+  refreshing ??= (async () => {
+    const res = await tauriFetch(CATALOG_URL);
+    if (!res.ok) throw new Error(`catalog fetch failed: ${res.status}`);
+    const providers = mapCatalog((await res.json()) as RawCatalog);
+    if (providers.length === 0)
+      throw new Error("catalog fetch came back empty");
+    catalog = { fetchedAt: Date.now(), providers };
+    emit();
+    // The cache is a convenience; losing it only costs one extra fetch.
+    try {
+      await invoke("save_model_catalog", { contents: JSON.stringify(catalog) });
+      notifyCatalogChanged();
+    } catch (e) {
+      console.error("save model catalog failed", e);
+    }
+    return catalog;
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
 };
 
 /** List the endpoint's model ids in the provider's own dialect. Azure and

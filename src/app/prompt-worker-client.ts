@@ -109,10 +109,7 @@ export const resolveAgentPrompts = (
   const id = nextId++;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      pending.delete(id);
-      worker?.terminate();
-      worker = undefined;
-      reject(new Error("The prompt script timed out."));
+      failAll("The prompt script timed out.");
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
     try {

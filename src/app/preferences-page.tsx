@@ -77,6 +77,7 @@ export function PreferencesPage({
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
+  const [exportError, setExportError] = useState<string | null>(null);
   const pagePath = t(sectionKey(section));
   const trail: SectionId[] =
     section === "agent-edit"
@@ -105,15 +106,20 @@ export function PreferencesPage({
 
   /** Export is a backup copy; the live file stays the source of truth. */
   const handleExport = async () => {
-    const target = await save({
-      defaultPath: "katcpt-user-data.yaml",
-      filters: [{ name: "YAML", extensions: ["yaml", "yml"] }],
-    });
-    if (target)
-      await invoke("write_export", {
-        path: target,
-        contents: await exportUserData(),
+    setExportError(null);
+    try {
+      const target = await save({
+        defaultPath: "katcpt-user-data.yaml",
+        filters: [{ name: "YAML", extensions: ["yaml", "yml"] }],
       });
+      if (target)
+        await invoke("write_export", {
+          path: target,
+          contents: await exportUserData(),
+        });
+    } catch {
+      setExportError(t("preferences.data.exportFailed"));
+    }
   };
 
   return (
@@ -357,6 +363,9 @@ export function PreferencesPage({
                     </ItemActions>
                   </Item>
                 </ItemGroup>
+                {exportError && (
+                  <p className="text-destructive text-sm">{exportError}</p>
+                )}
               </PreferencesSection>
             </>
           )}

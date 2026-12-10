@@ -98,6 +98,8 @@ const en = {
     "Couldn't read the data file; it was left untouched.",
   "preferences.data.saveFailed":
     "Couldn't save the last change; check disk space and permissions.",
+  "preferences.data.exportFailed":
+    "Couldn't write the backup; check disk space and permissions.",
   "session.search": "Search sessions",
   "session.empty": "No sessions found",
   "session.loading": "Loading sessions",
@@ -342,6 +344,8 @@ const en = {
   "models.refreshCatalog": "Refresh Catalog",
   "models.catalogFailed":
     "Couldn't refresh the catalog; using the offline list.",
+  "models.keyRemoveFailed":
+    "The provider was removed, but its key couldn't be deleted from the keychain.",
   "models.editProvider": "Edit Provider",
   "models.delete": "Remove",
   "models.removeTitle": "Remove {{name}}?",
