@@ -117,7 +117,7 @@ const en = {
   "thread.thinking": "Thinking…",
   "thread.working": "Assistant is working",
   "thread.input": "Message input",
-  "thread.placeholder": "Message",
+  "thread.placeholder": "Message...",
   "thread.youSaid": "You said",
   "thread.assistantSaid": "Assistant said",
   "thread.loadingEarlier": "Loading earlier messages",
