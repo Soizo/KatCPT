@@ -9,6 +9,7 @@ import { createAzure } from "@ai-sdk/azure";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { demoModel } from "./demo-provider";
+import { errorMessage } from "./error-message";
 import i18n from "./i18n";
 import { modelCapabilities } from "./model-catalog";
 import {
@@ -27,6 +28,32 @@ export type ModelRunConfig = {
   reasoningEffort?: string;
 };
 
+/** A transport-level send failure (a stale pooled connection the server
+ * closed, a reset, a brief network drop) surfaces as "error sending request";
+ * a fresh attempt usually succeeds. Retry those a few times with a short
+ * backoff before giving up. An abort is the user's choice and never retries. */
+const TRANSIENT_SEND =
+  /error sending request|connection (closed|reset|refused)|broken pipe|socket hang up|network|timed out|ECONNRESET|EPIPE/i;
+
+export const resilientFetch = (async (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await tauriFetch(
+        input as string,
+        init as Parameters<typeof tauriFetch>[1],
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      if (attempt >= 2 || !TRANSIENT_SEND.test(errorMessage(error)))
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+    }
+  }
+}) as typeof globalThis.fetch;
+
 /** One LanguageModel per run, in the provider's own dialect. HTTP goes
  * through Tauri's plugin so CORS never applies; the key is read from the
  * keychain once per process and held in the command layer's cache. */
@@ -35,7 +62,7 @@ export const modelFor = (
   modelId: string,
   key: string | undefined,
 ) => {
-  const fetch = tauriFetch as typeof globalThis.fetch;
+  const fetch = resilientFetch;
   const baseURL = provider.baseUrl;
   switch (provider.format) {
     case "openai":
