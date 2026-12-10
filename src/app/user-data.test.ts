@@ -393,7 +393,6 @@ describe("agent folders", () => {
           websearch: true,
           fetch: true,
           python: true,
-          media: true,
           files: true,
           recall: true,
         },
@@ -414,7 +413,6 @@ describe("agent folders", () => {
                 websearch: false,
                 fetch: true,
                 python: false,
-                media: false,
                 files: false,
                 recall: false,
               },
@@ -431,7 +429,6 @@ describe("agent folders", () => {
       websearch: false,
       fetch: true,
       python: false,
-      media: false,
       files: false,
       recall: false,
     });
@@ -498,7 +495,6 @@ describe("agent folders", () => {
       websearch: true,
       fetch: true,
       python: true,
-      media: true,
       files: true,
       recall: true,
     });
@@ -522,7 +518,6 @@ describe("agent folders", () => {
       websearch: true,
       fetch: false,
       python: true,
-      media: true,
       files: true,
       recall: true,
     });
@@ -547,7 +542,6 @@ describe("agent folders", () => {
           websearch: true,
           fetch: true,
           python: true,
-          media: true,
           files: true,
           recall: true,
         },

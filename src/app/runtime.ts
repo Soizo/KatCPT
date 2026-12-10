@@ -35,7 +35,6 @@ import {
   readBeforeWrite,
 } from "./files";
 import { workspaceFileSystem, workspaceReadState } from "./workspace-fs";
-import { mediaTool } from "./media-tool";
 import { githubTool } from "./github";
 import {
   githubConnectRef,
@@ -650,14 +649,6 @@ export const chatModel: ChatModelAdapter = {
                           delete_file: deleteFileTool(fs),
                         };
                       })()
-                    : {}),
-                  ...(tools.media
-                    ? {
-                        media: mediaTool({
-                          agent: agent?.id ?? agentId,
-                          session: sessionId ?? "",
-                        }),
-                      }
                     : {}),
                   ...(githubEnabled
                     ? { github: githubTool(githubConnectRef()) }

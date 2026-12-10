@@ -14,9 +14,9 @@ keys, the AI SDK runtime, search, the Python workspace, the GitHub connector
 and the release workflows are landed and receive fixes only.
 
 Remaining acceptance: run the app and verify text attachments, SVG rendering,
-normal user editing, raw XML references and the media tool by hand. The Chinese
-locale alongside English is the other open slice; `src/app/i18n.ts` is
-English-only today.
+normal user editing and raw XML references by hand. The Chinese locale
+alongside English is the other open slice; `src/app/i18n.ts` is English-only
+today.
 
 ## Next: search and clipboard
 
@@ -43,6 +43,10 @@ the same managed OpenCode instance as search, reuses the Luma elements, and
 persists through the same transcript path.
 
 ## Later
+
+The media tool returns reworked for V2: video frame extraction and SVG-to-PNG
+rendering were removed from the tool catalogue while the approach is
+redesigned; bring the tool back once the rework lands.
 
 Attachments grow richer: docx/xlsx and other formats, PDF, audio and video,
 gated by the catalog's input modalities. Old image/file parts stop replaying

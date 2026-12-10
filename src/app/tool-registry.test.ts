@@ -27,7 +27,6 @@ describe("tool registry", () => {
       websearch: false,
       fetch: true,
       python: true,
-      media: true,
       recall: true,
     });
   });
@@ -52,7 +51,6 @@ describe("tool registry", () => {
       fetch: true,
       python: false,
       files: true,
-      media: true,
       recall: true,
     });
   });

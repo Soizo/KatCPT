@@ -58,7 +58,7 @@ describe("SVG model requests", () => {
           {
             type: "tool-result",
             toolCallId: "call",
-            toolName: "media",
+            toolName: "read",
             output: {
               type: "content",
               value: [{ type: "image", image: svgUrl }],

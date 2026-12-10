@@ -150,22 +150,6 @@ same run, so a file changed by another window is never written blind. The
 file switch is independent of the Python switch; the workspace folder is
 created by whichever tool touches it first.
 
-## Media
-
-The `media` tool has two actions. `video_frame` seeks a video to a timestamp
-and draws that frame into a canvas; `svg_png` renders an SVG through the
-webview's image pipeline. The source is `attachment:<id>` from the active
-session or a workspace path. Both actions write a PNG under `.katcpt/media/`
-and return its path, dimensions, byte count and, for a frame, the time.
-
-Video support follows the system webview's codecs, so macOS gets H.264/HEVC
-MP4 and MOV while an unsupported codec reports a readable error. The tool
-takes a timestamp, not a frame index. SVG rendering uses `<img>` plus
-canvas, not a bundled Chromium: scripts do not run in that context, external
-resources that taint the canvas become an error, and the output side is
-capped. The media tool does not attach an image tool result; the model
-receives the workspace path and can put it in a reply as `/workspace/<path>`.
-
 ## Git
 
 The git tool is not a shell: the model picks `status`, `diff`, `log`,
@@ -202,7 +186,7 @@ it. The Connect switch sits in Agent Edit beside Tools and defaults on.
 ## Tool gating
 
 `tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`,
-`files`, `media`, `recall`) and the agent defaults; Preferences edits those
+`files`, `recall`) and the agent defaults; Preferences edits those
 defaults. The Upload & Tools menu lists the same catalogue and writes a
 sparse `custom.tools` override on the session, so a switch changes only that
 conversation's later runs. A model without tool calling, and a run with
