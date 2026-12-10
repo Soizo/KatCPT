@@ -46,6 +46,7 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { field, mono } from "./surfaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,7 @@ import {
   ErrorPrimitive,
   groupPartByType,
   MessagePrimitive,
+  QueueItemPrimitive,
   SuggestionPrimitive,
   ThreadPrimitive,
   type FileMessagePartComponent,
@@ -92,6 +94,8 @@ import {
   PlayIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
+  ListPlusIcon,
+  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -627,6 +631,73 @@ const ThreadSuggestionItem: FC = () => {
   );
 };
 
+/** The native message queue: a send made mid-run waits here until the run
+ * settles. "Run now" steers an item to run next; Remove drops it. */
+const ComposerQueue: FC = () => {
+  const { t } = useTranslation();
+  const count = useAuiState((s) => s.composer.queue.length);
+  if (count === 0) return null;
+  return (
+    <div data-slot="aui_composer-queue" className="flex flex-col gap-1.5">
+      <span
+        data-slot="aui_composer-queue-label"
+        className={cn(mono, "text-foreground/40 px-1")}
+      >
+        {t("queue.label")}
+      </span>
+      <ul className="flex flex-col gap-1.5">
+        <ComposerPrimitive.Queue>
+          {({ queueItem }) => (
+            <li
+              key={queueItem.id}
+              data-slot="aui_composer-queue-item"
+              className={cn(
+                field,
+                "animate-in fade-in slide-in-from-bottom-1 flex items-center gap-2 rounded-xl px-3 py-2 duration-200 motion-reduce:animate-none",
+              )}
+            >
+              <QueueItemPrimitive.Text
+                data-slot="aui_composer-queue-item-text"
+                className="min-w-0 flex-1 truncate text-sm"
+              />
+              <QueueItemPrimitive.Steer
+                render={
+                  <TooltipIconButton
+                    tooltip={t("queue.runNow")}
+                    side="top"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="aui-composer-queue-steer size-6 shrink-0"
+                    aria-label={t("queue.runNow")}
+                  />
+                }
+              >
+                <ArrowUpIcon className="size-3.5" />
+              </QueueItemPrimitive.Steer>
+              <QueueItemPrimitive.Remove
+                render={
+                  <TooltipIconButton
+                    tooltip={t("queue.remove")}
+                    side="top"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="aui-composer-queue-remove size-6 shrink-0"
+                    aria-label={t("queue.remove")}
+                  />
+                }
+              >
+                <XIcon className="size-3.5" />
+              </QueueItemPrimitive.Remove>
+            </li>
+          )}
+        </ComposerPrimitive.Queue>
+      </ul>
+    </div>
+  );
+};
+
 const ComposerBody: FC<{
   autoFocus: boolean;
   slash: ComposerCommandController;
@@ -637,6 +708,8 @@ const ComposerBody: FC<{
       {/* The connection banner sits above the input: a paused or retrying
           run is visible right where the person is waiting. */}
       <ConnectionBanner />
+      {/* Pending mid-run sends stack above the input, native queue UI. */}
+      <ComposerQueue />
       <ComposerPrimitive.Root
         onSubmit={slash.onSubmit}
         className="aui-composer-root relative flex w-full flex-col"
@@ -682,8 +755,10 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 
 const ComposerAction: FC = () => {
   const { t } = useTranslation();
+  const aui = useAui();
   const commands = useComposerCommandController();
   const compacting = commands?.compacting ?? false;
+  const hasCommand = commands?.hasCommand ?? false;
   const sendLabel = commands?.hasCommand
     ? t("action.runCommand")
     : t("action.send");
@@ -740,7 +815,13 @@ const ComposerAction: FC = () => {
             !compacting &&
             (!s.composer.canCancel ||
               (s.thread.voice !== undefined &&
-                s.composer.submission === undefined)) &&
+                s.composer.submission === undefined) ||
+              // With the native queue a mid-run send steers, so Send stays
+              // available beside Stop while there is something to send.
+              (!hasCommand &&
+                s.thread.isRunning &&
+                s.thread.capabilities.queue &&
+                !s.composer.isEmpty)) &&
             !shouldShowComposerResume(s)
           }
         >
@@ -762,6 +843,31 @@ const ComposerAction: FC = () => {
               render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
             ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
           )}
+        </AuiIf>
+        {/* Queue-wait: the native steer:false send, deferring behind the run
+            instead of steering. No stock primitive sends with steer:false, so
+            this is the one small affordance the native design leaves open. */}
+        <AuiIf
+          condition={(s) =>
+            !compacting &&
+            !hasCommand &&
+            s.thread.isRunning &&
+            s.thread.capabilities.queue &&
+            !s.composer.isEmpty
+          }
+        >
+          <TooltipIconButton
+            tooltip={t("queue.send")}
+            side="bottom"
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="aui-composer-queue-send text-muted-foreground hover:text-foreground size-7 rounded-full"
+            aria-label={t("queue.send")}
+            onClick={() => aui.composer.send({ steer: false })}
+          >
+            <ListPlusIcon className="aui-composer-queue-send-icon size-4" />
+          </TooltipIconButton>
         </AuiIf>
         <AuiIf condition={shouldShowComposerResume}>
           <ComposerPrimitive.Resume render={<TooltipIconButton tooltip={t("action.resume")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-resume size-7 rounded-full" aria-label={t("action.resume")} />}><PlayIcon className="aui-composer-resume-icon size-4" /></ComposerPrimitive.Resume>

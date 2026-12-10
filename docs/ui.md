@@ -109,6 +109,16 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   (`ConnectionBanner`, `src/app/connection-banner.tsx`): offline/waiting and
   retrying states come from `src/app/connection.ts`, which `resilientFetch`
   drives; online and idle renders nothing.
+- The chat composer enables assistant-ui's native message queue
+  (`unstable_enableMessageQueue: true` in `runtimeOptions`), so a send made
+  mid-run is held in `composer.queue` instead of being blocked. `ComposerQueue`
+  renders the native `ComposerPrimitive.Queue` above the input — each item shows
+  `QueueItemPrimitive.Text`, a "Run now" steer and a remove — and the action row
+  keeps Send available beside Stop while there is content (a mid-run send steers
+  by default). A small "Queue message" affordance sends with `steer: false` to
+  defer behind the run; no stock primitive sends that way. The local runtime's
+  queue driver has no cancel hook, so steer runs the message next once the
+  current run settles rather than interrupting it.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:

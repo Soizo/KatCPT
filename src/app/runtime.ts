@@ -807,9 +807,12 @@ export const chatModel: ChatModelAdapter = {
 };
 
 /** The attachment adapter gates files by the current model's capabilities,
- * so the composer never offers a model what it cannot read. */
+ * so the composer never offers a model what it cannot read. The native message
+ * queue keeps the composer usable mid-run: a send lands in `composer.queue`
+ * (steer by default) instead of being blocked. */
 export const runtimeOptions = {
   adapters: {
     attachments: attachmentsAdapter,
   },
+  unstable_enableMessageQueue: true,
 };
