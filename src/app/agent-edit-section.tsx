@@ -20,6 +20,12 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
@@ -325,65 +331,66 @@ export function AgentEditSection({
             <FieldLabel htmlFor="aui-agent-pattern">
               {t("agent.pattern")}
             </FieldLabel>
-            <Input
-              id="aui-agent-pattern"
-              value={template.pattern}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  template: { ...template, pattern: e.target.value },
-                })
-              }
-              className={cn(monoField, "w-full max-w-sm text-xs")}
-              data-slot="aui_agent-pattern"
-            />
-          </Field>
-          <Field orientation="horizontal">
-            <FieldTitle>{t("agent.flags")}</FieldTitle>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn(monoField, "w-28 justify-between")}
-                    data-slot="aui_agent-flags"
-                  />
+            <InputGroup className="w-full max-w-sm">
+              <InputGroupInput
+                id="aui-agent-pattern"
+                value={template.pattern}
+                onChange={(e) =>
+                  updateAgent(current.id, {
+                    template: { ...template, pattern: e.target.value },
+                  })
                 }
-              >
-                <span>{template.flags}</span>
-                <ChevronDown className="text-muted-foreground shrink-0" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {FLAG_OPTIONS.map((flag) => (
-                  <DropdownMenuCheckboxItem
-                    key={flag.id}
-                    checked={template.flags.includes(flag.id)}
-                    disabled={flag.id === "g"}
-                    onCheckedChange={(checked) => {
-                      const next = new Set(template.flags);
-                      if (flag.id === "g") next.add("g");
-                      else if (checked) next.add(flag.id);
-                      else next.delete(flag.id);
-                      updateAgent(current.id, {
-                        template: {
-                          ...template,
-                          flags: FLAG_OPTIONS.filter((option) =>
-                            next.has(option.id),
-                          )
-                            .map((option) => option.id)
-                            .join(""),
-                        },
-                      });
-                    }}
+                className={cn(monoField, "text-xs")}
+                data-slot="aui_agent-pattern"
+              />
+              <InputGroupAddon align="inline-end">
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <InputGroupButton
+                        size="sm"
+                        className={monoField}
+                        aria-label={t("agent.flags")}
+                        data-slot="aui_agent-flags"
+                      />
+                    }
                   >
-                    <span className={mono}>{flag.id}</span>
-                    <span className="text-muted-foreground">
-                      {t(flag.labelKey)}
-                    </span>
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                    <span>{template.flags}</span>
+                    <ChevronDown className="text-muted-foreground shrink-0" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {FLAG_OPTIONS.map((flag) => (
+                      <DropdownMenuCheckboxItem
+                        key={flag.id}
+                        checked={template.flags.includes(flag.id)}
+                        disabled={flag.id === "g"}
+                        onCheckedChange={(checked) => {
+                          const next = new Set(template.flags);
+                          if (flag.id === "g") next.add("g");
+                          else if (checked) next.add(flag.id);
+                          else next.delete(flag.id);
+                          updateAgent(current.id, {
+                            template: {
+                              ...template,
+                              flags: FLAG_OPTIONS.filter((option) =>
+                                next.has(option.id),
+                              )
+                                .map((option) => option.id)
+                                .join(""),
+                            },
+                          });
+                        }}
+                      >
+                        <span className={mono}>{flag.id}</span>
+                        <span className="text-muted-foreground">
+                          {t(flag.labelKey)}
+                        </span>
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </InputGroupAddon>
+            </InputGroup>
           </Field>
           <Field>
             <Textarea
