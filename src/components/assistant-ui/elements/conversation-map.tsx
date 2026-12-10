@@ -7,6 +7,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { cn } from "@/lib/utils";
 import { EmojiText } from "@/app/emoji-text";
@@ -37,6 +38,7 @@ export function ConversationMap({
   onSelect?: ((id: string) => void) | undefined;
   side?: "left" | "right";
 }) {
+  const { t } = useTranslation();
   const railRef = useRef<HTMLElement>(null);
   const [handle] = useState(() =>
     PreviewCard.createHandle<ConversationMapEntry>(),
@@ -80,7 +82,7 @@ export function ConversationMap({
     <nav
       data-slot="conversation-map"
       ref={railRef}
-      aria-label="Conversation map"
+      aria-label={t("conversationMap.aria")}
       onKeyDown={handleKeyDown}
       className={cn(
         "group/rail flex h-full w-6 flex-col justify-center",

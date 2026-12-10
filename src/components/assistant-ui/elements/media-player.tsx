@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "react-i18next";
+
 import {
   useEffect,
   useRef,
@@ -133,6 +135,7 @@ export function AudioPlayer({
   className,
   ...props
 }: AudioPlayerProps) {
+  const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
   const source = useDeferredSource(audioRef, src, mediaOrigins);
   const [playback, setPlayback] = useState({
@@ -158,8 +161,8 @@ export function AudioPlayer({
         : { src, currentTime: 0, playing: false, hasError: false }),
       ...patch,
     }));
-  const displayTitle = title ?? "Audio";
-  const playbackLabel = title ? ` ${title}` : " audio";
+  const displayTitle = title ?? t("mediaPlayer.audio");
+  const playbackLabel = title ? ` ${title}` : t("mediaPlayer.audioSuffix");
   const durationLabel =
     duration === undefined ? "--:--" : formatDuration(duration);
 
@@ -212,7 +215,7 @@ export function AudioPlayer({
       ) : null}
       <button
         type="button"
-        aria-label={`${playing ? "Pause" : "Play"}${playbackLabel}`}
+        aria-label={`${playing ? t("mediaPlayer.pause") : t("mediaPlayer.play")}${playbackLabel}`}
         disabled={hasError}
         onClick={togglePlayback}
         className={cn(
@@ -236,8 +239,11 @@ export function AudioPlayer({
           max={duration ?? 0}
           step={0.1}
           value={Math.min(currentTime, duration ?? 0)}
-          aria-label="Seek"
-          aria-valuetext={`${formatDuration(currentTime)} of ${durationLabel}`}
+          aria-label={t("mediaPlayer.seek")}
+          aria-valuetext={t("mediaPlayer.seekValue", {
+            current: formatDuration(currentTime),
+            duration: durationLabel,
+          })}
           disabled={hasError}
           onChange={(event) => {
             const nextTime = Number(event.currentTarget.value);
@@ -269,7 +275,7 @@ export function AudioPlayer({
       />
       {hasError ? (
         <span role="alert" className="text-muted-foreground text-xs">
-          Can&apos;t play this audio
+          {t("mediaPlayer.error")}
         </span>
       ) : null}
     </div>
@@ -286,6 +292,7 @@ export function VideoPlayer({
   className,
   ...props
 }: VideoPlayerProps) {
+  const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const source = useDeferredSource(videoRef, src, mediaOrigins);
   const { duration, setDurationFromMetadata } = useMediaDuration(
@@ -324,7 +331,7 @@ export function VideoPlayer({
           controls={source.armed}
           playsInline
           preload={source.preload ? "metadata" : "none"}
-          aria-label={title ?? "Video"}
+          aria-label={title ?? t("mediaPlayer.video")}
           className={cn(
             "block max-w-full",
             ratio !== "auto" && "h-full w-full object-contain",
@@ -336,7 +343,7 @@ export function VideoPlayer({
         {source.armed ? null : (
           <button
             type="button"
-            aria-label={`Play ${title ?? "video"}`}
+            aria-label={`${t("mediaPlayer.play")} ${title ?? t("mediaPlayer.videoLower")}`}
             onClick={() => {
               flushSync(() => source.arm());
               videoRef.current?.focus();

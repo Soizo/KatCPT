@@ -14,6 +14,7 @@ import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
 import { cva, type VariantProps } from "class-variance-authority";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "react-i18next";
 import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
@@ -173,7 +174,7 @@ function ReasoningFade({
 function ReasoningTrigger({
   active,
   duration,
-  label = "Reasoning",
+  label,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleTrigger>, "children"> & {
@@ -181,6 +182,7 @@ function ReasoningTrigger({
   duration?: number | undefined;
   label?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const durationText = duration ? ` (${duration}s)` : "";
 
   return (
@@ -203,7 +205,7 @@ function ReasoningTrigger({
           active && "shimmer motion-reduce:animate-none",
         )}
       >
-        {label}
+        {label ?? t("reasoning.label")}
         {durationText}
       </span>
       <ChevronDownIcon

@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslation } from "react-i18next";
+import i18n from "@/app/i18n";
+
 import {
   forwardRef,
   memo,
@@ -152,6 +155,7 @@ function ToolFallbackTrigger({
   isError?: ToolCallMessagePart["isError"];
   responseDeliveryStatus?: ToolCallMessagePart["responseDeliveryStatus"];
 }) {
+  const { t } = useTranslation();
   const reportedType = status?.type ?? "complete";
   const statusType =
     reportedType === "complete" && isError ? "incomplete" : reportedType;
@@ -162,14 +166,18 @@ function ToolFallbackTrigger({
   const Icon = statusIconMap[statusType];
   const label =
     responseDeliveryStatus === "queued"
-      ? "Reply queued, not sent yet"
+      ? t("toolFallback.queued")
       : statusType === "running"
-        ? "Running tool"
+        ? t("toolFallback.running")
         : statusType === "requires-action"
-          ? "Waiting on tool"
+          ? t("toolFallback.waiting")
           : statusType === "incomplete"
-            ? `${isCancelled ? "Cancelled" : "Failed"} tool`
-            : "Used tool";
+            ? t(
+                isCancelled
+                  ? "toolFallback.cancelledTool"
+                  : "toolFallback.failedTool",
+              )
+            : t("toolFallback.used");
 
   return (
     <CollapsibleTrigger
@@ -282,7 +290,7 @@ const formatUnknownValue = (value: unknown, space?: number): string => {
   try {
     return String(value);
   } catch {
-    return "[Unserializable value]";
+    return i18n.t("toolFallback.unserializable");
   }
 };
 
@@ -293,6 +301,7 @@ function ToolFallbackResult({
 }: React.ComponentProps<"div"> & {
   result?: unknown;
 }) {
+  const { t } = useTranslation();
   if (result === undefined) return null;
 
   return (
@@ -302,7 +311,7 @@ function ToolFallbackResult({
       {...props}
     >
       <p className="aui-tool-fallback-result-header text-muted-foreground text-xs font-medium">
-        Result:
+        {t("toolFallback.result")}
       </p>
       <pre className="aui-tool-fallback-result-content bg-muted/50 text-foreground/90 mt-1 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap">
         {formatUnknownValue(result, 2)}
@@ -318,6 +327,7 @@ function ToolFallbackError({
 }: React.ComponentProps<"div"> & {
   status?: ToolCallMessagePartStatus;
 }) {
+  const { t } = useTranslation();
   if (status?.type !== "incomplete") return null;
 
   const error = status.error;
@@ -327,7 +337,9 @@ function ToolFallbackError({
   if (!errorText) return null;
 
   const isCancelled = status.reason === "cancelled";
-  const headerText = isCancelled ? "Cancelled reason:" : "Error:";
+  const headerText = isCancelled
+    ? t("toolFallback.cancelledReason")
+    : t("toolFallback.error");
 
   return (
     <div
@@ -345,18 +357,17 @@ function ToolFallbackError({
   );
 }
 
-const APPROVED_RESULT = "Approved by user";
-const DENIED_RESULT = "User denied tool execution";
-
-const APPROVAL_OPTION_DEFAULT_LABELS: Record<string, string> = {
-  "allow-once": "Allow",
-  "allow-always": "Always allow",
-  "reject-once": "Deny",
-  "reject-always": "Always deny",
+// Module-level copy resolves through the i18n instance at call time, like
+// the file.tsx helpers; the decision constants moved into the component.
+const APPROVAL_OPTION_LABEL_KEYS: Record<string, string> = {
+  "allow-once": "toolFallback.allow",
+  "allow-always": "toolFallback.allowAlways",
+  "reject-once": "toolFallback.deny",
+  "reject-always": "toolFallback.denyAlways",
 };
 
 const isKnownKind = (kind: string) =>
-  Object.hasOwn(APPROVAL_OPTION_DEFAULT_LABELS, kind);
+  Object.hasOwn(APPROVAL_OPTION_LABEL_KEYS, kind);
 
 const isAllowKind = (kind: string) =>
   kind === "allow-once" || kind === "allow-always";
@@ -364,7 +375,7 @@ const isAllowKind = (kind: string) =>
 const approvalOptionLabel = (option: ToolApprovalOption) =>
   option.label ??
   (isKnownKind(option.kind)
-    ? APPROVAL_OPTION_DEFAULT_LABELS[option.kind]
+    ? i18n.t(APPROVAL_OPTION_LABEL_KEYS[option.kind])
     : undefined) ??
   option.id;
 
@@ -413,8 +424,8 @@ const approvalReceipt = (
       outcome: "closed",
       label:
         approval.resolution === "cancelled"
-          ? "Cancelled before a decision"
-          : "Expired before a decision",
+          ? i18n.t("toolFallback.cancelledBeforeDecision")
+          : i18n.t("toolFallback.expiredBeforeDecision"),
     };
 
   const chosen =
@@ -429,17 +440,19 @@ const approvalReceipt = (
         : approval.optionId;
   const answered =
     isQuestion(approval) || (chosen !== undefined && !isKnownKind(chosen.kind));
-  const automatic = approval.isAutomatic ? " automatically" : "";
+  const automatic = approval.isAutomatic
+    ? i18n.t("toolFallback.automaticSuffix")
+    : "";
 
   if (approval.approved)
     return {
       outcome: "allowed",
-      label: `${answered ? "Answered" : "Allowed"}${automatic}`,
+      label: `${answered ? i18n.t("toolFallback.answered") : i18n.t("toolFallback.allowed")}${automatic}`,
       option,
     };
   return {
     outcome: "refused",
-    label: `${answered ? "Dismissed" : "Denied"}${automatic}`,
+    label: `${answered ? i18n.t("toolFallback.dismissed") : i18n.t("toolFallback.denied")}${automatic}`,
     option,
   };
 };
@@ -541,6 +554,7 @@ function ToolFallbackApprovalQuestions({
   onSend: (answers: Record<string, ToolApprovalAnswer>) => void;
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<
     ReadonlyMap<string, readonly string[]>
   >(() => new Map());
@@ -657,8 +671,8 @@ function ToolFallbackApprovalQuestions({
                 aria-label={question.prompt}
                 placeholder={
                   question.options?.length
-                    ? "Or type an answer"
-                    : "Type your answer"
+                    ? t("toolFallback.orTypeAnswer")
+                    : t("toolFallback.typeAnswer")
                 }
               />
             ) : null}
@@ -672,7 +686,7 @@ function ToolFallbackApprovalQuestions({
           onClick={send}
           disabled={locked || !complete}
         >
-          Send
+          {t("toolFallback.send")}
         </Button>
         {dismissible ? (
           <Button
@@ -682,7 +696,7 @@ function ToolFallbackApprovalQuestions({
             onClick={onDismiss}
             disabled={locked}
           >
-            Dismiss
+            {t("toolFallback.dismiss")}
           </Button>
         ) : null}
       </div>
@@ -741,6 +755,7 @@ function ToolFallbackApprovalImpl({
   forwardedRef: React.ForwardedRef<HTMLDivElement>;
   carryFocusRef: React.MutableRefObject<boolean>;
 }) {
+  const { t } = useTranslation();
   const [submitted, setSubmitted] = useState(false);
   const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
@@ -906,7 +921,13 @@ function ToolFallbackApprovalImpl({
     ) {
       return;
     } else {
-      submit(() => addResult?.(approved ? APPROVED_RESULT : DENIED_RESULT));
+      submit(() =>
+        addResult?.(
+          approved
+            ? t("toolFallback.approvedResult")
+            : t("toolFallback.deniedResult"),
+        ),
+      );
     }
   };
 
@@ -965,7 +986,7 @@ function ToolFallbackApprovalImpl({
       onClick={dismiss}
       disabled={locked}
     >
-      Dismiss
+      {t("toolFallback.dismiss")}
     </Button>
   ) : null;
 
@@ -984,9 +1005,13 @@ function ToolFallbackApprovalImpl({
         value={answer}
         onChange={(event) => setAnswer(event.target.value)}
         disabled={locked}
-        aria-label={question ? (approval?.prompt ?? "Answer") : "Note"}
+        aria-label={
+          question
+            ? (approval?.prompt ?? t("toolFallback.answerAria"))
+            : t("toolFallback.noteAria")
+        }
         placeholder={
-          question ? "Type your answer" : "Add a note to your decision"
+          question ? t("toolFallback.typeAnswer") : t("toolFallback.addNote")
         }
       />
       {question && (
@@ -997,7 +1022,7 @@ function ToolFallbackApprovalImpl({
             onClick={submitAnswer}
             disabled={locked}
           >
-            Send
+            {t("toolFallback.send")}
           </Button>
           {dismissButton}
         </div>
@@ -1072,7 +1097,7 @@ function ToolFallbackApprovalImpl({
             onClick={() => respondWithOption(confirming)}
             disabled={locked}
           >
-            Confirm
+            {t("toolFallback.confirm")}
           </Button>
           <Button
             size="sm"
@@ -1084,7 +1109,7 @@ function ToolFallbackApprovalImpl({
             }}
             disabled={locked}
           >
-            Back
+            {t("toolFallback.back")}
           </Button>
         </div>
       </div>
@@ -1132,7 +1157,7 @@ function ToolFallbackApprovalImpl({
               onClick={() => respond(false)}
               disabled={locked}
             >
-              Deny
+              {t("toolFallback.deny")}
             </Button>
           )}
           {!acceptsText && dismissButton}
@@ -1186,7 +1211,7 @@ function ToolFallbackApprovalImpl({
           onClick={() => respond(true)}
           disabled={locked}
         >
-          Allow
+          {t("toolFallback.allow")}
         </Button>
         <Button
           size="sm"
@@ -1195,7 +1220,7 @@ function ToolFallbackApprovalImpl({
           onClick={() => respond(false)}
           disabled={locked}
         >
-          Deny
+          {t("toolFallback.deny")}
         </Button>
       </div>
       {answerField}

@@ -14,7 +14,9 @@ Exception: assistant-ui ships no localization hook, so the copy-bearing
 elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `mermaid-diagram.tsx`, `thread.aui.tsx`, `thread-list.aui.tsx`,
 `threadlist-sidebar.aui.tsx`, `image.tsx`, `model-selector.tsx`,
-`web-search.tsx`, `file.tsx` and `attachment.aui.tsx`. Their diffs are
+`web-search.tsx`, `file.tsx`, `attachment.aui.tsx`,
+`tool-fallback.aui.tsx`, `media-player.tsx`, `conversation-map.aui.tsx`,
+`conversation-map.tsx` and `reasoning.tsx`. Their diffs are
 copy-only (plus `useTranslation` hooks and the emoji slot) and the extension
 points below. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical to upstream.
@@ -126,11 +128,13 @@ makes WebKit paint the text after it with the emoji palette
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
 
 Plain-text render points (user messages, session titles, spoken text, agent
-names, search rows, tool-approval text and the conversation-map card) use
-`EmojiText` (`src/app/emoji-text.tsx`), which splits the same way, so the font
-slot reaches those too. `conversation-map.tsx` is registry-owned and the card's
-markup lives inside it, so its title and preview are the one emoji correction
-to re-apply after a registry install.
+names, search rows, tool-approval text, follow-up suggestions and the
+conversation-map card) use `EmojiText` (`src/app/emoji-text.tsx`), which
+splits the same way, so the font slot reaches those too. The conversation-map
+and tool-fallback slots ride in the maintained i18n copies above.
+`follow-up-suggestions.aui.tsx` renders only dynamic copy, so its sole diff
+is the emoji slot on the suggestion title and label; it stays registry-owned
+otherwise, and that correction has to be re-applied after a registry install.
 
 `applyFonts` drops the platform emoji family (Apple Color Emoji, Segoe UI Emoji
 or Noto Color Emoji) from the emoji slot unless the user put it first. WebKit

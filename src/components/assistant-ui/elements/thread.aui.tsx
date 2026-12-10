@@ -482,7 +482,7 @@ const SpokenMessage: FC = () => {
           )}
         </span>
         <span className="sr-only">
-          {role === "user" ? "You said" : "Assistant said"}
+          {role === "user" ? t("thread.youSaid") : t("thread.assistantSaid")}
         </span>
         <div className="min-w-0 flex-1 wrap-break-word">
           <MessagePrimitive.Parts components={{ Text: SpokenText }} />
@@ -538,6 +538,7 @@ const nextFocusable = (start: Element) => {
 };
 
 const ThreadLoadEarlier: FC = () => {
+  const { t } = useTranslation();
   const visible = useAuiState(
     (s) => s.thread.hasEarlier || s.thread.isLoadingEarlier,
   );
@@ -566,13 +567,13 @@ const ThreadLoadEarlier: FC = () => {
       }}
     >
       <span role="status" className="sr-only">
-        {loading ? "Loading earlier messages" : ""}
+        {loading ? t("thread.loadingEarlier") : ""}
       </span>
       {visible && (
         <ThreadPrimitive.LoadEarlier render={<Button variant="ghost" size="sm" data-slot="aui_thread-load-earlier" className="aui-thread-load-earlier text-muted-foreground mb-6 self-center rounded-full" />}><span
                             className={cn(loading && "shimmer motion-reduce:animate-none")}
                           >
-                            {loading ? "Loading earlier messages" : "Load earlier messages"}
+                            {loading ? t("thread.loadingEarlier") : t("thread.loadEarlier")}
                           </span></ThreadPrimitive.LoadEarlier>
       )}
     </div>
@@ -587,13 +588,14 @@ const ThreadScrollToBottom: FC = () => {
 };
 
 const ThreadWelcome: FC = () => {
+  const { t } = useTranslation();
   return (
     <div
       data-slot="aui_thread-welcome"
       className="aui-thread-welcome-root mb-6 flex flex-col px-2"
     >
       <p className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-2xl font-medium tracking-tight duration-200">
-        How can I help you today?
+        {t("thread.welcome")}
       </p>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
 import type { ThreadMessage } from "@assistant-ui/react";
+import i18n from "@/app/i18n";
 import { cn } from "@/lib/utils";
 import { ConversationMap, type ConversationMapEntry } from "./conversation-map";
 
@@ -97,14 +98,22 @@ const summarizeMessage = (message: ThreadMessage): MessageSummary => {
     .map((line) => line.replace(/^[\s#>*`-]+/, "").trim())
     .filter(Boolean);
 
+  // Card labels resolve at call time through the i18n instance; the summary
+  // cache only ever holds the shipped locale.
   let label: string;
   if (tools.length === 1) label = tools[0]!;
-  else if (tools.length > 1) label = `${tools.length} tool calls`;
-  else if (hasReasoning) label = "Reasoning";
-  else if (hasImage) label = "Image";
-  else if (hasFile) label = "File";
-  else if (content.length + attachments.length > 0) label = "Attachment";
-  else label = message.role === "user" ? "Message" : "Response";
+  else if (tools.length > 1)
+    label = i18n.t("conversationMap.toolCalls", { count: tools.length });
+  else if (hasReasoning) label = i18n.t("conversationMap.reasoning");
+  else if (hasImage) label = i18n.t("conversationMap.image");
+  else if (hasFile) label = i18n.t("conversationMap.file");
+  else if (content.length + attachments.length > 0)
+    label = i18n.t("conversationMap.attachment");
+  else
+    label =
+      message.role === "user"
+        ? i18n.t("conversationMap.message")
+        : i18n.t("conversationMap.response");
 
   const first = lines[0] ?? "";
   const title = cutAtWord(first, TITLE_LENGTH);
