@@ -5,6 +5,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
+import { errorMessage } from "./error-message";
 import { runPython, type PythonResult } from "./python-sandbox";
 
 export type PythonArgs = { code: string };
@@ -51,7 +52,7 @@ export const pythonTool = ({
         return {
           stdout: "",
           stderr: "",
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
           files: [],
           deleted: [],
           skipped: [],
@@ -137,7 +138,7 @@ export const gitTool = ({
         return { output };
       } catch (cause) {
         return {
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
         };
       }
     },

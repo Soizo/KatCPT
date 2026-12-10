@@ -11,6 +11,7 @@ import type { ReadSignature } from "@better-fs-tools/read/signature";
 import { defaultEditSignature } from "@better-fs-tools/write/signature";
 import type { EditSignature } from "@better-fs-tools/write/signature";
 import { jsonSchema, tool } from "ai";
+import { errorMessage } from "./error-message";
 
 export type DeleteFileArgs = { path: string };
 
@@ -197,7 +198,7 @@ export const deleteFileTool = (fs: WritableFileSystem) =>
       } catch (cause) {
         return {
           path,
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
         };
       }
     },

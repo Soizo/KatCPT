@@ -21,6 +21,7 @@ import {
   type WritableFileSystem,
   type WriteOptions,
 } from "@better-fs-tools/fs";
+import { errorMessage } from "./error-message";
 import { decodeBase64, encodeBase64 } from "./workspace";
 
 const ROOT = "/workspace";
@@ -70,9 +71,6 @@ type DirListingResponse = {
 
 type Resolved = { virtual: string; relative: string };
 
-const errorOf = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
-
 const denied = (detail: string): FileSystemError => ({
   reason: "dangerous-path",
   detail,
@@ -80,7 +78,7 @@ const denied = (detail: string): FileSystemError => ({
 
 const io = (cause: unknown): FileSystemError => ({
   reason: "io",
-  detail: errorOf(cause),
+  detail: errorMessage(cause),
 });
 
 const virtualPath = (relative: string): string =>

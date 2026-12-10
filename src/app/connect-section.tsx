@@ -29,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { field } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import {
   githubConnectRef,
@@ -51,9 +52,6 @@ type GithubStatus = {
 /** Fine-grained tokens are the only GitHub token kind that can be read-only;
  * the page links straight to the form. */
 const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
-
-const errorMessage = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
 
 export function ConnectSection() {
   const { t } = useTranslation();

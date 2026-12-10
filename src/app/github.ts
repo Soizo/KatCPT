@@ -5,6 +5,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
+import { errorMessage } from "./error-message";
 
 export type GithubArgs = { args: string[] };
 
@@ -36,7 +37,7 @@ export const githubTool = (reference: string) =>
         };
       } catch (cause) {
         return {
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
         };
       }
     },

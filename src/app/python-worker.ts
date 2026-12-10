@@ -9,6 +9,7 @@
  * globals are removed while user code runs as a second line of defence. */
 
 import { loadPyodide, type PyodideInterface } from "pyodide";
+import { errorMessage } from "./error-message";
 
 type MountedFile = { path: string; data: Uint8Array };
 
@@ -297,12 +298,7 @@ const run = async (request: RunRequest): Promise<RunResult> => {
       errorCallback: (message) => append(stderr, message + "\n"),
     });
   } catch (cause) {
-    append(
-      stderr,
-      `Package loading failed: ${
-        cause instanceof Error ? cause.message : String(cause)
-      }\n`,
-    );
+    append(stderr, `Package loading failed: ${errorMessage(cause)}\n`);
   }
   cutNetwork();
   instance.runPython(`_katcpt_guard(True)`);
@@ -317,10 +313,7 @@ const run = async (request: RunRequest): Promise<RunResult> => {
     });
     result = display(value);
   } catch (cause) {
-    error = (cause instanceof Error ? cause.message : String(cause)).slice(
-      0,
-      MAX_OUTPUT,
-    );
+    error = errorMessage(cause).slice(0, MAX_OUTPUT);
   } finally {
     restoreNetwork();
     globals.destroy?.();
@@ -331,12 +324,7 @@ const run = async (request: RunRequest): Promise<RunResult> => {
       `_katcpt_save_plots(${JSON.stringify(request.id)}, "/workspace/.katcpt/plots")`,
     );
   } catch (cause) {
-    append(
-      stderr,
-      `Could not save open plots: ${
-        cause instanceof Error ? cause.message : String(cause)
-      }\n`,
-    );
+    append(stderr, `Could not save open plots: ${errorMessage(cause)}\n`);
   }
 
   const after = tree(instance);
@@ -390,7 +378,7 @@ self.onmessage = async (event: MessageEvent<RunRequest>) => {
       result: {
         stdout: "",
         stderr: "",
-        error: cause instanceof Error ? cause.message : String(cause),
+        error: errorMessage(cause),
         files: [],
         deleted: [],
         skipped: [],

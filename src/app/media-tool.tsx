@@ -12,6 +12,7 @@ import {
   ShimmerLabel,
 } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "./error-message";
 import {
   base64Text,
   dataUrlToBlob,
@@ -252,7 +253,7 @@ export const mediaTool = ({
         };
       } catch (cause) {
         return {
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: errorMessage(cause),
           agent,
           session,
         };

@@ -2,6 +2,7 @@ import { gfm } from "@joplin/turndown-plugin-gfm";
 import { Readability } from "@mozilla/readability";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import TurndownService from "turndown";
+import { errorMessage } from "./error-message";
 import { fetchPageViaExa } from "./exa-search";
 
 export type FetchedPage = {
@@ -102,9 +103,6 @@ const absolutizeUrls = (doc: Document, pageUrl: string) => {
 const READER_MARKER = /^Markdown Content:[^\S\r\n]*(?:\r?\n|$)/m;
 const READER_TITLE = /^Title:[^\S\r\n]*(.*)$/m;
 const READER_METADATA = /^(?:Title|URL Source|Published Time|Warning):/;
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 const collapseBlankLines = (markdown: string): string =>
   markdown.replace(/\n{3,}/g, "\n\n").trim();

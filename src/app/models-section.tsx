@@ -54,7 +54,6 @@ import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
   fetchProviderModels,
-  loadCatalog,
   readCatalog,
   refreshCatalog,
   subscribeCatalog,
@@ -102,10 +101,6 @@ export function ModelsSection({
   const [error, setError] = useState<string | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
-
-  useEffect(() => {
-    void loadCatalog().catch(() => {});
-  }, []);
 
   const update = (id: string, patch: Partial<Provider>) =>
     writeProviders(

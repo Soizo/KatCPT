@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { CommandChip } from "./command-chip";
 import { type CommandRecord } from "./command-message";
 import { compactConversation } from "./compact";
+import { errorMessage } from "./error-message";
 import { modelContextWindow } from "./model-catalog";
 import { readRunUsage } from "./run-usage";
 import {
@@ -298,7 +299,7 @@ export function useSlashCommands(
         settle({
           name: "compact",
           phase: "error",
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         });
       });
   }, [aui, autoCompact, isRunning, messageCount, threadId]);
@@ -425,7 +426,7 @@ export function useSlashCommands(
           settle({
             name: record.name,
             phase: "error",
-            message: error instanceof Error ? error.message : String(error),
+            message: errorMessage(error),
           });
         });
     },

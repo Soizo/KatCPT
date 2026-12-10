@@ -6,6 +6,7 @@
  * card. A run that outlives its timeout terminates the worker, which starts
  * fresh (and reloads Pyodide) on the next call. */
 
+import { errorMessage } from "./error-message";
 import {
   decodeBase64,
   mimeFor,
@@ -191,7 +192,7 @@ const runOnce = async ({
     await writeWorkspaceFiles(agent, session, remote.files);
     await removeWorkspaceFiles(agent, session, remote.deleted);
   } catch (cause) {
-    writeError = cause instanceof Error ? cause.message : String(cause);
+    writeError = errorMessage(cause);
   }
 
   const skipped = [...snapshot.skipped, ...remote.skipped];

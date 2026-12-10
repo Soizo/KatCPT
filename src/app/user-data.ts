@@ -278,6 +278,12 @@ const withoutAttachmentFiles = (item: StoredMessage): StoredMessage => {
  * stay as it was written. */
 const LEGACY_CHECKPOINT_PREFIX = "Earlier conversation summary (compacted):";
 
+/** Exported so the runtime's checkpoint reader strips the label identically. */
+export const stripLegacyCheckpointPrefix = (text: string): string =>
+  text.startsWith(LEGACY_CHECKPOINT_PREFIX)
+    ? text.slice(LEGACY_CHECKPOINT_PREFIX.length).trimStart()
+    : text;
+
 const normalizeCheckpoint = (item: StoredMessage): StoredMessage => {
   const message = item.message as {
     metadata?: { custom?: Record<string, unknown> };
@@ -298,9 +304,7 @@ const normalizeCheckpoint = (item: StoredMessage): StoredMessage => {
       typeof text !== "string"
     )
       return part;
-    summary = text.startsWith(LEGACY_CHECKPOINT_PREFIX)
-      ? text.slice(LEGACY_CHECKPOINT_PREFIX.length).trimStart()
-      : text;
+    summary = stripLegacyCheckpointPrefix(text);
     return { ...part, text: summary };
   });
   if (summary === undefined) return item;

@@ -7,6 +7,7 @@ import {
   type PromptContext,
   type PromptTemplate,
 } from "./prompt-template";
+import { errorMessage } from "./error-message";
 import { runPromptScript } from "./prompt-script";
 
 type Request = {
@@ -45,7 +46,7 @@ scope.onmessage = async (event: MessageEvent<Request>) => {
   } catch (error) {
     scope.postMessage({
       id: request.id,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 };

@@ -11,6 +11,7 @@ import type {
   ThreadMessageLike,
 } from "@assistant-ui/react";
 import { contentMessages, isCommandMessage } from "./command-message";
+import { errorMessage } from "./error-message";
 import i18n from "./i18n";
 import {
   checkpointSummary,
@@ -277,7 +278,7 @@ export const compactConversation = async (
       };
     return {
       ok: false,
-      message: error instanceof Error ? error.message : String(error),
+      message: errorMessage(error),
     };
   }
 };

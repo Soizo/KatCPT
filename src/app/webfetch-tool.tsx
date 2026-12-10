@@ -9,6 +9,7 @@ import { LinkIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import { EmojiText } from "./emoji-text";
+import { errorMessage } from "./error-message";
 import { ToolCard } from "./tool-card";
 import { readPage, type PageCondense } from "./webfetch";
 
@@ -40,7 +41,7 @@ export const createWebFetchTool = (options: WebFetchOptions = {}) =>
       try {
         return await readPage(url, focus, options.condense);
       } catch (e) {
-        return { error: e instanceof Error ? e.message : String(e) };
+        return { error: errorMessage(e) };
       }
     },
   });

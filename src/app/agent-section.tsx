@@ -67,6 +67,7 @@ import {
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
+import { errorMessage } from "./error-message";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import {
   DEFAULT_REMINDER,
@@ -211,7 +212,7 @@ export function AgentEditSection({
     } catch (error) {
       setPreviewError({
         agentId: current.id,
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
       });
     } finally {
       setTesting(false);

@@ -30,6 +30,7 @@ import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { DEMO_SEARCH_RESULTS, demoModel } from "./demo-provider";
+import { errorMessage } from "./error-message";
 import { modelCapabilities, type ModelCapabilities } from "./model-catalog";
 import { searchWeb } from "./exa-search";
 import { recallTool } from "./recall";
@@ -52,6 +53,7 @@ import {
   readProviders,
   readSessionMeta,
   rememberSessionModel,
+  stripLegacyCheckpointPrefix,
   type ModelSelection,
   type Provider,
 } from "./user-data";
@@ -116,10 +118,6 @@ const toolResultValue = (
   return { type: "json", value: result as JSONValue };
 };
 
-/** The label older checkpoints glued onto their text. Kept only so legacy
- * sessions can be normalized when they are sent back to a model. */
-const LEGACY_CHECKPOINT_PREFIX = "Earlier conversation summary (compacted):";
-
 /** A compaction checkpoint is a user message carrying the marker. */
 export const isCompactionCheckpoint = (message: ThreadMessage): boolean =>
   message.role === "user" && message.metadata?.custom?.compacted === true;
@@ -132,9 +130,7 @@ export const checkpointSummary = (message: ThreadMessage): string => {
   const text = message.content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
-  return text.startsWith(LEGACY_CHECKPOINT_PREFIX)
-    ? text.slice(LEGACY_CHECKPOINT_PREFIX.length).trimStart()
-    : text;
+  return stripLegacyCheckpointPrefix(text);
 };
 
 /** The structured frame for a compacted history, following OpenCode's
@@ -788,7 +784,7 @@ export const chatModel: ChatModelAdapter = {
     } catch (error) {
       throw new Error(
         i18n.t("runtime.promptTemplate", {
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         }),
       );
     }
@@ -1121,7 +1117,7 @@ export const chatModel: ChatModelAdapter = {
       }
     } catch (error) {
       trace("error", {
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
         ms: elapsed(),
       });
       throw error;
