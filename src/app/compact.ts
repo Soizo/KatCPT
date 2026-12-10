@@ -5,6 +5,7 @@
  * updates that checkpoint from the messages after it instead of summarizing
  * the raw history again. */
 
+import { generateText } from "ai";
 import type {
   AssistantClient,
   ThreadMessage,
@@ -13,15 +14,8 @@ import type {
 import { contentMessages, isCommandMessage } from "./command-message";
 import { errorMessage } from "./error-message";
 import i18n from "./i18n";
-import {
-  checkpointSummary,
-  hasSummaryTemplate,
-  isCompactionCheckpoint,
-  summarizeFragment,
-  summarizeText,
-  summaryPrompt,
-  type ModelRunConfig,
-} from "./runtime";
+import { modelFor, resolveModel, type ModelRunConfig } from "./model-run";
+import { stripLegacyCheckpointPrefix } from "./user-data";
 import { escapeUserText } from "./user-text";
 
 /** Tool results can be whole pages; the summary only needs their gist. The
@@ -42,6 +36,21 @@ const stringify = (value: unknown): string => {
   } catch {
     return String(value);
   }
+};
+
+/** A compaction checkpoint is a user message carrying the marker. */
+export const isCompactionCheckpoint = (message: ThreadMessage): boolean =>
+  message.role === "user" && message.metadata?.custom?.compacted === true;
+
+/** The summary a checkpoint carries: the stored copy first, then the message
+ * text. New checkpoints store only the summary; older ones added a label. */
+export const checkpointSummary = (message: ThreadMessage): string => {
+  const custom = message.metadata?.custom;
+  if (typeof custom?.summary === "string") return custom.summary;
+  const text = message.content
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
+  return stripLegacyCheckpointPrefix(text);
 };
 
 /** Flatten every part of the messages being summarized into a prompt. Tool
@@ -157,6 +166,128 @@ export const shouldCompact = (
   const last = contentMessages(messages).at(-1);
   if (!last || !isCompactionCheckpoint(last)) return true;
   return !hasSummaryTemplate(checkpointSummary(last));
+};
+
+const SUMMARY_TEMPLATE = `## Objective
+- [one or two brief sentences describing what the user is trying to accomplish]
+
+## Requirements
+- [constraints, preferences, requirements, and scope boundaries stated by the user, or "(none)"]
+
+## Decisions
+- [decisions already made and why, or "(none)"]
+
+## Work State
+### Completed
+- [goals that have been completed; otherwise "(none)"]
+
+### Active
+- [goals currently being worked on; otherwise "(none)"]
+
+### Blocked
+- [anything blocking progress, and why; otherwise "(none)"]
+
+## Next Move
+1. [ordered list of next actions, or "(none)"]
+
+## Relevant Files
+- \`[file or directory path]\`: [brief reason it matters]
+
+## Important Context
+- [facts the next reply cannot continue without and cannot easily recover; or "(none)"]`;
+
+const SUMMARY_HEADINGS = [
+  "## Objective",
+  "## Requirements",
+  "## Decisions",
+  "## Work State",
+  "## Next Move",
+  "## Relevant Files",
+  "## Important Context",
+];
+
+/** Whether a reply actually used the summary template. A chat model that
+ * answers the transcript instead of summarizing it produces none of these. */
+export const hasSummaryTemplate = (text: string): boolean => {
+  const lower = text.toLowerCase();
+  return SUMMARY_HEADINGS.some((heading) =>
+    lower.includes(heading.toLowerCase()),
+  );
+};
+
+const SUMMARY_RULES = `Rules:
+- Do not continue the conversation, answer its last message, or call tools.
+- Keep each section short and factual; omit sections that are not applicable.
+- Preserve exact file paths, symbols, commands, error strings, URLs, and identifiers.
+- Do not mention the summary process or that context was compacted.
+- Return only the Markdown sections, with no preamble or commentary.`;
+
+const SUMMARY_INSTRUCTION = `Summarize the conversation above into one continuation checkpoint that another assistant can resume from. Use this template:
+
+${SUMMARY_TEMPLATE}
+
+${SUMMARY_RULES}`;
+
+const SUMMARY_UPDATE_INSTRUCTION = `Update the existing checkpoint above into one consolidated summary. Newer conversation always takes precedence over the old checkpoint: preserve prior information unless newer messages contradict, supersede, resolve, or make it stale, and move completed work out of Active. Use this template:
+
+${SUMMARY_TEMPLATE}
+
+${SUMMARY_RULES}
+Do not repeat the <conversation-checkpoint> or <summary> tags.`;
+
+const SUMMARY_NUDGE = `Your previous reply did not use the required summary template. Do not continue the conversation or answer its last message. Do not call tools. Return only the structured summary with the exact section headings.`;
+
+const SUMMARY_SYSTEM = `You maintain a continuation checkpoint for a compacted conversation. You never continue the conversation, answer its last message, or call tools. Return only the structured summary requested below.`;
+
+/** The instruction block that follows the transcript, so recency works for the
+ * summary task instead of against it. */
+export const summaryPrompt = (update: boolean): string =>
+  update ? SUMMARY_UPDATE_INSTRUCTION : SUMMARY_INSTRUCTION;
+
+/** One background generation against the session's chosen model. No tools,
+ * no persona: the compact command owns the prompt and the output. A reply
+ * that skips the template gets one reminder, then fails rather than storing a
+ * conversational reply as the checkpoint. */
+export const summarizeText = async (
+  prompt: string,
+  config: ModelRunConfig | undefined,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const { provider, modelId, key } = await resolveModel(config);
+  const model = modelFor(provider, modelId, key);
+  const generate = (next: string) =>
+    generateText({
+      model,
+      system: SUMMARY_SYSTEM,
+      prompt: next,
+      ...(signal ? { abortSignal: signal } : {}),
+    });
+  const first = (await generate(prompt)).text.trim();
+  if (provider.format === "demo" || hasSummaryTemplate(first)) return first;
+  const retried = (await generate(`${prompt}\n\n${SUMMARY_NUDGE}`)).text.trim();
+  if (hasSummaryTemplate(retried)) return retried;
+  throw new Error(i18n.t("commands.compact.invalidSummary"));
+};
+
+const FRAGMENT_SYSTEM = `You extract continuation notes from one part of a longer conversation. Keep facts, decisions, requirements, exact names, paths, identifiers, URLs, numbers and the user's own wording that later turns would need. Do not answer the conversation, continue it, or call tools. Return compact bullet notes only.`;
+
+/** One chunk of a long transcript, reduced before the final template pass so
+ * the beginning of a conversation is never clipped away. */
+export const summarizeFragment = async (
+  text: string,
+  config: ModelRunConfig | undefined,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const { provider, modelId, key } = await resolveModel(config);
+  const { text: reply } = await generateText({
+    model: modelFor(provider, modelId, key),
+    system: FRAGMENT_SYSTEM,
+    prompt: `Conversation part:\n\n<conversation-part>\n${text}\n</conversation-part>`,
+    ...(signal ? { abortSignal: signal } : {}),
+  });
+  const notes = reply.trim();
+  if (!notes) throw new Error(i18n.t("commands.compact.emptySummary"));
+  return notes;
 };
 
 export type CompactResult =
