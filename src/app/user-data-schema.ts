@@ -14,6 +14,35 @@ import {
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_PREFS, DEV_BUILD } from "./defaults";
 
+/** Web search and page-reading sources. Exa works keyless out of the box;
+ * the others need a key in the OS keychain. Custom sources point at the
+ * user's own SearXNG instance, HTTP search API or MCP search server. */
+export const SEARCH_PROVIDERS = [
+  "exa",
+  "firecrawl",
+  "tavily",
+  "searxng",
+  "http",
+  "mcp",
+] as const;
+export type SearchProviderId = (typeof SEARCH_PROVIDERS)[number];
+
+export type SearchPrefs = {
+  provider: SearchProviderId;
+  /** Custom SearXNG instance base URL. */
+  searxngUrl?: string;
+  /** Custom HTTP search endpoint; field names map its JSON onto a source. */
+  http?: {
+    url: string;
+    resultsPath?: string;
+    titleField?: string;
+    urlField?: string;
+    contentField?: string;
+  };
+  /** Custom MCP search server and the search tool it exposes. */
+  mcp?: { url: string; tool?: string };
+};
+
 export type Prefs = {
   /** Open the chat with the session list hidden. */
   sidebarCollapsed: boolean;
@@ -47,6 +76,8 @@ export type Prefs = {
       enabled: boolean;
     };
   };
+  /** Web search and page-reading source; keys live in the OS keychain. */
+  search: SearchPrefs;
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
   fonts: {
     sans: string;
@@ -273,6 +304,37 @@ const normalizeConnect = (value: unknown): Prefs["connect"] => {
   };
 };
 
+/** A hand-edited search block falls back to the keyless Exa default; custom
+ * source URLs are kept only when present, and keys stay in the keychain. */
+const normalizeSearch = (value: unknown): Prefs["search"] => {
+  const search = (value ?? {}) as Partial<Prefs["search"]>;
+  const provider = SEARCH_PROVIDERS.includes(
+    search.provider as SearchProviderId,
+  )
+    ? (search.provider as SearchProviderId)
+    : DEFAULT_PREFS.search.provider;
+  const next: Prefs["search"] = { provider };
+  if (typeof search.searxngUrl === "string" && search.searxngUrl)
+    next.searxngUrl = search.searxngUrl;
+  const http = search.http;
+  if (http && typeof http.url === "string" && http.url) {
+    next.http = { url: http.url };
+    if (typeof http.resultsPath === "string")
+      next.http.resultsPath = http.resultsPath;
+    if (typeof http.titleField === "string")
+      next.http.titleField = http.titleField;
+    if (typeof http.urlField === "string") next.http.urlField = http.urlField;
+    if (typeof http.contentField === "string")
+      next.http.contentField = http.contentField;
+  }
+  const mcp = search.mcp;
+  if (mcp && typeof mcp.url === "string" && mcp.url) {
+    next.mcp = { url: mcp.url };
+    if (typeof mcp.tool === "string" && mcp.tool) next.mcp.tool = mcp.tool;
+  }
+  return next;
+};
+
 const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
   (providers ?? []).map((provider) => {
     const next: Provider = {
@@ -309,6 +371,7 @@ export const normalize = (data: UserData): UserData => {
     prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
     prefs.services = normalizeServices(prefs.services);
     prefs.connect = normalizeConnect(prefs.connect);
+    prefs.search = normalizeSearch(prefs.search);
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,

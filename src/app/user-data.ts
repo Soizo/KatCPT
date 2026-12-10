@@ -69,10 +69,12 @@ export type {
   ProviderFormat,
   ProviderModel,
   SessionMeta,
+  SearchPrefs,
+  SearchProviderId,
   SessionRepository,
   UserData,
 } from "./user-data-schema";
-export { PROVIDER_FORMATS } from "./user-data-schema";
+export { PROVIDER_FORMATS, SEARCH_PROVIDERS } from "./user-data-schema";
 export {
   readUserData,
   subscribeUserData,
@@ -104,6 +106,7 @@ export {
   providerKeyRef,
   removeGithubConnectToken,
   removeProviderKey,
+  searchKeyRef,
   setGithubConnectToken,
   setProviderKey,
 } from "./provider-keys";

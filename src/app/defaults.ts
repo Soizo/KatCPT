@@ -28,6 +28,8 @@ export const DEFAULT_PREFS: Prefs = {
   connect: {
     github: { enabled: false },
   },
+  // Keyless Exa searches out of the box; a key or another source upgrades it.
+  search: { provider: "exa" },
   fonts: {
     sans: '"Geist Variable", sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
