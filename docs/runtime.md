@@ -8,9 +8,10 @@ compaction, capabilities or attachments.
 Providers are profile-level entries in `user-data.yaml`: id, display name,
 request dialect, optional base-URL override, a keychain reference, an
 enabled flag, and a model list with per-model toggles. The secret lives in
-the OS keychain, never in the YAML or a transcript; the preferences key
-field shows only a masked prefix and the last two characters, never the full
-key.
+the encrypted secrets store unlocked by the keychain master key
+([architecture.md](architecture.md)), never in the YAML or a transcript; the
+preferences key field shows only a masked prefix and the last two characters,
+never the full key.
 
 The catalog is app state, not user data: fetched on demand from models.dev's
 open API, cached beside the sessions directory, with a hand-curated seed in

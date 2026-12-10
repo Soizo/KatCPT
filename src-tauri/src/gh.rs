@@ -216,7 +216,7 @@ pub(crate) fn github_cli_status(
     }
   }
 
-  let token = match read_secret(&reference) {
+  let token = match read_secret(&app, &reference) {
     Ok(token) => token,
     Err(e) => {
       status.error = Some(e);
@@ -305,7 +305,7 @@ pub(crate) fn github_cli(
   {
     return Err("Invalid gh argument.".to_string());
   }
-  let token = read_secret(&reference)?
+  let token = read_secret(&app, &reference)?
     .ok_or("GitHub is not connected. Add a read-only token in Preferences → Connect.")?;
   let run = run_gh(&app, Some(&token), &args, GH_TOOL_TIMEOUT_MS)?;
   if run.timed_out {

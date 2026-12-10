@@ -7,9 +7,9 @@ Read when touching search, page reading, Python, git or the GitHub connector.
 Search speaks to a user-chosen source, selected in Preferences → Search: Exa,
 Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or a custom MCP
 server. The choice lives in `prefs.search`; an API key, when the source needs
-one, lives in the OS keychain under a profile-scoped reference and the YAML
-holds no secret. Exa is the keyless default: it speaks the Model Context
-Protocol directly to `https://mcp.exa.ai/mcp` through the official
+one, lives in the encrypted secrets store under a profile-scoped reference
+and the YAML holds no secret. Exa is the keyless default: it speaks the Model
+Context Protocol directly to `https://mcp.exa.ai/mcp` through the official
 `@modelcontextprotocol/sdk` client, needs no account, and anonymous requests
 are rate limited. A stored Exa key switches it to the REST API
 (`api.exa.ai/search` and `/contents`); Firecrawl and Tavily ride their own REST
@@ -175,8 +175,8 @@ is off.
 
 Connectors stay CLI-first: the app runs the tool the person already has
 instead of reimplementing a provider API. GitHub runs `gh`. The Connect page
-links to a fine-grained token form; the token is stored in the OS keychain
-under a profile-scoped reference and the YAML keeps only
+links to a fine-grained token form; the token is stored in the encrypted
+secrets store under a profile-scoped reference and the YAML keeps only
 `prefs.connect.github.enabled`. The Rust runner (`gh.rs`) starts `gh` with
 that token in its environment, a private `GH_CONFIG_DIR` so user aliases and
 extensions never enter a model call, a neutral working directory, no

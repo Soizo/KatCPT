@@ -37,6 +37,14 @@ Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
 previous document; one app instance runs at a time, though it may host many
 webviews.
 
+The data directory follows the bundle identifier: `com.katcpt.desktop` for
+release, `com.katcpt.desktop.dev` for dev (`src-tauri/tauri.dev.conf.json`,
+merged by `npm run tauri dev`), so dev and release never share a store or a
+single-instance lock. The old identifier's `.app` suffix made Finder treat
+the data folder as an app bundle; the first release run moves an existing
+`com.katcpt.app` folder to the new path before anything reads the store, and
+dev starts fresh.
+
 Each session may also carry a `workspace/` directory: the files its Python
 runs and its git history, plus the text files its file tools read and edit.
 It is created on the first Python, git or file-tool call, so sessions that
@@ -62,12 +70,23 @@ picks up new names and capabilities.
 
 ## Keychain and signing
 
-Provider keys live in the OS keychain; the YAML holds references only and
-the key field shows a masked prefix and last two characters, never the full
-key. Reads go through a process-wide cache in the command layer
-(`secrets.rs`), so one grant per run covers every request; writes update the
-item in place instead of recreating it, which keeps the access list the user
-already approved.
+Provider keys live in `secrets.enc` in the data directory: an AES-256-GCM
+encrypted JSON map of reference → secret, written atomically (temp file +
+rename) with a fresh random nonce per write. One random 32-byte master key
+in the OS keychain unlocks it — service `katcpt`, account `master-key`, or
+`katcpt-dev` in dev — and both the key and the decrypted map stay cached in
+process memory, so one keychain grant per run covers every request instead
+of one prompt per item. The YAML holds references only and the key field
+shows a masked prefix and last two characters, never the full key. On macOS
+the single master item keeps the Security-framework access list that trusts
+this app; the keyring crate holds it elsewhere.
+
+The first release run adopts the old per-item keychain store: it enumerates
+the old `katcpt` items, writes them all into `secrets.enc`, and only then
+deletes them, so a failure at any step loses nothing. keyring platforms
+cannot enumerate, so there each old item is adopted on its first read
+instead. Dev starts fresh under its own service and data dir and never
+touches release keys.
 
 An ad-hoc signature changes on every compile and the system treats each
 rebuild as a new application, so dev builds pin one identity:
@@ -93,6 +112,7 @@ preferences.html    settings window document, at the repo root beside index.html
 src-tauri/
   src/              Rust shell (below)
   tauri.conf.json   window, bundle, CSP and dev-server config
+  tauri.dev.conf.json  dev identifier override, merged by `npm run tauri dev`
   capabilities/     plugin permissions for the main, preferences and chat-* labels
   scripts/          dev-only signing identity and the cargo runner that uses it
 scripts/            install-time helpers (the Pyodide wheel cache)
@@ -106,8 +126,9 @@ own entry and document, never a view swapped in place.
 The Rust shell is `lib.rs` (byte-mover commands, one-time migrations, the
 models.dev catalog cache, setup and the app builder) plus five modules:
 `workspace.rs` (session workspace reads and writes with path validation),
-`git.rs` (the libgit2 sandbox), `secrets.rs` (keychain, including the macOS
-Security-framework FFI), `gh.rs` (the GitHub CLI runner) and `chat_agents.rs`
+`git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
+encrypted secrets file, including the macOS Security-framework FFI), `gh.rs`
+(the GitHub CLI runner) and `chat_agents.rs`
 (the window/agent registry and per-session run locks). All 50 commands are
 registered in `lib.rs`.
 

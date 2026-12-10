@@ -3,7 +3,7 @@
   "productName": "KatCPT",
   "mainBinaryName": "KatCPT",
   "version": "../package.json",
-  "identifier": "com.katcpt.app",
+  "identifier": "com.katcpt.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",

@@ -1,10 +1,11 @@
 //! Thin byte-moving for the web layer: the user's store lives in the app data
 //! dir — `user-data.yaml` for the profiles, one folder per agent
 //! (`agents/<id>/agent.yaml`, `system.txt`, `sessions/<id>/…`) — and secrets
-//! live in the OS keychain. Parsing and validation stay in TypeScript
-//! (src/app/user-data.ts); these commands only move bytes. The exceptions are
-//! OS integration the webview cannot do: keychain items, the GitHub CLI
-//! connector, and the session workspace with its git sandbox.
+//! live in an encrypted file unlocked by a keychain master key. Parsing and
+//! validation stay in TypeScript (src/app/user-data.ts); these commands only
+//! move bytes. The exceptions are OS integration the webview cannot do:
+//! keychain items, the GitHub CLI connector, and the session workspace with
+//! its git sandbox.
 
 mod chat_agents;
 mod gh;
@@ -35,9 +36,39 @@ fn data_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   Ok(data_dir(app)?.join(DATA_FILE))
 }
 
+/// The release identifier dropped its ".app" suffix (Finder treated the data
+/// folder as an app bundle) and dev now carries its own identifier; release
+/// moves the old shared folder once, dev starts fresh.
+const LEGACY_DATA_DIR: &str = "com.katcpt.app";
+
+fn migrate_legacy_data_dir(app: &tauri::AppHandle) {
+  // A release-mode dev run still carries the dev identifier; only the real
+  // release identifier adopts the old shared folder.
+  if cfg!(debug_assertions) || app.config().identifier.ends_with(".dev") {
+    return;
+  }
+  let Ok(new_dir) = data_dir(app) else { return };
+  let Some(parent) = new_dir.parent() else {
+    return;
+  };
+  if let Err(e) = move_legacy_data_dir(&parent.join(LEGACY_DATA_DIR), &new_dir) {
+    // The old folder stays untouched on failure; a fresh start beats data loss.
+    log::warn!("could not move the legacy data dir: {e}");
+  }
+}
+
+/// Rename only when the old folder exists and the new one does not, so the
+/// move is idempotent and a failure never deletes anything.
+fn move_legacy_data_dir(old: &Path, new: &Path) -> Result<(), String> {
+  if new.exists() || !old.is_dir() {
+    return Ok(());
+  }
+  fs::rename(old, new).map_err(|e| e.to_string())
+}
+
 /// Replace a file atomically: write a sibling temp file, then rename over
 /// the target, so a crash mid-write can never tear the stored document.
-fn atomic_write(path: &Path, contents: &str) -> Result<(), String> {
+pub(crate) fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
   if let Some(dir) = path.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
@@ -115,7 +146,7 @@ fn save_user_data(app: tauri::AppHandle, contents: String) -> Result<(), String>
   if path.exists() {
     let _ = fs::copy(&path, path.with_file_name("user-data.yaml.bak"));
   }
-  atomic_write(&path, &contents)
+  atomic_write(&path, contents.as_bytes())
 }
 
 #[tauri::command]
@@ -191,7 +222,7 @@ fn save_agent_file(
   contents: String,
 ) -> Result<(), String> {
   safe_name(&name)?;
-  atomic_write(&agent_path(&app, &agent)?.join(&name), &contents)
+  atomic_write(&agent_path(&app, &agent)?.join(&name), contents.as_bytes())
 }
 
 /// Remove one file from an agent folder; a missing one is already gone.
@@ -288,7 +319,10 @@ fn save_session_file(
   name: String,
   contents: String,
 ) -> Result<(), String> {
-  atomic_write(&session_path(&app, &agent, &session, &name)?, &contents)
+  atomic_write(
+    &session_path(&app, &agent, &session, &name)?,
+    contents.as_bytes(),
+  )
 }
 
 /// Append-only write for session transcripts; a torn tail line is skipped by
@@ -461,7 +495,7 @@ fn save_pending_deletions(
   app: tauri::AppHandle,
   contents: String,
 ) -> Result<(), String> {
-  atomic_write(&data_dir(&app)?.join(PENDING_FILE), &contents)
+  atomic_write(&data_dir(&app)?.join(PENDING_FILE), contents.as_bytes())
 }
 
 #[tauri::command]
@@ -486,7 +520,7 @@ fn load_model_catalog(app: tauri::AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn save_model_catalog(app: tauri::AppHandle, contents: String) -> Result<(), String> {
-  atomic_write(&data_dir(&app)?.join(CATALOG_FILE), &contents)
+  atomic_write(&data_dir(&app)?.join(CATALOG_FILE), contents.as_bytes())
 }
 
 /// Dev-only run diagnostics: one JSON line per event, beside the sessions so
@@ -557,6 +591,8 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .plugin(tauri_plugin_http::init())
     .setup(|app| {
+      // Before any store read: the identifier change moved the data dir.
+      migrate_legacy_data_dir(app.handle());
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()
@@ -689,5 +725,32 @@ mod tests {
     assert!(!is_app_url(&parse("https://example.com/")));
     assert!(!is_app_url(&parse("javascript:alert(1)")));
     assert!(!is_app_url(&parse("file:///etc/passwd")));
+  }
+
+  #[test]
+  fn the_legacy_data_dir_moves_once_and_never_overwrites() {
+    let root = tempfile::tempdir().unwrap();
+    let old = root.path().join(LEGACY_DATA_DIR);
+    let new = root.path().join("com.katcpt.desktop");
+    // Nothing to move yet: both sides missing.
+    move_legacy_data_dir(&old, &new).unwrap();
+    assert!(!new.exists());
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join(DATA_FILE), "profiles: []").unwrap();
+    move_legacy_data_dir(&old, &new).unwrap();
+    assert!(!old.exists());
+    assert_eq!(
+      fs::read_to_string(new.join(DATA_FILE)).unwrap(),
+      "profiles: []"
+    );
+    // Idempotent: with the new dir present, a reappearing old dir is left be.
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join(DATA_FILE), "stale").unwrap();
+    move_legacy_data_dir(&old, &new).unwrap();
+    assert!(old.exists());
+    assert_eq!(
+      fs::read_to_string(new.join(DATA_FILE)).unwrap(),
+      "profiles: []"
+    );
   }
 }
