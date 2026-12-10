@@ -205,6 +205,23 @@ textarea {
   background-color: var(--aui-sidebar-fill-active);
 }
 
+/* The settings nav and the footer Preferences button share the session rows'
+   hover language. */
+[data-slot^="aui_preferences-nav-"]:hover,
+[data-slot="aui_sidebar-footer-settings"]:hover {
+  background-color: var(--aui-sidebar-fill-hover);
+}
+
+[data-slot^="aui_preferences-nav-"][data-active],
+[data-slot="aui_sidebar-footer-settings"][data-active] {
+  background-color: var(--aui-sidebar-fill-active);
+}
+
+[data-slot^="aui_preferences-nav-"],
+[data-slot="aui_sidebar-footer-settings"] {
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 /* Row fill and title ink ease on the shared pressable curve. */
 [data-slot="aui_thread-list-item"] {
   transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -233,6 +250,8 @@ textarea {
   [data-slot="aui_thread-list-item"],
   [data-slot="aui_thread-list-item"] [data-slot="aui_thread-list-item-title"],
   [data-slot="aui_thread-list-search"],
+  [data-slot^="aui_preferences-nav-"],
+  [data-slot="aui_sidebar-footer-settings"],
   [data-slot="conversation-map-rail"] {
     transition: none;
   }
