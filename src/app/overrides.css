@@ -140,13 +140,53 @@ textarea {
 
 /* ---- Quiet surfaces & motion ---- */
 
-/* Sessions out of view sit a shade quieter; the active one keeps full ink. */
+/* Placeholder, New Session and search rest at half ink until engaged. */
 [data-slot="aui_composer-input"]::placeholder,
-[data-slot="aui_thread-list-item"]:not([data-active])
-  [data-slot="aui_thread-list-item-title"],
 [data-slot="aui_thread-list-new"],
 [data-slot="aui_thread-list-search"] {
   opacity: 50%;
+}
+
+/* Secondary sessions keep two-thirds ink so the active row leads gently. */
+[data-slot="aui_thread-list-item"]:not([data-active])
+  [data-slot="aui_thread-list-item-title"] {
+  opacity: 66%;
+}
+
+/* Hover or engagement lifts a session one step toward the active ink. */
+[data-slot="aui_thread-list-item"]:not([data-active]):is(
+    :hover,
+    :focus-visible,
+    [data-state="open"],
+    :has(:focus-visible),
+    :has([data-state="open"])
+  )
+  [data-slot="aui_thread-list-item-title"] {
+  opacity: 80%;
+}
+
+/* Hover rests halfway to the active fill: a cue, not a second active row. */
+[data-slot="aui_thread-list-item"]:not([data-active]):hover {
+  background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+}
+
+/* Engaged rows (keyboard focus, open menu) keep the full muted surface. */
+[data-slot="aui_thread-list-item"]:not([data-active]):is(
+    :focus-visible,
+    [data-state="open"],
+    :has(:focus-visible),
+    :has([data-state="open"])
+  ) {
+  background-color: var(--muted);
+}
+
+/* Row fill and title ink ease on the shared pressable curve. */
+[data-slot="aui_thread-list-item"] {
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-slot="aui_thread-list-item"] [data-slot="aui_thread-list-item-title"] {
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-slot="aui_thread-list-search"],
@@ -165,6 +205,8 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-slot="aui_thread-list-item"],
+  [data-slot="aui_thread-list-item"] [data-slot="aui_thread-list-item-title"],
   [data-slot="aui_thread-list-search"],
   [data-slot="conversation-map-rail"] {
     transition: none;
