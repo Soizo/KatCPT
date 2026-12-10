@@ -119,6 +119,7 @@ textarea {
 .katex,
 ::marker,
 [data-slot="aui_app-toolbar-title"],
+[data-slot="aui_preferences-path"],
 [data-slot="aui_preferences-header"],
 [data-slot="command"],
 [data-slot="conversation-map-rail"],

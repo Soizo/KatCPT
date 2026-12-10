@@ -7,7 +7,7 @@ import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
 import i18n from "./i18n";
 import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
-import { loadCatalog } from "./model-catalog";
+import { loadCatalog, readCatalog, refreshCatalog } from "./model-catalog";
 import { actionForCombo, comboFromEvent } from "./shortcuts";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
@@ -38,9 +38,17 @@ export const useWindowEffects = (prefs: Prefs) => {
     applyDocumentPrefs(prefs);
   }, [prefs]);
 
-  // Restore the cached provider catalog once; the pickers read names from it.
+  // Restore the cached provider catalog, then refresh the full models.dev list
+  // in the background when it is missing or stale, so the picker offers every
+  // provider rather than only the curated offline seed.
   useEffect(() => {
-    void loadCatalog().catch(() => {});
+    void loadCatalog()
+      .then(() => {
+        const { fetchedAt } = readCatalog();
+        const stale = Date.now() - fetchedAt > 24 * 60 * 60 * 1000;
+        if (fetchedAt === 0 || stale) return refreshCatalog().catch(() => {});
+      })
+      .catch(() => {});
   }, []);
 
   // Shortcuts are user preferences, so they are matched on the page rather
