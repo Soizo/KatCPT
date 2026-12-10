@@ -55,24 +55,65 @@ const backoff = (ms: number, signal?: AbortSignal | null): Promise<void> =>
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 
-/** Transient send failures retry a few times with a short backoff; while the
- * machine is offline the attempt waits for the connection instead, so a run
- * pauses and resumes on its own. An abort is the user's choice and never
- * retries or waits. */
+/** A probe gets its own short deadline so one hung socket cannot stall the
+ * shared wait loop; the caller's abort still wins over the deadline. */
+const PROBE_TIMEOUT_MS = 10_000;
+const probeFetch = async (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> => {
+  const controller = new AbortController();
+  if (init?.signal?.aborted) controller.abort();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  init?.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await tauriFetch(
+      input as string,
+      {
+        ...init,
+        signal: controller.signal,
+      } as Parameters<typeof tauriFetch>[1],
+    );
+  } finally {
+    clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", onAbort);
+  }
+};
+
+/** Transient send failures retry a few times with a short backoff; after that
+ * the request itself becomes the probe on the shared connection loop, so a
+ * stale navigator.onLine cannot skip the wait — only a real answer resumes
+ * the run. An abort is the user's choice and never retries or waits. */
 export const resilientFetch = (async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => {
+  let probeResponse: Response | undefined;
+  const probe = async (): Promise<boolean> => {
+    try {
+      probeResponse = await probeFetch(input, init);
+      return true;
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      // The probe's own deadline is a transient failure, not a user abort.
+      if (error instanceof Error && error.name === "AbortError") return false;
+      if (!isTransientError(error)) throw error;
+      return false;
+    }
+  };
+  const waitForConnection = async (): Promise<Response> => {
+    setActivity("waiting");
+    try {
+      await waitForOnline(init?.signal, probe);
+    } finally {
+      setActivity("idle");
+    }
+    return probeResponse as Response;
+  };
   for (let attempt = 0; ; attempt++) {
     try {
-      if (!isOnline()) {
-        setActivity("waiting");
-        try {
-          await waitForOnline(init?.signal);
-        } finally {
-          setActivity("idle");
-        }
-      }
+      if (!isOnline()) return await waitForConnection();
       return await tauriFetch(
         input as string,
         init as Parameters<typeof tauriFetch>[1],
@@ -80,7 +121,8 @@ export const resilientFetch = (async (
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       if (error instanceof Error && error.name === "AbortError") throw error;
-      if (attempt >= 2 || !isTransientError(error)) throw error;
+      if (!isTransientError(error)) throw error;
+      if (attempt >= 2) return await waitForConnection();
       setActivity("retrying");
       try {
         await backoff(400 * (attempt + 1), init?.signal);
@@ -90,6 +132,45 @@ export const resilientFetch = (async (
     }
   }
 }) as typeof globalThis.fetch;
+
+/** The native dialects' default API origins; a custom base URL always wins.
+ * Bedrock's base-URL field carries the region, not a URL. */
+const providerOrigin = (provider: Provider): string => {
+  if (provider.format === "bedrock")
+    return `https://bedrock-runtime.${provider.baseUrl ?? "us-east-1"}.amazonaws.com`;
+  if (provider.baseUrl) {
+    try {
+      return new URL(provider.baseUrl).origin;
+    } catch {
+      return "";
+    }
+  }
+  switch (provider.format) {
+    case "openai":
+      return "https://api.openai.com";
+    case "anthropic":
+      return "https://api.anthropic.com";
+    case "google":
+      return "https://generativelanguage.googleapis.com";
+    default:
+      return "";
+  }
+};
+
+/** A mid-stream resume waits for the provider's own origin to answer again:
+ * any HTTP status proves the path works, only a transport failure means the
+ * connection is still down. Rides the shared loop, so waiters share one tick. */
+export const providerConnectionProbe =
+  (provider: Provider) => async (): Promise<boolean> => {
+    const origin = providerOrigin(provider);
+    if (!origin) return true;
+    try {
+      await probeFetch(origin, { method: "HEAD" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
 /** One LanguageModel per run, in the provider's own dialect. HTTP goes
  * through Tauri's plugin so CORS never applies; the key is read from the

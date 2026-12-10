@@ -5,7 +5,6 @@
  * pages, so webfetch keeps its local read for these sources. */
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import {
   capSources,
   clampLimit,
@@ -14,6 +13,7 @@ import {
   type WebSource,
 } from "./exa-search";
 import i18n from "./i18n";
+import { resilientFetch } from "./model-run";
 import { requestJson } from "./search-http";
 
 /** Read a dot path ("data.web") out of a parsed JSON body. */
@@ -96,7 +96,9 @@ const connectMcp = async (url: string): Promise<Client> => {
     import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
   ]);
   const transport = new StreamableHTTPClientTransport(new URL(url), {
-    fetch: tauriFetch as unknown as (
+    // Same resilient transport as the keyless Exa default: offline waits and
+    // transient retries apply to a custom MCP source too.
+    fetch: resilientFetch as unknown as (
       url: string | URL,
       init?: RequestInit,
     ) => Promise<Response>,

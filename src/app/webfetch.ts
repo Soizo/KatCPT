@@ -1,10 +1,14 @@
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import { Readability } from "@mozilla/readability";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { generateText } from "ai";
 import TurndownService from "turndown";
 import { errorMessage } from "./error-message";
-import { modelFor, resolveModel, type ModelRunConfig } from "./model-run";
+import {
+  modelFor,
+  resilientFetch,
+  resolveModel,
+  type ModelRunConfig,
+} from "./model-run";
 import { resolveSearchProvider } from "./search-provider";
 import { escapeUserText } from "./user-text";
 
@@ -108,12 +112,13 @@ const capMarkdown = (markdown: string): string =>
     : markdown;
 
 /** The direct read: Tauri's HTTP plugin avoids CORS, and Readability plus
- * Turndown turn the article into stable markdown. */
+ * Turndown turn the article into stable markdown. resilientFetch waits out a
+ * network drop; the read's own timeout still bounds the whole attempt. */
 const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await tauriFetch(url, {
+    const res = await resilientFetch(url, {
       redirect: "follow",
       signal: controller.signal,
     });

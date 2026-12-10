@@ -21,8 +21,11 @@ describe("resilientFetch", () => {
     vi.useFakeTimers();
     mockFetch.mockReset();
   });
-  afterEach(() => {
+  afterEach(async () => {
     setNavigatorOnline(true);
+    // Exhaust any waiter a failed assertion left behind so it cannot probe
+    // into the next test's mock.
+    await vi.advanceTimersByTimeAsync(200_000);
     vi.useRealTimers();
   });
 
@@ -52,14 +55,66 @@ describe("resilientFetch", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("gives up after three transient failures", async () => {
+  it("gives up after a bounded probe wait", async () => {
     const err = new Error("error sending request for url (x)");
     mockFetch.mockRejectedValue(err);
     const promise = resilientFetch("https://x", {});
-    const assertion = expect(promise).rejects.toBe(err);
-    await vi.advanceTimersByTimeAsync(2000);
+    const assertion = expect(promise).rejects.toThrow(
+      "connection did not return",
+    );
+    // Three quick attempts, then one probe per round up to the bound.
+    await vi.advanceTimersByTimeAsync(200_000);
     await assertion;
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockFetch).toHaveBeenCalledTimes(3 + 40);
+    expect(readConnectionStatus().activity).toBe("idle");
+  });
+
+  it("verifies a stale online flag by re-attempting the request", async () => {
+    // navigator.onLine stays true the whole time, as WKWebView can leave it.
+    const ok = new Response("ok");
+    mockFetch
+      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
+      .mockRejectedValueOnce(new Error("network is unreachable"))
+      .mockResolvedValueOnce(ok);
+    const promise = resilientFetch("https://x", {});
+    await vi.advanceTimersByTimeAsync(1201);
+    // Quick retries are spent; the wait phase probes instead of erroring.
+    expect(readConnectionStatus().activity).toBe("waiting");
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await promise).toBe(ok);
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+    expect(readConnectionStatus().activity).toBe("idle");
+  });
+
+  it("an abort cancels the probe wait at once", async () => {
+    const controller = new AbortController();
+    mockFetch.mockRejectedValue(new Error("error sending request for url (x)"));
+    const promise = resilientFetch("https://x", {
+      signal: controller.signal,
+    });
+    await vi.advanceTimersByTimeAsync(1201);
+    expect(readConnectionStatus().activity).toBe("waiting");
+    const assertion = expect(promise).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    controller.abort();
+    await assertion;
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Three quick attempts plus the one probe before the abort; no more.
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+    expect(readConnectionStatus().activity).toBe("idle");
+  });
+
+  it("passes a 429 response through as a quota answer, not a connection wait", async () => {
+    const quota = new Response("rate limited", { status: 429 });
+    mockFetch.mockResolvedValueOnce(quota);
+    const promise = resilientFetch("https://x", {});
+    expect(await promise).toBe(quota);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(readConnectionStatus().activity).toBe("idle");
   });
 
   it("waits for the connection while offline and sends when it returns", async () => {
@@ -112,8 +167,13 @@ describe("resilientFetch", () => {
 });
 
 describe("waitForOnline", () => {
-  afterEach(() => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(async () => {
     setNavigatorOnline(true);
+    await vi.advanceTimersByTimeAsync(200_000);
+    vi.useRealTimers();
   });
 
   it("resolves immediately while online", async () => {
@@ -127,5 +187,54 @@ describe("waitForOnline", () => {
     await expect(waitForOnline(controller.signal)).rejects.toMatchObject({
       name: "AbortError",
     });
+  });
+
+  it("with a probe, a stale online flag does not resolve the wait", async () => {
+    let answers = false;
+    const probe = vi.fn(async () => answers);
+    const promise = waitForOnline(null, probe);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledTimes(1);
+    answers = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(promise).resolves.toBeUndefined();
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("with a probe, an online event verifies at once", async () => {
+    setNavigatorOnline(false);
+    const probe = vi.fn(async () => true);
+    const promise = waitForOnline(null, probe);
+    await vi.advanceTimersByTimeAsync(0);
+    // Offline: the loop waits for the event or the interval, not a blind send.
+    expect(probe).not.toHaveBeenCalled();
+    setNavigatorOnline(true);
+    await expect(promise).resolves.toBeUndefined();
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("with a probe, an abort rejects immediately", async () => {
+    const controller = new AbortController();
+    const probe = vi.fn(async () => false);
+    const promise = waitForOnline(controller.signal, probe);
+    const assertion = expect(promise).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await assertion;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("with a probe, the wait is bounded", async () => {
+    const probe = vi.fn(async () => false);
+    const promise = waitForOnline(null, probe);
+    const assertion = expect(promise).rejects.toThrow(
+      "connection did not return",
+    );
+    await vi.advanceTimersByTimeAsync(200_000);
+    await assertion;
+    expect(probe).toHaveBeenCalledTimes(40);
   });
 });

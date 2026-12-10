@@ -129,6 +129,7 @@ const en = {
   "queue.send": "Queue message",
   "connection.offline": "Offline — waiting for connection",
   "connection.retrying": "Connection interrupted — retrying…",
+  "connection.lost": "The connection did not return in time.",
   "conversationMap.aria": "Conversation map",
   "conversationMap.toolCalls_one": "{{count}} tool call",
   "conversationMap.toolCalls_other": "{{count}} tool calls",

@@ -38,6 +38,7 @@ import {
 } from "./runtime";
 import { DEFAULT_REMINDER } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
+import { readConnectionStatus } from "./connection";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { loadCatalog } from "./model-catalog";
 import { readRunUsage } from "./run-usage";
@@ -104,6 +105,11 @@ const capturePrompts = async (
     mockStreamText.mockImplementation(actual.streamText);
   }
   return prompts;
+};
+
+const restoreStreamText = async () => {
+  const actual = await vi.importActual<typeof import("ai")>("ai");
+  mockStreamText.mockImplementation(actual.streamText);
 };
 
 /** Only the serializable tool definition matters: execute is a function, and
@@ -824,13 +830,15 @@ describe("chat runtime", () => {
     expect(page).toMatchObject({ domain: "example.com" });
     expect((page as { markdown?: string }).markdown).toContain("Page body");
 
-    mockFetch.mockRejectedValueOnce(new Error("network down"));
+    // A permanent failure falls straight back to the crawler; a transient
+    // one would wait for the connection first (covered in webfetch.test.ts).
+    mockFetch.mockRejectedValueOnce(new Error("direct down"));
     const failed = await tools.webfetch.execute(
       { url: "https://example.com/page" },
       {} as never,
     );
     expect(failed).toEqual({
-      error: "Couldn't read the page (direct: network down; extract: exa down)",
+      error: "Couldn't read the page (direct: direct down; extract: exa down)",
     });
   });
 
@@ -1151,11 +1159,6 @@ describe("content-filter continuation", () => {
       "AI_StreamProviderError: Output data may contain inappropriate content.",
     );
 
-  const restoreStreamText = async () => {
-    const actual = await vi.importActual<typeof import("ai")>("ai");
-    mockStreamText.mockImplementation(actual.streamText);
-  };
-
   it("continues once with the provider's reason as a factual note", async () => {
     writeProviders([localProvider()]);
     const prompts: Record<string, unknown>[] = [];
@@ -1245,7 +1248,7 @@ describe("content-filter continuation", () => {
     }
   });
 
-  it("does not continue a non-content-filter stream error", async () => {
+  it("fails a permanent stream error without continuing or resuming", async () => {
     writeProviders([localProvider()]);
     let calls = 0;
     mockStreamText.mockImplementation((() => {
@@ -1254,14 +1257,14 @@ describe("content-filter continuation", () => {
         fullStream: (async function* () {
           yield {
             type: "error",
-            error: new Error("error sending request for url (x)"),
+            error: new Error("HTTP 400 Bad Request"),
           };
         })(),
       };
     }) as never);
     try {
       const gen = run({ providerId: "local", modelId: "m" });
-      await expect(gen.next()).rejects.toThrow("error sending request");
+      await expect(gen.next()).rejects.toThrow("HTTP 400");
       expect(calls).toBe(1);
     } finally {
       await restoreStreamText();
@@ -1296,6 +1299,195 @@ describe("content-filter continuation", () => {
       expect(sent.at(-1)?.content.at(-1)?.text).toBe(
         "Provider notice: data_inspection_failed",
       );
+    } finally {
+      await restoreStreamText();
+    }
+  });
+});
+
+describe("transient mid-stream resume", () => {
+  const transientError = () => new Error("error sending request for url (x)");
+  const filterError = () =>
+    new Error(
+      "AI_StreamProviderError: Output data may contain inappropriate content.",
+    );
+
+  beforeEach(() => {
+    // The resume waits on a HEAD probe of the provider's origin; any HTTP
+    // answer proves the connection is back.
+    mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+  });
+
+  it("resumes a stream dropped mid-iteration and regenerates the reply", async () => {
+    writeProviders([localProvider()]);
+    const prompts: Record<string, unknown>[] = [];
+    mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+      prompts.push(options);
+      const first = prompts.length === 1;
+      return {
+        fullStream: (async function* () {
+          if (first) {
+            yield { type: "reasoning-delta", text: "thinking" };
+            yield { type: "text-delta", text: "partial" };
+            yield {
+              type: "finish-step",
+              usage: { inputTokens: 100, outputTokens: 5 },
+            };
+            throw transientError();
+          }
+          yield { type: "text-delta", text: "fresh reply" };
+          yield {
+            type: "finish-step",
+            usage: { inputTokens: 200, outputTokens: 10 },
+          };
+          yield {
+            type: "finish",
+            totalUsage: { inputTokens: 200, outputTokens: 10 },
+          };
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run(
+        { providerId: "local", modelId: "m" },
+        {
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+          threadId: "drop-resume",
+        },
+      ))
+        updates.push(update);
+      expect(prompts).toHaveLength(2);
+      // The dropped attempt's parts never reach the transcript.
+      expect(updates.at(-1)?.content).toEqual([
+        { type: "text", text: "fresh reply" },
+      ]);
+      // The resume resends the same history, without a provider notice.
+      expect(prompts[1]?.messages).toEqual(prompts[0]?.messages);
+      // The resumed attempt's last step is the run's usage, not a sum.
+      expect(readRunUsage("drop-resume")).toMatchObject({
+        inputTokens: 200,
+        outputTokens: 10,
+      });
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("resumes a transient error part", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      const first = calls === 1;
+      return {
+        fullStream: (async function* () {
+          if (first) {
+            yield { type: "error", error: new Error("connection reset") };
+            return;
+          }
+          yield { type: "text-delta", text: "ok" };
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run({ providerId: "local", modelId: "m" }))
+        updates.push(update);
+      expect(calls).toBe(2);
+      expect(updates.at(-1)?.content).toEqual([{ type: "text", text: "ok" }]);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("bounds the resumes and then fails the run", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          // A start part is skipped without a consumer yield, so the first
+          // next() still drives straight into the failure.
+          yield { type: "start" };
+          throw transientError();
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).rejects.toThrow("error sending request");
+      // The first attempt plus three bounded resumes.
+      expect(calls).toBe(4);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("an abort during the connection wait ends the run without retrying", async () => {
+    writeProviders([localProvider()]);
+    // The probe keeps failing, so the run stays in the wait until the abort.
+    mockFetch.mockRejectedValue(new Error("network down"));
+    const controller = new AbortController();
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "start" };
+          throw transientError();
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = chatModel.run({
+        ...options({ providerId: "local", modelId: "m" }),
+        abortSignal: controller.signal,
+      }) as AsyncGenerator<ChatModelRunResult>;
+      const pending = gen.next();
+      await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
+      controller.abort();
+      await expect(pending).resolves.toMatchObject({ done: true });
+      expect(calls).toBe(1);
+      expect(readConnectionStatus().activity).toBe("idle");
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("keeps the provider notice when a resume follows a filter continuation", async () => {
+    writeProviders([localProvider()]);
+    const prompts: Record<string, unknown>[] = [];
+    mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
+      prompts.push(options);
+      const attempt = prompts.length;
+      return {
+        fullStream: (async function* () {
+          if (attempt === 1) {
+            yield { type: "error", error: filterError() };
+            return;
+          }
+          if (attempt === 2) throw transientError();
+          yield { type: "text-delta", text: "ok" };
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run({ providerId: "local", modelId: "m" }))
+        updates.push(update);
+      expect(prompts).toHaveLength(3);
+      for (const prompt of prompts.slice(1)) {
+        const sent = prompt.messages as {
+          role: string;
+          content: { text?: string }[];
+        }[];
+        expect(sent.at(-1)?.content.at(-1)?.text).toBe(
+          "Provider notice: Output data may contain inappropriate content.",
+        );
+      }
+      expect(updates.at(-1)?.content).toEqual([{ type: "text", text: "ok" }]);
     } finally {
       await restoreStreamText();
     }

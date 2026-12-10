@@ -141,6 +141,17 @@ describe("fetchPage", () => {
     expect(page.markdown).toContain("Just a short note.");
   });
 
+  it("retries a transient direct read instead of falling back at once", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValueOnce(respond(article(prose("currents"))));
+    const page = await fetchPage("https://example.com/notes");
+
+    expect(page.markdown).toContain("currents");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockExtract).not.toHaveBeenCalled();
+  });
+
   it("falls back to the source extract when the direct fetch fails", async () => {
     mockFetch.mockRejectedValueOnce(new Error("direct down"));
     mockExtract.mockResolvedValueOnce(extractedPage("Extracted content."));

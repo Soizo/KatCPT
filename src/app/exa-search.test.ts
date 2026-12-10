@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
   close: vi.fn(),
   fetch: vi.fn(),
+  transportFetch: [] as unknown[],
 }));
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mocks.fetch }));
@@ -22,7 +23,11 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
 }));
 
 vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
-  StreamableHTTPClientTransport: class {},
+  StreamableHTTPClientTransport: class {
+    constructor(_url: unknown, options?: { fetch?: unknown }) {
+      mocks.transportFetch.push(options?.fetch);
+    }
+  },
 }));
 
 const record = (title: string, url: string, content = "") =>
@@ -38,6 +43,7 @@ beforeEach(() => {
   mocks.connect.mockReset();
   mocks.close.mockReset();
   mocks.fetch.mockReset();
+  mocks.transportFetch.length = 0;
   mocks.connect.mockResolvedValue(undefined);
   mocks.close.mockResolvedValue(undefined);
 });
@@ -216,6 +222,29 @@ describe("searchWeb", () => {
     expect(mocks.callTool).toHaveBeenCalledTimes(2);
     expect(mocks.connect).toHaveBeenCalledTimes(2);
   });
+
+  it("gives the MCP transport the resilient fetch, not the raw plugin", async () => {
+    mocks.callTool.mockResolvedValueOnce(
+      textResult(record("A", "https://a.test/a")),
+    );
+    const { searchWeb } = await import("./exa-search");
+    await searchWeb("cats");
+
+    const transportFetch = mocks.transportFetch[0] as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    expect(transportFetch).toBeTypeOf("function");
+    // A transient send failure retries instead of reaching the model as an error.
+    mocks.fetch
+      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
+      .mockResolvedValueOnce(new Response("ok"));
+    const res = await transportFetch("https://mcp.exa.ai/mcp", {
+      method: "POST",
+    });
+    expect(await res.text()).toBe("ok");
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("page reads", () => {
@@ -375,6 +404,21 @@ describe("keyed Exa REST", () => {
       urls: ["https://www.doomworld.com/forum/topic/1"],
       text: true,
     });
+  });
+
+  it("returns a 429 as a quota error without retrying or waiting", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "rate limited" }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const { searchExaRest } = await import("./exa-search");
+    await expect(searchExaRest("cats", 5, "k")).rejects.toThrow(
+      "HTTP 429: rate limited",
+    );
+    // A quota answer is not a network drop: one call, no retry, no wait.
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("fails an empty contents response", async () => {

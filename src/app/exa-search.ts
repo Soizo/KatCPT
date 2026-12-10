@@ -7,8 +7,8 @@
  * starts a short cooldown instead of letting the model hammer it. */
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import i18n from "./i18n";
+import { resilientFetch } from "./model-run";
 import { requestJson } from "./search-http";
 
 const ENDPOINT = "https://mcp.exa.ai/mcp";
@@ -74,9 +74,10 @@ const connect = async (): Promise<Client> => {
       import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
     ]);
     const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
-      // The transport expects the standard fetch shape; Tauri's plugin is a
-      // drop-in that rides IPC and bypasses the page CSP.
-      fetch: tauriFetch as unknown as (
+      // The transport expects the standard fetch shape; resilientFetch rides
+      // Tauri's IPC (bypassing the page CSP) and waits out a network drop.
+      // A 429 arrives as a response, so the quota cooldown below still owns it.
+      fetch: resilientFetch as unknown as (
         url: string | URL,
         init?: RequestInit,
       ) => Promise<Response>,

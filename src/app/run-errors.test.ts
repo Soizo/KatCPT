@@ -42,6 +42,7 @@ describe("run error classification", () => {
         true,
       );
     }
+    expect(isTransientError(new Error("HTTP 400 Bad Request"))).toBe(false);
     expect(isTransientError(new Error("HTTP 401 Unauthorized"))).toBe(false);
     expect(isTransientError(new Error("HTTP 404 Not Found"))).toBe(false);
     expect(

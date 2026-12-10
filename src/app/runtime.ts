@@ -22,7 +22,13 @@ import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { errorMessage } from "./error-message";
 import { type ModelCapabilities } from "./model-catalog";
-import { modelFor, resolveModel, type ModelRunConfig } from "./model-run";
+import {
+  modelFor,
+  providerConnectionProbe,
+  resolveModel,
+  type ModelRunConfig,
+} from "./model-run";
+import { setActivity, waitForOnline } from "./connection";
 import { recallTool } from "./recall";
 import { createWebFetchTool } from "./webfetch-tool";
 import { condensePage } from "./webfetch";
@@ -55,7 +61,11 @@ import {
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
 import { rememberRunUsage } from "./run-usage";
-import { contentFilterReason, isContentFilterError } from "./run-errors";
+import {
+  contentFilterReason,
+  isContentFilterError,
+  isTransientError,
+} from "./run-errors";
 import { abortKind, traceRun } from "./run-trace";
 import { escapeUserText } from "./user-text";
 
@@ -410,6 +420,10 @@ export const messagesSinceCompaction = (
  * ending silently. */
 export const MAX_TOOL_STEPS = 40;
 
+/** A mid-stream network drop resumes the run a bounded number of times; each
+ * resume waits for the connection first, and an abort always ends the wait. */
+const MAX_TRANSIENT_RESUMES = 3;
+
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
 export const chatModel: ChatModelAdapter = {
@@ -555,12 +569,15 @@ export const chatModel: ChatModelAdapter = {
       let lastStepUsage: LanguageModelUsage | undefined;
 
       // One graceful continuation per run: a content-filtered reply restarts
-      // with the provider's reason as context. Transient failures are the
-      // fetch layer's job and an abort is the user's choice; neither
-      // continues here. A second filter, or any other error, fails the run
-      // for the red bar and a manual Retry.
+      // with the provider's reason as context. A transient mid-stream drop
+      // (WiFi toggled while reasoning or streaming) waits for the connection
+      // and resumes a bounded number of times; the retry regenerates the
+      // reply, so the dropped attempt's parts are discarded. An abort is the
+      // user's choice and never resumes. A second filter, a permanent error,
+      // or an exhausted resume budget fails the run for the red bar.
       let continued = false;
       let continuationReason: string | undefined;
+      let resumes = 0;
 
       const makeStream = (reason?: string) => {
         const history = reason
@@ -664,9 +681,24 @@ export const chatModel: ChatModelAdapter = {
         });
       };
 
+      // A restarted attempt starts clean: the dropped parts never reach the
+      // transcript, and the new attempt's last step is the run's usage.
+      const resetAttempt = () => {
+        parts.length = 0;
+        toolIndex.clear();
+        firstPart = false;
+        lastStepUsage = undefined;
+        stoppedAtStepLimit = false;
+      };
+      const canResume = (error: unknown): boolean =>
+        !options.abortSignal.aborted &&
+        resumes < MAX_TRANSIENT_RESUMES &&
+        isTransientError(error);
+
       for (;;) {
         const result = makeStream(continuationReason);
         let filtered: string | undefined;
+        let dropped: { error: unknown } | undefined;
         try {
           for await (const part of result.fullStream) {
             partCount++;
@@ -698,9 +730,14 @@ export const chatModel: ChatModelAdapter = {
                 };
               else parts.push({ type: "reasoning", text: part.text });
             } else if (part.type === "error") {
-              // A filter gets one continuation; anything else fails as before.
+              // A filter gets one continuation, a transient drop one bounded
+              // resume; anything else fails as before.
               if (!continued && isContentFilterError(part.error)) {
                 filtered = contentFilterReason(part.error);
+                break;
+              }
+              if (canResume(part.error)) {
+                dropped = { error: part.error };
                 break;
               }
               throw new Error(`${provider.name}: ${String(part.error)}`);
@@ -759,25 +796,49 @@ export const chatModel: ChatModelAdapter = {
           }
         } catch (error) {
           // A filter can also arrive as a thrown provider error before any
-          // part lands; it gets the same single continuation.
+          // part lands; it gets the same single continuation. A thrown
+          // transient error (the stream died mid-iteration) resumes too.
           if (
-            continued ||
-            options.abortSignal.aborted ||
-            !isContentFilterError(error)
+            !continued &&
+            !options.abortSignal.aborted &&
+            isContentFilterError(error)
           )
-            throw error;
-          filtered = contentFilterReason(error);
+            filtered = contentFilterReason(error);
+          else if (canResume(error)) dropped = { error };
+          else throw error;
         }
-        if (filtered === undefined) break;
-        continued = true;
-        continuationReason = filtered;
-        // The filtered attempt's parts never reach the transcript; the
-        // continuation starts clean and its last step is the run's usage.
-        parts.length = 0;
-        toolIndex.clear();
-        firstPart = false;
-        lastStepUsage = undefined;
-        trace("content-filter", { reason: filtered, ms: elapsed() });
+        if (filtered !== undefined) {
+          continued = true;
+          continuationReason = filtered;
+          resetAttempt();
+          trace("content-filter", { reason: filtered, ms: elapsed() });
+          continue;
+        }
+        if (dropped) {
+          resumes++;
+          resetAttempt();
+          trace("connection-resume", {
+            attempt: resumes,
+            error: errorMessage(dropped.error),
+            ms: elapsed(),
+          });
+          // Wait for the provider's origin to answer again before restarting;
+          // the probe loop is bounded, and an abort ends the wait at once.
+          setActivity("waiting");
+          try {
+            await waitForOnline(
+              options.abortSignal,
+              providerConnectionProbe(provider),
+            );
+          } catch (error) {
+            if (options.abortSignal.aborted) return;
+            throw error;
+          } finally {
+            setActivity("idle");
+          }
+          continue;
+        }
+        break;
       }
 
       if (stoppedAtStepLimit && !options.abortSignal.aborted) {

@@ -1,8 +1,10 @@
 /** One JSON request over Tauri's HTTP plugin, so the page CSP never sees the
  * call. Shared by the search adapters: a non-2xx answer becomes an error that
- * carries the provider's own message when it sends one. */
+ * carries the provider's own message when it sends one. resilientFetch adds
+ * the offline wait and transient retry; a 429 answer passes through as the
+ * provider's quota response, never a connection wait. */
 
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { resilientFetch } from "./model-run";
 
 export const requestJson = async <T>(
   url: string,
@@ -13,7 +15,7 @@ export const requestJson = async <T>(
   } = {},
 ): Promise<T> => {
   const hasBody = init.body !== undefined;
-  const res = await tauriFetch(url, {
+  const res = await resilientFetch(url, {
     method: init.method ?? (hasBody ? "POST" : "GET"),
     headers: {
       ...(hasBody ? { "Content-Type": "application/json" } : {}),

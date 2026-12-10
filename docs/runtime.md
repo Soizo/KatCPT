@@ -44,18 +44,41 @@ OpenCode does. Native OpenAI providers also route the cache by
 `promptCacheKey` set to the thread id, merged into the same options bag as
 the effort choice.
 
-Connection resilience lives in two layers. `resilientFetch`
-(`model-run.ts`) waits for the connection while the machine is offline and
-retries transient transport failures and retryable HTTP statuses (408, 429,
-5xx) up to three attempts with a short backoff; aborts end both immediately.
-The shared classification (`run-errors.ts`) keeps content-filter errors out
-of the retry path. A content-filtered reply gets one graceful continuation
-in `chatModel.run`: the stream restarts with the provider's own reason as a
-factual `Provider notice:` note appended to the history, the filtered
-attempt's parts are dropped, and the continuation's last step is the run's
-usage. A second filter, or any other error, fails the run for the red bar
-and a manual Retry. The composer banner (`connection-banner.tsx`) shows the
-offline wait and the retry backoff above the input.
+Connection resilience lives in two layers, and neither trusts
+`navigator.onLine` alone: WKWebView may never fire the online/offline events
+when WiFi toggles. `resilientFetch` (`model-run.ts`) retries a transient
+transport failure or retryable HTTP status (408, 429, 5xx) up to three
+attempts with a short backoff; after that, or while the machine reports
+offline, the request itself becomes the probe on one shared loop in
+`connection.ts` (`waitForOnline` with a probe). The loop re-attempts each
+waiter's request every three seconds for at most forty rounds, a real online
+event triggers an immediate verification, and a confirmed answer flips the
+store online even if the navigator flag stayed stale. Each probe carries a
+ten-second deadline so one hung socket cannot stall the loop; an abort ends
+every wait and backoff immediately, and an exhausted wait fails with
+`connection.lost`. A non-2xx response passes through untouched, so a provider
+429 stays the caller's quota answer, never a connection wait.
+
+A transient error that kills an already-open stream (a drop mid-reasoning or
+mid-output) is the run layer's job: `chatModel.run` resets the attempt's
+parts, waits for the provider's own origin to answer a HEAD probe again
+(`providerConnectionProbe`), and restarts the run, up to three resumes. The
+retry regenerates the reply, the dropped parts never reach the transcript,
+and the resumed attempt's last step is the run's usage. A content-filtered
+reply still gets its single graceful continuation: the stream restarts with
+the provider's own reason as a factual `Provider notice:` note appended to
+the history, and a later resume keeps that note. A second filter, a permanent
+error (e.g. 400), an exhausted resume budget, or an abort fails or ends the
+run for the red bar and a manual Retry. The shared classification
+(`run-errors.ts`) keeps content-filter errors out of every retry path.
+
+Web search and page reads ride the same fetch: Exa's MCP transport (keyless
+and custom), the keyed REST adapters through `requestJson`, and webfetch's
+direct read all use `resilientFetch`, so an offline wait applies to them too.
+Exa's 429 cooldown is unchanged — the quota answer arrives as a response or
+an SDK error code, not a transport failure. The composer banner
+(`connection-banner.tsx`) shows the offline wait and the retry backoff above
+the input.
 
 ## Persona and history
 
