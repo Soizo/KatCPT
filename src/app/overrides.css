@@ -1,7 +1,11 @@
-/* Project overrides, loaded after the registry css. Looks only. */
+/* Project overrides, loaded after the registry css. Looks only.
+   Grouped by concern; each rule is a visual correction over the registry.
+   Selector lists are sorted alphabetically. */
 
-html,
-body {
+/* ---- Document surface & window chrome ---- */
+
+body,
+html {
   overflow: hidden;
 }
 
@@ -9,11 +13,19 @@ body {
   --aui-header-height: 3.25rem;
 }
 
-[data-slot="sidebar-header"],
 [data-slot="aui_app-toolbar"],
-[data-slot="aui_preferences-header"] {
+[data-slot="aui_preferences-header"],
+[data-slot="sidebar-header"] {
   height: var(--aui-header-height);
 }
+
+/* A tooltip is a label, not a surface: let the pointer through so the bubble
+   never steals the hover from the small button that opened it. */
+[data-slot="tooltip-content"] {
+  pointer-events: none;
+}
+
+/* ---- Form layout ---- */
 
 /* Section legends lead the form; keep them a step heavier than row labels. */
 [data-slot="field-legend"] {
@@ -24,14 +36,10 @@ body {
   margin-top: 3em;
 }
 
-/* A tooltip is a label, not a surface: let the pointer through so the bubble
-   never steals the hover from the small button that opened it. */
-[data-slot="tooltip-content"] {
-  pointer-events: none;
-}
+/* ---- Typography & font slots ---- */
 
-html,
-.aui-md {
+.aui-md,
+html {
   font-family: var(--font-sans);
 }
 
@@ -46,21 +54,6 @@ html,
   font-family: var(--font-mono);
 }
 
-/* Keep the current table look, but let a data table with four or more columns
-   keep its natural width (capped to a readable measure) and scroll sideways
-   inside the message instead of squeezing every column into a sliver. */
-.aui-md-table-wrapper {
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-}
-
-.aui-md-table:has(> thead > tr > th:nth-child(4)) {
-  width: max-content;
-  min-width: 100%;
-  max-width: 72rem;
-}
-
 .aui-emoji {
   font-family: var(--font-emoji);
 }
@@ -69,6 +62,8 @@ input,
 textarea {
   font-family: var(--font-field, var(--font-sans));
 }
+
+/* ---- Math (KaTeX) ---- */
 
 .katex {
   /* Only the family; the `font` shorthand would reset KaTeX's line-height
@@ -92,6 +87,25 @@ textarea {
   font-size: 0.9em;
 }
 
+/* ---- Markdown tables ---- */
+
+/* Keep the current table look, but let a data table with four or more columns
+   keep its natural width (capped to a readable measure) and scroll sideways
+   inside the message instead of squeezing every column into a sliver. */
+.aui-md-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.aui-md-table:has(> thead > tr > th:nth-child(4)) {
+  width: max-content;
+  min-width: 100%;
+  max-width: 72rem;
+}
+
+/* ---- Selection ---- */
+
 ::selection {
   background: var(--foreground);
   /* hairline alpha: invisible, but avoids WebKit's lifted-gray wash */
@@ -99,41 +113,44 @@ textarea {
   color: var(--background);
 }
 
+/* Chrome and non-prose surfaces are not selectable; prose stays selectable. */
+.aui-md-ol li::marker,
+.aui-md-ul li::marker,
+.katex,
 ::marker,
 [data-slot="aui_app-toolbar-title"],
+[data-slot="aui_preferences-header"],
+[data-slot="command"],
 [data-slot="conversation-map-rail"],
 [data-slot="conversation-map-rail"] *,
-.aui-md-ul li::marker,
-.aui-md-ol li::marker,
-button,
-[data-slot="sidebar-group-label"],
-input,
-textarea,
-legend,
 [data-slot="field"],
-.katex,
-[role="list"],
+[data-slot="sidebar-group-label"],
+[data-slot="thinking-indicator"],
 [data-slot="web-search"] > [data-slot="collapsible-content"],
+[role="list"],
 [role="radio"],
-[data-slot="command"],
+button,
 img,
-[data-slot="aui_preferences-header"],
-[data-slot="thinking-indicator"] {
+input,
+legend,
+textarea {
   user-select: none;
   -webkit-user-select: none;
 }
 
+/* ---- Quiet surfaces & motion ---- */
+
 /* Sessions out of view sit a shade quieter; the active one keeps full ink. */
+[data-slot="aui_composer-input"]::placeholder,
 [data-slot="aui_thread-list-item"]:not([data-active])
   [data-slot="aui_thread-list-item-title"],
 [data-slot="aui_thread-list-new"],
-[data-slot="aui_thread-list-search"],
-[data-slot="aui_composer-input"]::placeholder {
+[data-slot="aui_thread-list-search"] {
   opacity: 50%;
 }
 
-[data-slot="conversation-map-rail"],
-[data-slot="aui_thread-list-search"] {
+[data-slot="aui_thread-list-search"],
+[data-slot="conversation-map-rail"] {
   transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -141,18 +158,20 @@ img,
   opacity: 25%;
 }
 
-[data-slot="conversation-map-rail"]:hover,
+[data-slot="aui_thread-list-search"]:has(input:focus),
 [data-slot="aui_thread-list-search"]:hover,
-[data-slot="aui_thread-list-search"]:has(input:focus) {
+[data-slot="conversation-map-rail"]:hover {
   opacity: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="conversation-map-rail"],
-  [data-slot="aui_thread-list-search"] {
+  [data-slot="aui_thread-list-search"],
+  [data-slot="conversation-map-rail"] {
     transition: none;
   }
 }
+
+/* ---- Session rename (ghost text) ---- */
 
 [data-slot="aui_thread-list-item-rename"] {
   background: transparent;
@@ -177,6 +196,8 @@ img,
   padding: 0;
   font-weight: 500;
 }
+
+/* ---- Sidebar scroll pinning ---- */
 
 /* The chat sidebar's own frame holds still: the search field and New Session
    stay pinned, and only the session list below them scrolls. */
@@ -203,6 +224,8 @@ img,
   > [data-slot="aui_thread-list-items"]::-webkit-scrollbar {
   display: none;
 }
+
+/* ---- User message layout ---- */
 
 /* A user message's hover actions hang to the left of the bubble. Reserve the
    bar's full width in the grid's leading gutter so the message root's paint
