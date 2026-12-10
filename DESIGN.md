@@ -78,6 +78,13 @@ session (a conversation), preferences (the settings view); "thread" survives
 only at the assistant-ui boundary. Fixed product names, keys and paths stay
 literal; locale names stay in their own language.
 
+## Clipboard
+
+Selection copy writes plain text only: an app-level `copy` interceptor in
+`window-effects.ts` puts `text/plain` on the pasteboard so rendered prose never
+carries `text/html`. Copy buttons already write plain text. Paste stays plain
+text everywhere except the composer's image/attachment paste.
+
 ## Markdown
 
 Rendered markdown obeys Luma: shared tokens, never browser-default controls.

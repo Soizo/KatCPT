@@ -101,6 +101,21 @@ export const useWindowEffects = (prefs: Prefs) => {
     };
   }, []);
 
+  // Selection copy carries plain text only: rendered prose would otherwise put
+  // text/html on the pasteboard. An empty selection (a textarea's own copy, an
+  // image) is left to the native path; the composer's image/attachment paste is
+  // a separate path and stays untouched.
+  useEffect(() => {
+    const onCopy = (event: ClipboardEvent) => {
+      const selection = window.getSelection()?.toString();
+      if (!selection || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", selection);
+      event.preventDefault();
+    };
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  }, []);
+
   // Each webview keeps its own store cache; the other window's writes arrive
   // as events. Re-read once on mount too, in case a write landed before the
   // listener was registered.
