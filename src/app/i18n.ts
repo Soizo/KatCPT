@@ -327,9 +327,6 @@ const en = {
   "webFetch.urlPlaceholder": "Reading a page…",
   "webFetch.empty": "No readable text on that page",
   "search.rateLimited": "Web search is rate limited. Try again in a minute.",
-  "search.budget": "Search limit reached for this turn.",
-  "search.budgetModel":
-    "The web search budget for this turn is used ({{count}}). Answer with the sources you already have.",
   "search.section": "Search Source",
   "search.provider": "Provider",
   "search.provider.exa": "Exa",

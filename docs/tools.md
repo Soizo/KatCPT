@@ -31,8 +31,7 @@ The copy handed to the model is capped — 1,200 characters per source and
 page-sized prompt; the description points the model to `webfetch` for the
 whole page. Keyless Exa calls are serialized with a small gap so parallel tool
 calls cannot burst the free endpoint; a 429 starts a 60-second cooldown and
-fails fast instead of retrying, and one run may spend eight searches before
-the runtime tells the model to use the sources it already has. A dead MCP
+fails fast instead of retrying. There is no per-turn search cap. A dead MCP
 session gets one fresh handshake.
 
 The search UI is the stock `elements-web-search` registry element with its

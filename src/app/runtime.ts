@@ -73,7 +73,6 @@ export {
   generateSessionTitle,
   sessionTitleTranscript,
 } from "./session-title";
-export { MAX_SEARCHES_PER_RUN } from "./web-search";
 export type { ModelRunConfig } from "./model-run";
 
 /** The AI SDK content parts we emit; structurally the SDK's own shapes. */
