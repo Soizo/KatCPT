@@ -157,25 +157,18 @@ export function PreferencesPage({
                       &gt;
                     </span>
                   )}
-                  {current ? (
-                    <span
-                      aria-current="page"
-                      data-slot="aui_preferences-page-path"
-                      className="flex h-7 max-w-64 items-center px-2 text-sm font-normal"
-                    >
-                      <span className="truncate">{label}</span>
-                    </span>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 max-w-64 px-2 font-normal"
-                      onClick={() => setSection(item)}
-                    >
-                      <span className="truncate">{label}</span>
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={current}
+                    aria-current={current ? "page" : undefined}
+                    data-slot="aui_preferences-page-path"
+                    className="h-7 max-w-64 px-2 font-normal disabled:opacity-100"
+                    onClick={current ? undefined : () => setSection(item)}
+                  >
+                    <span className="truncate">{label}</span>
+                  </Button>
                 </Fragment>
               );
             })}

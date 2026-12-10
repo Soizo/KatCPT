@@ -39,8 +39,10 @@ Shiki `light-dark()` switches.
 Chat shell = registry threadlist sidebar + `Thread`. Preferences is a separate
 window: nav mirrors the registry grouped-sidebar; detail hierarchy is sidebar
 group → page → section → control. The shared header carries the page path as
-buttons joined by `>`; a subpage appends its name; the parent segment navigates
-back, the current segment keeps `aria-current` with no action or tab stop. Form
+buttons joined by `>`; a subpage appends its name. Every segment is a button
+even when the path has only one item: the parent segment navigates back, the
+current segment is a disabled button keeping `aria-current` with no action or
+tab stop. Only the `>` separators are not buttons. Form
 sections are `FieldSet` + `FieldLegend` over `Field` rows; content lists
 `ItemGroup`/`Item`. Settings use horizontal `Field` rows, `ChoicePicker` for
 enumerated choices, `InputGroup` when a button sits inside an input. The stock
