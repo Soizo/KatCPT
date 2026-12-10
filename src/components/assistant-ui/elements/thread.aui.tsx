@@ -15,6 +15,7 @@ import {
 import { CommandChip } from "@/app/command-chip";
 import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
+import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { EmojiText } from "@/app/emoji-text";
 import {
@@ -106,6 +107,7 @@ import {
   useState,
   type ComponentType,
   type FC,
+  type FormEvent,
   type PropsWithChildren,
 } from "react";
 
@@ -703,6 +705,23 @@ const ComposerBody: FC<{
   slash: ComposerCommandController;
 }> = ({ autoFocus, slash }) => {
   const { t } = useTranslation();
+  const aui = useAui();
+  // Enter and cmd/ctrl+enter submit the form; a plain mid-run send
+  // interrupts the reply instead of waiting behind it. The slash controller
+  // keeps priority: compacting stops and command submits preventDefault.
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    slash.onSubmit(event);
+    if (event.defaultPrevented) return;
+    if (
+      isInterruptSend({
+        thread: aui.thread.getState(),
+        composer: aui.composer.getState(),
+      })
+    ) {
+      event.preventDefault();
+      interruptAndSend(aui);
+    }
+  };
   return (
     <>
       {/* The connection banner sits above the input: a paused or retrying
@@ -711,7 +730,7 @@ const ComposerBody: FC<{
       {/* Pending mid-run sends stack above the input, native queue UI. */}
       <ComposerQueue />
       <ComposerPrimitive.Root
-        onSubmit={slash.onSubmit}
+        onSubmit={onSubmit}
         className="aui-composer-root relative flex w-full flex-col"
       >
         <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
@@ -763,6 +782,8 @@ const ComposerAction: FC = () => {
     ? t("action.runCommand")
     : t("action.send");
   const { ComposerExtra, ComposerMenuExtra } = useContext(ThreadComponentsContext);
+  // A plain mid-run send interrupts the reply; the button mirrors that path.
+  const midRunInterrupt = useAuiState(isInterruptSend);
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
@@ -816,8 +837,8 @@ const ComposerAction: FC = () => {
             (!s.composer.canCancel ||
               (s.thread.voice !== undefined &&
                 s.composer.submission === undefined) ||
-              // With the native queue a mid-run send steers, so Send stays
-              // available beside Stop while there is something to send.
+              // A mid-run Send interrupts the reply, so it stays available
+              // beside Stop while there is something to send.
               (!hasCommand &&
                 s.thread.isRunning &&
                 s.thread.capabilities.queue &&
@@ -835,6 +856,19 @@ const ComposerAction: FC = () => {
               className="aui-composer-send size-7 rounded-full"
               aria-label={sendLabel}
               onClick={() => commands.submit()}
+            >
+              <ArrowUpIcon className="aui-composer-send-icon size-4" />
+            </TooltipIconButton>
+          ) : midRunInterrupt ? (
+            <TooltipIconButton
+              tooltip={sendLabel}
+              side="bottom"
+              type="button"
+              variant="default"
+              size="icon"
+              className="aui-composer-send size-7 rounded-full"
+              aria-label={sendLabel}
+              onClick={() => interruptAndSend(aui)}
             >
               <ArrowUpIcon className="aui-composer-send-icon size-4" />
             </TooltipIconButton>

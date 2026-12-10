@@ -113,12 +113,16 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   (`unstable_enableMessageQueue: true` in `runtimeOptions`), so a send made
   mid-run is held in `composer.queue` instead of being blocked. `ComposerQueue`
   renders the native `ComposerPrimitive.Queue` above the input — each item shows
-  `QueueItemPrimitive.Text`, a "Run now" steer and a remove — and the action row
-  keeps Send available beside Stop while there is content (a mid-run send steers
-  by default). A small "Queue message" affordance sends with `steer: false` to
-  defer behind the run; no stock primitive sends that way. The local runtime's
-  queue driver has no cancel hook, so steer runs the message next once the
-  current run settles rather than interrupting it.
+  `QueueItemPrimitive.Text`, a "Run now" steer and a remove. The default mid-run
+  send (Send button, Enter or cmd/ctrl+enter) interrupts: `interruptAndSend`
+  (`src/app/interrupt-send.ts`) calls `cancelRun()` to abort the reply, then
+  sends; the send lands in the native queue, which dispatches it as soon as the
+  cancelled run settles. The local runtime's queue driver has no cancel hook,
+  so the cancel must come from the composer, before the send — cancelRun clears
+  pending queue items, and a send placed first would be wiped by it. Like Stop,
+  the interrupt drops pending queue items. A small "Queue message" affordance
+  sends with `steer: false` to defer behind the run; no stock primitive sends
+  that way.
 
 `composer.tsx` is the official composer element. Only its `ComposerMenu`,
 `ComposerCommandItem` and `useSlashMatches` exports are used. One extension:
