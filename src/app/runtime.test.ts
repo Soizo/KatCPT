@@ -835,14 +835,12 @@ describe("chat runtime", () => {
     expect((page as { markdown?: string }).markdown).toContain("Page body");
 
     mockFetch.mockRejectedValueOnce(new Error("network down"));
-    mockFetch.mockRejectedValueOnce(new Error("HTTP 429"));
     const failed = await tools.webfetch.execute(
       { url: "https://example.com/page" },
       {} as never,
     );
     expect(failed).toEqual({
-      error:
-        "Couldn't read the page (direct: network down; reader: HTTP 429; exa: exa down)",
+      error: "Couldn't read the page (direct: network down; extract: exa down)",
     });
   });
 

@@ -35,6 +35,7 @@ import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
 import { ModelEditSection, ModelsSection } from "./models-section";
+import { SearchSection } from "./search-section";
 import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { PreferencesSection } from "./preferences-section";
@@ -293,6 +294,7 @@ export function PreferencesPage({
               }}
             />
           )}
+          {section === "search" && <SearchSection />}
           {section === "connect" && <ConnectSection />}
           {section === "services" && <ServiceAgentsSection />}
           {section === "data" && (

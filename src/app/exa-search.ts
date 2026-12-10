@@ -9,6 +9,7 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import i18n from "./i18n";
+import { requestJson } from "./search-http";
 
 const ENDPOINT = "https://mcp.exa.ai/mcp";
 const SEARCH_TOOL = "web_search_exa";
@@ -171,6 +172,32 @@ export const clampLimit = (value: unknown): number => {
   return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(value)));
 };
 
+/** Map arbitrary JSON rows onto sources: only an http(s) URL may become the
+ * anchor the app opens, the domain comes from that URL, and one row per URL
+ * survives. Shared by every JSON-speaking search adapter. */
+export const mapSources = (
+  rows: readonly { title?: unknown; url?: unknown; content?: unknown }[],
+): WebSource[] => {
+  const records = new Map<string, WebSource>();
+  for (const row of rows) {
+    const url = typeof row.url === "string" ? row.url.trim() : "";
+    if (!url) continue;
+    let domain: string;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+      domain = parsed.hostname;
+    } catch {
+      continue;
+    }
+    const rawTitle = typeof row.title === "string" ? row.title.trim() : "";
+    const content = typeof row.content === "string" ? row.content : "";
+    if (!records.has(url))
+      records.set(url, { title: rawTitle || url, domain, url, content });
+  }
+  return [...records.values()];
+};
+
 const cursors = new Map<string, Cursor>();
 
 const pruneCursors = (now: number) => {
@@ -288,7 +315,7 @@ export const parseExaPage = (text: string, fallbackUrl: string): ExaPage => {
 };
 
 /** Read a page through Exa's crawler. This is the fallback for pages the
- * local extractor and Jina cannot read, including Cloudflare challenges. */
+ * local extractor cannot read, including Cloudflare challenges. */
 export const fetchPageViaExa = async (url: string): Promise<ExaPage> => {
   const text = await requestTool(FETCH_TOOL, {
     urls: [url],
@@ -350,8 +377,8 @@ export const searchWeb = async (
 
 /** A per-source cap plus a total budget, spread evenly so one huge highlight
  * cannot crowd out the other sources. The cursor keeps the full pool; only
- * the copy handed to the model is capped. */
-const capSources = (sources: readonly WebSource[]): WebSource[] => {
+ * the copy handed to the model is capped. Shared by every search adapter. */
+export const capSources = (sources: readonly WebSource[]): WebSource[] => {
   if (sources.length === 0) return [];
   const share = Math.max(300, Math.floor(MAX_RESULT_CHARS / sources.length));
   const perSource = Math.min(MAX_SOURCE_CHARS, share);
@@ -360,4 +387,66 @@ const capSources = (sources: readonly WebSource[]): WebSource[] => {
       ? { ...source, content: `${source.content.slice(0, perSource)}…` }
       : source,
   );
+};
+
+const EXA_API = "https://api.exa.ai";
+
+/** Keyed Exa search over REST: the same highlight excerpts the keyless MCP
+ * mode returns, without the anonymous rate limit or the per-query cursor. */
+export const searchExaRest = async (
+  query: string,
+  requested: unknown,
+  key: string,
+): Promise<WebSource[]> => {
+  const text = query.trim();
+  if (!text) return [];
+  const limit = clampLimit(requested);
+  const data = await requestJson<{
+    results?: {
+      title?: string;
+      url?: string;
+      highlights?: string[];
+      text?: string;
+    }[];
+  }>(`${EXA_API}/search`, {
+    headers: { "x-api-key": key },
+    body: { query: text, numResults: limit, contents: { highlights: true } },
+  });
+  const rows = (data.results ?? []).map((result) => ({
+    title: result.title,
+    url: result.url,
+    content: Array.isArray(result.highlights)
+      ? result.highlights.join("\n")
+      : (result.text ?? ""),
+  }));
+  return capSources(mapSources(rows).slice(0, limit));
+};
+
+/** Keyed Exa page read over REST: the crawler behind the keyless MCP fetch,
+ * shaped like the local extractor's result for the webfetch fallback. */
+export const extractExaRest = async (
+  url: string,
+  key: string,
+): Promise<ExaPage> => {
+  const data = await requestJson<{
+    results?: { title?: string; url?: string; text?: string }[];
+  }>(`${EXA_API}/contents`, {
+    headers: { "x-api-key": key },
+    body: { urls: [url], text: true },
+  });
+  const result = data.results?.[0];
+  const markdown = result?.text ?? "";
+  if (!markdown.trim()) throw new Error(i18n.t("webSearch.failed"));
+  let parsed: URL;
+  try {
+    parsed = new URL(result?.url || url);
+  } catch {
+    parsed = new URL(url);
+  }
+  return {
+    title: result?.title?.trim() || parsed.hostname,
+    domain: parsed.hostname,
+    url: parsed.href,
+    markdown,
+  };
 };

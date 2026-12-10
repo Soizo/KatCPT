@@ -29,6 +29,7 @@ export type SectionId =
   | "agents"
   | "models"
   | "model-edit"
+  | "search"
   | "connect"
   | "services"
   | "data"
@@ -55,6 +56,7 @@ export const NAV: {
     items: [
       { id: "agents", labelKey: "preferences.item.agents" },
       { id: "models", labelKey: "preferences.item.models" },
+      { id: "search", labelKey: "preferences.item.search" },
       { id: "services", labelKey: "preferences.item.services" },
       { id: "connect", labelKey: "preferences.item.connect" },
     ],

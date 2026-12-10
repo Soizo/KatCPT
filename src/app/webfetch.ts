@@ -4,8 +4,8 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { generateText } from "ai";
 import TurndownService from "turndown";
 import { errorMessage } from "./error-message";
-import { fetchPageViaExa } from "./exa-search";
 import { modelFor, resolveModel, type ModelRunConfig } from "./model-run";
+import { resolveSearchProvider } from "./search-provider";
 import { escapeUserText } from "./user-text";
 
 export type FetchedPage = {
@@ -23,8 +23,6 @@ export type FetchedPage = {
 const MAX_HTML_CHARS = 2_000_000;
 const MAX_MARKDOWN_CHARS = 8_000;
 const FETCH_TIMEOUT_MS = 30_000;
-const READER_TIMEOUT_MS = 45_000;
-const READER_BASE = "https://r.jina.ai/";
 const TRUNCATED = "\n\n[content truncated]";
 /** A page this short is cheaper to read whole than to describe. */
 const FOCUS_THRESHOLD_CHARS = 2_000;
@@ -101,12 +99,6 @@ const absolutizeUrls = (doc: Document, pageUrl: string) => {
   }
 };
 
-/** Jina's preamble names the page and can carry warnings; the markdown
- * starts after this line, and the metadata lines never belong in the body. */
-const READER_MARKER = /^Markdown Content:[^\S\r\n]*(?:\r?\n|$)/m;
-const READER_TITLE = /^Title:[^\S\r\n]*(.*)$/m;
-const READER_METADATA = /^(?:Title|URL Source|Published Time|Warning):/;
-
 const collapseBlankLines = (markdown: string): string =>
   markdown.replace(/\n{3,}/g, "\n\n").trim();
 
@@ -153,53 +145,6 @@ const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
       title,
       domain: parsed.hostname,
       markdown: capMarkdown(collapseBlankLines(turndown.turndown(content))),
-    };
-    if (isChallengePage(page)) throw new BotCheckError();
-    return page;
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
-/** Jina Reader is the fallback for pages the local extractor cannot read; it
- * runs only after the direct read failed, and only the page URL is sent. */
-const readViaReader = async (
-  url: string,
-  parsed: URL,
-): Promise<FetchedPage> => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), READER_TIMEOUT_MS);
-  try {
-    const res = await tauriFetch(`${READER_BASE}${url}`, {
-      headers: { Accept: "text/plain" },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    const body = (await res.text()).slice(0, MAX_HTML_CHARS);
-    const marker = READER_MARKER.exec(body);
-    const preamble = marker ? body.slice(0, marker.index) : body;
-    const content = marker ? body.slice(marker.index + marker[0].length) : body;
-    // The reader reports a page it could not pass as a warning line; that is
-    // a bot check, not metadata to strip.
-    const warning = /^Warning:\s*(.*)$/m.exec(preamble)?.[1] ?? "";
-    if (/captcha|security verification|bot check/i.test(warning))
-      throw new BotCheckError();
-    const title = READER_TITLE.exec(preamble)?.[1]?.trim() || parsed.hostname;
-    const markdown = capMarkdown(
-      collapseBlankLines(
-        content
-          .split(/\r?\n/)
-          .filter((line) => !READER_METADATA.test(line))
-          .join("\n"),
-      ),
-    );
-
-    const page: FetchedPage = {
-      url: parsed.href,
-      title,
-      domain: parsed.hostname,
-      markdown,
     };
     if (isChallengePage(page)) throw new BotCheckError();
     return page;
@@ -265,11 +210,10 @@ export const readPage = async (
   }
 };
 
-/** Read a page directly, then through Jina Reader when extraction failed or
- * came back empty, and finally through Exa's crawler. A bot check skips Jina,
- * because the same challenge usually catches it too, and a challenge page is
- * never returned as content. An empty page is not a successful read; only a
- * blank result triggers the next reader. */
+/** Read a page locally first, then through the chosen search source's extract
+ * when the local read failed, came back empty, or hit a bot check. A source
+ * without extract leaves the local read as the only reader. A challenge page
+ * is never returned as content; an empty page is not a successful read. */
 export const fetchPage = async (url: string): Promise<FetchedPage> => {
   const parsed = new URL(url);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -278,40 +222,35 @@ export const fetchPage = async (url: string): Promise<FetchedPage> => {
     throw new Error("Refusing to fetch a local address.");
 
   const reasons: string[] = [];
-  let blocked = false;
   try {
     const page = await readDirect(url, parsed);
     if (page.markdown.trim().length > 0) return page;
     reasons.push("direct: no readable text");
   } catch (e) {
-    blocked = e instanceof BotCheckError;
-    reasons.push(`direct: ${blocked ? "bot check" : errorMessage(e)}`);
+    reasons.push(
+      `direct: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
+    );
   }
 
-  // Jina runs a browser of its own; a Cloudflare challenge usually catches it
-  // too. Go straight to the crawler instead of spending that round-trip.
-  if (!blocked) {
-    try {
-      const page = await readViaReader(url, parsed);
-      if (page.markdown.trim().length > 0) return page;
-      reasons.push("reader: no readable text");
-    } catch (e) {
-      reasons.push(
-        `reader: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
-      );
-    }
-  }
-
+  // The chosen source's crawler is the fallback; a bot check goes straight to
+  // it, because a challenge is not content the local extractor can read.
   try {
-    const page = await fetchPageViaExa(url);
-    if (isChallengePage(page)) throw new BotCheckError();
-    return {
-      ...page,
-      markdown: capMarkdown(collapseBlankLines(page.markdown)),
-    };
+    const provider = await resolveSearchProvider();
+    if (!provider.extract) {
+      reasons.push("extract: not supported by the search source");
+    } else {
+      const page = await provider.extract(url);
+      if (isChallengePage(page)) throw new BotCheckError();
+      if (page.markdown.trim().length > 0)
+        return {
+          ...page,
+          markdown: capMarkdown(collapseBlankLines(page.markdown)),
+        };
+      reasons.push("extract: no readable text");
+    }
   } catch (e) {
     reasons.push(
-      `exa: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
+      `extract: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
     );
   }
 

@@ -4,29 +4,36 @@ Read when touching search, page reading, Python, git or the GitHub connector.
 
 ## Search
 
-Search speaks the Model Context Protocol directly to Exa's hosted endpoint,
-`https://mcp.exa.ai/mcp`, through the official `@modelcontextprotocol/sdk`
-client. It is keyless: no account or API key is needed, and anonymous
-requests are rate-limited. The SDK and its Streamable HTTP transport load
-only when a search runs. HTTP goes through Tauri's HTTP plugin so the page
-CSP never sees the call; the transport takes that plugin's `fetch` directly.
-The transport and cursor live in `exa-search.ts`; the `web_search` tool
-factory is `web-search.ts`.
+Search speaks to a user-chosen source, selected in Preferences → Search: Exa,
+Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or a custom MCP
+server. The choice lives in `prefs.search`; an API key, when the source needs
+one, lives in the OS keychain under a profile-scoped reference and the YAML
+holds no secret. Exa is the keyless default: it speaks the Model Context
+Protocol directly to `https://mcp.exa.ai/mcp` through the official
+`@modelcontextprotocol/sdk` client, needs no account, and anonymous requests
+are rate limited. A stored Exa key switches it to the REST API
+(`api.exa.ai/search` and `/contents`); Firecrawl and Tavily ride their own REST
+search and extract endpoints. The SDK and its Streamable HTTP transport load
+only when an MCP search runs. HTTP goes through Tauri's HTTP plugin so the page
+CSP never sees the call. `search-provider.ts` resolves the active source and its
+key into one adapter; the adapters live beside it (`exa-search.ts`,
+`search-firecrawl.ts`, `search-tavily.ts`, `search-searxng.ts`,
+`search-custom.ts`), and the `web_search` tool factory is `web-search.ts`.
 
 The tool takes a `query` and a `limit`. The model picks the count, defaulting
-to 8; anything above 40 is clamped to 40. Exa has no pagination, so the app
-keeps a short-lived per-query cursor: the first call returns `limit` new
-sources, repeating the same query returns the next batch, and one query tops
-out at Exa's 100-source ceiling. After that the tool returns no rows and the
-description tells the model to refine the query. The copy handed to the
-model is capped — 1,200 characters per source and 12,000 for the batch,
-spread evenly — so a 40-source request cannot become a page-sized prompt;
-the description points the model to `webfetch` for the whole page. Provider
-calls are serialized with a small gap so parallel tool calls cannot burst
-the free endpoint; a 429 starts a 60-second cooldown and fails fast instead
-of retrying, and one run may spend eight searches before the runtime tells
-the model to use the sources it already has. A dead MCP session gets one
-fresh handshake.
+to 8; anything above 40 is clamped to 40, and Tavily's API caps it at 20. The
+keyless Exa endpoint has no pagination, so the app keeps a short-lived
+per-query cursor: the first call returns `limit` new sources, repeating the
+same query returns the next batch, and one query tops out at Exa's 100-source
+ceiling. After that the tool returns no rows and the model refines the query.
+The copy handed to the model is capped — 1,200 characters per source and
+12,000 for the batch, spread evenly — so a 40-source request cannot become a
+page-sized prompt; the description points the model to `webfetch` for the
+whole page. Keyless Exa calls are serialized with a small gap so parallel tool
+calls cannot burst the free endpoint; a 429 starts a 60-second cooldown and
+fails fast instead of retrying, and one run may spend eight searches before
+the runtime tells the model to use the sources it already has. A dead MCP
+session gets one fresh handshake.
 
 The search UI is the stock `elements-web-search` registry element with its
 copy-only i18n treatment. The Demo rotation carries a mock search so the
@@ -47,20 +54,20 @@ off drops the whole tool block when every other switch is off too.
 ## Page reading
 
 `webfetch` runs in the app: `@mozilla/readability` finds the article and
-`turndown` converts it to markdown. When local extraction fails, the page
-is retried through Jina Reader (`r.jina.ai`, anonymous 20 requests per
-minute), which sends the URL to a third-party service only on that fallback
-path. A Cloudflare challenge is not content: a `cf-mitigated: challenge`
-header, a "Just a moment…" title, or the verification body is detected, and
-a reader CAPTCHA warning fails the read instead of being stripped as
-metadata. A bot check skips Jina, because the same challenge usually catches
-it, and goes straight to Exa's `web_fetch_exa` crawler; the URL is sent to
-Exa only on this fallback, and the crawler is also the last resort when
-neither local extraction nor Jina can read the page. If every reader fails,
-the tool reports the page as unreadable. The markdown handed to the model is
-capped at 8,000 characters with a visible truncation marker; the card
-preview reads no more than 600 characters. A page that needs more should be
-read in parts rather than carried whole through every later turn.
+`turndown` converts it to markdown. When the local read fails, comes back
+empty, or hits a bot check, the page is retried through the chosen search
+source's `extract`, if it has one — Exa's crawler (keyless MCP or keyed REST),
+Firecrawl's scrape or Tavily's extract. SearXNG, custom HTTP and custom MCP
+sources offer no extract, so the local read is their only reader. Only the
+page URL is sent to the source, and only on that fallback path. A Cloudflare
+challenge is not content: a `cf-mitigated: challenge` header, a "Just a
+moment…" title, or the verification body is detected, and a challenge page
+returned by the crawler fails the read instead of being passed on as content.
+If every reader fails, the tool reports the page as unreadable. The markdown
+handed to the model is capped at 8,000 characters with a visible truncation
+marker; the card preview reads no more than 600 characters. A page that needs
+more should be read in parts rather than carried whole through every later
+turn.
 
 A `focus` argument asks one question of the page: `condensePage` in
 `webfetch.ts` runs a second generation against the session's model, keeps

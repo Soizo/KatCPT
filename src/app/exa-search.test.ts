@@ -8,9 +8,10 @@ const mocks = vi.hoisted(() => ({
   callTool: vi.fn(),
   connect: vi.fn(),
   close: vi.fn(),
+  fetch: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mocks.fetch }));
 
 vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
   Client: class {
@@ -36,6 +37,7 @@ beforeEach(() => {
   mocks.callTool.mockReset();
   mocks.connect.mockReset();
   mocks.close.mockReset();
+  mocks.fetch.mockReset();
   mocks.connect.mockResolvedValue(undefined);
   mocks.close.mockResolvedValue(undefined);
 });
@@ -263,5 +265,123 @@ describe("page reads", () => {
       undefined,
       expect.anything(),
     );
+  });
+});
+
+const jsonResponse = (data: unknown) =>
+  new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+describe("mapSources", () => {
+  it("keeps only web URLs, derives the domain and dedupes", async () => {
+    const { mapSources } = await import("./exa-search");
+    expect(
+      mapSources([
+        { title: "A", url: "https://a.test/x", content: "one" },
+        { title: "", url: "https://a.test/x", content: "dup" },
+        { url: "javascript:alert(1)", content: "bad" },
+        { url: "not a url" },
+        { url: "https://b.test/y" },
+      ]),
+    ).toEqual([
+      { title: "A", domain: "a.test", url: "https://a.test/x", content: "one" },
+      {
+        title: "https://b.test/y",
+        domain: "b.test",
+        url: "https://b.test/y",
+        content: "",
+      },
+    ]);
+  });
+});
+
+describe("keyed Exa REST", () => {
+  it("searches with the key header and maps highlights", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        results: [
+          {
+            title: "Alpha",
+            url: "https://alpha.test/a",
+            highlights: ["first", "second"],
+          },
+          { title: "Beta", url: "https://beta.test/b", text: "body" },
+        ],
+      }),
+    );
+    const { searchExaRest } = await import("./exa-search");
+    expect(await searchExaRest("cats", 5, "key-123")).toEqual([
+      {
+        title: "Alpha",
+        domain: "alpha.test",
+        url: "https://alpha.test/a",
+        content: "first\nsecond",
+      },
+      {
+        title: "Beta",
+        domain: "beta.test",
+        url: "https://beta.test/b",
+        content: "body",
+      },
+    ]);
+    const [url, init] = mocks.fetch.mock.calls[0] ?? [];
+    expect(url).toBe("https://api.exa.ai/search");
+    expect(init).toMatchObject({
+      method: "POST",
+      headers: { "x-api-key": "key-123" },
+    });
+    expect(JSON.parse((init as { body: string }).body)).toMatchObject({
+      query: "cats",
+      numResults: 5,
+    });
+  });
+
+  it("clamps the REST result count to forty", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+    const { searchExaRest } = await import("./exa-search");
+    await searchExaRest("cats", 100, "k");
+    const init = mocks.fetch.mock.calls[0]?.[1] as { body: string };
+    expect(JSON.parse(init.body).numResults).toBe(40);
+  });
+
+  it("extracts a page through /contents", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        results: [
+          {
+            title: "Thread",
+            url: "https://www.doomworld.com/forum/topic/1",
+            text: "Post body.",
+          },
+        ],
+      }),
+    );
+    const { extractExaRest } = await import("./exa-search");
+    const page = await extractExaRest(
+      "https://www.doomworld.com/forum/topic/1",
+      "k",
+    );
+    expect(page).toEqual({
+      title: "Thread",
+      domain: "www.doomworld.com",
+      url: "https://www.doomworld.com/forum/topic/1",
+      markdown: "Post body.",
+    });
+    const [url, init] = mocks.fetch.mock.calls[0] ?? [];
+    expect(url).toBe("https://api.exa.ai/contents");
+    expect(JSON.parse((init as { body: string }).body)).toMatchObject({
+      urls: ["https://www.doomworld.com/forum/topic/1"],
+      text: true,
+    });
+  });
+
+  it("fails an empty contents response", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({ results: [{ text: "   " }] }),
+    );
+    const { extractExaRest } = await import("./exa-search");
+    await expect(extractExaRest("https://a.test/x", "k")).rejects.toThrow();
   });
 });
