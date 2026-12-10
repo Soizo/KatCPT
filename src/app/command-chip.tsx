@@ -2,7 +2,7 @@
  * a field chip with the glyph, `/name`, then optional edit actions. */
 
 import { type FC, type ReactNode } from "react";
-import { XIcon } from "lucide-react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,6 +89,7 @@ export const CommandChip: FC<{
             }
           >
             {body}
+            <ChevronDownIcon className="text-muted-foreground size-3.5 shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">{menu}</DropdownMenuContent>
         </DropdownMenu>

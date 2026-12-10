@@ -2,7 +2,14 @@
  * and its single command. The raw source editor stays available from the More
  * menu for structural edits. */
 
-import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FC,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   ComposerPrimitive,
@@ -33,7 +40,10 @@ import {
 } from "./commands";
 import { commandOf, type CommandRecord } from "./command-message";
 import { CommandChip } from "./command-chip";
-import { attachmentAccept } from "./model-capabilities";
+import {
+  attachmentAccept,
+  subscribeModelCapabilities,
+} from "./model-capabilities";
 import { copyTail, waitForHeadChange } from "./thread-wait";
 import {
   buildUserEditPayload,
@@ -65,6 +75,11 @@ const EditAttachment: FC = () => {
   const aui = useAui();
   const attachment = useAuiState((s) => s.attachment);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A model switch mid-edit must update the replace picker's accept list.
+  const accept = useSyncExternalStore(
+    subscribeModelCapabilities,
+    attachmentAccept,
+  );
   if (isCommandAttachment(attachment)) return null;
 
   const replace = async (file: File) => {
@@ -85,7 +100,7 @@ const EditAttachment: FC = () => {
       <input
         ref={inputRef}
         type="file"
-        accept={attachmentAccept()}
+        accept={accept}
         className="hidden"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
