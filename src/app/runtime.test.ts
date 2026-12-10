@@ -328,16 +328,16 @@ describe("chat runtime", () => {
     expect(messages.some((part) => part.role === "system")).toBe(false);
   });
 
-  it("anchors every user turn to the standing persona", async () => {
+  it("anchors the newest user turn to the standing persona", async () => {
     writeAgents({
       agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
       activeAgentId: "kat",
     });
     writeProviders([localProvider()]);
     const messages = [
-      message("user", [{ type: "text", text: "First" }]),
-      message("assistant", [{ type: "text", text: "Reply" }]),
-      message("user", [{ type: "text", text: "Second" }]),
+      message("user", [{ type: "text", text: "First" }], [], "u1"),
+      message("assistant", [{ type: "text", text: "Reply" }], [], "a1"),
+      message("user", [{ type: "text", text: "Second" }], [], "u2"),
     ];
     const [prompt] = await capturePrompts(() =>
       run({ providerId: "local", modelId: "m" }, { messages }).next(),
@@ -348,11 +348,13 @@ describe("chat runtime", () => {
     }[];
     const turns = sent.filter((entry) => entry.role === "user");
     expect(turns).toHaveLength(2);
-    for (const turn of turns)
-      expect(turn.content.at(-1)).toEqual({
-        type: "text",
-        text: DEFAULT_REMINDER.replace("{{name}}", "Kat"),
-      });
+    const reminder = {
+      type: "text",
+      text: DEFAULT_REMINDER.replace("{{name}}", "Kat"),
+    };
+    // Distinct ids: only the newest user turn carries the standing reminder.
+    expect(turns[0]?.content.at(-1)).not.toEqual(reminder);
+    expect(turns[1]?.content.at(-1)).toEqual(reminder);
   });
 
   it("keeps a custom reminder tag as written", async () => {
