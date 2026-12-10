@@ -77,7 +77,10 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer, and its More menu carries Edit as raw XML
   beside Delete. `AssistantActionBar` offers Edit too, so a reply can be
-  corrected in place while keeping its reasoning and tool parts.
+  corrected in place while keeping its reasoning and tool parts. The action
+  bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never
+  interrupt, while submitting an edit calls `cancelRun()` first because forking
+  the branch the run writes to necessitates stopping it.
 - A normal user edit is `edit-user-message.tsx`: plain text, the message's
   attachment and image tiles with replace/remove, and at most one command chip
   with replace/remove. The textarea never contains source markup. The raw

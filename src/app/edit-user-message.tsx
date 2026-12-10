@@ -190,6 +190,8 @@ export const UserEditMessage: FC = () => {
       const tail = startRun || at === -1 ? [] : messages.slice(at + 1);
       const landed = startRun ? null : waitForHeadChange(aui, previousHead);
 
+      // Editing forks the branch the run is writing to; stop that run first.
+      aui.thread.cancelRun();
       aui.composer.cancel();
       const append = aui.thread.append({
         parentId: message.parentId,

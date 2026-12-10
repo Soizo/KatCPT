@@ -507,7 +507,6 @@ const SpokenActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
-      hideWhenRunning
       autohide="always"
       className="aui-spoken-action-bar text-muted-foreground flex shrink-0 gap-1"
     >
@@ -989,7 +988,6 @@ const AssistantActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
-      hideWhenRunning
       autohide="not-last"
       className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200"
     >
@@ -1103,7 +1101,6 @@ const UserActionBar: FC = () => {
   const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
-      hideWhenRunning
       autohide="not-last"
       className="aui-user-action-bar-root flex items-center gap-1"
     >
@@ -1239,6 +1236,8 @@ const EditComposer: FC = () => {
       return;
     }
     setError(null);
+    // Editing forks the branch the run is writing to; stop that run first.
+    aui.thread.cancelRun();
 
     const messages = aui.thread.getState().messages;
     const at = messages.findIndex((item) => item.id === message.id);
