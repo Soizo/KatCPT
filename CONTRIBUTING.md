@@ -6,13 +6,12 @@ covers setup, layout and commands, and does not restate rules.
 
 ## Setup
 
+Prerequisites and the quick start live in [README.md](README.md). In short:
+
 ```bash
 npm install
 npm run tauri dev
 ```
-
-Requires Node.js 20.19+ or 22.12+, Rust 1.90+, and the
-[Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ## Commands
 
@@ -32,19 +31,18 @@ CI runs `format:check`, `lint`, `test`, `build` and `cargo check`.
 ## Project layout
 
 ```text
-src/app/             app code: shell, runtime, store, preferences
-src/components/      registry components (generated)
+src/app/             app code: shell, runtime, store, preferences, tools
+src/components/      registry components (generated; maintained i18n copies excepted)
 src/hooks/           registry hooks (generated)
 src/index.css        theme and styles (generated, maintained edits)
 src/main.tsx         chat entry
 src/preferences.tsx  preferences entry
-src-tauri/           thin Rust shell: files, keychain, libgit2, single instance
+src-tauri/src/       Rust shell: lib.rs plus workspace/git/secrets/gh/chat_agents
 scripts/             install-time helpers
 docs/                subsystem reference
 ```
 
-The file-by-file map lives in
-[docs/architecture.md](docs/architecture.md).
+The file-by-file map lives in [docs/architecture.md](docs/architecture.md).
 
 ## Where things live
 
@@ -52,7 +50,7 @@ The file-by-file map lives in
 | ------------------------------------------------------ | -------------------------------------------- |
 | App shell, store, sessions, windows, keychain, signing | [docs/architecture.md](docs/architecture.md) |
 | Providers, AI SDK, caching, compaction, attachments    | [docs/runtime.md](docs/runtime.md)           |
-| Search, OpenCode, Python, git, GitHub                  | [docs/tools.md](docs/tools.md)               |
+| Search, Python, git, GitHub                            | [docs/tools.md](docs/tools.md)               |
 | Registry copies, i18n, emoji, KaTeX, fonts             | [docs/ui.md](docs/ui.md)                     |
 | Version bump, release workflows, CI                    | [docs/release.md](docs/release.md)           |
 
@@ -65,9 +63,9 @@ bundle, creates the tag and publishes. Details in
 
 ## Code style
 
-Project files only — registry files are excluded in `.prettierignore`.
-Double quotes, semicolons, two-space indent, trailing commas, 80 columns.
-Component files start capitalized (`App.tsx`), other files lowercase.
-Everything in code is English; comments explain why, in one line. All visible
-words go through `src/app/i18n.ts`; fixed product names, keys and paths stay
-literal; locale names stay in their own language.
+Project files only — registry files are excluded in `.prettierignore`. Double
+quotes, semicolons, two-space indent, trailing commas, 80 columns. Component
+files start capitalized (`App.tsx`), other files lowercase. Everything in code
+is English; comments explain why, in one line. All visible words go through
+`src/app/i18n.ts`; fixed product names, keys and paths stay literal; locale
+names stay in their own language.

@@ -1,5 +1,3 @@
-你不太擅长用 cua。遇到那种操作不方便的同时必要的步骤，**必须**找人类帮忙。
-
 # Agent instructions
 
 This file is the contract. Read it and [DESIGN.md](DESIGN.md) before any task.
@@ -24,29 +22,32 @@ directly instead of asking.
 
 - Verify with `npm run build`, `npm test`, and `cargo check` for Rust changes.
   Then commit; do not wait to be asked.
-- Use Conventional Commits, grouped into coherent batches, whole files.
-- Keep commits local. Never push unless asked.
-- Send all user state through `src/app/user-data.ts`; never localStorage.
-- Keep every visible string in `src/app/i18n.ts`.
-- Keep credentials in the OS keychain; documents hold references only.
+- Conventional Commits, coherent batches, whole files. Keep commits local;
+  never push unless asked.
+- All user state through `src/app/user-data.ts`; never localStorage.
+- Every visible string in `src/app/i18n.ts`.
+- Credentials in the OS keychain; documents hold references only.
+- Read an unknown catch cause with `errorMessage()` from
+  `src/app/error-message.ts`; never re-copy the ternary.
 - Prefer a mature dependency, existing service or tool already on the machine
   over a custom implementation.
 
 ## Never
 
 - Hand-edit registry files under `src/components/`, `src/hooks/`,
-  `src/lib/utils.ts` or `src/index.css`.
+  `src/lib/utils.ts` or `src/index.css`. The maintained i18n copies listed in
+  [docs/ui.md](docs/ui.md) are the only exception; their diffs stay copy-only
+  plus hooks/emoji.
 - Duplicate logic or styling that already exists.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.
 
 ## Tests
 
-- Keep only tests that pin a real regression, a security or data-loss boundary,
-  or non-obvious logic with several branches.
-- Extend an existing test file before adding another one.
-- Do not test trivial wiring, constants, type shapes or duplicate coverage;
-  never add tests just to raise the count.
+Keep only tests that pin a real regression, a security or data-loss boundary,
+or non-obvious logic with several branches. Extend an existing test file before
+adding another. Do not test trivial wiring, constants, type shapes or duplicate
+coverage.
 
 ## Read when
 

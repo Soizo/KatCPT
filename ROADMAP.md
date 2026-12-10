@@ -1,37 +1,55 @@
 # Roadmap
 
-One phase at a time. The phase in progress owns the work; everything else
-waits here until the person starts it. Design rationale belongs in the
-subsystem reference under [docs/](docs/), not in this file.
+One phase at a time. The phase in progress owns the work; everything else waits
+here until the person starts it. Design rationale belongs in the subsystem
+reference under [docs/](docs/), not in this file.
 
 ## Now
 
-Chat is the only run mode. Sessions persist as folders, reopen on the last
-active conversation, and support rename, archive, delete and auto-titles.
-Providers, keychain keys, the AI SDK runtime, search, the Python workspace,
-the GitHub connector and the release workflows are landed and receive fixes
-only.
+The repository cleanup has landed: shared helpers, localized registry copies,
+the giant files split along their seams, and the docs re woven. Chat is the
+only run mode; sessions persist as folders, reopen on the last active
+conversation, and support rename, delete and auto-titles. Providers, keychain
+keys, the AI SDK runtime, search, the Python workspace, the GitHub connector
+and the release workflows are landed and receive fixes only.
 
-The remaining slice is the Chinese locale alongside English; `src/app/i18n.ts`
-is English-only today.
+Remaining acceptance: run the app and verify text attachments, SVG rendering,
+normal user editing, raw XML references and the media tool by hand. The Chinese
+locale alongside English is the other open slice; `src/app/i18n.ts` is
+English-only today.
 
-## Next: work mode
+## Next: search and clipboard
 
-Sessions gain a second way of running, not a second kind of session: mode
-belongs to a run, so one conversation can mix chat and work turns. The composer
-toggle decides how the next run executes, and the per-run config each message
-already carries holds the mode — no storage migration, no session-level field.
-Work mode is task-oriented: longer-running tool work with progress the person
-can leave and return to. It runs on the same managed OpenCode instance as
-search, reuses the Luma elements, and persists through the same transcript
-path.
+Search becomes multi-provider with a stable, user-chosen source: Exa, Firecrawl
+and Tavily adapters plus custom sources (a SearXNG instance, a custom HTTP API,
+a custom MCP server), selected in Preferences → Search with keys in the
+keychain. `webfetch` reads locally first and falls back to the chosen provider's
+extract; the Jina fallback is removed. A keyless Exa default keeps search
+working out of the box.
+
+Clipboard normalizes to plain text: copy writes plain text other apps can read;
+paste is plain text everywhere except the composer's image/attachment paste.
+
+Composer follow-ups: the edit composer's replace input must subscribe to model
+capabilities instead of snapshotting `attachmentAccept()` at render; the command
+chip needs a chevron affordance for its replace menu; recheck command-attachment
+cleanup if edit attachments ever become asynchronous.
+
+After these, work mode: sessions gain a second way of running, not a second kind
+of session — mode belongs to a run, so one conversation can mix chat and work
+turns. The composer toggle decides how the next run executes; the per-run config
+each message already carries holds the mode. Work mode is task-oriented, runs on
+the same managed OpenCode instance as search, reuses the Luma elements, and
+persists through the same transcript path.
 
 ## Later
 
-Attachments grow richer: PDF, audio and video, gated by the catalog's input
-modalities and kept inline under the ~10MB raw cap. DeepSeek documents need its
-Files API upload path; Gemini file URIs stay deferred because they expire.
-Multiple profiles gain a picker and per-profile stores, backups grow an import
-path, and session search arrives once there are enough sessions to search. The
-right-click menu gets its own interception layer; today it falls through to the
-webview menu.
+Attachments grow richer: docx/xlsx and other formats, PDF, audio and video,
+gated by the catalog's input modalities. Old image/file parts stop replaying
+every turn (keep the recent turns, drop older ones from model history, UI still
+shows them). Image-only and attachment-only messages become editable; collected
+images can be viewed and pasted into chat. Session search, a dev/daily app split,
+theme color, a right-click interception layer, arrow-key history navigation, and
+mail/gmail connectors. Memory (per-session and cross-session), phone-browser
+connection (revisits the Tauri-only contract), and a reworked archive. Multiple
+profiles gain a picker and per-profile stores; backups grow an import path.
