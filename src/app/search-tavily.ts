@@ -9,6 +9,7 @@ import {
   mapSources,
   type WebSource,
 } from "./exa-search";
+import i18n from "./i18n";
 import { requestJson } from "./search-http";
 
 const API = "https://api.tavily.com";
@@ -44,9 +45,20 @@ export const tavilyExtract = async (
     body: { urls: [url], api_key: key },
   });
   const result = data.results?.[0];
-  const markdown = result?.raw_content ?? "";
+  // A failed extract carries the provider's own reason; losing it would
+  // leave the fallback chain with a bare "no readable text".
+  if (!result)
+    throw new Error(
+      data.failed_results?.[0]?.error || i18n.t("webSearch.failed"),
+    );
+  const markdown = result.raw_content ?? "";
   // Extract returns no title; the host names the page until one is parsed.
-  const parsed = new URL(result?.url || url);
+  let parsed: URL;
+  try {
+    parsed = new URL(result.url || url);
+  } catch {
+    parsed = new URL(url);
+  }
   return {
     url: parsed.href,
     title: parsed.hostname,

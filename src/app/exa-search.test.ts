@@ -181,6 +181,25 @@ describe("searchWeb", () => {
     expect(mocks.callTool).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps cursors separate per profile scope", async () => {
+    mocks.callTool.mockResolvedValue(
+      textResult(
+        record("A", "https://a.test/a"),
+        record("B", "https://b.test/b"),
+      ),
+    );
+    const { searchWeb } = await import("./exa-search");
+    expect((await searchWeb("cats", 1, "profile-a")).map((s) => s.url)).toEqual([
+      "https://a.test/a",
+    ]);
+    // The other profile starts its own first round instead of inheriting
+    // profile-a's seen-set and pool.
+    expect((await searchWeb("cats", 1, "profile-b")).map((s) => s.url)).toEqual([
+      "https://a.test/a",
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledTimes(2);
+  });
+
   it("caps each source and the whole batch", async () => {
     const long = "x".repeat(5_000);
     mocks.callTool.mockResolvedValueOnce(

@@ -1,6 +1,6 @@
 /** Firecrawl search and scrape. Search returns ranked web results; scrape
- * turns one URL into markdown for the webfetch fallback. Both ride the v1
- * REST API with a Bearer key from the keychain. */
+ * turns one URL into markdown for the webfetch fallback. Both ride the v2
+ * REST API with a Bearer key from the keychain; v1 answered 410 Gone. */
 
 import type { FetchedPage } from "./webfetch";
 import {
@@ -11,7 +11,9 @@ import {
 } from "./exa-search";
 import { requestJson } from "./search-http";
 
-const API = "https://api.firecrawl.dev/v1";
+const API = "https://api.firecrawl.dev/v2";
+/** Scrape renders the page server-side; the API's own default budget is 60s. */
+const SCRAPE_TIMEOUT_MS = 60_000;
 
 type SearchRow = { title?: string; url?: string; description?: string };
 
@@ -24,7 +26,7 @@ export const firecrawlSearch = async (
   if (!text) return [];
   const limit = clampLimit(requested);
   const data = await requestJson<{
-    // v1 returns the rows directly; v2 nests them under data.web.
+    // v2 nests the rows under data.web; a bare array stays tolerated.
     data?: SearchRow[] | { web?: SearchRow[] };
   }>(`${API}/search`, {
     headers: { Authorization: `Bearer ${key}` },
@@ -49,18 +51,27 @@ export const firecrawlExtract = async (
   const data = await requestJson<{
     data?: {
       markdown?: string;
-      metadata?: { title?: string; sourceURL?: string };
+      // v2 metadata.title may be a string or an array of strings.
+      metadata?: { title?: string | string[]; sourceURL?: string };
     };
   }>(`${API}/scrape`, {
     headers: { Authorization: `Bearer ${key}` },
     body: { url, formats: ["markdown"] },
+    timeoutMs: SCRAPE_TIMEOUT_MS,
   });
   const markdown = data.data?.markdown ?? "";
   const source = data.data?.metadata?.sourceURL || url;
-  const parsed = new URL(source);
+  let parsed: URL;
+  try {
+    parsed = new URL(source);
+  } catch {
+    parsed = new URL(url);
+  }
+  const rawTitle = data.data?.metadata?.title;
+  const title = Array.isArray(rawTitle) ? rawTitle[0] : rawTitle;
   return {
     url: parsed.href,
-    title: data.data?.metadata?.title?.trim() || parsed.hostname,
+    title: title?.trim() || parsed.hostname,
     domain: parsed.hostname,
     markdown,
   };

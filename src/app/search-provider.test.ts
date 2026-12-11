@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 import { seed } from "./defaults";
 import { httpSearch } from "./search-custom";
 import { firecrawlExtract, firecrawlSearch } from "./search-firecrawl";
+import { requestJson } from "./search-http";
 import { resolveSearchProvider } from "./search-provider";
 import { searxngSearch } from "./search-searxng";
 import { tavilyExtract, tavilySearch } from "./search-tavily";
@@ -74,7 +75,7 @@ describe("resolveSearchProvider", () => {
     expect(provider.extract).toBeTypeOf("function");
     await provider.search("cats", 5);
     expect(mocks.fetch.mock.calls[0]?.[0]).toBe(
-      "https://api.firecrawl.dev/v1/search",
+      "https://api.firecrawl.dev/v2/search",
     );
   });
 
@@ -252,5 +253,75 @@ describe("adapter mapping", () => {
     mocks.fetch.mockResolvedValueOnce(jsonResponse({ data: [] }));
     await firecrawlSearch("q", 100, "k");
     expect(JSON.parse(lastInit().body).limit).toBe(40);
+  });
+
+  it("reads a Firecrawl v2 title array", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        data: {
+          markdown: "# Body",
+          metadata: { title: ["Thread", "Alt"], sourceURL: "https://a.test/x" },
+        },
+      }),
+    );
+    const page = await firecrawlExtract("https://a.test/x", "k");
+    expect(page.title).toBe("Thread");
+    expect(mocks.fetch.mock.calls[0]?.[0]).toBe(
+      "https://api.firecrawl.dev/v2/scrape",
+    );
+  });
+
+  it("surfaces a Tavily failed_results reason", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        results: [],
+        failed_results: [{ url: "https://a.test/x", error: "blocked" }],
+      }),
+    );
+    await expect(tavilyExtract("https://a.test/x", "k")).rejects.toThrow(
+      /blocked/,
+    );
+  });
+
+  it("guards a malformed Tavily result url", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({ results: [{ url: "not a url", raw_content: "Body" }] }),
+    );
+    const page = await tavilyExtract("https://a.test/x", "k");
+    expect(page.url).toBe("https://a.test/x");
+    expect(page.markdown).toBe("Body");
+  });
+
+  it("keeps a string error detail from the provider", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "Invalid API key" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    await expect(tavilySearch("q", 5, "k")).rejects.toThrow(
+      /HTTP 401: Invalid API key/,
+    );
+  });
+
+  it("times out a hung request instead of stalling the chain", async () => {
+    mocks.fetch.mockImplementationOnce(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          );
+        }),
+    );
+    await expect(
+      requestJson("https://hung.test", { timeoutMs: 5 }),
+    ).rejects.toThrow(/timeout/);
+  });
+
+  it("rejects a custom HTTP body without the configured array", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ unexpected: true }));
+    await expect(
+      httpSearch("cats", 5, { url: "https://api.test/search" }, null),
+    ).rejects.toThrow(/unexpected response shape/);
   });
 });

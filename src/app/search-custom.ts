@@ -63,7 +63,9 @@ export const httpSearch = async (
         body: { query: text, limit },
       });
   const rows = pathValue(data, prefs.resultsPath?.trim() || "results");
-  if (!Array.isArray(rows)) return [];
+  // A 200 whose body does not carry the configured array is a broken
+  // mapping, not an empty answer: the chain should try the next source.
+  if (!Array.isArray(rows)) throw new Error("unexpected response shape");
   const titleField = prefs.titleField?.trim() || "title";
   const urlField = prefs.urlField?.trim() || "url";
   const contentField = prefs.contentField?.trim() || "content";
@@ -80,17 +82,17 @@ export const httpSearch = async (
 
 const DEFAULT_MCP_TOOL = "web_search_exa";
 const MCP_TIMEOUT_MS = 90_000;
+/** One client per server URL; a chain with several MCP sources must not
+ * tear down and re-handshake each other's sessions on every call. */
+const MCP_CACHE_LIMIT = 4;
 
-let cached: { url: string; client: Client } | null = null;
+const cached = new Map<string, Client>();
 
 /** Load the SDK only when a custom MCP search runs, and keep one client per
  * server URL so a repeat query does not pay for a fresh handshake. */
 const connectMcp = async (url: string): Promise<Client> => {
-  if (cached && cached.url === url) return cached.client;
-  if (cached) {
-    await cached.client.close().catch(() => {});
-    cached = null;
-  }
+  const hit = cached.get(url);
+  if (hit) return hit;
   const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
     import("@modelcontextprotocol/sdk/client/index.js"),
     import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
@@ -105,15 +107,22 @@ const connectMcp = async (url: string): Promise<Client> => {
   });
   const client = new Client({ name: "KatCPT", version: "1" });
   await client.connect(transport);
-  cached = { url, client };
+  cached.set(url, client);
+  while (cached.size > MCP_CACHE_LIMIT) {
+    const oldest = cached.keys().next().value;
+    if (oldest === undefined) break;
+    const evicted = cached.get(oldest);
+    cached.delete(oldest);
+    await evicted?.close().catch(() => {});
+  }
   return client;
 };
 
-const dropMcp = async () => {
-  if (cached) {
-    await cached.client.close().catch(() => {});
-    cached = null;
-  }
+const dropMcp = async (url: string) => {
+  const client = cached.get(url);
+  if (!client) return;
+  cached.delete(url);
+  await client.close().catch(() => {});
 };
 
 type ToolResult = {
@@ -164,7 +173,7 @@ export const mcpSearch = async (
     raw = await call(await connectMcp(url));
   } catch {
     // A dead MCP session is worth one fresh handshake.
-    await dropMcp();
+    await dropMcp(url);
     raw = await call(await connectMcp(url));
   }
   const parsed = parseExaText(raw);

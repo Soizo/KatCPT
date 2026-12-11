@@ -328,15 +328,17 @@ export const fetchPageViaExa = async (url: string): Promise<ExaPage> => {
 
 /** One model-facing search. The first call returns `limit` new sources;
  * repeating the same query returns the next batch until Exa's 100-source
- * ceiling, then the model has to refine the query. */
+ * ceiling, then the model has to refine the query. The cursor is scoped per
+ * profile so two profiles never share a seen-set or a pool. */
 export const searchWeb = async (
   query: string,
   requested?: unknown,
+  scope = "default",
 ): Promise<WebSource[]> => {
   const text = query.trim();
   if (!text) return [];
   const limit = clampLimit(requested);
-  const key = text.toLowerCase();
+  const key = `${scope}:${text.toLowerCase()}`;
   const now = Date.now();
   pruneCursors(now);
   const cursor = cursorFor(key, now);
