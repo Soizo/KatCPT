@@ -189,14 +189,14 @@ describe("searchWeb", () => {
       ),
     );
     const { searchWeb } = await import("./exa-search");
-    expect((await searchWeb("cats", 1, "profile-a")).map((s) => s.url)).toEqual([
-      "https://a.test/a",
-    ]);
+    expect((await searchWeb("cats", 1, "profile-a")).map((s) => s.url)).toEqual(
+      ["https://a.test/a"],
+    );
     // The other profile starts its own first round instead of inheriting
     // profile-a's seen-set and pool.
-    expect((await searchWeb("cats", 1, "profile-b")).map((s) => s.url)).toEqual([
-      "https://a.test/a",
-    ]);
+    expect((await searchWeb("cats", 1, "profile-b")).map((s) => s.url)).toEqual(
+      ["https://a.test/a"],
+    );
     expect(mocks.callTool).toHaveBeenCalledTimes(2);
   });
 
