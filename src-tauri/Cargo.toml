@@ -1,6 +1,6 @@
 [package]
 name = "katcpt"
-version = "1.5.0"
+version = "1.5.2"
 description = "An AI chat app built on assistant-ui"
 authors = ["soizoktantas"]
 license = "Apache-2.0"
