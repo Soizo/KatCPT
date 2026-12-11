@@ -9,7 +9,15 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +48,9 @@ if (
   (await readFile(marker, "utf8")).trim() === VERSION &&
   (await countSvgs(svgDir)) === EXPECTED_COUNT
 ) {
-  console.log(`Twemoji ${VERSION}: ${EXPECTED_COUNT} SVGs already present, skipping.`);
+  console.log(
+    `Twemoji ${VERSION}: ${EXPECTED_COUNT} SVGs already present, skipping.`,
+  );
   process.exit(0);
 }
 
@@ -73,7 +83,14 @@ try {
   await mkdir(extracted, { recursive: true });
   const result = spawnSync(
     "tar",
-    ["-xzf", tarball, "-C", extracted, "--strip-components=3", "*/assets/svg/*.svg"],
+    [
+      "-xzf",
+      tarball,
+      "-C",
+      extracted,
+      "--strip-components=3",
+      "*/assets/svg/*.svg",
+    ],
     { encoding: "utf8" },
   );
   if (result.error) {
@@ -87,10 +104,14 @@ try {
 
   const count = await countSvgs(extracted);
   if (count <= 3000) {
-    throw new Error(`Twemoji ${VERSION}: expected >3000 SVGs, extracted ${count}`);
+    throw new Error(
+      `Twemoji ${VERSION}: expected >3000 SVGs, extracted ${count}`,
+    );
   }
   if (count !== EXPECTED_COUNT) {
-    throw new Error(`Twemoji ${VERSION}: expected ${EXPECTED_COUNT} SVGs, extracted ${count}`);
+    throw new Error(
+      `Twemoji ${VERSION}: expected ${EXPECTED_COUNT} SVGs, extracted ${count}`,
+    );
   }
   // Spot-check the naming conventions the codepoint->filename converter relies
   // on: fe0f dropped for singles/keycaps, kept inside ZWJ sequences.
@@ -102,7 +123,9 @@ try {
     "2764-fe0f-200d-1f525.svg",
   ]) {
     if (!existsSync(join(extracted, name))) {
-      throw new Error(`Twemoji ${VERSION}: expected asset missing after extract: ${name}`);
+      throw new Error(
+        `Twemoji ${VERSION}: expected asset missing after extract: ${name}`,
+      );
     }
   }
 
