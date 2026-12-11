@@ -9,16 +9,16 @@ reference under [docs/](docs/), not in this file.
 V1.5.0 shipped: multi-provider search with a keyless Exa default, plain-text
 clipboard, streaming edit and actions, the native queue with true interrupt,
 mid-run network resume, separate dev/release identities and the single-master-
-key secrets store. The repository cleanup landed before it: shared helpers,
-localized registry copies, the giant files split along their seams, and the
-docs re woven. Chat is the only run mode; sessions persist as folders, reopen
-on the last active conversation, and support rename, delete and auto-titles.
-
-The phase in progress turns the single search source into a fallback chain:
-an ordered list of source instances with per-instance keys, tried in order
-until one answers, for both search and page reading. It ships with the
-adapter audit fixes (Firecrawl v2, request deadlines, error fidelity) and a
-transient, quiet progress line while a search runs.
+key secrets store. 1.5.1 fixed the keychain enumeration error on upgrades from
+1.0.x; 1.5.2 turned the single search source into a fallback chain: an ordered
+list of source instances with per-instance keys, tried in order until one
+answers, for both search and page reading, with the adapter audit fixes
+(Firecrawl v2, request deadlines, error fidelity) and a transient, quiet
+progress line while a search runs. The repository cleanup landed before all
+of it: shared helpers, localized registry copies, the giant files split along
+their seams, and the docs re woven. Chat is the only run mode; sessions
+persist as folders, reopen on the last active conversation, and support
+rename, delete and auto-titles.
 
 Remaining acceptance: run the app and verify text attachments, SVG rendering,
 normal user editing and raw XML references by hand. The Chinese locale
