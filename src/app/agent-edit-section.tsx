@@ -402,7 +402,6 @@ export function AgentEditSection({
                   variables: e.target.value || undefined,
                 })
               }
-              placeholder={t("agent.variablesPlaceholder")}
               spellCheck={false}
               className={cn(
                 monoField,
@@ -443,7 +442,6 @@ export function AgentEditSection({
                   systemPrompt: e.target.value || undefined,
                 })
               }
-              placeholder={t("agent.promptPlaceholder")}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-96 resize-y text-xs",
