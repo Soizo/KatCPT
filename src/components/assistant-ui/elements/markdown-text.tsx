@@ -12,10 +12,6 @@ import {
   memoizeMarkdownComponents,
   useIsMarkdownCodeBlock,
 } from "@assistant-ui/react-markdown";
-import rehypeKatex from "rehype-katex";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import {
   type ComponentProps,
   type FC,
@@ -27,10 +23,10 @@ import {
 import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
-import { rehypeCopySource } from "@/app/rehype-copy-source";
-import { rehypeEmoji } from "@/app/emoji-rehype";
-import { rehypeImageParagraphs } from "@/app/rehype-image-paragraphs";
-import { remarkDisplayMath } from "@/app/remark-display-math";
+import {
+  markdownRehypePlugins,
+  markdownRemarkPlugins,
+} from "@/app/markdown-plugins";
 import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
@@ -87,13 +83,8 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
 
   return (
     <MarkdownTextPrimitive
-      remarkPlugins={[remarkGfm, remarkMath, remarkBreaks, remarkDisplayMath]}
-      rehypePlugins={[
-        rehypeImageParagraphs,
-        rehypeEmoji,
-        rehypeCopySource,
-        rehypeKatex,
-      ]}
+      remarkPlugins={markdownRemarkPlugins}
+      rehypePlugins={markdownRehypePlugins}
       className="aui-md"
       components={markdownComponents}
       componentsByLanguage={markdownComponentsByLanguage}

@@ -45,6 +45,9 @@ everything else stays byte-identical to upstream.
   reachable.
 - `MarkdownText`'s image renderer resolves `/workspace/<path>` sources through
   the open session's workspace.
+- `MarkdownText`'s remark/rehype plugin lists live in
+  `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
+  pipeline and a registry upgrade keeps the lists.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.
@@ -74,6 +77,11 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 - `MarkdownText` renders every soft line break as a real break through
   `remark-breaks`, so model prose keeps the line structure it was written in
   without requiring two trailing spaces.
+- The remark pipeline carries `remark-cjk-friendly` and its GFM strikethrough
+  companion (both parse-only): CommonMark's flanking rules treat CJK
+  punctuation as punctuation, so `。**加粗**：` would not parse as bold. The
+  plugins relax the rules for CJK punctuation only; Latin intraword emphasis
+  stays strict. `markdown-plugins.test.ts` pins both sides.
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer, and its More menu carries Edit as raw XML
   beside Delete. `AssistantActionBar` offers Edit too, so a reply can be
