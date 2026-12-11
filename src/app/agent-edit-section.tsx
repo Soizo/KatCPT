@@ -44,7 +44,6 @@ import {
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
-import { EmojiField } from "./emoji-field";
 import { errorMessage } from "./error-message";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
@@ -244,33 +243,30 @@ export function AgentEditSection({
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
-            <EmojiField value={current.name} className="w-full max-w-sm">
-              <Input
-                id="aui-agent-name"
-                value={current.name}
-                onChange={(e) =>
-                  updateAgent(current.id, { name: e.target.value })
-                }
-                data-slot="aui_agent-name"
-              />
-            </EmojiField>
+            <Input
+              id="aui-agent-name"
+              value={current.name}
+              onChange={(e) =>
+                updateAgent(current.id, { name: e.target.value })
+              }
+              className="w-full max-w-sm"
+              data-slot="aui_agent-name"
+            />
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>
-            <EmojiField value={idDraft} className="w-full max-w-sm">
-              <Input
-                id="aui-agent-id"
-                value={idDraft}
-                onChange={(e) => setIdDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void commitId();
-                  if (e.key === "Escape") setIdDraft(current.id);
-                }}
-                onBlur={() => void commitId()}
-                className={cn(monoField, "text-xs")}
-                data-slot="aui_agent-id"
-              />
-            </EmojiField>
+            <Input
+              id="aui-agent-id"
+              value={idDraft}
+              onChange={(e) => setIdDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void commitId();
+                if (e.key === "Escape") setIdDraft(current.id);
+              }}
+              onBlur={() => void commitId()}
+              className={cn(monoField, "w-full max-w-sm text-xs")}
+              data-slot="aui_agent-id"
+            />
           </Field>
           <Field orientation="horizontal">
             <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
@@ -518,23 +514,21 @@ export function AgentEditSection({
       >
         <FieldGroup className="gap-3">
           <Field>
-            <EmojiField value={current.systemPrompt ?? ""}>
-              <Textarea
-                id="aui-agent-prompt"
-                aria-label={t("agent.prompt")}
-                value={current.systemPrompt ?? ""}
-                onChange={(e) =>
-                  updateAgent(current.id, {
-                    systemPrompt: e.target.value || undefined,
-                  })
-                }
-                className={cn(
-                  monoField,
-                  "field-sizing-fixed min-h-96 resize-y text-xs",
-                )}
-                data-slot="aui_agent-prompt"
-              />
-            </EmojiField>
+            <Textarea
+              id="aui-agent-prompt"
+              aria-label={t("agent.prompt")}
+              value={current.systemPrompt ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPrompt: e.target.value || undefined,
+                })
+              }
+              className={cn(
+                monoField,
+                "field-sizing-fixed min-h-96 resize-y text-xs",
+              )}
+              data-slot="aui_agent-prompt"
+            />
           </Field>
         </FieldGroup>
       </PreferencesSection>
@@ -558,21 +552,19 @@ export function AgentEditSection({
       >
         <FieldGroup className="gap-3">
           <Field>
-            <EmojiField value={current.reminder ?? ""}>
-              <Textarea
-                id="aui-agent-reminder"
-                aria-label={t("agent.reminder")}
-                value={current.reminder ?? ""}
-                onChange={(e) =>
-                  updateAgent(current.id, { reminder: e.target.value })
-                }
-                className={cn(
-                  monoField,
-                  "field-sizing-fixed min-h-32 resize-y text-xs",
-                )}
-                data-slot="aui_agent-reminder"
-              />
-            </EmojiField>
+            <Textarea
+              id="aui-agent-reminder"
+              aria-label={t("agent.reminder")}
+              value={current.reminder ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, { reminder: e.target.value })
+              }
+              className={cn(
+                monoField,
+                "field-sizing-fixed min-h-32 resize-y text-xs",
+              )}
+              data-slot="aui_agent-reminder"
+            />
           </Field>
         </FieldGroup>
       </PreferencesSection>

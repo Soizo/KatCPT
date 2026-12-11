@@ -40,7 +40,6 @@ import {
 } from "./commands";
 import { commandOf, type CommandRecord } from "./command-message";
 import { CommandChip } from "./command-chip";
-import { EmojiField } from "./emoji-field";
 import {
   attachmentAccept,
   subscribeModelCapabilities,
@@ -257,17 +256,15 @@ export const UserEditMessage: FC = () => {
             )}
             <ComposerAttachments renderAttachment={() => <EditAttachment />} />
           </div>
-          <EmojiField value={text}>
-            <ComposerPrimitive.Input
-              submitMode="ctrlEnter"
-              autoFocus
-              aria-label={t("thread.input")}
-              onChange={() => {
-                if (error) setError(null);
-              }}
-              className="aui-edit-composer-input text-foreground min-h-14 max-h-[72vh] w-full resize-none overflow-y-auto bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-            />
-          </EmojiField>
+          <ComposerPrimitive.Input
+            submitMode="ctrlEnter"
+            autoFocus
+            aria-label={t("thread.input")}
+            onChange={() => {
+              if (error) setError(null);
+            }}
+            className="aui-edit-composer-input text-foreground min-h-14 max-h-[72vh] w-full resize-none overflow-y-auto bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+          />
         </ComposerPrimitive.AttachmentDropzone>
         {error && (
           <p

@@ -215,21 +215,14 @@ emoji font drops for one frame) and WebKit records the glyphs again with the
 new color — only in `font` mode, the only mode with COLR glyphs in fields.
 Both halves are needed; keep them in sync.
 
-In `twemoji` mode fields overlay instead: `EmojiField`
-(`src/app/emoji-field.tsx`) wraps the native control, paints its text
-transparent with `-webkit-text-fill-color` (the caret keeps its own color)
-and renders a mirror behind it with emoji images sized to the platform
-glyph's measured advance and ink box, so the mirror never drifts off the
-caret. The control stays the only input source — selection, IME, undo, the
-slash caret and paste routing are native; during IME composition the mirror
-reads the control's live value so composing text shows inline without ever
-painting the control opaquely. WebKit ignores `-webkit-text-fill-color` on
-`::selection`, so the inverted selection is painted by the mirror from the
-control's selection range (the control's own selection background stays a
-hairline), and the control's background moves to the wrapper so it never
-dims the mirror. The chat composer and the normal user
-editor wrap their inputs; the raw XML editor, code fields and masked key
-fields never wrap (code and secrets stay characters).
+In `twemoji` mode the input fields stay native: typing shows the platform
+emoji, and the Twemoji images appear on the rendered surfaces once the text
+lands (the GitHub model). A transparent-control mirror overlay was tried and
+retired: emoji images change the glyph geometry versus the platform font, so
+selection, caret, wrapping and IME could never stay aligned with the mirror.
+Images inside the input itself are planned on the official
+`@assistant-ui/react-lexical` composer with a Lexical `EmojiNode` (V1.6.0),
+where the editor engine owns selection, IME and undo.
 
 ## Fonts
 

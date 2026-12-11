@@ -34,7 +34,6 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
-import { EmojiField } from "@/app/emoji-field";
 import { EmojiText } from "@/app/emoji-text";
 import {
   CollapsibleRoot as Collapsible,
@@ -661,23 +660,21 @@ function ToolFallbackApprovalQuestions({
               </div>
             ) : null}
             {questionAcceptsText(question) ? (
-              <EmojiField value={typed.get(question.id) ?? ""}>
-                <Textarea
-                  value={typed.get(question.id) ?? ""}
-                  onChange={(event) =>
-                    setTyped((current) =>
-                      new Map(current).set(question.id, event.target.value),
-                    )
-                  }
-                  disabled={locked}
-                  aria-label={question.prompt}
-                  placeholder={
-                    question.options?.length
-                      ? t("toolFallback.orTypeAnswer")
-                      : t("toolFallback.typeAnswer")
-                  }
-                />
-              </EmojiField>
+              <Textarea
+                value={typed.get(question.id) ?? ""}
+                onChange={(event) =>
+                  setTyped((current) =>
+                    new Map(current).set(question.id, event.target.value),
+                  )
+                }
+                disabled={locked}
+                aria-label={question.prompt}
+                placeholder={
+                  question.options?.length
+                    ? t("toolFallback.orTypeAnswer")
+                    : t("toolFallback.typeAnswer")
+                }
+              />
             ) : null}
           </div>
         );
@@ -1004,21 +1001,19 @@ function ToolFallbackApprovalImpl({
 
   const answerField = acceptsText ? (
     <div className="aui-tool-fallback-approval-answer flex flex-col items-start gap-2">
-      <EmojiField value={answer} className="w-full">
-        <Textarea
-          value={answer}
-          onChange={(event) => setAnswer(event.target.value)}
-          disabled={locked}
-          aria-label={
-            question
-              ? (approval?.prompt ?? t("toolFallback.answerAria"))
-              : t("toolFallback.noteAria")
-          }
-          placeholder={
-            question ? t("toolFallback.typeAnswer") : t("toolFallback.addNote")
-          }
-        />
-      </EmojiField>
+      <Textarea
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        disabled={locked}
+        aria-label={
+          question
+            ? (approval?.prompt ?? t("toolFallback.answerAria"))
+            : t("toolFallback.noteAria")
+        }
+        placeholder={
+          question ? t("toolFallback.typeAnswer") : t("toolFallback.addNote")
+        }
+      />
       {question && (
         <div className="flex items-center gap-2">
           <Button

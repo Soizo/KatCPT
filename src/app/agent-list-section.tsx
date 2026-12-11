@@ -48,7 +48,6 @@ import {
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_TOOLS } from "./defaults";
-import { EmojiField } from "./emoji-field";
 import { EmojiText } from "./emoji-text";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import {
@@ -240,23 +239,17 @@ export function AgentsSection({
         {adding && (
           <div className="flex items-center gap-2">
             <InputGroup className="max-w-sm">
-              <EmojiField
+              <InputGroupInput
+                autoFocus
                 value={newName}
-                className="min-w-0 flex-1 self-stretch"
-              >
-                <InputGroupInput
-                  autoFocus
-                  value={newName}
-                  aria-label={t("agent.addPlaceholder")}
-                  placeholder={t("agent.addPlaceholder")}
-                  onChange={(e) => setNewName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") add();
-                  }}
-                  className="h-full pr-1.5"
-                  data-slot="aui_agent-add-name"
-                />
-              </EmojiField>
+                aria-label={t("agent.addPlaceholder")}
+                placeholder={t("agent.addPlaceholder")}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") add();
+                }}
+                data-slot="aui_agent-add-name"
+              />
               <InputGroupAddon align="inline-end">
                 <InputGroupButton
                   size="sm"

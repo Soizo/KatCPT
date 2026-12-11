@@ -2,7 +2,6 @@
 
 import { useTranslation } from "react-i18next";
 
-import { EmojiField } from "@/app/emoji-field";
 import { EmojiText } from "@/app/emoji-text";
 import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
@@ -74,18 +73,16 @@ export const ThreadListSearch = forwardRef<
         data-slot="aui_thread-list-search-icon"
         className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
       />
-      <EmojiField value={value}>
-        <Input
-          ref={ref}
-          type="search"
-          value={value}
-          onChange={(event) => onValueChange(event.target.value)}
-          aria-label={t("session.search")}
-          placeholder={t("session.search")}
-          className={cn("h-8 ps-8 text-sm", className)}
-          {...props}
-        />
-      </EmojiField>
+      <Input
+        ref={ref}
+        type="search"
+        value={value}
+        onChange={(event) => onValueChange(event.target.value)}
+        aria-label={t("session.search")}
+        placeholder={t("session.search")}
+        className={cn("h-8 ps-8 text-sm", className)}
+        {...props}
+      />
     </div>
   );
 });
@@ -442,34 +439,32 @@ export const ThreadListItemRename: FC<{
   };
 
   return (
-    <EmojiField value={value} className="min-w-0 flex-1">
-      <Input
-        autoFocus
-        data-slot="aui_thread-list-item-rename"
-        aria-label={t("session.renameInput")}
-        placeholder={t("session.new")}
-        value={value}
-        className="h-7 w-full! ps-2.5 pe-9 text-sm"
-        onChange={(event) => setValue(event.target.value)}
-        onFocus={(event) => {
-          if (selectedRef.current) return;
-          selectedRef.current = true;
-          event.currentTarget.select();
-        }}
-        onBlur={() => commit(null)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
-            return;
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commit(event.currentTarget);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            cancel();
-          }
-        }}
-      />
-    </EmojiField>
+    <Input
+      autoFocus
+      data-slot="aui_thread-list-item-rename"
+      aria-label={t("session.renameInput")}
+      placeholder={t("session.new")}
+      value={value}
+      className="h-7 min-w-0 flex-1 ps-2.5 pe-9 text-sm"
+      onChange={(event) => setValue(event.target.value)}
+      onFocus={(event) => {
+        if (selectedRef.current) return;
+        selectedRef.current = true;
+        event.currentTarget.select();
+      }}
+      onBlur={() => commit(null)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+          return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit(event.currentTarget);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          cancel();
+        }
+      }}
+    />
   );
 };
 

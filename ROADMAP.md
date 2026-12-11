@@ -20,8 +20,8 @@ agent seeds a full default persona with a Persona reset, prompts gain
 default reminder and an Intl-backed `{{today}}`; the default font stacks
 prefer locally installed CJK fonts (README lists the sources); emoji become
 a three-mode slot — bundled Twemoji images by default, platform font, or the
-legacy custom stack — with a field overlay that keeps the native control as
-the only input source; markdown emphasis parses CJK punctuation through
+legacy custom stack — with images on the rendered surfaces while input
+fields stay native (platform emoji while typing); markdown emphasis parses CJK punctuation through
 remark-cjk-friendly; image-only and attachment-only turns keep their action
 bars; the Variables section shows a live variable table with folded previews
 instead of a Test button; and the settings code fields highlight through the
@@ -30,12 +30,27 @@ sessions persist as folders, reopen on the last active conversation, and
 support rename, delete and auto-titles.
 
 Remaining acceptance: run the app and verify text attachments, SVG rendering,
-normal user editing and raw XML references by hand, plus the new emoji
-overlay (alignment, IME, copy/paste) and the code-field highlighting. The
-Chinese locale alongside English is the other open slice; `src/app/i18n.ts`
-is English-only today.
+normal user editing and raw XML references by hand, plus the emoji modes
+(rendered images, copy/paste restoration, mode switching) and the code-field
+highlighting. The Chinese locale alongside English is the other open slice;
+`src/app/i18n.ts` is English-only today.
 
-## Next: work mode
+## Next: Lexical composer (V1.6.0)
+
+Emoji images inside the input itself, on the official
+`@assistant-ui/react-lexical` composer: `LexicalComposerInput` replaces the
+plain composer input and the normal user editor, with an EmojiNode plugin
+(token-mode TextNode subclass rendering the bundled Twemoji SVGs, reusing
+`splitEmoji`) so the Lexical engine owns selection, IME and undo — the
+transparent-control overlay retired in 1.5.3 could never keep its mirror
+aligned with emoji geometry. Slash commands migrate from the custom
+`use-slash-menu` to the native TriggerPopover/Directive system, keeping
+command execution, compaction and resend; a high-priority Enter plugin keeps
+the mid-run interrupt send, and a child plugin routes pasted/dropped files to
+the composer's attachments. Settings, code, raw XML and masked fields stay
+native.
+
+## After: work mode
 
 Work mode: sessions gain a second way of running, not a second kind of
 session — mode belongs to a run, so one conversation can mix chat and work
