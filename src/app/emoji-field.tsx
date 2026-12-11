@@ -64,17 +64,17 @@ const measureGlyph = (
 };
 
 /** The transparent fill keeps the caret its own color (caret-color follows
- *  `color`, not the fill) and the placeholder visible. The inverted
- *  ::selection needs its own fill, or the foreground selection background
- *  paints a solid block over transparent text. The control's own background
- *  would dim the mirror, so it moves to the wrapper (metrics effect). */
+ *  `color`, not the fill) and the placeholder visible. WebKit ignores
+ *  -webkit-text-fill-color on ::selection, so the inverted selection cannot
+ *  be painted by the control: its selection background stays a hairline
+ *  (overrides.css) and the mirror paints the inverted highlight itself from
+ *  the control's selection range. The control's own background would dim the
+ *  mirror, so it moves to the wrapper (metrics effect). */
 const overlayClass = cn(
   "[&_textarea]:[-webkit-text-fill-color:transparent]",
   "[&_input]:[-webkit-text-fill-color:transparent]",
   "[&_textarea::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
   "[&_input::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
-  "[&_textarea::selection]:[-webkit-text-fill-color:var(--background)]",
-  "[&_input::selection]:[-webkit-text-fill-color:var(--background)]",
   "[&_textarea]:bg-transparent! [&_input]:bg-transparent!",
   "[&_textarea]:relative [&_input]:relative",
 );
@@ -97,6 +97,13 @@ export const EmojiField: FC<{
   // without ever painting the control opaquely — committed emoji never flash
   // their platform form mid-composition.
   const [composed, setComposed] = useState<string | null>(null);
+  // The mirror paints the inverted selection itself: WebKit ignores
+  // text-fill-color on ::selection, so the control cannot show selected text
+  // through its transparent fill.
+  const [selection, setSelection] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const [measureFont, setMeasureFont] = useState<{
     font: string;
     size: number;
@@ -106,6 +113,19 @@ export const EmojiField: FC<{
     rootRef.current?.querySelector<HTMLTextAreaElement | HTMLInputElement>(
       "textarea, input",
     ) ?? null;
+
+  const readSelection = () => {
+    const control = controlOf();
+    if (!control) return;
+    const start = control.selectionStart ?? 0;
+    const end = control.selectionEnd ?? 0;
+    setSelection((previous) => {
+      if (start >= end) return previous === null ? previous : null;
+      return previous?.start === start && previous?.end === end
+        ? previous
+        : { start, end };
+    });
+  };
 
   /** Copy the control's metrics onto the mirror and its surface onto the
    *  wrapper: cheap, and it tracks auto-grow, font and theme changes. */
@@ -153,6 +173,7 @@ export const EmojiField: FC<{
       return;
     }
     applyMetrics();
+    readSelection();
   });
 
   // Scroll stays in sync imperatively. Theme and font changes alter the
@@ -183,6 +204,10 @@ export const EmojiField: FC<{
     control.addEventListener("compositionstart", onCompositionStart);
     control.addEventListener("compositionend", onCompositionEnd);
     control.addEventListener("input", onInput);
+    // Selection changes without a React render: mouse drags and shift-arrows.
+    control.addEventListener("select", readSelection);
+    control.addEventListener("keyup", readSelection);
+    control.addEventListener("mouseup", readSelection);
     const observer = new MutationObserver(applyMetrics);
     observer.observe(document.documentElement, {
       attributes: true,
@@ -193,9 +218,13 @@ export const EmojiField: FC<{
       control.removeEventListener("compositionstart", onCompositionStart);
       control.removeEventListener("compositionend", onCompositionEnd);
       control.removeEventListener("input", onInput);
+      control.removeEventListener("select", readSelection);
+      control.removeEventListener("keyup", readSelection);
+      control.removeEventListener("mouseup", readSelection);
       observer.disconnect();
       composingRef.current = false;
       setComposed(null);
+      setSelection(null);
     };
   }, [overlay]);
 
@@ -212,18 +241,61 @@ export const EmojiField: FC<{
 
   const text = composed ?? value;
   const parts = overlay ? splitEmoji(text) : [];
+  const sel =
+    selection && selection.start < selection.end
+      ? {
+          start: Math.min(selection.start, text.length),
+          end: Math.min(selection.end, text.length),
+        }
+      : null;
+  const active = sel && sel.start < sel.end ? sel : null;
+
+  /** The parts overlapping [from, to), keyed by offset. Emoji stay atomic:
+   *  a boundary inside a sequence selects the whole image, and the image
+   *  belongs to the segment holding its start, so it never renders twice. */
+  const segment = (from: number, to: number): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let offset = 0;
+    for (const part of parts) {
+      const start = offset;
+      const end = offset + part.text.length;
+      offset = end;
+      if (part.emoji) {
+        if (start >= from && start < to)
+          out.push(
+            <EmojiImage
+              key={start}
+              char={part.text}
+              style={glyphStyle(part.text)}
+            />,
+          );
+        continue;
+      }
+      if (end <= from || start >= to) continue;
+      out.push(
+        <Fragment key={start}>
+          {part.text.slice(
+            Math.max(start, from) - start,
+            Math.min(end, to) - start,
+          )}
+        </Fragment>,
+      );
+    }
+    return out;
+  };
+
   const content = (
     <>
-      {parts.map((part, index) =>
-        part.emoji ? (
-          <EmojiImage
-            key={index}
-            char={part.text}
-            style={glyphStyle(part.text)}
-          />
-        ) : (
-          <Fragment key={index}>{part.text}</Fragment>
-        ),
+      {active ? (
+        <>
+          {segment(0, active.start)}
+          <span className="aui-emoji-selection">
+            {segment(active.start, active.end)}
+          </span>
+          {segment(active.end, text.length)}
+        </>
+      ) : (
+        segment(0, text.length)
       )}
       {/* A trailing newline keeps an empty last line, like the textarea. */}
       {text.endsWith("\n") && <br />}

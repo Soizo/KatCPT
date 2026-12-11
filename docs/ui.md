@@ -223,10 +223,11 @@ glyph's measured advance and ink box, so the mirror never drifts off the
 caret. The control stays the only input source — selection, IME, undo, the
 slash caret and paste routing are native; during IME composition the mirror
 reads the control's live value so composing text shows inline without ever
-painting the control opaquely. The inverted `::selection` gets its own fill
-override (transparent text over the foreground selection background would
-paint a solid block), and the control's own background moves to the wrapper
-so it never dims the mirror. The chat composer and the normal user
+painting the control opaquely. WebKit ignores `-webkit-text-fill-color` on
+`::selection`, so the inverted selection is painted by the mirror from the
+control's selection range (the control's own selection background stays a
+hairline), and the control's background moves to the wrapper so it never
+dims the mirror. The chat composer and the normal user
 editor wrap their inputs; the raw XML editor, code fields and masked key
 fields never wrap (code and secrets stay characters).
 

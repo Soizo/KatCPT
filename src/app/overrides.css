@@ -121,6 +121,21 @@ textarea {
   color: var(--background);
 }
 
+/* Overlay fields paint the inverted selection in the mirror: WebKit ignores
+   -webkit-text-fill-color on ::selection, so the control's transparent fill
+   would eat the selected text. The control's own selection stays a hairline
+   (1% avoids the lifted-gray wash without tinting the mirror). */
+[data-slot="aui_emoji-field"] textarea::selection,
+[data-slot="aui_emoji-field"] input::selection {
+  background: color-mix(in srgb, var(--foreground) 1%, transparent);
+}
+
+.aui-emoji-selection {
+  background: color-mix(in srgb, var(--foreground) 99%, transparent);
+  color: var(--background);
+  -webkit-text-fill-color: var(--background);
+}
+
 /* Chrome and non-prose surfaces are not selectable; prose stays selectable. */
 .aui-md-ol li::marker,
 .aui-md-ul li::marker,
