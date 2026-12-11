@@ -89,6 +89,9 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never
   interrupt, while submitting an edit calls `cancelRun()` first because forking
   the branch the run writes to necessitates stopping it.
+- The user action bar follows the message body (`hasUserMessageBody` in
+  `src/app/user-edit.ts`), not the text bubble's emptiness: image-only and
+  attachment-only turns keep Copy/Edit/More while their bubble stays hidden.
 - A normal user edit is `edit-user-message.tsx`: plain text, the message's
   attachment and image tiles with replace/remove, and at most one command chip
   with replace/remove. The textarea never contains source markup. The raw

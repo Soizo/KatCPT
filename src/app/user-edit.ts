@@ -138,3 +138,12 @@ export const hasUserEditContent = (
   attachments: readonly Attachment[],
   command: CommandRecord | null,
 ): boolean => Boolean(text.trim() || command || attachments.length);
+
+/** A user turn shows its action bar when anything renders: a non-empty text
+ *  part, any non-text part, or an attachment. Image-only and attachment-only
+ *  turns keep Copy/Edit/More even though their text bubble stays hidden. */
+export const hasUserMessageBody = (message: ThreadMessage): boolean =>
+  (message.attachments?.length ?? 0) > 0 ||
+  message.content.some(
+    (part) => part.type !== "text" || part.text.trim().length > 0,
+  );

@@ -17,6 +17,7 @@ import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
 import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
+import { hasUserMessageBody } from "@/app/user-edit";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -1199,6 +1200,9 @@ const UserMessage: FC = () => {
   // object from the selector would look like a changed snapshot forever.
   const commandName = useAuiState((s) => commandOf(s.message)?.name);
   const commandArgs = useAuiState((s) => commandBodyOf(s.message));
+  // Image-only and attachment-only turns render no text bubble; their action
+  // bar follows the message body, not the bubble's emptiness.
+  const showActions = useAuiState((s) => hasUserMessageBody(s.message));
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -1230,9 +1234,11 @@ const UserMessage: FC = () => {
             />
           </div>
         )}
-        <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-          <UserActionBar />
-        </div>
+        {showActions && (
+          <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 rtl:translate-x-full">
+            <UserActionBar />
+          </div>
+        )}
       </div>
 
       <BranchPicker

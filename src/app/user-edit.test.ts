@@ -3,6 +3,7 @@ import type { CompleteAttachment, ThreadMessage } from "@assistant-ui/react";
 import {
   buildUserEditPayload,
   commandAttachmentOf,
+  hasUserMessageBody,
   isCommandAttachment,
   userEditText,
 } from "./user-edit";
@@ -71,5 +72,37 @@ describe("user message editing", () => {
     expect(userEditText(legacy, { name: "compact", args: "" })).toBe(
       "keep the tests",
     );
+  });
+
+  it("shows the action bar for attachment-only and image-only turns", () => {
+    const message = (
+      content: ThreadMessage["content"],
+      attachments: CompleteAttachment[] = [],
+    ): ThreadMessage =>
+      ({
+        role: "user",
+        content,
+        attachments,
+        metadata: { custom: {} },
+      }) as unknown as ThreadMessage;
+    expect(hasUserMessageBody(message([{ type: "text", text: "hi" }]))).toBe(
+      true,
+    );
+    expect(hasUserMessageBody(message([]))).toBe(false);
+    expect(hasUserMessageBody(message([{ type: "text", text: "  " }]))).toBe(
+      false,
+    );
+    // The composer keeps images beside the text, in attachments.
+    expect(hasUserMessageBody(message([], [fileAttachment]))).toBe(true);
+    expect(
+      hasUserMessageBody(
+        message([{ type: "image", image: "data:image/png;base64,AQID" }]),
+      ),
+    ).toBe(true);
+    expect(
+      hasUserMessageBody(
+        message([{ type: "data", name: "command", data: { name: "compact" } }]),
+      ),
+    ).toBe(true);
   });
 });
