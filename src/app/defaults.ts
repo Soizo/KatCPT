@@ -31,12 +31,14 @@ export const DEFAULT_PREFS: Prefs = {
   },
   // Keyless Exa searches out of the box; more sources join the fallback chain.
   search: { sources: [{ id: "exa", kind: "exa", enabled: true }] },
+  // Stacks prefer locally installed fonts (the README's Fonts section lists
+  // them); Geist is bundled via @fontsource-variable/geist. Serif's I.Ming
+  // doubles as KaTeX's CJK fallback through the --font-serif override; latex
+  // seeds to KaTeX_Main and emoji to the platform color-emoji families.
   fonts: {
-    sans: '"Geist Variable", sans-serif',
-    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-    // Serif and emoji seed to genuine short stacks (a real serif, the
-    // platform color-emoji families); latex seeds to KaTeX_Main.
-    serif: "ui-serif, Georgia, serif",
+    sans: '"Geist Variable", "Sarasa UI SC", "Plangothic P1", "Plangothic P2", sans-serif',
+    serif: 'Georgia, "I.Ming", serif',
+    mono: '"Maple Mono NF CN", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
     latex: 'KaTeX_Main, "Times New Roman", serif',
     emoji: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
   },
