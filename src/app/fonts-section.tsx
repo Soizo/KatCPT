@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { ChoicePicker } from "./choice-picker";
 import { DEFAULT_PREFS } from "./defaults";
+import { EmojiField } from "./emoji-field";
 import type { EmojiMode } from "./emoji-mode";
 import type { Prefs } from "./user-data";
 
@@ -92,19 +93,24 @@ export function FontsSection({
                         {t("preferences.fonts.emojiStack")}
                       </FieldLabel>
                       <InputGroup className="w-full max-w-md">
-                        <InputGroupInput
-                          id="aui-font-emoji-stack"
+                        <EmojiField
                           value={prefs.fonts.emoji.stack}
-                          onChange={(e) =>
-                            setEmoji({
-                              ...prefs.fonts.emoji,
-                              stack: e.target.value,
-                            })
-                          }
-                          className={cn(mono, "text-xs")}
-                          spellCheck={false}
-                          data-slot="aui_preferences-font-emoji-stack"
-                        />
+                          className="min-w-0 flex-1 self-stretch"
+                        >
+                          <InputGroupInput
+                            id="aui-font-emoji-stack"
+                            value={prefs.fonts.emoji.stack}
+                            onChange={(e) =>
+                              setEmoji({
+                                ...prefs.fonts.emoji,
+                                stack: e.target.value,
+                              })
+                            }
+                            className={cn(mono, "text-xs h-full pr-1.5")}
+                            spellCheck={false}
+                            data-slot="aui_preferences-font-emoji-stack"
+                          />
+                        </EmojiField>
                         <InputGroupAddon align="inline-end">
                           <InputGroupButton
                             size="icon-xs"
@@ -129,14 +135,19 @@ export function FontsSection({
                     {t(`preferences.fonts.${slot}`)}
                   </FieldLabel>
                   <InputGroup className="w-full max-w-md">
-                    <InputGroupInput
-                      id={`aui-font-${slot}`}
+                    <EmojiField
                       value={prefs.fonts[slot]}
-                      onChange={(e) => setFont(slot, e.target.value)}
-                      className={cn(mono, "text-xs")}
-                      spellCheck={false}
-                      data-slot={`aui_preferences-font-${slot}`}
-                    />
+                      className="min-w-0 flex-1 self-stretch"
+                    >
+                      <InputGroupInput
+                        id={`aui-font-${slot}`}
+                        value={prefs.fonts[slot]}
+                        onChange={(e) => setFont(slot, e.target.value)}
+                        className={cn(mono, "text-xs h-full pr-1.5")}
+                        spellCheck={false}
+                        data-slot={`aui_preferences-font-${slot}`}
+                      />
+                    </EmojiField>
                     <InputGroupAddon align="inline-end">
                       <InputGroupButton
                         size="icon-xs"

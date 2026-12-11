@@ -41,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
+import { EmojiField } from "./emoji-field";
 import {
   fetchProviderModels,
   readCatalog,
@@ -211,13 +212,14 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             <FieldLabel htmlFor="aui-models-name">
               {t("models.name")}
             </FieldLabel>
-            <Input
-              id="aui-models-name"
-              value={provider.name}
-              onChange={(e) => update({ name: e.target.value })}
-              className="w-full max-w-sm"
-              data-slot="aui_models-name"
-            />
+            <EmojiField value={provider.name} className="w-full max-w-sm">
+              <Input
+                id="aui-models-name"
+                value={provider.name}
+                onChange={(e) => update({ name: e.target.value })}
+                data-slot="aui_models-name"
+              />
+            </EmojiField>
           </Field>
           <Field orientation="horizontal" className="justify-between">
             <FieldLabel htmlFor="aui-models-enabled">
@@ -249,20 +251,24 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             <FieldLabel htmlFor="aui-models-base-url">
               {t("models.baseUrl")}
             </FieldLabel>
-            <Input
-              id="aui-models-base-url"
+            <EmojiField
               value={provider.baseUrl ?? ""}
-              placeholder={known?.baseUrl}
-              onChange={(e) =>
-                update(
-                  e.target.value
-                    ? { baseUrl: e.target.value }
-                    : { baseUrl: undefined },
-                )
-              }
               className="w-full max-w-md"
-              data-slot="aui_models-base-url"
-            />
+            >
+              <Input
+                id="aui-models-base-url"
+                value={provider.baseUrl ?? ""}
+                placeholder={known?.baseUrl}
+                onChange={(e) =>
+                  update(
+                    e.target.value
+                      ? { baseUrl: e.target.value }
+                      : { baseUrl: undefined },
+                  )
+                }
+                data-slot="aui_models-base-url"
+              />
+            </EmojiField>
           </Field>
         </FieldGroup>
       </FieldSet>
@@ -324,17 +330,22 @@ function ProviderEditor({ provider }: { provider: Provider }) {
         }
       >
         <InputGroup className="max-w-sm">
-          <InputGroupInput
+          <EmojiField
             value={modelInput}
-            aria-label={t("models.addModel")}
-            placeholder={t("models.addModel")}
-            onChange={(e) => setModelInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") addModel();
-            }}
-            className={cn(mono, "text-xs")}
-            data-slot="aui_models-add-model"
-          />
+            className="min-w-0 flex-1 self-stretch"
+          >
+            <InputGroupInput
+              value={modelInput}
+              aria-label={t("models.addModel")}
+              placeholder={t("models.addModel")}
+              onChange={(e) => setModelInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addModel();
+              }}
+              className={cn(mono, "text-xs h-full pr-1.5")}
+              data-slot="aui_models-add-model"
+            />
+          </EmojiField>
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="sm"

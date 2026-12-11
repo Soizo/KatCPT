@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/input-group";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { EmojiField } from "./emoji-field";
 import { sourceLabel } from "./search-provider";
 import {
   providerKeyHint,
@@ -145,15 +146,16 @@ function SourceEditor({ source }: { source: SearchSource }) {
             <FieldLabel htmlFor="aui-search-name">
               {t("search.name")}
             </FieldLabel>
-            <Input
-              id="aui-search-name"
-              value={source.name ?? ""}
-              placeholder={t(`search.provider.${source.kind}`)}
-              onChange={(e) => update({ name: e.target.value || undefined })}
-              className="w-full max-w-md"
-              spellCheck={false}
-              data-slot="aui_search-name"
-            />
+            <EmojiField value={source.name ?? ""} className="w-full max-w-md">
+              <Input
+                id="aui-search-name"
+                value={source.name ?? ""}
+                placeholder={t(`search.provider.${source.kind}`)}
+                onChange={(e) => update({ name: e.target.value || undefined })}
+                spellCheck={false}
+                data-slot="aui_search-name"
+              />
+            </EmojiField>
           </Field>
 
           {source.kind === "searxng" && (
@@ -161,15 +163,16 @@ function SourceEditor({ source }: { source: SearchSource }) {
               <FieldLabel htmlFor="aui-search-searxng-url">
                 {t("search.instanceUrl")}
               </FieldLabel>
-              <Input
-                id="aui-search-searxng-url"
-                value={source.url ?? ""}
-                placeholder={t("search.instanceUrlPlaceholder")}
-                onChange={(e) => update({ url: e.target.value || undefined })}
-                className="w-full max-w-md"
-                spellCheck={false}
-                data-slot="aui_search-searxng-url"
-              />
+              <EmojiField value={source.url ?? ""} className="w-full max-w-md">
+                <Input
+                  id="aui-search-searxng-url"
+                  value={source.url ?? ""}
+                  placeholder={t("search.instanceUrlPlaceholder")}
+                  onChange={(e) => update({ url: e.target.value || undefined })}
+                  spellCheck={false}
+                  data-slot="aui_search-searxng-url"
+                />
+              </EmojiField>
             </Field>
           )}
 
@@ -179,79 +182,107 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <FieldLabel htmlFor="aui-search-http-url">
                   {t("search.endpointUrl")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-http-url"
+                <EmojiField
                   value={source.url ?? ""}
-                  placeholder={t("search.endpointUrlPlaceholder")}
-                  onChange={(e) => update({ url: e.target.value || undefined })}
                   className="w-full max-w-md"
-                  spellCheck={false}
-                  data-slot="aui_search-http-url"
-                />
+                >
+                  <Input
+                    id="aui-search-http-url"
+                    value={source.url ?? ""}
+                    placeholder={t("search.endpointUrlPlaceholder")}
+                    onChange={(e) =>
+                      update({ url: e.target.value || undefined })
+                    }
+                    spellCheck={false}
+                    data-slot="aui_search-http-url"
+                  />
+                </EmojiField>
               </Field>
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="aui-search-http-results">
                   {t("search.resultsPath")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-http-results"
+                <EmojiField
                   value={source.fields?.resultsPath ?? ""}
-                  placeholder={t("search.resultsPathPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ resultsPath: e.target.value || undefined })
-                  }
-                  className={cn(mono, "w-full max-w-md text-xs")}
-                  spellCheck={false}
-                  data-slot="aui_search-http-results"
-                />
+                  className="w-full max-w-md"
+                >
+                  <Input
+                    id="aui-search-http-results"
+                    value={source.fields?.resultsPath ?? ""}
+                    placeholder={t("search.resultsPathPlaceholder")}
+                    onChange={(e) =>
+                      updateFields({ resultsPath: e.target.value || undefined })
+                    }
+                    className={cn(mono, "text-xs")}
+                    spellCheck={false}
+                    data-slot="aui_search-http-results"
+                  />
+                </EmojiField>
               </Field>
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="aui-search-http-title">
                   {t("search.titleField")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-http-title"
+                <EmojiField
                   value={source.fields?.titleField ?? ""}
-                  placeholder={t("search.titleFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ titleField: e.target.value || undefined })
-                  }
-                  className={cn(mono, "w-full max-w-md text-xs")}
-                  spellCheck={false}
-                  data-slot="aui_search-http-title"
-                />
+                  className="w-full max-w-md"
+                >
+                  <Input
+                    id="aui-search-http-title"
+                    value={source.fields?.titleField ?? ""}
+                    placeholder={t("search.titleFieldPlaceholder")}
+                    onChange={(e) =>
+                      updateFields({ titleField: e.target.value || undefined })
+                    }
+                    className={cn(mono, "text-xs")}
+                    spellCheck={false}
+                    data-slot="aui_search-http-title"
+                  />
+                </EmojiField>
               </Field>
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="aui-search-http-url-field">
                   {t("search.urlField")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-http-url-field"
+                <EmojiField
                   value={source.fields?.urlField ?? ""}
-                  placeholder={t("search.urlFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ urlField: e.target.value || undefined })
-                  }
-                  className={cn(mono, "w-full max-w-md text-xs")}
-                  spellCheck={false}
-                  data-slot="aui_search-http-url-field"
-                />
+                  className="w-full max-w-md"
+                >
+                  <Input
+                    id="aui-search-http-url-field"
+                    value={source.fields?.urlField ?? ""}
+                    placeholder={t("search.urlFieldPlaceholder")}
+                    onChange={(e) =>
+                      updateFields({ urlField: e.target.value || undefined })
+                    }
+                    className={cn(mono, "text-xs")}
+                    spellCheck={false}
+                    data-slot="aui_search-http-url-field"
+                  />
+                </EmojiField>
               </Field>
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="aui-search-http-content">
                   {t("search.contentField")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-http-content"
+                <EmojiField
                   value={source.fields?.contentField ?? ""}
-                  placeholder={t("search.contentFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ contentField: e.target.value || undefined })
-                  }
-                  className={cn(mono, "w-full max-w-md text-xs")}
-                  spellCheck={false}
-                  data-slot="aui_search-http-content"
-                />
+                  className="w-full max-w-md"
+                >
+                  <Input
+                    id="aui-search-http-content"
+                    value={source.fields?.contentField ?? ""}
+                    placeholder={t("search.contentFieldPlaceholder")}
+                    onChange={(e) =>
+                      updateFields({
+                        contentField: e.target.value || undefined,
+                      })
+                    }
+                    className={cn(mono, "text-xs")}
+                    spellCheck={false}
+                    data-slot="aui_search-http-content"
+                  />
+                </EmojiField>
               </Field>
             </>
           )}
@@ -262,31 +293,42 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <FieldLabel htmlFor="aui-search-mcp-url">
                   {t("search.serverUrl")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-mcp-url"
+                <EmojiField
                   value={source.url ?? ""}
-                  placeholder={t("search.serverUrlPlaceholder")}
-                  onChange={(e) => update({ url: e.target.value || undefined })}
                   className="w-full max-w-md"
-                  spellCheck={false}
-                  data-slot="aui_search-mcp-url"
-                />
+                >
+                  <Input
+                    id="aui-search-mcp-url"
+                    value={source.url ?? ""}
+                    placeholder={t("search.serverUrlPlaceholder")}
+                    onChange={(e) =>
+                      update({ url: e.target.value || undefined })
+                    }
+                    spellCheck={false}
+                    data-slot="aui_search-mcp-url"
+                  />
+                </EmojiField>
               </Field>
               <Field orientation="horizontal">
                 <FieldLabel htmlFor="aui-search-mcp-tool">
                   {t("search.tool")}
                 </FieldLabel>
-                <Input
-                  id="aui-search-mcp-tool"
+                <EmojiField
                   value={source.tool ?? ""}
-                  placeholder={t("search.toolPlaceholder")}
-                  onChange={(e) =>
-                    update({ tool: e.target.value || undefined })
-                  }
-                  className={cn(mono, "w-full max-w-md text-xs")}
-                  spellCheck={false}
-                  data-slot="aui_search-mcp-tool"
-                />
+                  className="w-full max-w-md"
+                >
+                  <Input
+                    id="aui-search-mcp-tool"
+                    value={source.tool ?? ""}
+                    placeholder={t("search.toolPlaceholder")}
+                    onChange={(e) =>
+                      update({ tool: e.target.value || undefined })
+                    }
+                    className={cn(mono, "text-xs")}
+                    spellCheck={false}
+                    data-slot="aui_search-mcp-tool"
+                  />
+                </EmojiField>
               </Field>
             </>
           )}

@@ -2,10 +2,12 @@
  *  source — selection, IME, undo, the slash caret, paste routing and form
  *  semantics are all native — while its text paints transparent and a mirror
  *  behind it renders the same text with emoji as bundled Twemoji images.
- *  Each image is sized to the platform glyph's measured advance and ink box,
- *  so the mirror never drifts off the caret. Only Twemoji mode overlays;
- *  system and custom-font modes render the control untouched. Code fields,
- *  masked keys and the raw XML editor never wrap: code stays characters. */
+ *  WebKit's -webkit-text-fill-color hides the platform color emoji too, so
+ *  nothing shows through. Each image is sized to the platform glyph's
+ *  measured advance and ink box, so the mirror never drifts off the caret.
+ *  Only Twemoji mode overlays; system and custom-font modes render the
+ *  control untouched. Code fields, masked keys and the raw XML editor never
+ *  wrap: code stays characters. */
 
 import {
   Fragment,
@@ -61,13 +63,19 @@ const measureGlyph = (
   return box;
 };
 
-/** The transparent-fill classes keep the caret its own color (caret-color
- *  follows `color`, not the fill) and the placeholder visible. */
+/** The transparent fill keeps the caret its own color (caret-color follows
+ *  `color`, not the fill) and the placeholder visible. The inverted
+ *  ::selection needs its own fill, or the foreground selection background
+ *  paints a solid block over transparent text. The control's own background
+ *  would dim the mirror, so it moves to the wrapper (metrics effect). */
 const overlayClass = cn(
   "[&_textarea]:[-webkit-text-fill-color:transparent]",
   "[&_input]:[-webkit-text-fill-color:transparent]",
   "[&_textarea::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
   "[&_input::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
+  "[&_textarea::selection]:[-webkit-text-fill-color:var(--background)]",
+  "[&_input::selection]:[-webkit-text-fill-color:var(--background)]",
+  "[&_textarea]:bg-transparent! [&_input]:bg-transparent!",
   "[&_textarea]:relative [&_input]:relative",
 );
 
@@ -83,6 +91,12 @@ export const EmojiField: FC<{
   const overlay = mode === "twemoji";
   const rootRef = useRef<HTMLDivElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const composingRef = useRef(false);
+  // During IME composition the mirror reads the control's live value (the
+  // React value can lag a frame), so composing text stays visible inline
+  // without ever painting the control opaquely — committed emoji never flash
+  // their platform form mid-composition.
+  const [composed, setComposed] = useState<string | null>(null);
   const [measureFont, setMeasureFont] = useState<{
     font: string;
     size: number;
@@ -93,13 +107,13 @@ export const EmojiField: FC<{
       "textarea, input",
     ) ?? null;
 
-  // Copy the control's metrics onto the mirror every render: cheap, and it
-  // tracks auto-grow, font changes and padding without listener churn.
-  useLayoutEffect(() => {
-    if (!overlay) return;
+  /** Copy the control's metrics onto the mirror and its surface onto the
+   *  wrapper: cheap, and it tracks auto-grow, font and theme changes. */
+  const applyMetrics = () => {
+    const root = rootRef.current;
     const control = controlOf();
     const mirror = mirrorRef.current;
-    if (!control || !mirror) return;
+    if (!root || !control || !mirror) return;
     const computed = getComputedStyle(control);
     const single = control.tagName === "INPUT";
     mirror.style.font = computed.font;
@@ -117,17 +131,32 @@ export const EmojiField: FC<{
     mirror.style.whiteSpace = single ? "pre" : "pre-wrap";
     mirror.style.display = single ? "flex" : "block";
     mirror.style.alignItems = single ? "center" : "";
+    root.style.backgroundColor = computed.backgroundColor;
+    root.style.borderRadius = computed.borderRadius;
     const next = { font: computed.font, size: parseFloat(computed.fontSize) };
     setMeasureFont((previous) =>
       previous?.font === next.font && previous.size === next.size
         ? previous
         : next,
     );
+  };
+
+  // Every render: value changes track auto-grow and padding without listener
+  // churn; leaving the mode restores the control's own surface.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!overlay) {
+      if (root) {
+        root.style.backgroundColor = "";
+        root.style.borderRadius = "";
+      }
+      return;
+    }
+    applyMetrics();
   });
 
-  // Scroll and IME composition stay in sync imperatively: during composition
-  // the control paints opaquely and the mirror steps out, so composing text
-  // is never doubled or hidden.
+  // Scroll stays in sync imperatively. Theme and font changes alter the
+  // computed metrics without a React render, so watch the root's attributes.
   useLayoutEffect(() => {
     if (!overlay) return;
     const control = controlOf();
@@ -138,22 +167,35 @@ export const EmojiField: FC<{
       mirror.scrollLeft = control.scrollLeft;
     };
     const onCompositionStart = () => {
-      control.style.webkitTextFillColor = "var(--color-foreground)";
-      mirror.style.visibility = "hidden";
+      composingRef.current = true;
+      setComposed(control.value);
+    };
+    const onInput = () => {
+      // After composition ends, the same input event batches the composer's
+      // value update with this release, so the mirror never flickers.
+      setComposed(composingRef.current ? control.value : null);
     };
     const onCompositionEnd = () => {
-      control.style.webkitTextFillColor = "";
-      mirror.style.visibility = "";
+      composingRef.current = false;
+      setComposed(control.value);
     };
     control.addEventListener("scroll", syncScroll);
     control.addEventListener("compositionstart", onCompositionStart);
     control.addEventListener("compositionend", onCompositionEnd);
+    control.addEventListener("input", onInput);
+    const observer = new MutationObserver(applyMetrics);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-emoji-mode"],
+    });
     return () => {
       control.removeEventListener("scroll", syncScroll);
       control.removeEventListener("compositionstart", onCompositionStart);
       control.removeEventListener("compositionend", onCompositionEnd);
-      control.style.webkitTextFillColor = "";
-      mirror.style.visibility = "";
+      control.removeEventListener("input", onInput);
+      observer.disconnect();
+      composingRef.current = false;
+      setComposed(null);
     };
   }, [overlay]);
 
@@ -168,7 +210,8 @@ export const EmojiField: FC<{
     };
   };
 
-  const parts = overlay ? splitEmoji(value) : [];
+  const text = composed ?? value;
+  const parts = overlay ? splitEmoji(text) : [];
   const content = (
     <>
       {parts.map((part, index) =>
@@ -183,7 +226,7 @@ export const EmojiField: FC<{
         ),
       )}
       {/* A trailing newline keeps an empty last line, like the textarea. */}
-      {value.endsWith("\n") && <br />}
+      {text.endsWith("\n") && <br />}
     </>
   );
 
