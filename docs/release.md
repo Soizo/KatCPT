@@ -2,52 +2,53 @@
 
 Read when changing versions, tags, bundles or CI.
 
-## Workflows
+## Release builds run locally
 
-Two manual workflows in `.github/workflows` own the version and the release.
+By convention the macOS release bundle is built on the developer's machine,
+not on GitHub Actions: the hosted macOS runners are frequently unavailable or
+too slow, so `npm run tauri build` runs locally and the resulting dmg is
+attached to the GitHub release. The version bump and checks run before the
+build.
 
-**Bump Version** takes a version such as `0.6.0`, writes it to `package.json`,
-`package-lock.json`, `src-tauri/Cargo.toml` and `Cargo.lock`, runs the checks,
-then commits `Release <version>` and pushes.
-
-**Release** reads the version from `package.json` (or the dispatched input),
-refuses an existing tag or release, runs the checks, builds the macOS bundle
-with `npm run tauri build`, creates the annotated `v<version>` tag, and
-publishes a pre-release with the dmg attached. The tag belongs to the release
-run, not the bump, so a version can be bumped and reviewed before it ships.
-
-Both use the default `GITHUB_TOKEN` with `contents: write`; no extra secrets.
-Pushes made with that token do not start CI, which is why the bump workflow runs
-the checks itself.
-
-## Manual fallback
-
-The same steps locally, when the workflows are not the right tool:
+## Bump and release steps
 
 ```bash
-npm version 0.5.1 --no-git-tag-version
+npm version <version> --no-git-tag-version
 # set version in src-tauri/Cargo.toml and the katcpt entry in Cargo.lock
 cargo check --manifest-path src-tauri/Cargo.toml
 npm run build && npm test
 git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-git commit -m "Release 0.5.1"
+git commit -m "Release <version>"
 npm run tauri build
 ```
 
-Then create the annotated tag (`KatCPT <version> (alpha)` for a pre-release),
-push it, and attach `src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub
-release. The release body carries the install note: the build is unsigned and
-not notarized, so the first open is right-click → Open, or
+Then create the annotated `v<version>` tag, push it, and attach
+`src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub release, e.g.
+`gh release create v<version> --title "KatCPT <version>" --notes "<notes>" <dmg>`.
+The release body carries the install note: the build is unsigned and not
+notarized, so the first open is right-click → Open, or
 `xattr -dr com.apple.quarantine /Applications/KatCPT.app`.
+
+## Optional GitHub workflows
+
+Two manual workflows in `.github/workflows` can also bump and release when a
+hosted macOS runner is available. **Bump Version** writes the version across
+`package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `Cargo.lock`,
+runs the checks, then commits `Release <version>` and pushes. **Release** reads
+the version, refuses an existing tag or release, runs the checks, builds the
+macOS bundle, creates the annotated `v<version>` tag and publishes a pre-release
+with the dmg attached. Both use the default `GITHUB_TOKEN` with
+`contents: write`; pushes made with that token do not start CI, which is why the
+bump workflow runs the checks itself. Local builds are the default; these are
+the fallback.
 
 ## Signing
 
-Release builds need a real signing identity; the bundles published by the
-Release workflow are unsigned and not notarized, hence the install note
-above. Dev builds pin the self-signed "KatCPT Dev" identity
-(`src-tauri/scripts/dev-cert.sh` plus the cargo runner in
-`src-tauri/.cargo/config.toml`) so a rebuild keeps its keychain grant; the
-rules live in [architecture.md](architecture.md).
+Release builds need a real signing identity; the published bundles are unsigned
+and not notarized, hence the install note above. Dev builds pin the self-signed
+"KatCPT Dev" identity (`src-tauri/scripts/dev-cert.sh` plus the cargo runner in
+`src-tauri/.cargo/config.toml`) so a rebuild keeps its keychain grant; the rules
+live in [architecture.md](architecture.md).
 
 ## CI
 
