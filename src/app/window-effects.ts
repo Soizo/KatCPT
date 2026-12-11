@@ -112,12 +112,14 @@ export const useWindowEffects = (prefs: Prefs) => {
 
   // Selection copy carries plain text only: rendered prose would otherwise put
   // text/html on the pasteboard. Emoji images carry no text of their own, so a
-  // selection spanning them is rebuilt from the cloned ranges with the
-  // characters restored. An empty selection (a textarea's own copy, an image)
-  // is left to the native path; the composer's image/attachment paste is a
-  // separate path and stays untouched.
+  // selection spanning them is rebuilt from the live DOM with the characters
+  // restored. An empty selection (a textarea's own copy, an image) is left to
+  // the native path; a prevented event belongs to a richer handler (the
+  // Lexical composer copies node text, which the DOM serialization would
+  // miss), and the composer's image/attachment paste is a separate path.
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
+      if (event.defaultPrevented) return;
       const selection = window.getSelection();
       const text = selection?.toString() ?? "";
       if (!selection || !text || !event.clipboardData) return;

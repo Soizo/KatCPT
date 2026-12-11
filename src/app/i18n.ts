@@ -197,6 +197,7 @@ const en = {
   "commands.compact.stopped": "Compacting stopped.",
   "commands.compact.nothing": "Nothing new to compact.",
   "commands.compact.cardTitle": "Compaction",
+  "commands.menu": "Commands",
   "commands.remove": "Remove command",
   "editor.error.unclosedTag": "Line {{line}}: <katcpt:{{tag}}> is not closed.",
   "editor.error.unexpectedTag": "Line {{line}}: unexpected <katcpt:{{tag}}>.",

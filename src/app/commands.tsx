@@ -1,9 +1,9 @@
 /** Slash commands as a composer draft, not text parsed out of the message:
- * choosing a command (click, Tab or Enter in the menu) removes its /token
- * and attaches a chip. The remaining draft is the command's arguments, and
- * Send/Enter runs the command instead of sending a normal message. The menu,
- * the run row, the execution and the auto-compact trigger live beside this
- * file; the hook here composes them into one composer controller. */
+ * the native trigger menu inserts an inline `/name` directive chip, and the
+ * draft text keeps that token, so a leading known command runs instead of
+ * sending a normal message. The run row, the execution and the auto-compact
+ * trigger live beside this file; the hook here composes them into one
+ * composer controller. */
 
 import {
   createContext,
@@ -12,27 +12,26 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FC,
-  type FormEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui, useAuiState, type AppendMessage } from "@assistant-ui/react";
-import { CommandChip } from "./command-chip";
-import { type CommandRecord } from "./command-message";
+import { commandDraftOf, type CommandRecord } from "./command-message";
 import { CommandRunRow, type CommandRun } from "./command-run";
 import {
   executeCommand,
   isRunnableCommand,
   threadRunningGuard,
 } from "./command-execution";
+import { COMMANDS } from "./command-list";
+import { interruptAndSend, isInterruptSend } from "./interrupt-send";
 import { useAutoCompact } from "./use-auto-compact";
-import { useSlashMenu } from "./use-slash-menu";
 
 export { COMMANDS, CommandGlyph } from "./command-list";
 export type { CommandRun } from "./command-run";
+
+const NAMES = COMMANDS.map((command) => command.name);
 
 export type ComposerCommandController = {
   hasCommand: boolean;
@@ -42,14 +41,11 @@ export type ComposerCommandController = {
   resend: (record: CommandRecord, previousHead: string | undefined) => void;
   stop: () => void;
   dismiss: () => void;
-  chip: ReactNode;
   progress: ReactNode;
-  node: ReactNode;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
-  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
-  onKeyUp: () => void;
-  onSelect: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  /** The Enter/Send interception: a running compaction stops, a command
+   *  draft runs, a plain mid-run send interrupts. True when the caller must
+   *  not send normally; a normal send also clears the previous receipt. */
+  interceptSend: () => boolean;
 };
 
 const ComposerCommandContext = createContext<ComposerCommandController | null>(
@@ -74,19 +70,11 @@ export function useSlashCommands(
   const threadId = useAuiState((state) => state.threadListItem?.id);
   const isRunning = useAuiState((state) => state.thread.isRunning);
   const messageCount = useAuiState((state) => state.thread.messages.length);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const text = useAuiState((state) => state.composer.text);
   const runRef = useRef<AbortController | null>(null);
   const [run, setRun] = useState<CommandRun | null>(null);
   const compacting = run?.phase === "running";
-  const {
-    command,
-    node,
-    syncToken,
-    syncFromInput,
-    clear: clearMenu,
-    removeCommand,
-    setDismissed,
-  } = useSlashMenu(aui, inputRef);
+  const hasCommand = commandDraftOf(text, NAMES) !== undefined;
 
   // A run belongs to its session. Switching sessions must not leave the old
   // command's progress or receipt behind in the new conversation.
@@ -97,8 +85,14 @@ export function useSlashCommands(
     runRef.current?.abort();
     runRef.current = null;
     setRun(null);
-    clearMenu();
-  }, [threadId, clearMenu]);
+  }, [threadId]);
+
+  // Typing clears the previous command's receipt, the same as a normal send.
+  // Deliberately keyed on the draft only: a receipt that lands without typing
+  // stays until the next keystroke or send.
+  useEffect(() => {
+    if (run && run.phase !== "running") setRun(null);
+  }, [text]);
 
   useAutoCompact(
     aui,
@@ -110,46 +104,34 @@ export function useSlashCommands(
     setRun,
   );
 
-  const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    setDismissed(false);
-    if (run && run.phase !== "running") setRun(null);
-    const input = event.currentTarget;
-    syncToken(input.value, input.selectionStart ?? input.value.length);
-  };
-
   const execute = useCallback(
     (record: CommandRecord, previousHead: string | undefined) =>
       executeCommand(aui, t, runRef, setRun, record, previousHead),
     [aui, t],
   );
 
-  /** Send/Enter with a chip clears the composer, appends the command turn
-   * and runs it. The conversation, not the composer, carries the progress. */
+  /** Send/Enter with a command draft clears the composer, appends the
+   * command turn and runs it. The conversation, not the composer, carries the
+   * progress. */
   const submit = useCallback(() => {
-    const chosen = command;
+    const chosen = commandDraftOf(aui.composer.getState().text, NAMES);
     if (!chosen || runRef.current) return;
     if (!isRunnableCommand(chosen.name)) return;
     if (threadRunningGuard(aui, chosen.name, t, setRun)) return;
 
-    const args = (
-      inputRef.current?.value ?? aui.composer.getState().text
-    ).trim();
-    const record: CommandRecord = { name: chosen.name, args };
     const previousHead = aui.thread.getState().messages.at(-1)?.id;
-
-    clearMenu();
     aui.composer.setText("");
     const content: AppendMessage["content"] = [
-      { type: "data", name: "command", data: { name: record.name } },
-      ...(args ? [{ type: "text" as const, text: args }] : []),
+      { type: "data", name: "command", data: { name: chosen.name } },
+      ...(chosen.args ? [{ type: "text" as const, text: chosen.args }] : []),
     ];
     aui.thread.append({
       role: "user",
       content,
       startRun: false,
     });
-    execute(record, previousHead);
-  }, [aui, command, clearMenu, execute, t]);
+    execute(chosen, previousHead);
+  }, [aui, execute, t]);
 
   /** Edit-then-Update on a sent command: the caller appends the edited turn,
    * then reruns it with the same progress row as a fresh send. */
@@ -181,50 +163,42 @@ export function useSlashCommands(
     setRun(null);
   }, []);
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const interceptSend = useCallback((): boolean => {
     if (runRef.current) {
-      event.preventDefault();
       stop();
-      return;
+      return true;
     }
-    if (!command) {
-      // A normal send clears the previous command's receipt.
-      setRun(null);
-      return;
+    if (commandDraftOf(aui.composer.getState().text, NAMES)) {
+      submit();
+      return true;
     }
-    event.preventDefault();
-    submit();
-  };
-
-  const chip = command ? (
-    <CommandChip
-      slot="aui_command-chip"
-      name={command.name}
-      onRemove={removeCommand}
-      removeDisabled={compacting}
-      removeLabel={t("commands.remove")}
-    />
-  ) : null;
+    // A normal send clears the previous command's receipt.
+    setRun(null);
+    if (
+      isInterruptSend({
+        thread: aui.thread.getState(),
+        composer: aui.composer.getState(),
+      })
+    ) {
+      interruptAndSend(aui);
+      return true;
+    }
+    return false;
+  }, [aui, stop, submit]);
 
   const progress = run ? (
     <CommandRunRow run={run} onStop={stop} onDismiss={dismiss} />
   ) : null;
 
   return {
-    hasCommand: command !== null,
+    hasCommand,
     compacting,
     run,
     submit,
     resend,
     stop,
     dismiss,
-    chip,
     progress,
-    node,
-    inputRef,
-    onChange,
-    onKeyUp: syncFromInput,
-    onSelect: syncFromInput,
-    onSubmit,
+    interceptSend,
   };
 }

@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   commandBodyOf,
   commandBodyText,
+  commandDraftOf,
   commandOf,
   commandText,
   contentMessages,
   isCommandMessage,
 } from "./command-message";
+import { commandFormatter, slashMatcher } from "./command-directive";
 
 type Content = { type: string; name?: unknown; data?: unknown; text?: string };
 
@@ -110,5 +112,71 @@ describe("command turns", () => {
         ),
       ),
     ).toBe("keep the API notes");
+  });
+});
+
+describe("command drafts", () => {
+  const names = ["compact"];
+
+  it("reads a leading command token with its arguments", () => {
+    expect(commandDraftOf("/compact", names)).toEqual({
+      name: "compact",
+      args: "",
+    });
+    expect(commandDraftOf("/compact keep the API notes", names)).toEqual({
+      name: "compact",
+      args: "keep the API notes",
+    });
+    expect(commandDraftOf("/compact\nsecond line", names)).toEqual({
+      name: "compact",
+      args: "second line",
+    });
+  });
+
+  it("leaves unknown, partial and mid-draft tokens as plain text", () => {
+    expect(commandDraftOf("/comp", names)).toBeUndefined();
+    expect(commandDraftOf("/compactness", names)).toBeUndefined();
+    expect(commandDraftOf("hello /compact", names)).toBeUndefined();
+    expect(commandDraftOf("/", names)).toBeUndefined();
+    expect(commandDraftOf("/ compact", names)).toBeUndefined();
+    expect(commandDraftOf("plain text", names)).toBeUndefined();
+  });
+
+  it("round-trips a command chip through the directive formatter", () => {
+    const item = {
+      id: "compact",
+      type: "command",
+      label: "/compact",
+    };
+    expect(commandFormatter.serialize(item)).toBe("/compact");
+    expect(commandFormatter.parse("/compact keep notes")).toEqual([
+      { kind: "mention", id: "compact", type: "command", label: "/compact" },
+      { kind: "text", text: " keep notes" },
+    ]);
+    expect(commandFormatter.parse("/compact")).toEqual([
+      { kind: "mention", id: "compact", type: "command", label: "/compact" },
+    ]);
+    expect(commandFormatter.parse("hello /compact")).toEqual([
+      { kind: "text", text: "hello /compact" },
+    ]);
+  });
+
+  it("opens the menu only on a leading token with matching commands", () => {
+    // Caret inside the token: the whole token is the replace span.
+    expect(slashMatcher("/comp", "/", 5)).toEqual({
+      query: "comp",
+      offset: 0,
+      endOffset: 5,
+    });
+    expect(slashMatcher("/", "/", 1)).toEqual({
+      query: "",
+      offset: 0,
+      endOffset: 1,
+    });
+    // Caret in the arguments, before the slash, or on a dead query: closed.
+    expect(slashMatcher("/compact args", "/", 10)).toBeNull();
+    expect(slashMatcher("/compact", "/", 0)).toBeNull();
+    expect(slashMatcher("/xyz", "/", 4)).toBeNull();
+    expect(slashMatcher("hello /comp", "/", 11)).toBeNull();
   });
 });

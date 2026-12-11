@@ -138,6 +138,7 @@ textarea {
 [data-slot="aui_app-toolbar"],
 [data-slot="aui_app-toolbar-title"],
 [data-slot="aui_command-chip"],
+[data-slot="aui_command-directive"],
 [data-slot="aui_command-message"],
 [data-slot="aui_command-receipt"],
 [data-slot="aui_command-run"],
@@ -187,9 +188,54 @@ textarea {
   --aui-sidebar-search-rest: 80%;
 }
 
-/* The composer placeholder is a hint, so it rests at half ink. */
-[data-slot="aui_composer-input"]::placeholder {
+/* ---- Lexical composer ---- */
+
+/* The engine owns the editable surface; the project owns its look. The
+   wrapper scrolls (the package sets overflow-y); the input carries the field
+   font and the old textarea's metrics. */
+.aui-lexical-input {
+  font-family: var(--font-field, var(--font-sans));
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.aui-composer-input .aui-lexical-input,
+.aui-edit-composer-input .aui-lexical-input {
+  padding: 0.25rem 0.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  caret-color: var(--primary);
+}
+
+.aui-composer-input .aui-lexical-input {
+  min-height: 1.5rem;
+}
+
+.aui-edit-composer-input .aui-lexical-input {
+  min-height: 3rem;
+}
+
+/* The placeholder is a sibling of the editable, positioned over its first
+   line. A hint rests at half ink, the old ::placeholder rule. */
+.aui-lexical-placeholder {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-start: 0.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--muted-foreground);
   opacity: 50%;
+  pointer-events: none;
+}
+
+/* An emoji cluster is a token TextNode: a transparent glyph under the
+   Twemoji background. The inverted global ::selection would bury the image,
+   so the emoji keeps its glyph transparent under a translucent bar — the
+   image shows through the highlight, like the rendered surfaces' bar. */
+.aui-lexical-input [style*="--aui-emoji"]::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
 /* Search rests a shade back until approached; New Session keeps full ink. */

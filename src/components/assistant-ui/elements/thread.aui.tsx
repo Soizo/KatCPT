@@ -16,6 +16,14 @@ import { CommandChip } from "@/app/command-chip";
 import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
 import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
+import { EmojiPlugin } from "@/app/lexical-emoji";
+import {
+  AttachmentPlugin,
+  ClipboardPlugin,
+  ComposerSubmitPlugin,
+} from "@/app/lexical-plugins";
+import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
+import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
 import { EmojiText } from "@/app/emoji-text";
@@ -706,22 +714,11 @@ const ComposerBody: FC<{
   slash: ComposerCommandController;
 }> = ({ autoFocus, slash }) => {
   const { t } = useTranslation();
-  const aui = useAui();
-  // Enter and cmd/ctrl+enter submit the form; a plain mid-run send
-  // interrupts the reply instead of waiting behind it. The slash controller
-  // keeps priority: compacting stops and command submits preventDefault.
+  // Enter and cmd/ctrl+enter submit; the controller keeps priority: a
+  // compaction stops, a command draft runs, a plain mid-run send interrupts.
+  // The Lexical Enter plugin mirrors this for the keyboard path.
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    slash.onSubmit(event);
-    if (event.defaultPrevented) return;
-    if (
-      isInterruptSend({
-        thread: aui.thread.getState(),
-        composer: aui.composer.getState(),
-      })
-    ) {
-      event.preventDefault();
-      interruptAndSend(aui);
-    }
+    if (slash.interceptSend()) event.preventDefault();
   };
   return (
     <>
@@ -730,25 +727,24 @@ const ComposerBody: FC<{
       <ConnectionBanner />
       {/* Pending mid-run sends stack above the input, native queue UI. */}
       <ComposerQueue />
-      <ComposerPrimitive.Root
-        onSubmit={onSubmit}
-        className="aui-composer-root relative flex w-full flex-col"
-      >
-        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
-                      ref={slash.inputRef}
-                      placeholder={t("thread.placeholder")}
-                      data-slot="aui_composer-input"
-                      className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-                      rows={1}
-                      autoFocus={autoFocus}
-                      enterKeyHint="send"
-                      aria-label={t("thread.input")}
-                      onChange={slash.onChange}
-                      onKeyUp={slash.onKeyUp}
-                      onSelect={slash.onSelect}
-                    /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
-        {slash.node}
-      </ComposerPrimitive.Root>
+      <ComposerPrimitive.TriggerPopoverRoot>
+        <ComposerPrimitive.Root
+          onSubmit={onSubmit}
+          className="aui-composer-root relative flex w-full flex-col"
+        >
+          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
+                        submitMode="enter"
+                        placeholder={t("thread.placeholder")}
+                        aria-label={t("thread.input")}
+                        autoFocus={autoFocus}
+                        formatter={null}
+                        directiveChip={CommandDirectiveChip}
+                        data-slot="aui_composer-input"
+                        className="aui-composer-input relative max-h-48 min-h-10 w-full"
+                      ><EmojiPlugin /><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+          <SlashTrigger />
+        </ComposerPrimitive.Root>
+      </ComposerPrimitive.TriggerPopoverRoot>
     </>
   );
 };

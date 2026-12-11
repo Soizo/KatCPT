@@ -19,6 +19,13 @@ import {
   type CreateAppendMessage,
 } from "@assistant-ui/react";
 import { TriangleAlertIcon } from "lucide-react";
+import { LexicalComposerInput } from "@assistant-ui/react-lexical";
+import { EmojiPlugin } from "./lexical-emoji";
+import {
+  AttachmentPlugin,
+  ClipboardPlugin,
+  EditSubmitPlugin,
+} from "./lexical-plugins";
 import {
   ComposerAddAttachment,
   ComposerAttachments,
@@ -157,6 +164,13 @@ export const UserEditMessage: FC = () => {
     }
   }, [aui, command, message]);
 
+  // Typing clears the attachment error, the old input's onChange behavior.
+  // Keyed on the draft only: the error lands without a text change and stays
+  // until the next keystroke.
+  useEffect(() => {
+    if (error) setError(null);
+  }, [text]);
+
   const canSubmit =
     !busy &&
     (canSend ||
@@ -256,15 +270,18 @@ export const UserEditMessage: FC = () => {
             )}
             <ComposerAttachments renderAttachment={() => <EditAttachment />} />
           </div>
-          <ComposerPrimitive.Input
-            submitMode="ctrlEnter"
+          <LexicalComposerInput
+            submitMode="none"
             autoFocus
             aria-label={t("thread.input")}
-            onChange={() => {
-              if (error) setError(null);
-            }}
-            className="aui-edit-composer-input text-foreground min-h-14 max-h-[72vh] w-full resize-none overflow-y-auto bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-          />
+            formatter={null}
+            className="aui-edit-composer-input relative max-h-[72vh] min-h-14 w-full"
+          >
+            <EmojiPlugin />
+            <ClipboardPlugin />
+            <AttachmentPlugin />
+            <EditSubmitPlugin onSubmit={() => void submit(canUpdate)} />
+          </LexicalComposerInput>
         </ComposerPrimitive.AttachmentDropzone>
         {error && (
           <p

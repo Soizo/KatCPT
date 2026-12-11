@@ -71,6 +71,19 @@ export const isCommandMessage = (message: MessageLike): boolean =>
 export const commandText = (command: CommandRecord): string =>
   command.args ? `/${command.name} ${command.args}` : `/${command.name}`;
 
+/** The command a composer draft carries: a known `/name` token at the very
+ *  start, the rest of the draft its arguments. The inline chip model only
+ *  runs a leading command; a token mid-draft stays plain text. */
+export const commandDraftOf = (
+  text: string,
+  names: readonly string[],
+): CommandRecord | undefined => {
+  const match = /^\/(\S+)(?=\s|$)/.exec(text);
+  if (!match || !names.includes(match[1])) return undefined;
+  const name = match[1];
+  return { name, args: text.slice(name.length + 1).trim() };
+};
+
 /** The message a command turn carries: its text without the `/name` token,
  * so the chip and the message body can render apart. New turns store the body
  * alone; old ones still carry the full line. */
