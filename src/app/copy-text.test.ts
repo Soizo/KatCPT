@@ -6,7 +6,7 @@
  *  exactly as the native selection skips it, without stray newlines.
  *  Without emoji images the native selection text stays authoritative. */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { selectionText, syncEmojiSelection } from "./copy-text";
 
 const el = (tag: string, ...children: (Node | string)[]): HTMLElement => {
@@ -110,6 +110,29 @@ describe("selectionText", () => {
     expect(selectionText(select([wrapper, 0], [wrapper, 2]), "x")).toBe(
       "jhjbu😍",
     );
+  });
+
+  it("skips chrome when the engine reports only the prefixed property", () => {
+    // WKWebView's computed style exposes -webkit-user-select only; the
+    // unprefixed read is undefined there, so a select-all copy would leak
+    // every chrome label if the serializer trusted it alone.
+    const bar = el("div", el("button", "Copy"), el("button", "Edit"));
+    const bubble = el("div", "jhjbu", emojiImg("😍"));
+    const wrapper = el("div", bubble, bar);
+    document.body.append(wrapper);
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
+      node === bar
+        ? ({
+            userSelect: undefined,
+            webkitUserSelect: "none",
+          } as unknown as CSSStyleDeclaration)
+        : computed(node as Element),
+    );
+    expect(selectionText(select([wrapper, 0], [wrapper, 2]), "x")).toBe(
+      "jhjbu😍",
+    );
+    vi.restoreAllMocks();
   });
 
   it("nested blocks and empty chrome shells add no stray newlines", () => {

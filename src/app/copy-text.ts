@@ -69,7 +69,12 @@ const rangeText = (range: Range): string => {
     if (element.tagName === "IMG" && element.dataset.char)
       return element.dataset.char;
     if (element.tagName === "BR") return "\n";
-    if (getComputedStyle(element).userSelect === "none") return null;
+    // WKWebView exposes the computed value only under the prefixed property;
+    // the unprefixed one reads undefined there, so chrome would leak into a
+    // select-all copy. Honour whichever the engine reports.
+    const style = getComputedStyle(element);
+    if (style.userSelect === "none" || style.webkitUserSelect === "none")
+      return null;
     let out = "";
     let selectable = false;
     const children = [...element.childNodes];

@@ -134,6 +134,8 @@ textarea {
 .aui-md-ul li::marker,
 .katex,
 ::marker,
+.aui-branch-picker-root,
+.aui-code-header-root,
 [data-slot="aui_app-connection-banner"],
 [data-slot="aui_app-toolbar"],
 [data-slot="aui_app-toolbar-title"],
@@ -227,6 +229,8 @@ textarea {
   color: var(--muted-foreground);
   opacity: 50%;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* An emoji cluster is a token TextNode: a transparent glyph under the
