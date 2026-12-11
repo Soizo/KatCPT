@@ -217,7 +217,12 @@ Both halves are needed; keep them in sync.
 
 In `twemoji` mode the input fields stay native: typing shows the platform
 emoji, and the Twemoji images appear on the rendered surfaces once the text
-lands (the GitHub model). A transparent-control mirror overlay was tried and
+lands (the GitHub model). WebKit paints no selection background behind
+replaced elements, so each image rides in an inline wrapper span that carries
+the highlight bar while a live selection spans it (`syncEmojiSelection` in
+`copy-text.ts`, marked on `selectionchange`); the bar's color matches
+`::selection` and its height follows the font metrics like the text bar. A
+transparent-control mirror overlay was tried and
 retired: emoji images change the glyph geometry versus the platform font, so
 selection, caret, wrapping and IME could never stay aligned with the mirror.
 Images inside the input itself are planned on the official

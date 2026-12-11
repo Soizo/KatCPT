@@ -66,6 +66,12 @@ img.aui-emoji {
   vertical-align: -0.15em;
 }
 
+/* WebKit paints no selection background behind replaced elements: the
+   wrapper span carries the highlight bar while its image is selected. */
+.aui-emoji-selected {
+  background: color-mix(in srgb, var(--foreground) 99%, transparent);
+}
+
 input,
 textarea {
   font-family: var(--font-field, var(--font-sans));

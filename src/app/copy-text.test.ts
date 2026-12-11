@@ -5,8 +5,8 @@
  *  selected. Without emoji images the native selection text stays
  *  authoritative. */
 
-import { describe, expect, it } from "vitest";
-import { fragmentText, selectionText } from "./copy-text";
+import { afterEach, describe, expect, it } from "vitest";
+import { fragmentText, selectionText, syncEmojiSelection } from "./copy-text";
 
 const el = (tag: string, ...children: (Node | string)[]): HTMLElement => {
   const node = document.createElement(tag);
@@ -78,5 +78,68 @@ describe("selectionText", () => {
     expect(selectionText(fakeSelection(fragment), "x")).toBe(
       "第一段\n第二段😂",
     );
+  });
+});
+
+describe("syncEmojiSelection", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    window.getSelection()?.removeAllRanges();
+  });
+
+  const wrappedImg = (char: string): HTMLElement => {
+    const img = emojiImg(char);
+    img.classList.add("aui-emoji");
+    const wrap = el("span", img);
+    wrap.classList.add("aui-emoji-wrap");
+    return wrap;
+  };
+
+  /** A live selection over the paragraph's child offsets. */
+  const select = (from: [Node, number], to: [Node, number]) => {
+    const range = document.createRange();
+    range.setStart(...from);
+    range.setEnd(...to);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection;
+  };
+
+  it("marks the wrapper while the selection spans the image", () => {
+    const wrap = wrappedImg("😂");
+    const p = el("p", "123", wrap, "456");
+    document.body.append(p);
+    const marked = new Set<HTMLElement>();
+    const selection = select([p.childNodes[0], 0], [p.childNodes[2], 3]);
+    syncEmojiSelection(selection, marked);
+    expect(wrap.classList.contains("aui-emoji-selected")).toBe(true);
+    // Selecting the image alone marks it too.
+    syncEmojiSelection(select([p, 1], [p, 2]), marked);
+    expect(wrap.classList.contains("aui-emoji-selected")).toBe(true);
+    // A collapsed selection clears the bar.
+    selection.removeAllRanges();
+    syncEmojiSelection(selection, marked);
+    expect(wrap.classList.contains("aui-emoji-selected")).toBe(false);
+    expect(marked.size).toBe(0);
+  });
+
+  it("never marks an image the selection only touches at its boundary", () => {
+    const wrap = wrappedImg("😂");
+    const p = el("p", "123", wrap, "456");
+    document.body.append(p);
+    const marked = new Set<HTMLElement>();
+    // "123" ends right before the image; "456" starts right after it.
+    syncEmojiSelection(
+      select([p.childNodes[0], 0], [p.childNodes[0], 3]),
+      marked,
+    );
+    expect(wrap.classList.contains("aui-emoji-selected")).toBe(false);
+    syncEmojiSelection(
+      select([p.childNodes[2], 0], [p.childNodes[2], 3]),
+      marked,
+    );
+    expect(wrap.classList.contains("aui-emoji-selected")).toBe(false);
+    expect(marked.size).toBe(0);
   });
 });

@@ -4,7 +4,7 @@
 
 import { useEffect } from "react";
 import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
-import { selectionText } from "./copy-text";
+import { selectionText, syncEmojiSelection } from "./copy-text";
 import i18n from "./i18n";
 import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
@@ -126,6 +126,19 @@ export const useWindowEffects = (prefs: Prefs) => {
     };
     document.addEventListener("copy", onCopy);
     return () => document.removeEventListener("copy", onCopy);
+  }, []);
+
+  // WebKit paints no selection background behind replaced elements, so a
+  // selection spanning Twemoji images leaves holes in the highlight bar.
+  // The wrapper spans carry the bar, marked from the live selection.
+  useEffect(() => {
+    const marked = new Set<HTMLElement>();
+    const sync = () => syncEmojiSelection(window.getSelection(), marked);
+    document.addEventListener("selectionchange", sync);
+    return () => {
+      document.removeEventListener("selectionchange", sync);
+      for (const el of marked) el.classList.remove("aui-emoji-selected");
+    };
   }, []);
 
   // Each webview keeps its own store cache; the other window's writes arrive

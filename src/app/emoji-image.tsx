@@ -1,33 +1,25 @@
 /** One emoji as a bundled Twemoji SVG, sized to the surrounding text. A
  *  missing asset (a newer Unicode than the pinned set) falls back to the
- *  character in the platform emoji font. Field mirrors pass measured metrics
- *  through `style` so the image sits exactly where the native glyph would. */
+ *  character in the platform emoji font. The inline wrapper span carries
+ *  the selection highlight bar: WebKit paints no selection background
+ *  behind the replaced image itself. */
 
-import { useState, type CSSProperties, type FC } from "react";
-import { cn } from "@/lib/utils";
+import { useState, type FC } from "react";
 import { twemojiSrc } from "./twemoji";
 
-export const EmojiImage: FC<{
-  char: string;
-  className?: string;
-  style?: CSSProperties;
-}> = ({ char, className, style }) => {
+export const EmojiImage: FC<{ char: string }> = ({ char }) => {
   const [failed, setFailed] = useState(false);
-  if (failed)
-    return (
-      <span className={cn("aui-emoji", className)} style={style}>
-        {char}
-      </span>
-    );
+  if (failed) return <span className="aui-emoji">{char}</span>;
   return (
-    <img
-      src={twemojiSrc(char)}
-      alt={char}
-      data-char={char}
-      draggable={false}
-      className={cn("aui-emoji", className)}
-      style={style}
-      onError={() => setFailed(true)}
-    />
+    <span className="aui-emoji-wrap">
+      <img
+        src={twemojiSrc(char)}
+        alt={char}
+        data-char={char}
+        draggable={false}
+        className="aui-emoji"
+        onError={() => setFailed(true)}
+      />
+    </span>
   );
 };
