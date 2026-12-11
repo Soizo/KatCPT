@@ -50,9 +50,11 @@ const intersectTest = (range: Range) => {
 };
 
 /** One range's selected content in document order. `null` marks a subtree
- *  with nothing selectable, so chrome blocks contribute no stray newline;
- *  an empty prose block still ends its line. The root container's own block
- *  tag adds no newline — only the blocks inside it do. */
+ *  with nothing selectable, so chrome blocks contribute nothing; empty
+ *  blocks (chrome placeholders, empty paragraphs) contribute nothing either.
+ *  Block boundaries become one leading newline each — nested containers and
+ *  empty shells never stack stray newlines the way per-block trailing ones
+ *  would. */
 const rangeText = (range: Range): string => {
   const intersects = intersectTest(range);
   const walk = (node: Node): string | null => {
@@ -68,22 +70,26 @@ const rangeText = (range: Range): string => {
       return element.dataset.char;
     if (element.tagName === "BR") return "\n";
     if (getComputedStyle(element).userSelect === "none") return null;
-    const parts: string[] = [];
+    let out = "";
     let selectable = false;
     const children = [...element.childNodes];
     for (let index = 0; index < children.length; index++) {
       if (!intersects(element, index)) continue;
-      const part = walk(children[index]);
-      if (part !== null) {
-        parts.push(part);
-        selectable = true;
-      }
+      const child = children[index];
+      const part = walk(child);
+      if (part === null) continue;
+      selectable = true;
+      if (part === "") continue;
+      if (
+        out !== "" &&
+        child.nodeType === Node.ELEMENT_NODE &&
+        COPY_BLOCK_TAGS.has((child as HTMLElement).tagName.toLowerCase())
+      )
+        out += "\n";
+      out += part;
     }
     if (!selectable && children.length > 0) return null;
-    const inner = parts.join("");
-    return COPY_BLOCK_TAGS.has(element.tagName.toLowerCase())
-      ? `${inner}\n`
-      : inner;
+    return out;
   };
   const root = range.commonAncestorContainer;
   if (root.nodeType === Node.TEXT_NODE) return walk(root) ?? "";
@@ -91,15 +97,7 @@ const rangeText = (range: Range): string => {
     root.nodeType === Node.DOCUMENT_NODE
       ? (root as Document).documentElement
       : (root as HTMLElement);
-  if (getComputedStyle(element).userSelect === "none") return "";
-  const parts: string[] = [];
-  const children = [...element.childNodes];
-  for (let index = 0; index < children.length; index++) {
-    if (!intersects(element, index)) continue;
-    const part = walk(children[index]);
-    if (part !== null) parts.push(part);
-  }
-  return parts.join("");
+  return walk(element) ?? "";
 };
 
 /** The native selection text, unless the selection spans emoji images. */

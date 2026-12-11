@@ -112,7 +112,19 @@ describe("selectionText", () => {
     );
   });
 
-  it("keeps blank lines from empty prose blocks", () => {
+  it("nested blocks and empty chrome shells add no stray newlines", () => {
+    // A message nests root > wrapper > bubble > p, with empty attachment and
+    // branch placeholders beside it; one visual line must copy as one line.
+    const bar = el("div", el("button", "Copy"), el("button", "Edit"));
+    bar.style.userSelect = "none";
+    const bubble = el("div", el("p", "123", emojiImg("😂"), "456"));
+    const wrapper = el("div", bubble, bar);
+    const root = el("div", el("div"), wrapper, el("div"));
+    document.body.append(root);
+    expect(selectionText(select([root, 0], [root, 3]), "x")).toBe("123😂456");
+  });
+
+  it("empty blocks contribute nothing", () => {
     const div = el(
       "div",
       el("p", "第一段"),
@@ -121,7 +133,7 @@ describe("selectionText", () => {
     );
     document.body.append(div);
     expect(selectionText(select([div, 0], [div, 3]), "x")).toBe(
-      "第一段\n\n第二段😂",
+      "第一段\n第二段😂",
     );
   });
 });
