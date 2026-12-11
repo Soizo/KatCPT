@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "katcpt"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
