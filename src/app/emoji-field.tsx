@@ -75,6 +75,9 @@ const overlayClass = cn(
   "[&_input]:[-webkit-text-fill-color:transparent]",
   "[&_textarea::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
   "[&_input::placeholder]:[-webkit-text-fill-color:var(--color-muted-foreground)]",
+  // Both layers must wrap identically, or the mirror drifts off the caret on
+  // long words (the react-simple-code-editor discipline).
+  "[&_textarea]:whitespace-pre-wrap [&_textarea]:break-words",
   "[&_textarea]:bg-transparent! [&_input]:bg-transparent!",
   "[&_textarea]:relative [&_input]:relative",
 );
