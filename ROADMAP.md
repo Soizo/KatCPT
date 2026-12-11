@@ -10,34 +10,39 @@ V1.5.0 shipped: multi-provider search with a keyless Exa default, plain-text
 clipboard, streaming edit and actions, the native queue with true interrupt,
 mid-run network resume, separate dev/release identities and the single-master-
 key secrets store. 1.5.1 fixed the keychain enumeration error on upgrades from
-1.0.x; 1.5.2 turned the single search source into a fallback chain: an ordered
-list of source instances with per-instance keys, tried in order until one
-answers, for both search and page reading, with the adapter audit fixes
-(Firecrawl v2, request deadlines, error fidelity) and a transient, quiet
-progress line while a search runs. The repository cleanup landed before all
-of it: shared helpers, localized registry copies, the giant files split along
-their seams, and the docs re woven. Chat is the only run mode; sessions
-persist as folders, reopen on the last active conversation, and support
-rename, delete and auto-titles.
+1.0.x; 1.5.2 turned the single search source into a fallback chain with the
+adapter audit fixes and a transient progress line. The repository cleanup
+landed before all of it.
+
+The phase in progress is V1.5.3, a defaults-and-rendering batch: the first
+agent seeds a full default persona with a Persona reset, prompts gain
+`{{tools}}`, `{{connects}}` and `{{model}}` built-ins beside a refreshed
+default reminder and an Intl-backed `{{today}}`; the default font stacks
+prefer locally installed CJK fonts (README lists the sources); emoji become
+a three-mode slot — bundled Twemoji images by default, platform font, or the
+legacy custom stack — with a field overlay that keeps the native control as
+the only input source; markdown emphasis parses CJK punctuation through
+remark-cjk-friendly; image-only and attachment-only turns keep their action
+bars; the Variables section shows a live variable table with folded previews
+instead of a Test button; and the settings code fields highlight through the
+same Shiki themes as markdown code blocks. Chat is the only run mode;
+sessions persist as folders, reopen on the last active conversation, and
+support rename, delete and auto-titles.
 
 Remaining acceptance: run the app and verify text attachments, SVG rendering,
-normal user editing and raw XML references by hand. The Chinese locale
-alongside English is the other open slice; `src/app/i18n.ts` is English-only
-today.
+normal user editing and raw XML references by hand, plus the new emoji
+overlay (alignment, IME, copy/paste) and the code-field highlighting. The
+Chinese locale alongside English is the other open slice; `src/app/i18n.ts`
+is English-only today.
 
-## Next: work mode and composer follow-ups
+## Next: work mode
 
-Composer follow-ups: the edit composer's replace input must subscribe to model
-capabilities instead of snapshotting `attachmentAccept()` at render; the command
-chip needs a chevron affordance for its replace menu; recheck command-attachment
-cleanup if edit attachments ever become asynchronous.
-
-After these, work mode: sessions gain a second way of running, not a second kind
-of session — mode belongs to a run, so one conversation can mix chat and work
-turns. The composer toggle decides how the next run executes; the per-run config
-each message already carries holds the mode. Work mode is task-oriented, runs on
-the same managed OpenCode instance as search, reuses the Luma elements, and
-persists through the same transcript path.
+Work mode: sessions gain a second way of running, not a second kind of
+session — mode belongs to a run, so one conversation can mix chat and work
+turns. The composer toggle decides how the next run executes; the per-run
+config each message already carries holds the mode. Work mode is
+task-oriented, runs on the same managed OpenCode instance as search, reuses
+the Luma elements, and persists through the same transcript path.
 
 ## Later
 
@@ -52,9 +57,9 @@ so a server whose tool takes different parameter names cannot work today.
 Attachments grow richer: docx/xlsx and other formats, PDF, audio and video,
 gated by the catalog's input modalities. Old image/file parts stop replaying
 every turn (keep the recent turns, drop older ones from model history, UI still
-shows them). Image-only and attachment-only messages become editable; collected
-images can be viewed and pasted into chat. Session search, a dev/daily app split,
-theme color, a right-click interception layer, arrow-key history navigation, and
-mail/gmail connectors. Memory (per-session and cross-session), phone-browser
-connection (revisits the Tauri-only contract), and a reworked archive. Multiple
-profiles gain a picker and per-profile stores; backups grow an import path.
+shows them). Collected images can be viewed and pasted into chat. Session
+search, theme color, a right-click interception layer, arrow-key history
+navigation, and mail/gmail connectors. Memory (per-session and cross-session),
+phone-browser connection (revisits the Tauri-only contract), and a reworked
+archive. Multiple profiles gain a picker and per-profile stores; backups grow
+an import path.

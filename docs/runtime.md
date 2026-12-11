@@ -90,8 +90,8 @@ is appended to the newest user turn (or the newest checkpoint when that is
 the last turn) as-is — never repeated on earlier turns. `reminders.txt`
 stores the whole block, tags included; the app does not add them. An unset
 reminder uses the default block, and an empty one turns it off. The default
-writes `{{name}}` rather than a frozen name, so a rename is picked up on the
-next run.
+writes `{{name}}` and `{{today}}` rather than frozen values, so a rename or
+a new day is picked up on the next run.
 
 `reminders.txt` sits beside the persona, and both are templates.
 `agent.yaml` holds the placeholder pattern and flags; the default is
@@ -99,20 +99,32 @@ next run.
 have exactly one capture group. It also records `reminderTagged: true` once
 a reminder is stored; a folder from before that marker gets its inner text
 wrapped once and the marker written back. The built-in variables are `name`,
-`agentId`, `sessionId`, `today` (local calendar date), `now` (ISO timestamp)
-and `language`. A script also sees `localDateTime` as `YYYY-MM-DD-HH:mm`,
-but that is script context, not a template variable; the default script
-maps it to `currentDateTime`. An unknown name stays literal, so a typo is
-visible. `variables.ts` may return extra values from a synchronous
+`agentId`, `sessionId`, `today` (local calendar date, Intl `sv-SE`), `now`
+(ISO timestamp), `language`, `tools` (the model-facing names of the enabled
+tools, comma-joined), `connects` (the enabled connectors) and `model` (the
+run model's catalog display name, its id when unknown). The tool and
+connector lists are settled before the prompts resolve; the model is the
+one the run actually uses. A script also sees `localDateTime` as
+`YYYY-MM-DD-HH:mm` plus the same `tools`/`connects`/`model` values, but
+`localDateTime` is script context, not a template variable; the default
+script maps it to `currentDateTime`. An unknown name stays literal, so a
+typo is visible. `variables.ts` may return extra values from a synchronous
 TypeScript script; it runs in a QuickJS/WASM worker with a memory cap and a
 short timeout, never on the UI thread. A syntax, runtime or template error
 fails the run with a visible message instead of sending a broken prompt.
 Values inserted into the reminder are XML-escaped; persona values are not.
 
+The first agent seeds with the default persona (`DEFAULT_PERSONA` in
+`prompt-template.ts`); the Persona reset restores it, and the Variables
+section resolves the prompts live — a variable table plus folded
+system/reminder previews — so a script's output and unknown names are
+visible while editing. The preview shows the agent's configuration; session
+tool overrides and the picker's model only apply on a real run.
+
 Dynamic values are the person's choice: `today` changes once a day, `now`
-and a script-derived `currentDateTime` change every run, and a changing
-value in the system prompt or the reminder invalidates the prompt cache
-from that point.
+and a script-derived `currentDateTime` change every run, `tools`/`connects`/
+`model` change with the configuration, and a changing value in the system
+prompt or the reminder invalidates the prompt cache from that point.
 
 `toModelMessages` maps thread messages to AI SDK messages. Settled tool
 calls replay with their results, images and files replay from their data,
