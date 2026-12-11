@@ -42,6 +42,13 @@ export type SyntaxHighlighterProps = Omit<
 const containerClassName =
   "aui-shiki-base [&_pre]:border-border/50 [&_pre]:bg-muted/30! [&_.line]:px-0! [&_pre]:overflow-x-auto [&_pre]:rounded-t-none [&_pre]:rounded-b-xl [&_pre]:border [&_pre]:border-t-0 [&_pre]:p-3.5 [&_pre]:text-[13px] [&_pre]:leading-relaxed";
 
+/** The code theme shared by markdown blocks and the settings code fields;
+ *  one source so the two never drift. */
+export const defaultCodeTheme = {
+  dark: "github-dark-default",
+  light: "github-light-default",
+};
+
 const PlainCode: FC<{ code: string }> = ({ code }) => (
   <pre>
     <code>{code}</code>
@@ -69,7 +76,7 @@ type HighlighterOptions = Omit<
   "children" | "language" | "theme"
 >;
 type Engine = NonNullable<ShikiHighlighterProps["engine"]>;
-type CodeProps = {
+export type CodeProps = {
   code: string;
   language: SyntaxHighlighterProps["language"];
   theme: NonNullable<SyntaxHighlighterProps["theme"]>;
@@ -180,7 +187,7 @@ const findPendingLoad = (
  * default because the Oniguruma engine compiles WebAssembly, which a Content
  * Security Policy without 'wasm-unsafe-eval' blocks.
  */
-const useEngineHighlighter = (engine: Engine, props: CodeProps) => {
+export const useEngineHighlighter = (engine: Engine, props: CodeProps) => {
   const [resolved, setResolved] = useState<{
     engine: Engine;
     highlighter: HighlighterCore;
@@ -267,7 +274,7 @@ const HighlightedCode: FC<CodeProps> = (props) => {
 export const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({
   code,
   language,
-  theme = { dark: "github-dark-default", light: "github-light-default" },
+  theme = defaultCodeTheme,
   className,
   style,
   // Inert: useShikiHighlighter output has no default styles or language label.

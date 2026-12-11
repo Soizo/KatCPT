@@ -21,6 +21,12 @@ copy-only (plus `useTranslation` hooks and the emoji slot) and the extension
 points below. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical to upstream.
 
+`shiki-highlighter.tsx` is likewise project-maintained, for behavior rather
+than copy: code-block text normalization, the per-engine highlighter cache
+that keeps the CSP-safe JavaScript engine, and the shared `defaultCodeTheme`
+/ `useEngineHighlighter` exports the settings code fields consume. Re-apply
+its diffs after a registry install.
+
 ## Extension points
 
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
@@ -48,6 +54,12 @@ everything else stays byte-identical to upstream.
 - `MarkdownText`'s remark/rehype plugin lists live in
   `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
   pipeline and a registry upgrade keeps the lists.
+- `CodeInput` (`src/app/code-input.tsx`) renders the settings code fields
+  (Variables script as TypeScript, Pattern as regex): a native textarea/input
+  over a Shiki mirror that shares `defaultCodeTheme` with markdown code
+  blocks. IME composition paints opaquely with the mirror hidden; emoji stay
+  characters, the same rule as rendered code blocks. Prism-based editor
+  dependencies cannot share the Shiki themes, hence the thin overlay.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.

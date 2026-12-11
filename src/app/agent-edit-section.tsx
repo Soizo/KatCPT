@@ -32,7 +32,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupInput,
 } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,6 +43,7 @@ import {
 } from "@/components/assistant-ui/elements/collapsible-root";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
+import { CodeInput } from "./code-input";
 import { errorMessage } from "./error-message";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
@@ -372,14 +372,15 @@ export function AgentEditSection({
               {t("agent.pattern")}
             </FieldLabel>
             <InputGroup className="w-full max-w-sm">
-              <InputGroupInput
+              <CodeInput
                 id="aui-agent-pattern"
                 value={template.pattern}
-                onChange={(e) =>
+                onChange={(value) =>
                   updateAgent(current.id, {
-                    template: { ...template, pattern: e.target.value },
+                    template: { ...template, pattern: value },
                   })
                 }
+                language="regex"
                 className={cn(monoField, "text-xs")}
                 data-slot="aui_agent-pattern"
               />
@@ -433,15 +434,17 @@ export function AgentEditSection({
             </InputGroup>
           </Field>
           <Field>
-            <Textarea
+            <CodeInput
               id="aui-agent-variables"
               aria-label={t("agent.variables")}
               value={current.variables ?? ""}
-              onChange={(e) =>
+              onChange={(value) =>
                 updateAgent(current.id, {
-                  variables: e.target.value || undefined,
+                  variables: value || undefined,
                 })
               }
+              language="typescript"
+              multiline
               spellCheck={false}
               className={cn(
                 monoField,
