@@ -2,6 +2,7 @@
  * normalization, so every load path fills defaults the same way. */
 
 import { LOCALES, type Locale } from "./i18n";
+import type { EmojiMode } from "./emoji-mode";
 import {
   isDefaultTemplate,
   normalizeTemplate,
@@ -90,13 +91,15 @@ export type Prefs = {
   };
   /** Web search and page-reading source; keys live in the OS keychain. */
   search: SearchPrefs;
-  /** CSS font-family stacks per slot; var() and local fonts allowed. */
+  /** CSS font-family stacks per slot; var() and local fonts allowed. The
+   *  emoji slot is a mode: bundled Twemoji images, the platform font, or a
+   *  custom stack (the legacy string form migrates into one of these). */
   fonts: {
     sans: string;
     mono: string;
     serif: string;
     latex: string;
-    emoji: string;
+    emoji: { mode: EmojiMode; stack: string };
   };
 };
 
@@ -430,6 +433,34 @@ const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
     return next;
   });
 
+/** The emoji slot before modes: a plain stack string. The untouched platform
+ *  default becomes "system"; anything the user customized stays their own as
+ *  "font". A missing or broken value seeds the bundled-Twemoji default. */
+const LEGACY_EMOJI_STACK =
+  '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+const EMOJI_MODES: EmojiMode[] = ["twemoji", "system", "font"];
+
+export const normalizeEmojiFont = (
+  value: unknown,
+): { mode: EmojiMode; stack: string } => {
+  const fallback = DEFAULT_PREFS.fonts.emoji;
+  if (typeof value === "string") {
+    if (!value.trim()) return { ...fallback };
+    return value === LEGACY_EMOJI_STACK
+      ? { mode: "system", stack: value }
+      : { mode: "font", stack: value };
+  }
+  const raw = (value ?? {}) as Partial<{ mode: EmojiMode; stack: string }>;
+  const mode = EMOJI_MODES.includes(raw.mode as EmojiMode)
+    ? (raw.mode as EmojiMode)
+    : fallback.mode;
+  const stack =
+    typeof raw.stack === "string" && raw.stack.trim()
+      ? raw.stack
+      : fallback.stack;
+  return { mode, stack };
+};
+
 export const normalize = (data: UserData): UserData => {
   const profiles = data.profiles.map((profile) => {
     const prefs = { ...DEFAULT_PREFS, ...profile.prefs };
@@ -450,10 +481,9 @@ export const normalize = (data: UserData): UserData => {
     prefs.connect = normalizeConnect(prefs.connect);
     prefs.search = normalizeSearch(prefs.search, profile.id);
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
-    for (const key of Object.keys(
-      DEFAULT_PREFS.fonts,
-    ) as (keyof Prefs["fonts"])[])
+    for (const key of ["sans", "mono", "serif", "latex"] as const)
       if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
+    fonts.emoji = normalizeEmojiFont(prefs.fonts?.emoji);
     prefs.fonts = fonts;
     const activeAgentId = profile.agents.some(
       (a) => a.id === profile.activeAgentId,

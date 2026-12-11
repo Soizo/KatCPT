@@ -1,7 +1,11 @@
-/* Rehype pass: wrap every emoji node in `.aui-emoji` so the emoji font only
-   ever applies to the glyph and never to the prose after it. */
+/* Rehype pass: every emoji sequence gets its own element so the emoji font
+   only ever applies to the glyph and never to the prose after it. In Twemoji
+   mode the element is a bundled SVG image instead — no font, no COLR paint
+   bugs; the markdown img renderer routes data-char images to EmojiImage. */
 
 import { splitEmoji } from "./emoji";
+import { getEmojiMode } from "./emoji-mode";
+import { twemojiSrc } from "./twemoji";
 
 type HastNode = {
   type: string;
@@ -15,16 +19,28 @@ type HastElement = HastNode & { tagName: string; children: HastNode[] };
 const SKIP = new Set(["code", "pre", "kbd", "samp"]);
 
 const split = (value: string): HastNode[] =>
-  splitEmoji(value).map((part) =>
-    part.emoji
-      ? {
-          type: "element",
-          tagName: "span",
-          properties: { className: ["aui-emoji"] },
-          children: [{ type: "text", value: part.text }],
-        }
-      : { type: "text", value: part.text },
-  );
+  splitEmoji(value).map((part) => {
+    if (!part.emoji) return { type: "text", value: part.text };
+    if (getEmojiMode() === "twemoji")
+      return {
+        type: "element",
+        tagName: "img",
+        properties: {
+          src: twemojiSrc(part.text),
+          alt: part.text,
+          "data-char": part.text,
+          className: ["aui-emoji"],
+          draggable: false,
+        },
+        children: [],
+      };
+    return {
+      type: "element",
+      tagName: "span",
+      properties: { className: ["aui-emoji"] },
+      children: [{ type: "text", value: part.text }],
+    };
+  });
 
 const walk = (node: HastNode): void => {
   const el = node as HastElement;

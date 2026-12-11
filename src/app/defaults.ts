@@ -34,13 +34,17 @@ export const DEFAULT_PREFS: Prefs = {
   // Stacks prefer locally installed fonts (the README's Fonts section lists
   // them); Geist is bundled via @fontsource-variable/geist. Serif's I.Ming
   // doubles as KaTeX's CJK fallback through the --font-serif override; latex
-  // seeds to KaTeX_Main and emoji to the platform color-emoji families.
+  // seeds to KaTeX_Main. Emoji default to the bundled Twemoji images; the
+  // stack is the custom-font mode's seed and the platform fallback.
   fonts: {
     sans: '"Geist Variable", "Sarasa UI SC", "Plangothic P1", "Plangothic P2", sans-serif',
     serif: 'Georgia, "I.Ming", serif',
     mono: '"Maple Mono NF CN", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
     latex: 'KaTeX_Main, "Times New Roman", serif',
-    emoji: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
+    emoji: {
+      mode: "twemoji",
+      stack: '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
+    },
   },
 };
 

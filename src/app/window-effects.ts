@@ -33,6 +33,54 @@ export const applyDocumentPrefs = (prefs: Prefs) => {
   );
 };
 
+/** Block-level tags whose text ends a line when a selection is serialized. */
+const COPY_BLOCK_TAGS = new Set([
+  "p",
+  "div",
+  "li",
+  "ul",
+  "ol",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "pre",
+  "blockquote",
+  "table",
+  "tr",
+  "section",
+  "article",
+]);
+
+const fragmentText = (node: Node): string => {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const element = node as HTMLElement;
+  if (element.tagName === "IMG" && element.dataset.char)
+    return element.dataset.char;
+  if (element.tagName === "BR") return "\n";
+  const inner = [...element.childNodes].map(fragmentText).join("");
+  return COPY_BLOCK_TAGS.has(element.tagName.toLowerCase())
+    ? `${inner}\n`
+    : inner;
+};
+
+/** The native selection text, unless the selection spans emoji images: then
+ *  the cloned ranges are serialized with each image restored to its character
+ *  so text/plain keeps the emoji. */
+const selectionText = (selection: Selection, fallback: string): string => {
+  let hasEmoji = false;
+  const parts: string[] = [];
+  for (let index = 0; index < selection.rangeCount; index++) {
+    const fragment = selection.getRangeAt(index).cloneContents();
+    if (fragment.querySelector("img[data-char]")) hasEmoji = true;
+    parts.push([...fragment.childNodes].map(fragmentText).join(""));
+  }
+  return hasEmoji ? parts.join("").replace(/\n$/, "") : fallback;
+};
+
 export const useWindowEffects = (prefs: Prefs) => {
   useEffect(() => {
     applyDocumentPrefs(prefs);
@@ -110,14 +158,17 @@ export const useWindowEffects = (prefs: Prefs) => {
   }, []);
 
   // Selection copy carries plain text only: rendered prose would otherwise put
-  // text/html on the pasteboard. An empty selection (a textarea's own copy, an
-  // image) is left to the native path; the composer's image/attachment paste is
-  // a separate path and stays untouched.
+  // text/html on the pasteboard. Emoji images carry no text of their own, so a
+  // selection spanning them is rebuilt from the cloned ranges with the
+  // characters restored. An empty selection (a textarea's own copy, an image)
+  // is left to the native path; the composer's image/attachment paste is a
+  // separate path and stays untouched.
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
-      const selection = window.getSelection()?.toString();
-      if (!selection || !event.clipboardData) return;
-      event.clipboardData.setData("text/plain", selection);
+      const selection = window.getSelection();
+      const text = selection?.toString() ?? "";
+      if (!selection || !text || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", selectionText(selection, text));
       event.preventDefault();
     };
     document.addEventListener("copy", onCopy);

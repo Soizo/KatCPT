@@ -1,4 +1,5 @@
 import type { Prefs } from "./user-data";
+import { setEmojiMode } from "./emoji-mode";
 
 type Fonts = Prefs["fonts"];
 
@@ -26,24 +27,32 @@ const familyName = (family: string): string =>
     .trim()
     .toLowerCase();
 
-/** The CSS values `applyFonts` installs. The emoji slot loses the platform
- *  font when a custom family leads, since leaving it in would paint every
- *  emoji with it. A text field cannot hold a span per glyph, so its stack has
- *  to name the emoji font, and WebKit only uses an emoji family that leads the
- *  list; the platform font only leads while it is the emoji slot's first
- *  family, because its keycap digits would space out ordinary numbers. */
+/** The CSS values `applyFonts` installs, per emoji mode. Twemoji renders
+ *  images, so the emoji slot only backs missing-asset fallback characters and
+ *  fields show the platform font through glyph fallback. System names the
+ *  platform font directly. Custom keeps the legacy rules: the emoji slot
+ *  loses the platform font when a custom family leads, since leaving it in
+ *  would paint every emoji with it; a text field cannot hold a span per
+ *  glyph, so its stack has to name the emoji font, and WebKit only uses an
+ *  emoji family that leads the list; the platform font only leads while it is
+ *  the emoji slot's first family, because its keycap digits would space out
+ *  ordinary numbers. */
 export const fontStacks = (
   fonts: Fonts,
   system: string,
 ): { emoji: string; field: string } => {
-  const list = families(fonts.emoji);
+  const { mode, stack } = fonts.emoji;
+  if (mode === "twemoji") return { emoji: system, field: fonts.sans };
+  if (mode === "system")
+    return { emoji: system, field: `${fonts.sans}, ${system}` };
+  const list = families(stack);
   const systemName = familyName(system);
   const first = list[0];
   const custom = !!first && familyName(first) !== systemName;
   const emoji = list.filter(
     (family, index) => index === 0 || familyName(family) !== systemName,
   );
-  const emojiStack = emoji.join(", ") || fonts.emoji;
+  const emojiStack = emoji.join(", ") || stack;
   return {
     emoji: emojiStack,
     field: !first
@@ -55,11 +64,15 @@ export const fontStacks = (
 };
 
 /** Push the font stacks onto the root as CSS variables; inline style outranks
- *  the stylesheet tokens, and var() references resolve live. */
+ *  the stylesheet tokens, and var() references resolve live. The emoji mode
+ *  rides along so render points and the theme-change field repaint know it. */
 export const applyFonts = (fonts: Fonts): void => {
   const stacks = fontStacks(fonts, systemEmojiFamily(navigator.userAgent));
   const root = document.documentElement.style;
-  for (const [slot, stack] of Object.entries(fonts))
-    root.setProperty(`--font-${slot}`, slot === "emoji" ? stacks.emoji : stack);
+  for (const slot of ["sans", "mono", "serif", "latex"] as const)
+    root.setProperty(`--font-${slot}`, fonts[slot]);
+  root.setProperty("--font-emoji", stacks.emoji);
   root.setProperty("--font-field", stacks.field);
+  document.documentElement.dataset.emojiMode = fonts.emoji.mode;
+  setEmojiMode(fonts.emoji.mode);
 };
