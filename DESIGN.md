@@ -85,7 +85,13 @@ literal; locale names stay in their own language.
 Selection copy writes plain text only: an app-level `copy` interceptor in
 `window-effects.ts` puts `text/plain` on the pasteboard so rendered prose never
 carries `text/html`. Copy buttons already write plain text. Paste stays plain
-text everywhere except the composer's image/attachment paste.
+text everywhere except the composer's image/attachment paste. Inside the
+Lexical composer the editor's own critical-priority copy/cut handler writes
+node-based plain text (emoji characters and command tokens included) and the
+document interceptor stands down on the prevented event. A select-all copy
+carries the conversation, never the chrome around it: the serializer skips
+non-selectable subtrees, honouring the prefixed `-webkit-user-select` that
+WKWebView alone reports.
 
 ## Markdown
 

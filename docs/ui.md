@@ -104,12 +104,15 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 - The user action bar follows the message body (`hasUserMessageBody` in
   `src/app/user-edit.ts`), not the text bubble's emptiness: image-only and
   attachment-only turns keep Copy/Edit/More while their bubble stays hidden.
-- A normal user edit is `edit-user-message.tsx`: plain text, the message's
-  attachment and image tiles with replace/remove, and at most one command chip
-  with replace/remove. The textarea never contains source markup. The raw
-  source editor is `EditComposer`, opened from More (or by Edit on an assistant
-  message or checkpoint); it carries markdown plus one `<katcpt:type>` element
-  per non-text part and `<katcpt:attachment>` references.
+- A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
+  the chat input (plain-text model), the message's attachment and image tiles
+  with replace/remove, and at most one command chip with replace/remove. The
+  editor never contains source markup; it submits on cmd/ctrl+enter through
+  `EditSubmitPlugin` and cancels on Escape. The raw source editor is
+  `EditComposer`, opened from More (or by Edit on an assistant message or
+  checkpoint); it stays a native textarea and carries markdown plus one
+  `<katcpt:type>` element per non-text part and `<katcpt:attachment>`
+  references.
 - Both user editors bypass the upstream send path because it can only carry a
   single text part. Save forks and re-appends the old reply and everything after
   it with `startRun: false`; Update, which only user messages get, starts a run.
@@ -120,14 +123,28 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   leave the branch.
 - A compaction checkpoint's `custom.summary` is rewritten from the edited text,
   so the card and the model boundary stay in sync.
-- The chat composer renders the slash menu, the command chip and the send
-  interception. A sent command becomes a user turn; its running row, stop and
-  receipt render after the messages through the `CommandProgress` slot, so the
-  conversation carries the working state. The sent turn renders as an
-  attachment-style command chip above the message body it came with, and its
-  Edit action opens the normal user editor with the command chip: Save keeps the
-  turn, Update forks to before it and reruns the command. `ThreadMessage`
-  renders a message whose `custom.compacted` is set as the checkpoint card.
+- The chat composer is the official `@assistant-ui/react-lexical`
+  `LexicalComposerInput` (plain-text extension), wrapped by the project's
+  `ComposerBody` in `thread.aui.tsx`. The app's plugins ride as its children
+  (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop and the
+  Enter interceptions. Slash commands use the native trigger system —
+  `ComposerPrimitive.TriggerPopover` with the `/` matcher and
+  `ComposerPrimitive.TriggerPopoverDirective` chip (`src/app/slash-menu.tsx`,
+  `src/app/command-directive.ts`); the chip serializes to `/name`, and a
+  leading known command token in the draft text is a command turn (the Slack
+  model), so an Escape-dismissed menu still executes on Enter. The controller
+  (`src/app/commands.tsx`) keeps execution, compaction, resend and the
+  auto-compact trigger, and intercepts the send through `interceptSend()`.
+  Enter mirrors the old textarea: any non-shift Enter sends (cmd/ctrl+enter
+  included), cmd/ctrl+shift+enter steers, and the popover keeps first refusal
+  so Enter selects the highlighted command. A sent command becomes a user
+  turn; its running row, stop and receipt render after the messages through
+  the `CommandProgress` slot, so the conversation carries the working state.
+  The sent turn renders as an attachment-style command chip above the message
+  body it came with, and its Edit action opens the normal user editor with the
+  command chip: Save keeps the turn, Update forks to before it and reruns the
+  command. `ThreadMessage` renders a message whose `custom.compacted` is set
+  as the checkpoint card.
 - The chat composer carries a connection banner above the input
   (`ConnectionBanner`, `src/app/connection-banner.tsx`): offline/waiting and
   retrying states come from `src/app/connection.ts`, which `resilientFetch`
@@ -137,7 +154,8 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   mid-run is held in `composer.queue` instead of being blocked. `ComposerQueue`
   renders the native `ComposerPrimitive.Queue` above the input — each item shows
   `QueueItemPrimitive.Text`, a "Run now" steer and a remove. The default mid-run
-  send (Send button, Enter or cmd/ctrl+enter) interrupts: `interruptAndSend`
+  send (Send button, Enter or cmd/ctrl+enter — the keys through
+  `ComposerSubmitPlugin` at critical priority) interrupts: `interruptAndSend`
   (`src/app/interrupt-send.ts`) calls `cancelRun()` to abort the reply, then
   sends; the send lands in the native queue, which dispatches it as soon as the
   cancelled run settles. The local runtime's queue driver has no cancel hook,
@@ -147,11 +165,12 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   sends with `steer: false` to defer behind the run; no stock primitive sends
   that way.
 
-`composer.tsx` is the official composer element. Only its `ComposerMenu`,
-`ComposerCommandItem` and `useSlashMatches` exports are used. One extension:
-`ComposerCommandItem` accepts a `hint` prop so the app can show ⇥ instead of
-the stock return glyph. `thinking-indicator.tsx` is used as shipped; the label
-and elapsed time come from `command-run.tsx`.
+`composer.tsx` is the official native-textarea composer element, kept
+registry-owned but no longer rendered: the Lexical composer above replaced it.
+Its `ComposerMenu`, `ComposerCommandItem` and `useSlashMatches` exports survive
+for a registry upgrade; the ⇥ hint now rides the project's slash-menu item.
+`thinking-indicator.tsx` is used as shipped; the label and elapsed time come
+from `command-run.tsx`.
 
 Project menus use Base UI. Its `DropdownMenuItem` action prop is `onClick`;
 `onSelect` is the DOM text-selection event and never runs a menu action. Both
@@ -176,7 +195,12 @@ character. The selection-copy interceptor in `window-effects.ts` restores
 `data-char` images to their characters so text/plain keeps emoji; it
 serializes from the live DOM (`copy-text.ts`), skipping non-selectable
 subtrees exactly as the native selection does, so chrome labels and their
-block newlines never leak into the copy.
+block newlines never leak into the copy. WKWebView exposes the computed
+non-selectable flag only under `-webkit-user-select` (the unprefixed read is
+undefined), so the serializer honours whichever property the engine reports;
+trusting the unprefixed one alone leaked every chrome label into a select-all
+copy. The interceptor stands down on a prevented event: the Lexical composer
+copies its own node text (see below), which a DOM serialization would miss.
 
 `markdown-text.tsx` mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). Segmentation uses `emoji-regex` (`src/app/emoji.ts`),
@@ -207,8 +231,9 @@ gives the platform font every emoji glyph as soon as it appears anywhere in the
 list, so a stack of `"Twemoji", "Apple Color Emoji"` paints Twemoji nowhere; the
 platform font still resolves as glyph fallback when it is left out.
 
-Editable fields in `font` mode are the exception: a `textarea` or `input`
-cannot hold a span per glyph, so they use the derived `--font-field`. WebKit
+Editable fields in `font` mode are the exception: a `textarea`, `input` or
+Lexical `contenteditable` cannot hold a span per glyph, so they use the
+derived `--font-field`. WebKit
 only uses an emoji family that leads the list, so a custom emoji font goes
 first there; when the platform family leads the emoji slot, the Sans stack
 stays first because the platform font's keycap digits would space out
@@ -216,11 +241,27 @@ ordinary numbers. That leaves the stale-paint half of the bug, so
 `public/theme-init.js` re-shapes each field once after a theme change (the
 emoji font drops for one frame) and WebKit records the glyphs again with the
 new color — only in `font` mode, the only mode with COLR glyphs in fields.
+The reshape covers `textarea`, `input` and `[contenteditable='true']` alike.
 Both halves are needed; keep them in sync.
 
-In `twemoji` mode the input fields stay native: typing shows the platform
-emoji, and the Twemoji images appear on the rendered surfaces once the text
-lands (the GitHub model). WebKit paints no selection background behind
+In `twemoji` mode the chat composer and the normal user editor show the images
+inside the input itself: `EmojiPlugin` (`src/app/lexical-emoji.tsx`) rides a
+TextNode transform that splits clusters with the shared `splitEmoji`
+segmentation into token-mode TextNodes whose inline style paints the bundled
+SVG over a transparent glyph — the playground EmojiNode rendering, on public
+API only. A node subclass is impossible here: `LexicalComposerInput` builds its
+own editor with just `DirectiveNode` registered, and Lexical has no public hook
+to register a node class from a child plugin. The model keeps the real
+characters, so composer text, copy and the send path are unchanged; an Image
+probe keeps the native glyph visible until the asset confirms, and a failed
+probe keeps it for good (a newer Unicode than the pinned Twemoji set). The
+engine owns selection, IME and undo: caret and backspace move by whole
+clusters, and undo restores them. A mode switch back to `system`/`font`
+restores native glyphs in place. The inverted global `::selection` would bury
+the image, so the emoji token keeps its glyph transparent under a translucent
+bar (`overrides.css`) and the image shows through the highlight.
+
+On the rendered surfaces WebKit paints no selection background behind
 replaced elements, so each image rides in an inline wrapper span that carries
 the highlight bar while a live selection spans it (`syncEmojiSelection` in
 `copy-text.ts`, marked on `selectionchange`); the bar's color matches
@@ -228,9 +269,14 @@ the highlight bar while a live selection spans it (`syncEmojiSelection` in
 transparent-control mirror overlay was tried and
 retired: emoji images change the glyph geometry versus the platform font, so
 selection, caret, wrapping and IME could never stay aligned with the mirror.
-Images inside the input itself are planned on the official
-`@assistant-ui/react-lexical` composer with a Lexical `EmojiNode` (V1.6.0),
-where the editor engine owns selection, IME and undo.
+The Lexical engine is the replacement: it owns those surfaces natively.
+
+Clipboard inside the editor: `ClipboardPlugin` takes COPY/CUT at critical
+priority and writes node-based text/plain only — Lexical's own plain-text
+handler would add text/html, and a DOM serialization would miss directive
+tokens. Pasted files become attachments through the same capability gate the
+native input owned; file drops stay with the AttachmentDropzone. Settings,
+code, raw XML and masked fields stay native textarea/input.
 
 ## Fonts
 

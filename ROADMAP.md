@@ -14,43 +14,45 @@ key secrets store. 1.5.1 fixed the keychain enumeration error on upgrades from
 adapter audit fixes and a transient progress line. The repository cleanup
 landed before all of it.
 
-The phase in progress is V1.5.3, a defaults-and-rendering batch: the first
-agent seeds a full default persona with a Persona reset, prompts gain
-`{{tools}}`, `{{connects}}` and `{{model}}` built-ins beside a refreshed
-default reminder and an Intl-backed `{{today}}`; the default font stacks
-prefer locally installed CJK fonts (README lists the sources); emoji become
-a three-mode slot — bundled Twemoji images by default, platform font, or the
-legacy custom stack — with images on the rendered surfaces while input
-fields stay native (platform emoji while typing); markdown emphasis parses CJK punctuation through
-remark-cjk-friendly; image-only and attachment-only turns keep their action
-bars; the Variables section shows a live variable table with folded previews
-instead of a Test button; and the settings code fields highlight through the
-same Shiki themes as markdown code blocks. Chat is the only run mode;
-sessions persist as folders, reopen on the last active conversation, and
-support rename, delete and auto-titles.
+V1.5.3 shipped the defaults-and-rendering batch: the first agent seeds a full
+default persona with a Persona reset, prompts gain `{{tools}}`, `{{connects}}`
+and `{{model}}` built-ins beside a refreshed default reminder and an
+Intl-backed `{{today}}`; the default font stacks prefer locally installed CJK
+fonts (README lists the sources); emoji become a three-mode slot — bundled
+Twemoji images by default, platform font, or the legacy custom stack;
+markdown emphasis parses CJK punctuation through remark-cjk-friendly;
+image-only and attachment-only turns keep their action bars; the Variables
+section shows a live variable table with folded previews instead of a Test
+button; and the settings code fields highlight through the same Shiki themes
+as markdown code blocks. Chat is the only run mode; sessions persist as
+folders, reopen on the last active conversation, and support rename, delete
+and auto-titles.
 
-Remaining acceptance: run the app and verify text attachments, SVG rendering,
-normal user editing and raw XML references by hand, plus the emoji modes
-(rendered images, copy/paste restoration, mode switching) and the code-field
-highlighting. The Chinese locale alongside English is the other open slice;
-`src/app/i18n.ts` is English-only today.
+V1.6.0 shipped the Lexical composer: the official
+`@assistant-ui/react-lexical` `LexicalComposerInput` replaces the plain
+composer input and the normal user editor, so the engine owns selection, IME
+and undo. Emoji clusters become token-mode TextNodes painting the bundled
+Twemoji SVG over a transparent glyph (the playground rendering on public API
+— the package builds its own editor and Lexical has no hook to register a
+node class from a child plugin); the model keeps the real characters, an
+Image probe keeps the native glyph until the asset confirms, and a mode
+switch restores glyphs in place. Slash commands ride the native
+TriggerPopover/Directive system with the inline chip; a leading known command
+token in the draft is a command turn. Critical-priority plugins keep the
+textarea Enter semantics (mid-run interrupt send, steer hotkey, compaction
+stop) and plain-text-only copy/cut; pasted files become attachments. The
+select-all copy chrome leak is fixed (WKWebView reports the non-selectable
+flag only under `-webkit-user-select`). Settings, code, raw XML and masked
+fields stay native.
 
-## Next: Lexical composer (V1.6.0)
+Remaining acceptance: the slices that need real trusted input or hover —
+normal user Edit (hover the bubble, cmd/ctrl+enter submits, Escape cancels),
+file paste into the composer (WebKit refuses paste from synthetic events),
+IME composition, and the emoji mode switch through Preferences > Fonts. The
+Chinese locale alongside English is the other open slice; `src/app/i18n.ts`
+is English-only today.
 
-Emoji images inside the input itself, on the official
-`@assistant-ui/react-lexical` composer: `LexicalComposerInput` replaces the
-plain composer input and the normal user editor, with an EmojiNode plugin
-(token-mode TextNode subclass rendering the bundled Twemoji SVGs, reusing
-`splitEmoji`) so the Lexical engine owns selection, IME and undo — the
-transparent-control overlay retired in 1.5.3 could never keep its mirror
-aligned with emoji geometry. Slash commands migrate from the custom
-`use-slash-menu` to the native TriggerPopover/Directive system, keeping
-command execution, compaction and resend; a high-priority Enter plugin keeps
-the mid-run interrupt send, and a child plugin routes pasted/dropped files to
-the composer's attachments. Settings, code, raw XML and masked fields stay
-native.
-
-## After: work mode
+## Next: work mode
 
 Work mode: sessions gain a second way of running, not a second kind of
 session — mode belongs to a run, so one conversation can mix chat and work
