@@ -36,7 +36,7 @@ import {
   sessionTitleTranscript,
   toModelMessages,
 } from "./runtime";
-import { DEFAULT_REMINDER } from "./prompt-template";
+import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
 import { readConnectionStatus } from "./connection";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
@@ -355,7 +355,10 @@ describe("chat runtime", () => {
     expect(turns).toHaveLength(2);
     const reminder = {
       type: "text",
-      text: DEFAULT_REMINDER.replace("{{name}}", "Kat"),
+      text: DEFAULT_REMINDER.replace("{{name}}", "Kat").replace(
+        "{{today}}",
+        localDate(),
+      ),
     };
     // Distinct ids: only the newest user turn carries the standing reminder.
     expect(turns[0]?.content.at(-1)).not.toEqual(reminder);
@@ -436,6 +439,41 @@ describe("chat runtime", () => {
     }[];
     const anchor = sent.find((entry) => entry.role === "user")?.content.at(-1);
     expect(anchor?.text).toContain("Stay as Kat.");
+  });
+
+  it("resolves the configured tool and connector lists into the persona", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Tools: {{tools}}. Connects: {{connects}}.",
+          tools: {
+            websearch: true,
+            fetch: false,
+            python: false,
+            files: false,
+            recall: false,
+          },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const config = { providerId: "local", modelId: "m" };
+    const messages = [message("user", [{ type: "text", text: "Hi" }])];
+
+    const [off] = await capturePrompts(() => run(config, { messages }).next());
+    expect(off.instructions).toBe("Tools: web_search. Connects: .");
+
+    writePrefs({
+      ...readPrefs(),
+      connect: { github: { enabled: true } },
+    });
+    const [on] = await capturePrompts(() => run(config, { messages }).next());
+    expect(on.instructions).toBe(
+      "Tools: web_search, github. Connects: github.",
+    );
   });
 
   it("uses a custom placeholder pattern", async () => {
@@ -1797,6 +1835,8 @@ describe("model history conversion", () => {
   });
 
   it("keeps the image in the prompt a run assembles", async () => {
+    // No persona: the standing reminder must not ride along in this assertion.
+    writeAgents({ agents: [{ id: "kat", name: "Kat" }], activeAgentId: "kat" });
     writeProviders([localProvider()]);
     const image = "data:image/png;base64,AQID";
     const [prompt] = await capturePrompts(() =>
@@ -1824,6 +1864,7 @@ describe("model history conversion", () => {
   });
 
   it("carries a picked image from the adapter into the run's prompt", async () => {
+    writeAgents({ agents: [{ id: "kat", name: "Kat" }], activeAgentId: "kat" });
     writeProviders([localProvider()]);
     const file = new File([Uint8Array.from([1, 2, 3])], "cat.png", {
       type: "",

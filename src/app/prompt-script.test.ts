@@ -11,6 +11,8 @@ const context: PromptContext = {
   now: "2026-12-08T12:00:00.000Z",
   localDateTime: "2026-12-08-20:12",
   language: "en",
+  tools: ["web_search", "webfetch"],
+  connects: ["github"],
 };
 
 describe("prompt script", () => {
@@ -23,6 +25,17 @@ describe("prompt script", () => {
       context,
     );
     expect(vars).toEqual({ total: "3", name: "Kat", today: "2026-12-08" });
+  });
+
+  it("exposes the configured tool and connector lists to scripts", async () => {
+    const vars = await runPromptScript(
+      'return { tools: ctx.tools.join("|"), connects: ctx.connects.join("|") };',
+      context,
+    );
+    expect(vars).toEqual({
+      tools: "web_search|webfetch",
+      connects: "github",
+    });
   });
 
   it("defaults currentDateTime from the script context", async () => {

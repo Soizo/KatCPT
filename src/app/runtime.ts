@@ -51,7 +51,12 @@ import {
 } from "./user-data";
 import { readSessionToolOverrides } from "./session-tools";
 import { rasterizeSvgModelMessages } from "./svg-image";
-import { effectiveTools, hasEnabledTools } from "./tool-registry";
+import {
+  effectiveTools,
+  enabledConnectors,
+  hasEnabledTools,
+  modelToolNames,
+} from "./tool-registry";
 import {
   DEFAULT_REMINDER,
   localDate,
@@ -443,6 +448,15 @@ export const chatModel: ChatModelAdapter = {
     const system = agent?.systemPrompt?.trim();
     const template = normalizeTemplate(agent?.template);
     const now = new Date();
+    // The tool and connector lists feed {{tools}}/{{connects}}, so they are
+    // settled before the prompts resolve.
+    const tools = effectiveTools(
+      agent?.tools,
+      readSessionToolOverrides(sessionId),
+    );
+    const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
+    const connects = enabledConnectors(connectors, readPrefs().connect);
+    const githubEnabled = connects.includes("github");
     const promptContext: PromptContext = {
       name: agent?.name ?? "this assistant",
       agentId: agent?.id ?? agentId,
@@ -451,6 +465,8 @@ export const chatModel: ChatModelAdapter = {
       now: now.toISOString(),
       localDateTime: localDateTime(now),
       language: readPrefs().language,
+      tools: modelToolNames(tools, githubEnabled),
+      connects,
     };
     // An explicit empty reminder turns it off; an unset one falls back to the
     // built-in default, but only when there is a system prompt to point at.
@@ -475,13 +491,6 @@ export const chatModel: ChatModelAdapter = {
     const resolvedSystem = resolved.system.trim();
     const resolvedReminder =
       !agent?.reminder && !resolvedSystem ? "" : resolved.reminder.trim();
-    const tools = effectiveTools(
-      agent?.tools,
-      readSessionToolOverrides(sessionId),
-    );
-    const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
-    const githubEnabled =
-      readPrefs().connect.github.enabled && connectors.github;
 
     const { provider, modelId, key, capabilities } = await resolveModel(
       config,

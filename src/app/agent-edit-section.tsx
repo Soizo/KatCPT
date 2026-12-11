@@ -37,6 +37,7 @@ import { buildModelGroups, ModelPicker } from "./model-selector";
 import { PreferencesSection } from "./preferences-section";
 import { PreviewBlock } from "./preview-block";
 import {
+  DEFAULT_PERSONA,
   DEFAULT_REMINDER,
   DEFAULT_VARIABLES_SCRIPT,
   localDate,
@@ -45,7 +46,12 @@ import {
   templateError,
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
-import { TOOL_DEFINITIONS, type ToolId } from "./tool-registry";
+import {
+  enabledConnectors,
+  modelToolNames,
+  TOOL_DEFINITIONS,
+  type ToolId,
+} from "./tool-registry";
 import {
   readAgents,
   readPrefs,
@@ -130,6 +136,7 @@ export function AgentEditSection({
     setPreview(null);
     setPreviewError(null);
     const now = new Date();
+    const connects = enabledConnectors(connectors, readPrefs().connect);
     const reminder =
       current.reminder !== undefined
         ? current.reminder
@@ -146,6 +153,10 @@ export function AgentEditSection({
           now: now.toISOString(),
           localDateTime: localDateTime(now),
           language: readPrefs().language,
+          // The preview shows the agent's configuration; session overrides
+          // only apply on a real run.
+          tools: modelToolNames(tools, connects.includes("github")),
+          connects,
         },
         template,
         system: current.systemPrompt ?? "",
@@ -429,8 +440,21 @@ export function AgentEditSection({
         </FieldGroup>
       </PreferencesSection>
 
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.persona")}</FieldLegend>
+      <PreferencesSection
+        title={t("preferences.section.persona")}
+        action={
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() =>
+              updateAgent(current.id, { systemPrompt: DEFAULT_PERSONA })
+            }
+            data-slot="aui_agent-prompt-reset"
+          >
+            {t("agent.reset")}
+          </Button>
+        }
+      >
         <FieldGroup className="gap-3">
           <Field>
             <Textarea
@@ -450,7 +474,7 @@ export function AgentEditSection({
             />
           </Field>
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
 
       <PreferencesSection
         title={t("preferences.section.reminder")}

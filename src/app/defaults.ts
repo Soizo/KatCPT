@@ -2,6 +2,7 @@
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
 import type { CatalogProvider } from "./model-catalog";
+import { DEFAULT_PERSONA } from "./prompt-template";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
 import type { AgentConnectors, Prefs, Provider, UserData } from "./user-data";
@@ -52,9 +53,10 @@ export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
   github: true,
 };
 
-/** Software-seeded catalog; the stored copy is the user's own from then on. */
+/** Software-seeded catalog; the stored copy is the user's own from then on.
+ *  The first agent carries the default persona; the others start empty. */
 export const DEFAULT_AGENTS = [
-  { id: "kat", name: "Kat" },
+  { id: "kat", name: "Kat", systemPrompt: DEFAULT_PERSONA },
   { id: "scholar", name: "Scholar" },
   { id: "coder", name: "Coder" },
 ];

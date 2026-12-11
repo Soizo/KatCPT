@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TOOLS,
   effectiveTools,
+  enabledConnectors,
   hasEnabledTools,
+  modelToolNames,
   normalizeAgentTools,
   normalizeToolOverrides,
   TOOL_DEFINITIONS,
@@ -42,6 +44,40 @@ describe("tool registry", () => {
     ).toEqual({ websearch: false, fetch: true });
     expect(normalizeToolOverrides(null)).toEqual({});
     expect(normalizeToolOverrides([])).toEqual({});
+  });
+
+  it("lists a connector only while the profile and the agent both allow it", () => {
+    const on = { github: { enabled: true } };
+    const off = { github: { enabled: false } };
+    expect(enabledConnectors({ github: true }, on)).toEqual(["github"]);
+    expect(enabledConnectors({ github: false }, on)).toEqual([]);
+    expect(enabledConnectors({ github: true }, off)).toEqual([]);
+  });
+
+  it("maps switches to the model-facing tool names", () => {
+    expect(modelToolNames(DEFAULT_TOOLS, false)).toEqual([
+      "web_search",
+      "webfetch",
+      "python",
+      "git",
+      "read",
+      "write",
+      "edit",
+      "delete_file",
+      "recall",
+    ]);
+    expect(modelToolNames(DEFAULT_TOOLS, true).at(-1)).toBe("github");
+    const allOff = effectiveTools(
+      DEFAULT_TOOLS,
+      Object.fromEntries(TOOL_DEFINITIONS.map((tool) => [tool.id, false])),
+    );
+    expect(modelToolNames(allOff, false)).toEqual([]);
+    expect(
+      modelToolNames(
+        effectiveTools(DEFAULT_TOOLS, { python: false, files: false }),
+        false,
+      ),
+    ).toEqual(["web_search", "webfetch", "recall"]);
   });
 
   it("applies session overrides over the agent defaults", () => {

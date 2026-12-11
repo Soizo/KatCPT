@@ -2,6 +2,8 @@
  * composer menu overrides them per session; both lists render from here so a
  * new tool appears in both places without another switch. */
 
+import type { AgentConnectors, Prefs } from "./user-data-schema";
+
 export type ToolDefinition = {
   id: string;
   labelKey: string;
@@ -72,3 +74,36 @@ export const effectiveTools = (
  * block when every switch is off. */
 export const hasEnabledTools = (tools: AgentTools): boolean =>
   toolIds.some((id) => tools[id as ToolId]);
+
+/** The names each catalogue switch registers with the model. One switch can
+ * offer several tools (python ships git, files ships the fs bundle). */
+const MODEL_TOOL_NAMES: Record<ToolId, readonly string[]> = {
+  websearch: ["web_search"],
+  fetch: ["webfetch"],
+  python: ["python", "git"],
+  files: ["read", "write", "edit", "delete_file"],
+  recall: ["recall"],
+};
+
+/** The connectors this agent may use: the profile connection is on and the
+ * agent allows it. Names match the tool each connector offers. */
+export const enabledConnectors = (
+  connectors: AgentConnectors,
+  connect: Prefs["connect"],
+): string[] => [
+  ...(connect.github.enabled && connectors.github ? ["github"] : []),
+];
+
+/** The model-facing tool list for the `{{tools}}` variable: catalogue order,
+ * github last while the profile connection and the agent both allow it. This
+ * is the configured view; the run still drops the block for models without
+ * tool calling. */
+export const modelToolNames = (
+  tools: AgentTools,
+  githubEnabled: boolean,
+): string[] => [
+  ...TOOL_DEFINITIONS.flatMap((definition) =>
+    tools[definition.id] ? MODEL_TOOL_NAMES[definition.id] : [],
+  ),
+  ...(githubEnabled ? ["github"] : []),
+];

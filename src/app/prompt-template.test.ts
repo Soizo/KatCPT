@@ -18,8 +18,15 @@ const vars = {
   today: "2026-12-08",
   now: "2026-12-08T12:00:00.000Z",
   language: "en",
+  tools: "web_search, webfetch",
+  connects: "github",
 };
-const context = { ...vars, localDateTime: "2026-12-08-20:12" };
+const context = {
+  ...vars,
+  localDateTime: "2026-12-08-20:12",
+  tools: ["web_search", "webfetch"],
+  connects: ["github"],
+};
 
 describe("prompt template", () => {
   it("resolves the default braces once", () => {
@@ -102,6 +109,8 @@ describe("prompt template", () => {
 
   it("builds the built-in variables and a local date", () => {
     expect(buildVariables(context)).toEqual(vars);
+    expect(buildVariables({ ...context, tools: [] }).tools).toBe("");
+    expect(buildVariables({ ...context, connects: [] }).connects).toBe("");
     expect(localDate(new Date(2026, 11, 8))).toBe("2026-12-08");
     expect(localDateTime(new Date(2026, 11, 8, 20, 12, 0))).toBe(
       "2026-12-08-20:12",

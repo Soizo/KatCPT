@@ -532,6 +532,9 @@ describe("agent folders", () => {
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
+    // The seed run in beforeEach wrote the default persona into the folder;
+    // this test isolates the broken-yaml fallback, so the folder starts empty.
+    agentFiles.clear();
     agentFiles.set("kat/agent.yaml", "- not\n- a\n- doc\n");
     await initUserData();
     expect(readAgents().agents).toEqual([
