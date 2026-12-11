@@ -18,6 +18,7 @@ import { UserEditMessage } from "@/app/edit-user-message";
 import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
+import { EmojiField } from "@/app/emoji-field";
 import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
@@ -707,6 +708,7 @@ const ComposerBody: FC<{
 }> = ({ autoFocus, slash }) => {
   const { t } = useTranslation();
   const aui = useAui();
+  const composerText = useAuiState((s) => s.composer.text);
   // Enter and cmd/ctrl+enter submit the form; a plain mid-run send
   // interrupts the reply instead of waiting behind it. The slash controller
   // keeps priority: compacting stops and command submits preventDefault.
@@ -734,7 +736,7 @@ const ComposerBody: FC<{
         onSubmit={onSubmit}
         className="aui-composer-root relative flex w-full flex-col"
       >
-        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<ComposerPrimitive.Input
+        <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments />{slash.chip}<EmojiField value={composerText}><ComposerPrimitive.Input
                       ref={slash.inputRef}
                       placeholder={t("thread.placeholder")}
                       data-slot="aui_composer-input"
@@ -746,7 +748,7 @@ const ComposerBody: FC<{
                       onChange={slash.onChange}
                       onKeyUp={slash.onKeyUp}
                       onSelect={slash.onSelect}
-                    /><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                    /></EmojiField><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
         {slash.node}
       </ComposerPrimitive.Root>
     </>

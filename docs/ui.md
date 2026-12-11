@@ -160,13 +160,29 @@ paints.
 
 ## Emoji
 
+The emoji slot is a mode: `twemoji` (default) renders bundled SVG images,
+`system` uses the platform font, `font` keeps a custom stack. The mode lives
+in `prefs.fonts.emoji` (`{mode, stack}`); legacy string stacks migrate on
+load (the untouched platform default becomes `system`, an edited one stays
+`font`). `applyFonts` pushes the mode to `src/app/emoji-mode.ts`, and render
+points subscribe so a settings switch re-renders them.
+
+Twemoji assets are fetched at postinstall (`scripts/fetch-twemoji.mjs`,
+pinned jdecked/twemoji) into gitignored `public/twemoji/svg` and ship in the
+bundle; `src/app/twemoji.ts` owns the codepoint-to-filename convention (fe0f
+stripped outside ZWJ sequences, kept inside, one shipped outlier). Images
+render at 1em through `EmojiImage`; a missing asset falls back to the
+character. The selection-copy interceptor in `window-effects.ts` restores
+`data-char` images to their characters so text/plain keeps emoji.
+
 `markdown-text.tsx` mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). Segmentation uses `emoji-regex` (`src/app/emoji.ts`),
 whose pattern is generated from Unicode's `emoji-test.txt`, so keycaps, tag
 flags and ZWJ chains stay whole; a text-presentation symbol such as `©` only
-counts as an emoji when its sequence carries a presentation marker. It wraps
-each emoji in `.aui-emoji` so the user's emoji font only ever applies to the
-glyph: a COLR emoji font inside a text run
+counts as an emoji when its sequence carries a presentation marker. In
+Twemoji mode it emits an image carrying `data-char`; in the font modes it
+wraps each emoji in `.aui-emoji` so the user's emoji font only ever applies
+to the glyph: a COLR emoji font inside a text run
 makes WebKit paint the text after it with the emoji palette
 (webkit.org/b/281739), which also leaves that text on its old color when the
 theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
@@ -174,31 +190,47 @@ theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
 Plain-text render points (user messages, session titles, spoken text, agent
 names, search rows, tool-approval text, follow-up suggestions and the
 conversation-map card) use `EmojiText` (`src/app/emoji-text.tsx`), which
-splits the same way, so the font slot reaches those too. The conversation-map
+splits the same way and follows the mode, so images or the font slot reach
+those too. The conversation-map
 and tool-fallback slots ride in the maintained i18n copies above.
 `follow-up-suggestions.aui.tsx` renders only dynamic copy, so its sole diff
 is the emoji slot on the suggestion title and label; it stays registry-owned
 otherwise, and that correction has to be re-applied after a registry install.
 
-`applyFonts` drops the platform emoji family (Apple Color Emoji, Segoe UI Emoji
-or Noto Color Emoji) from the emoji slot unless the user put it first. WebKit
+In `font` mode `applyFonts` drops the platform emoji family (Apple Color
+Emoji, Segoe UI Emoji or Noto Color Emoji) from the emoji slot unless the
+user put it first. WebKit
 gives the platform font every emoji glyph as soon as it appears anywhere in the
 list, so a stack of `"Twemoji", "Apple Color Emoji"` paints Twemoji nowhere; the
 platform font still resolves as glyph fallback when it is left out.
 
-Editable fields are the exception: a `textarea` or `input` cannot hold a span
-per glyph, so they use the derived `--font-field`. WebKit only uses an emoji
-family that leads the list, so a custom emoji font goes first there; when the
-platform family leads the emoji slot, the Sans stack stays first because the
-platform font's keycap digits would space out ordinary numbers. That leaves the
-stale-paint half of the bug, so `public/theme-init.js` re-shapes each field once
-after a theme change (the emoji font drops for one frame) and WebKit records the
-glyphs again with the new color. Both halves are needed; keep them in sync.
+Editable fields in `font` mode are the exception: a `textarea` or `input`
+cannot hold a span per glyph, so they use the derived `--font-field`. WebKit
+only uses an emoji family that leads the list, so a custom emoji font goes
+first there; when the platform family leads the emoji slot, the Sans stack
+stays first because the platform font's keycap digits would space out
+ordinary numbers. That leaves the stale-paint half of the bug, so
+`public/theme-init.js` re-shapes each field once after a theme change (the
+emoji font drops for one frame) and WebKit records the glyphs again with the
+new color — only in `font` mode, the only mode with COLR glyphs in fields.
+Both halves are needed; keep them in sync.
+
+In `twemoji` mode fields overlay instead: `EmojiField`
+(`src/app/emoji-field.tsx`) wraps the native control, paints its text
+transparent with `-webkit-text-fill-color` (the caret keeps its own color)
+and renders a mirror behind it with emoji images sized to the platform
+glyph's measured advance and ink box, so the mirror never drifts off the
+caret. The control stays the only input source — selection, IME, undo, the
+slash caret and paste routing are native; during IME composition the control
+paints opaquely and the mirror hides. The chat composer and the normal user
+editor wrap their inputs; the raw XML editor, code fields and masked key
+fields never wrap (code and secrets stay characters).
 
 ## Fonts
 
-`applyFonts` writes the five slots onto the root as `--font-*` and derives
-`--font-field` for text fields. Keep the font tokens in a non-inline `@theme`
+`applyFonts` writes the four stack slots onto the root as `--font-*` and
+derives `--font-emoji` / `--font-field` from the emoji mode. Keep the font
+tokens in a non-inline `@theme`
 block: `@theme inline` bakes the seeded Geist
 stack into every `font-sans` utility, so the user's Sans slot never reaches
 chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
