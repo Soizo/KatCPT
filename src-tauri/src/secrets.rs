@@ -50,7 +50,7 @@ trait Keychain {
 mod macos_keys {
   use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
   use core_foundation::boolean::kCFBooleanTrue;
-  use core_foundation::data::{CFData, CFDataRef};
+  use core_foundation::data::CFData;
   use core_foundation::dictionary::CFMutableDictionary;
   use core_foundation::string::{CFString, CFStringRef};
   use core_foundation_sys::array::{
@@ -211,7 +211,7 @@ mod macos_keys {
     }
 
     fn enumerate(&self, service: &str) -> Result<Vec<(String, String)>, String> {
-      let service = CFString::from(service);
+      let service_cf = CFString::from(service);
       unsafe {
         let mut dict = CFMutableDictionary::new();
         dict.set(
@@ -220,14 +220,16 @@ mod macos_keys {
         );
         dict.set(
           kSecAttrService as *const c_void,
-          service.as_concrete_TypeRef() as *const c_void,
+          service_cf.as_concrete_TypeRef() as *const c_void,
         );
         dict.set(kSecReturnAttributes as *const c_void, kCFBooleanTrue as CFTypeRef);
-        dict.set(kSecReturnData as *const c_void, kCFBooleanTrue as CFTypeRef);
         dict.set(
           kSecMatchLimit as *const c_void,
           kSecMatchLimitAll as *const c_void,
         );
+        // macOS rejects kSecReturnData together with kSecMatchLimitAll
+        // (errSecParam, -50); list attributes only, then read each item
+        // through the single-item path below.
         let mut result: CFTypeRef = ptr::null();
         let status = SecItemCopyMatching(dict.as_concrete_TypeRef(), &mut result);
         if status == ERR_SEC_ITEM_NOT_FOUND {
@@ -237,24 +239,27 @@ mod macos_keys {
           return Err(format!("keychain enumerate: {status}"));
         }
         let items = result as CFArrayRef;
-        let mut out = Vec::new();
+        let mut accounts = Vec::new();
         for index in 0..CFArrayGetCount(items) {
           let item = CFArrayGetValueAtIndex(items, index) as CFDictionaryRef;
           let account =
             CFDictionaryGetValue(item, kSecAttrAccount as *const c_void) as CFStringRef;
-          let data =
-            CFDictionaryGetValue(item, kSecValueData as *const c_void) as CFDataRef;
-          // An item without an account or data carries no secret to migrate.
-          if account.is_null() || data.is_null() {
+          // An item without an account carries no secret to migrate.
+          if account.is_null() {
             continue;
           }
-          let account = CFString::wrap_under_get_rule(account).to_string();
-          let data = CFData::wrap_under_get_rule(data);
-          let secret = String::from_utf8(data.bytes().to_vec())
-            .map_err(|_| format!("legacy keychain item is not text: {account}"))?;
-          out.push((account, secret));
+          accounts.push(CFString::wrap_under_get_rule(account).to_string());
         }
         CFRelease(items as CFTypeRef);
+        let mut out = Vec::new();
+        for account in accounts {
+          match self.get(service, &account) {
+            Ok(Some(secret)) => out.push((account, secret)),
+            // Deleted between the listing and the read; nothing to adopt.
+            Ok(None) => {}
+            Err(e) => return Err(format!("legacy item {account}: {e}")),
+          }
+        }
         Ok(out)
       }
     }
@@ -820,5 +825,32 @@ mod tests {
       kc.get(LEGACY_SERVICE, "connect-default-github").unwrap(),
       Some("ghp_old".to_string())
     );
+  }
+
+  /// Pins the macOS query shape: kSecReturnData combined with kSecMatchLimitAll
+  /// is errSecParam (-50) there, so enumeration must list attributes and read
+  /// each item singly. Runs against the real login keychain under a throwaway
+  /// service; this process creates the items, so no prompt appears.
+  #[cfg(target_os = "macos")]
+  #[test]
+  fn macos_enumerate_reads_back_items_it_created() {
+    let kc = macos_keys::MacKeychain;
+    let service = "katcpt-test-enumerate";
+    kc.set(service, "item-a", "secret-a").unwrap();
+    kc.set(service, "item-b", "secret-b").unwrap();
+    let listed = kc.enumerate(service);
+    // Clean up before asserting so a failure leaves no items behind.
+    kc.delete(service, "item-a").unwrap();
+    kc.delete(service, "item-b").unwrap();
+    let mut listed = listed.unwrap();
+    listed.sort();
+    assert_eq!(
+      listed,
+      vec![
+        ("item-a".to_string(), "secret-a".to_string()),
+        ("item-b".to_string(), "secret-b".to_string()),
+      ]
+    );
+    assert!(kc.enumerate(service).unwrap().is_empty());
   }
 }
