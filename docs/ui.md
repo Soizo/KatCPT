@@ -173,7 +173,10 @@ bundle; `src/app/twemoji.ts` owns the codepoint-to-filename convention (fe0f
 stripped outside ZWJ sequences, kept inside, one shipped outlier). Images
 render at 1em through `EmojiImage`; a missing asset falls back to the
 character. The selection-copy interceptor in `window-effects.ts` restores
-`data-char` images to their characters so text/plain keeps emoji.
+`data-char` images to their characters so text/plain keeps emoji; it
+serializes from the live DOM (`copy-text.ts`), skipping non-selectable
+subtrees exactly as the native selection does, so chrome labels and their
+block newlines never leak into the copy.
 
 `markdown-text.tsx` mounts the app's `rehypeEmoji` plugin
 (`src/app/emoji-rehype.ts`). Segmentation uses `emoji-regex` (`src/app/emoji.ts`),

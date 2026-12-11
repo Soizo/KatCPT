@@ -2,11 +2,12 @@
 
 /** Selection copy fidelity: emoji images restore to their characters and
  *  block boundaries become newlines, so text/plain keeps what the person
- *  selected. Without emoji images the native selection text stays
- *  authoritative. */
+ *  selected. Non-selectable chrome (buttons, chips) stays out of the copy
+ *  exactly as the native selection skips it, without stray newlines.
+ *  Without emoji images the native selection text stays authoritative. */
 
 import { afterEach, describe, expect, it } from "vitest";
-import { fragmentText, selectionText, syncEmojiSelection } from "./copy-text";
+import { selectionText, syncEmojiSelection } from "./copy-text";
 
 const el = (tag: string, ...children: (Node | string)[]): HTMLElement => {
   const node = document.createElement(tag);
@@ -38,31 +39,51 @@ const fragmentOf = (...children: (Node | string)[]): DocumentFragment => {
   return fragment;
 };
 
-describe("fragmentText", () => {
-  it("restores emoji images to their characters inline", () => {
-    const p = el("p", "你好 ", emojiImg("😂"), " 世界");
-    expect(fragmentText(p)).toBe("你好 😂 世界\n");
-  });
+/** A live selection between two boundary points. */
+const select = (from: [Node, number], to: [Node, number]): Selection => {
+  const range = document.createRange();
+  range.setStart(...from);
+  range.setEnd(...to);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return selection;
+};
 
-  it("turns block boundaries and br into newlines", () => {
-    const div = el("div", el("p", "第一段"), el("p", "第二段"));
-    // Each block ends a line; the container itself ends one too.
-    expect(fragmentText(div)).toBe("第一段\n第二段\n\n");
-    expect(fragmentText(el("p", "a", document.createElement("br"), "b"))).toBe(
-      "a\nb\n",
-    );
-  });
-
-  it("keeps inline spans seamless and ignores foreign images", () => {
-    const p = el("p", "a", el("span", "b"), document.createElement("img"));
-    expect(fragmentText(p)).toBe("ab\n");
-  });
+afterEach(() => {
+  document.body.innerHTML = "";
+  window.getSelection()?.removeAllRanges();
 });
 
 describe("selectionText", () => {
-  it("rebuilds the text when the selection spans emoji images", () => {
-    const fragment = fragmentOf(el("p", "看 ", emojiImg("🇯🇵"), " 旗"));
-    expect(selectionText(fakeSelection(fragment), "看  旗")).toBe("看 🇯🇵 旗");
+  it("restores emoji images to their characters inline", () => {
+    const p = el("p", "你好 ", emojiImg("😂"), " 世界");
+    document.body.append(p);
+    const selection = select([p, 0], [p, 3]);
+    expect(selectionText(selection, "你好  世界")).toBe("你好 😂 世界");
+  });
+
+  it("turns block boundaries and br into newlines", () => {
+    const div = el("div", el("p", "第一段", emojiImg("😂")), el("p", "第二段"));
+    document.body.append(div);
+    expect(selectionText(select([div, 0], [div, 2]), "x")).toBe(
+      "第一段😂\n第二段",
+    );
+    const p = el("p", "a", document.createElement("br"), "b", emojiImg("😂"));
+    document.body.append(p);
+    expect(selectionText(select([p, 0], [p, 4]), "x")).toBe("a\nb😂");
+  });
+
+  it("keeps inline spans seamless and ignores foreign images", () => {
+    const p = el(
+      "p",
+      "a",
+      el("span", "b"),
+      document.createElement("img"),
+      emojiImg("😂"),
+    );
+    document.body.append(p);
+    expect(selectionText(select([p, 0], [p, 4]), "x")).toBe("ab😂");
   });
 
   it("keeps the native text when no emoji image is selected", () => {
@@ -71,39 +92,47 @@ describe("selectionText", () => {
   });
 
   it("trims the container's trailing newline for multi-block selections", () => {
-    const fragment = fragmentOf(
+    const div = el("div", el("p", "第一段"), el("p", "第二段", emojiImg("😂")));
+    document.body.append(div);
+    expect(selectionText(select([div, 0], [div, 2]), "x")).toBe(
+      "第一段\n第二段😂",
+    );
+  });
+
+  it("skips non-selectable chrome without stray newlines", () => {
+    // A triple-click can span the bubble and the action bar beside it; the
+    // bar's labels must not leak into the copy, nor its block newlines.
+    const bar = el("div", el("button", "Copy"), el("button", "Edit"));
+    bar.style.userSelect = "none";
+    const bubble = el("div", "jhjbu", emojiImg("😍"));
+    const wrapper = el("div", bubble, bar);
+    document.body.append(wrapper);
+    expect(selectionText(select([wrapper, 0], [wrapper, 2]), "x")).toBe(
+      "jhjbu😍",
+    );
+  });
+
+  it("keeps blank lines from empty prose blocks", () => {
+    const div = el(
+      "div",
       el("p", "第一段"),
+      el("p"),
       el("p", "第二段", emojiImg("😂")),
     );
-    expect(selectionText(fakeSelection(fragment), "x")).toBe(
-      "第一段\n第二段😂",
+    document.body.append(div);
+    expect(selectionText(select([div, 0], [div, 3]), "x")).toBe(
+      "第一段\n\n第二段😂",
     );
   });
 });
 
 describe("syncEmojiSelection", () => {
-  afterEach(() => {
-    document.body.innerHTML = "";
-    window.getSelection()?.removeAllRanges();
-  });
-
   const wrappedImg = (char: string): HTMLElement => {
     const img = emojiImg(char);
     img.classList.add("aui-emoji");
     const wrap = el("span", img);
     wrap.classList.add("aui-emoji-wrap");
     return wrap;
-  };
-
-  /** A live selection over the paragraph's child offsets. */
-  const select = (from: [Node, number], to: [Node, number]) => {
-    const range = document.createRange();
-    range.setStart(...from);
-    range.setEnd(...to);
-    const selection = window.getSelection()!;
-    selection.removeAllRanges();
-    selection.addRange(range);
-    return selection;
   };
 
   it("marks the wrapper while the selection spans the image", () => {
