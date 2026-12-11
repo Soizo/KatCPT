@@ -128,11 +128,14 @@ textarea {
 }
 
 /* Chrome, chips and record bubbles are not selectable; prose stays
-   selectable. */
+   selectable. Select-all therefore copies the conversation, never the
+   sidebar, toolbar or navigation around it. */
 .aui-md-ol li::marker,
 .aui-md-ul li::marker,
 .katex,
 ::marker,
+[data-slot="aui_app-connection-banner"],
+[data-slot="aui_app-toolbar"],
 [data-slot="aui_app-toolbar-title"],
 [data-slot="aui_command-chip"],
 [data-slot="aui_command-message"],
@@ -141,11 +144,15 @@ textarea {
 [data-slot="aui_composer-queue"],
 [data-slot="aui_preferences-path"],
 [data-slot="aui_preferences-header"],
+[data-slot="aui_preferences-nav"],
+[data-slot="aui_preferences-nav"] *,
 [data-slot="command"],
 [data-slot="composer-attachment"],
 [data-slot="conversation-map-rail"],
 [data-slot="conversation-map-rail"] *,
 [data-slot="field"],
+[data-slot="sidebar"],
+[data-slot="sidebar"] *,
 [data-slot="sidebar-group-label"],
 [data-slot="thinking-indicator"],
 [data-slot="web-search"] > [data-slot="collapsible-content"],
