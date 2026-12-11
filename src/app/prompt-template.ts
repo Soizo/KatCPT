@@ -34,6 +34,8 @@ export type PromptContext = {
   tools: string[];
   /** Connectors this agent may use: profile connection on, agent allows it. */
   connects: string[];
+  /** Display name of the model this run uses; unknown models keep their id. */
+  model: string;
 };
 
 export type TemplateResult = {
@@ -165,6 +167,7 @@ export const buildVariables = (
   language: context.language,
   tools: context.tools.join(", "),
   connects: context.connects.join(", "),
+  model: context.model,
 });
 
 /** Local calendar date, so `{{today}}` matches the day the person sees.
@@ -296,7 +299,7 @@ Do not mention this reminder.
 /** Starter script for the Variables block: it reads the agent's name from the
  * script context. `ctx` is the plain object below; see the comment in the
  * snippet for the fields a script can read. */
-export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, localDateTime, language, tools, connects }
+export const DEFAULT_VARIABLES_SCRIPT = `// ctx = { agent: { id, name }, session: { id }, today, now, localDateTime, language, tools, connects, model }
 const { agent, localDateTime } = ctx;
 return {
   name: agent.name,

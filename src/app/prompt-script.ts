@@ -33,6 +33,7 @@ const contextValue = (context: PromptContext) => ({
   language: context.language,
   tools: context.tools,
   connects: context.connects,
+  model: context.model,
 });
 
 /** Execute one synchronous script and return its flat variable object. */

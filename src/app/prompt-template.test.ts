@@ -20,6 +20,7 @@ const vars = {
   language: "en",
   tools: "web_search, webfetch",
   connects: "github",
+  model: "GPT-5.4",
 };
 const context = {
   ...vars,

@@ -200,6 +200,13 @@ export const modelContextWindow = (
     .providers.find((p) => p.id === providerId)
     ?.models.find((m) => m.id === modelId)?.contextWindow;
 
+/** The model's display name for the `{{model}}` variable; an unknown model
+ * (custom endpoint, Demo, stale cache) keeps its id. */
+export const modelName = (providerId: string, modelId: string): string =>
+  readCatalog()
+    .providers.find((p) => p.id === providerId)
+    ?.models.find((m) => m.id === modelId)?.name ?? modelId;
+
 /** Restore the cached fetch at startup; the curated seed stands until then. */
 export const loadCatalog = async (): Promise<void> => {
   const raw = await invoke<string | null>("load_model_catalog");

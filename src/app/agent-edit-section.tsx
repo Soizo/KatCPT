@@ -32,7 +32,7 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { errorMessage } from "./error-message";
-import { readCatalog, subscribeCatalog } from "./model-catalog";
+import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { PreferencesSection } from "./preferences-section";
 import { PreviewBlock } from "./preview-block";
@@ -137,6 +137,14 @@ export function AgentEditSection({
     setPreviewError(null);
     const now = new Date();
     const connects = enabledConnectors(connectors, readPrefs().connect);
+    // The preview shows the agent's default model; a real run uses whatever
+    // the picker selected. Model ids may contain slashes (openrouter).
+    const [modelProvider, ...modelRest] = (
+      current.defaultModel?.value ?? ""
+    ).split("/");
+    const model = current.defaultModel
+      ? modelName(modelProvider, modelRest.join("/"))
+      : "";
     const reminder =
       current.reminder !== undefined
         ? current.reminder
@@ -157,6 +165,7 @@ export function AgentEditSection({
           // only apply on a real run.
           tools: modelToolNames(tools, connects.includes("github")),
           connects,
+          model,
         },
         template,
         system: current.systemPrompt ?? "",

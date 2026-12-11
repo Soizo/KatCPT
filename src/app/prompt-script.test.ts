@@ -13,6 +13,7 @@ const context: PromptContext = {
   language: "en",
   tools: ["web_search", "webfetch"],
   connects: ["github"],
+  model: "GPT-5.4",
 };
 
 describe("prompt script", () => {
@@ -29,12 +30,13 @@ describe("prompt script", () => {
 
   it("exposes the configured tool and connector lists to scripts", async () => {
     const vars = await runPromptScript(
-      'return { tools: ctx.tools.join("|"), connects: ctx.connects.join("|") };',
+      'return { tools: ctx.tools.join("|"), connects: ctx.connects.join("|"), model: ctx.model };',
       context,
     );
     expect(vars).toEqual({
       tools: "web_search|webfetch",
       connects: "github",
+      model: "GPT-5.4",
     });
   });
 

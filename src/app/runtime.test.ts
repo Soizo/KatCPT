@@ -441,13 +441,14 @@ describe("chat runtime", () => {
     expect(anchor?.text).toContain("Stay as Kat.");
   });
 
-  it("resolves the configured tool and connector lists into the persona", async () => {
+  it("resolves the tool, connector and model variables into the persona", async () => {
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
-          systemPrompt: "Tools: {{tools}}. Connects: {{connects}}.",
+          systemPrompt:
+            "Tools: {{tools}}. Connects: {{connects}}. Model: {{model}}.",
           tools: {
             websearch: true,
             fetch: false,
@@ -464,7 +465,7 @@ describe("chat runtime", () => {
     const messages = [message("user", [{ type: "text", text: "Hi" }])];
 
     const [off] = await capturePrompts(() => run(config, { messages }).next());
-    expect(off.instructions).toBe("Tools: web_search. Connects: .");
+    expect(off.instructions).toBe("Tools: web_search. Connects: . Model: m.");
 
     writePrefs({
       ...readPrefs(),
@@ -472,7 +473,7 @@ describe("chat runtime", () => {
     });
     const [on] = await capturePrompts(() => run(config, { messages }).next());
     expect(on.instructions).toBe(
-      "Tools: web_search, github. Connects: github.",
+      "Tools: web_search, github. Connects: github. Model: m.",
     );
   });
 

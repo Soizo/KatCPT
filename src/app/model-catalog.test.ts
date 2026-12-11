@@ -207,4 +207,12 @@ describe("model catalog", () => {
     expect(readCatalog().fetchedAt).toBe(0);
     expect(cached).toBeNull();
   });
+
+  it("names a known model and keeps an unknown model's id", async () => {
+    const { loadCatalog, modelName } = await import("./model-catalog");
+    await loadCatalog();
+    expect(modelName("openai", "gpt-4o-mini")).toBe("GPT-4o mini");
+    expect(modelName("openai", "ghost")).toBe("ghost");
+    expect(modelName("ghost", "m")).toBe("m");
+  });
 });

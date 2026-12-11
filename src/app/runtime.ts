@@ -21,7 +21,7 @@ import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { errorMessage } from "./error-message";
-import { type ModelCapabilities } from "./model-catalog";
+import { modelName, type ModelCapabilities } from "./model-catalog";
 import {
   modelFor,
   providerConnectionProbe,
@@ -448,8 +448,8 @@ export const chatModel: ChatModelAdapter = {
     const system = agent?.systemPrompt?.trim();
     const template = normalizeTemplate(agent?.template);
     const now = new Date();
-    // The tool and connector lists feed {{tools}}/{{connects}}, so they are
-    // settled before the prompts resolve.
+    // The tool and connector lists feed {{tools}}/{{connects}} and the model
+    // feeds {{model}}, so they are settled before the prompts resolve.
     const tools = effectiveTools(
       agent?.tools,
       readSessionToolOverrides(sessionId),
@@ -457,6 +457,11 @@ export const chatModel: ChatModelAdapter = {
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const connects = enabledConnectors(connectors, readPrefs().connect);
     const githubEnabled = connects.includes("github");
+    const { provider, modelId, key, capabilities } = await resolveModel(
+      config,
+      sessionId,
+      agentId,
+    );
     const promptContext: PromptContext = {
       name: agent?.name ?? "this assistant",
       agentId: agent?.id ?? agentId,
@@ -467,6 +472,7 @@ export const chatModel: ChatModelAdapter = {
       language: readPrefs().language,
       tools: modelToolNames(tools, githubEnabled),
       connects,
+      model: modelName(provider.id, modelId),
     };
     // An explicit empty reminder turns it off; an unset one falls back to the
     // built-in default, but only when there is a system prompt to point at.
@@ -492,11 +498,6 @@ export const chatModel: ChatModelAdapter = {
     const resolvedReminder =
       !agent?.reminder && !resolvedSystem ? "" : resolved.reminder.trim();
 
-    const { provider, modelId, key, capabilities } = await resolveModel(
-      config,
-      sessionId,
-      agentId,
-    );
     const trace = (event: string, detail: Record<string, unknown> = {}) =>
       traceRun(event, {
         thread: options.unstable_threadId,
