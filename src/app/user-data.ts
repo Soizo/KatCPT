@@ -23,6 +23,7 @@ import {
   type Profile,
   type Provider,
   type RawUserData,
+  type SearchSource,
   type UserData,
 } from "./user-data-schema";
 import {
@@ -71,6 +72,7 @@ export type {
   SessionMeta,
   SearchPrefs,
   SearchProviderId,
+  SearchSource,
   SessionRepository,
   UserData,
 } from "./user-data-schema";
@@ -310,6 +312,15 @@ export const readPrefs = (): Prefs => activeProfile(readUserData()).prefs;
 
 export const writePrefs = (prefs: Prefs) => {
   writeUserData(updateActiveProfile(readUserData(), (p) => ({ ...p, prefs })));
+};
+
+/** The active profile's fallback chain, in try order. */
+export const readSearchSources = (): SearchSource[] =>
+  readPrefs().search.sources;
+
+export const writeSearchSources = (sources: SearchSource[]) => {
+  const current = readPrefs();
+  writePrefs({ ...current, search: { sources } });
 };
 
 /** Picker-facing view of the active profile's agents. */

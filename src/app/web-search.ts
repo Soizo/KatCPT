@@ -2,14 +2,16 @@
 
 import { jsonSchema, tool } from "ai";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
-import { resolveSearchProvider } from "./search-provider";
+import { beginAttempt, endAttempts } from "./search-progress";
+import { searchWithChain } from "./search-provider";
 import type { Provider } from "./user-data";
 
 /** One run's web_search tool: the execute closure captures the run's provider,
  * never the schema, so opening another conversation does not invalidate the
- * cached prefix. The source is resolved per call, so a Preferences change takes
- * effect without touching the prefix. There is no per-turn search cap; the
- * source's own rate handling (e.g. Exa's 429 cooldown) is the only governor. */
+ * cached prefix. The chain is resolved per call, so a Preferences change takes
+ * effect without touching the prefix. There is no per-turn search cap; each
+ * source's own rate handling (e.g. Exa's 429 cooldown) skips it for the turn
+ * and the chain moves to the next source. */
 export const createWebSearchTool = (provider: Provider) =>
   tool({
     description:
@@ -33,10 +35,17 @@ export const createWebSearchTool = (provider: Provider) =>
       },
       required: ["query"],
     }),
-    execute: async ({ query, limit }) => {
+    execute: async ({ query, limit }, options: { toolCallId: string }) => {
       if (provider.format === "demo") return { results: DEMO_SEARCH_RESULTS };
-      return {
-        results: await (await resolveSearchProvider()).search(query, limit),
-      };
+      const id = options.toolCallId;
+      try {
+        return {
+          results: await searchWithChain(query, limit, (label) =>
+            beginAttempt(id, label),
+          ),
+        };
+      } finally {
+        endAttempts(id);
+      }
     },
   });

@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
-vi.mock("./search-provider", () => ({ resolveSearchProvider: vi.fn() }));
+vi.mock("./search-provider", () => ({ resolveSearchChain: vi.fn() }));
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-import { resolveSearchProvider } from "./search-provider";
+import { resolveSearchChain } from "./search-provider";
 import {
   fetchPage,
   isChallengePage,
@@ -14,7 +14,7 @@ import {
 } from "./webfetch";
 
 const mockFetch = vi.mocked(tauriFetch);
-const mockResolve = vi.mocked(resolveSearchProvider);
+const mockResolve = vi.mocked(resolveSearchChain);
 const mockExtract = vi.fn();
 
 const respond = (body: string, contentType = "text/html") =>
@@ -55,9 +55,11 @@ beforeEach(() => {
   mockFetch.mockReset();
   mockExtract.mockReset();
   mockResolve.mockReset();
-  // The source's crawler is the fallback; tests that exercise it opt in.
+  // The chain's crawlers are the fallback; tests that exercise it opt in.
   mockExtract.mockRejectedValue(new Error("extract down"));
-  mockResolve.mockResolvedValue({ search: vi.fn(), extract: mockExtract });
+  mockResolve.mockResolvedValue([
+    { label: "Exa", provider: { search: vi.fn(), extract: mockExtract } },
+  ]);
 });
 
 describe("fetchPage", () => {
@@ -175,7 +177,7 @@ describe("fetchPage", () => {
     mockFetch.mockRejectedValueOnce(new Error("direct down"));
     mockExtract.mockRejectedValueOnce(new Error("HTTP 429"));
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
-      "Couldn't read the page (direct: direct down; extract: HTTP 429)",
+      "Couldn't read the page (direct: direct down; Exa: HTTP 429)",
     );
   });
 
@@ -219,7 +221,7 @@ describe("fetchPage", () => {
     });
 
     await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
-      "Couldn't read the page (direct: direct down; extract: bot check)",
+      "Couldn't read the page (direct: direct down; Exa: bot check)",
     );
   });
 
@@ -228,16 +230,44 @@ describe("fetchPage", () => {
     mockExtract.mockRejectedValueOnce(new Error("extract down"));
 
     await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
-      "Couldn't read the page (direct: bot check; extract: extract down)",
+      "Couldn't read the page (direct: bot check; Exa: extract down)",
     );
   });
 
-  it("reports when the chosen source has no extract", async () => {
-    mockResolve.mockResolvedValueOnce({ search: vi.fn() });
+  it("reports when a chain source has no extract", async () => {
+    mockResolve.mockResolvedValueOnce([
+      { label: "SearXNG", provider: { search: vi.fn() } },
+    ]);
     mockFetch.mockRejectedValueOnce(new Error("direct down"));
 
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
-      "Couldn't read the page (direct: direct down; extract: not supported by the search source)",
+      "Couldn't read the page (direct: direct down; SearXNG: no extract)",
+    );
+  });
+
+  it("falls through to the next source's extract", async () => {
+    const second = vi.fn().mockResolvedValue(extractedPage("Second read."));
+    mockResolve.mockResolvedValueOnce([
+      { label: "Exa", provider: { search: vi.fn(), extract: mockExtract } },
+      { label: "Firecrawl", provider: { search: vi.fn(), extract: second } },
+    ]);
+    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+
+    const page = await fetchPage("https://example.com/forum");
+    expect(page.markdown).toBe("Second read.");
+    expect(mockExtract).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("aggregates every extract reason when the whole chain fails", async () => {
+    mockResolve.mockResolvedValueOnce([
+      { label: "Exa", provider: { search: vi.fn(), extract: mockExtract } },
+      { label: "Firecrawl", provider: null, reason: "needs an API key" },
+    ]);
+    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+
+    await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
+      "Couldn't read the page (direct: direct down; Exa: extract down; Firecrawl: needs an API key)",
     );
   });
 });

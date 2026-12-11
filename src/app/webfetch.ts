@@ -3,13 +3,14 @@ import { Readability } from "@mozilla/readability";
 import { generateText } from "ai";
 import TurndownService from "turndown";
 import { errorMessage } from "./error-message";
+import i18n from "./i18n";
 import {
   modelFor,
   resilientFetch,
   resolveModel,
   type ModelRunConfig,
 } from "./model-run";
-import { resolveSearchProvider } from "./search-provider";
+import { resolveSearchChain } from "./search-provider";
 import { escapeUserText } from "./user-text";
 
 export type FetchedPage = {
@@ -215,10 +216,10 @@ export const readPage = async (
   }
 };
 
-/** Read a page locally first, then through the chosen search source's extract
- * when the local read failed, came back empty, or hit a bot check. A source
- * without extract leaves the local read as the only reader. A challenge page
- * is never returned as content; an empty page is not a successful read. */
+/** Read a page locally first, then through the search chain's extracts in
+ * order when the local read failed, came back empty, or hit a bot check. A
+ * source without extract is skipped with a reason. A challenge page is never
+ * returned as content; an empty page is not a successful read. */
 export const fetchPage = async (url: string): Promise<FetchedPage> => {
   const parsed = new URL(url);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
@@ -237,26 +238,34 @@ export const fetchPage = async (url: string): Promise<FetchedPage> => {
     );
   }
 
-  // The chosen source's crawler is the fallback; a bot check goes straight to
-  // it, because a challenge is not content the local extractor can read.
-  try {
-    const provider = await resolveSearchProvider();
-    if (!provider.extract) {
-      reasons.push("extract: not supported by the search source");
-    } else {
-      const page = await provider.extract(url);
+  // The chain's crawlers are the fallback; a bot check goes straight to
+  // them, because a challenge is not content the local extractor can read.
+  // Each enabled source with an extract gets one try, in chain order.
+  const chain = await resolveSearchChain();
+  if (!chain.length) reasons.push(i18n.t("search.noSources"));
+  for (const entry of chain) {
+    if (!entry.provider) {
+      reasons.push(`${entry.label}: ${entry.reason}`);
+      continue;
+    }
+    if (!entry.provider.extract) {
+      reasons.push(`${entry.label}: no extract`);
+      continue;
+    }
+    try {
+      const page = await entry.provider.extract(url);
       if (isChallengePage(page)) throw new BotCheckError();
       if (page.markdown.trim().length > 0)
         return {
           ...page,
           markdown: capMarkdown(collapseBlankLines(page.markdown)),
         };
-      reasons.push("extract: no readable text");
+      reasons.push(`${entry.label}: no readable text`);
+    } catch (e) {
+      reasons.push(
+        `${entry.label}: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
+      );
     }
-  } catch (e) {
-    reasons.push(
-      `extract: ${e instanceof BotCheckError ? "bot check" : errorMessage(e)}`,
-    );
   }
 
   throw new Error(`Couldn't read the page (${reasons.join("; ")})`);

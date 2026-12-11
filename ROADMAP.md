@@ -6,29 +6,26 @@ reference under [docs/](docs/), not in this file.
 
 ## Now
 
-The repository cleanup has landed: shared helpers, localized registry copies,
-the giant files split along their seams, and the docs re woven. Chat is the
-only run mode; sessions persist as folders, reopen on the last active
-conversation, and support rename, delete and auto-titles. Providers, keychain
-keys, the AI SDK runtime, search, the Python workspace, the GitHub connector
-and the release workflows are landed and receive fixes only.
+V1.5.0 shipped: multi-provider search with a keyless Exa default, plain-text
+clipboard, streaming edit and actions, the native queue with true interrupt,
+mid-run network resume, separate dev/release identities and the single-master-
+key secrets store. The repository cleanup landed before it: shared helpers,
+localized registry copies, the giant files split along their seams, and the
+docs re woven. Chat is the only run mode; sessions persist as folders, reopen
+on the last active conversation, and support rename, delete and auto-titles.
+
+The phase in progress turns the single search source into a fallback chain:
+an ordered list of source instances with per-instance keys, tried in order
+until one answers, for both search and page reading. It ships with the
+adapter audit fixes (Firecrawl v2, request deadlines, error fidelity) and a
+transient, quiet progress line while a search runs.
 
 Remaining acceptance: run the app and verify text attachments, SVG rendering,
 normal user editing and raw XML references by hand. The Chinese locale
 alongside English is the other open slice; `src/app/i18n.ts` is English-only
 today.
 
-## Next: search and clipboard
-
-Search becomes multi-provider with a stable, user-chosen source: Exa, Firecrawl
-and Tavily adapters plus custom sources (a SearXNG instance, a custom HTTP API,
-a custom MCP server), selected in Preferences → Search with keys in the
-keychain. `webfetch` reads locally first and falls back to the chosen provider's
-extract; the Jina fallback is removed. A keyless Exa default keeps search
-working out of the box.
-
-Clipboard normalizes to plain text: copy writes plain text other apps can read;
-paste is plain text everywhere except the composer's image/attachment paste.
+## Next: work mode and composer follow-ups
 
 Composer follow-ups: the edit composer's replace input must subscribe to model
 capabilities instead of snapshotting `attachmentAccept()` at render; the command

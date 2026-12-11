@@ -30,6 +30,7 @@ export type SectionId =
   | "models"
   | "model-edit"
   | "search"
+  | "search-edit"
   | "connect"
   | "services"
   | "data"

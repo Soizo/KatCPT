@@ -1,5 +1,6 @@
-/** Search-source regressions: capability resolution (which sources can extract
- * a page, which need a key or URL), the per-source response mapping, and the
+/** Search-chain regressions: capability resolution (which sources can extract
+ * a page, which need a key or URL), fallback order and failure aggregation,
+ * the legacy single-source migration, the per-source response mapping and the
  * limit clamps. Keys and fetch are mocked like the other store/search tests. */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,10 +14,11 @@ import { seed } from "./defaults";
 import { httpSearch } from "./search-custom";
 import { firecrawlExtract, firecrawlSearch } from "./search-firecrawl";
 import { requestJson } from "./search-http";
-import { resolveSearchProvider } from "./search-provider";
+import { resolveSearchChain, searchWithChain } from "./search-provider";
 import { searxngSearch } from "./search-searxng";
 import { tavilyExtract, tavilySearch } from "./search-tavily";
 import { setCache } from "./user-data-state";
+import { normalize, type SearchSource } from "./user-data-schema";
 import type { SearchPrefs } from "./user-data";
 
 const keychain = new Map<string, string>();
@@ -27,11 +29,33 @@ const jsonResponse = (data: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
+const errorResponse = (status: number, error: string) =>
+  new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const source = (
+  kind: SearchSource["kind"],
+  extra: Partial<SearchSource> = {},
+): SearchSource => ({
+  id: kind,
+  kind,
+  enabled: true,
+  // Like the add flow: keyed kinds carry their instance key reference.
+  ...(["exa", "firecrawl", "tavily", "http"].includes(kind)
+    ? { keyRef: `search-default-${kind}` }
+    : {}),
+  ...extra,
+});
+
 const setSearch = (search: SearchPrefs) => {
   const data = seed();
   data.profiles[0].prefs.search = search;
   setCache(data);
 };
+
+const setSources = (...sources: SearchSource[]) => setSearch({ sources });
 
 const lastInit = () => mocks.fetch.mock.calls[0]?.[1] as { body: string };
 
@@ -45,13 +69,14 @@ beforeEach(() => {
       return keychain.get(a.reference as string) ?? null;
     return null;
   });
-  setSearch({ provider: "exa" });
+  setSources(source("exa"));
 });
 
-describe("resolveSearchProvider", () => {
+describe("resolveSearchChain", () => {
   it("keeps the keyless Exa default with a page extract", async () => {
-    const provider = await resolveSearchProvider();
-    expect(provider.extract).toBeTypeOf("function");
+    const chain = await resolveSearchChain();
+    expect(chain).toHaveLength(1);
+    expect(chain[0].provider?.extract).toBeTypeOf("function");
     // No key stored, so no REST call is made just to resolve.
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
@@ -59,60 +84,176 @@ describe("resolveSearchProvider", () => {
   it("upgrades Exa to the REST API when a key is stored", async () => {
     keychain.set("search-default-exa", "k");
     mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
-    const provider = await resolveSearchProvider();
-    await provider.search("cats", 5);
+    const chain = await resolveSearchChain();
+    await chain[0].provider?.search("cats", 5);
     expect(mocks.fetch.mock.calls[0]?.[0]).toBe("https://api.exa.ai/search");
-    expect(provider.extract).toBeTypeOf("function");
+    expect(chain[0].provider?.extract).toBeTypeOf("function");
   });
 
-  it("requires a Firecrawl key and exposes search plus extract", async () => {
-    setSearch({ provider: "firecrawl" });
-    await expect(resolveSearchProvider()).rejects.toThrow(/needs an API key/);
+  it("records a missing Firecrawl key as a skip reason", async () => {
+    setSources(source("firecrawl"));
+    const chain = await resolveSearchChain();
+    expect(chain[0].provider).toBeNull();
+    expect(chain[0].reason).toMatch(/needs an API key/);
 
     keychain.set("search-default-firecrawl", "k");
-    mocks.fetch.mockResolvedValueOnce(jsonResponse({ data: [] }));
-    const provider = await resolveSearchProvider();
-    expect(provider.extract).toBeTypeOf("function");
-    await provider.search("cats", 5);
-    expect(mocks.fetch.mock.calls[0]?.[0]).toBe(
-      "https://api.firecrawl.dev/v2/search",
-    );
-  });
-
-  it("caps Tavily max_results at the API's twenty", async () => {
-    setSearch({ provider: "tavily" });
-    keychain.set("search-default-tavily", "k");
-    mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
-    const provider = await resolveSearchProvider();
-    await provider.search("cats", 100);
-    expect(JSON.parse(lastInit().body).max_results).toBe(20);
-  });
-
-  it("searches SearXNG without an extract capability", async () => {
-    setSearch({ provider: "searxng", searxngUrl: "https://searx.test" });
-    mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
-    const provider = await resolveSearchProvider();
-    expect(provider.extract).toBeUndefined();
-    await provider.search("cats", 5);
-    expect(mocks.fetch.mock.calls[0]?.[0]).toBe(
-      "https://searx.test/search?q=cats&format=json",
-    );
+    const keyed = await resolveSearchChain();
+    expect(keyed[0].provider?.extract).toBeTypeOf("function");
   });
 
   it("requires a SearXNG URL", async () => {
-    setSearch({ provider: "searxng" });
-    await expect(resolveSearchProvider()).rejects.toThrow(/needs a URL/);
+    setSources(source("searxng"));
+    const chain = await resolveSearchChain();
+    expect(chain[0].reason).toMatch(/needs a URL/);
   });
 
   it("gives custom HTTP and MCP sources no extract", async () => {
-    setSearch({ provider: "http", http: { url: "https://api.test/search" } });
-    expect((await resolveSearchProvider()).extract).toBeUndefined();
+    setSources(
+      source("http", { url: "https://api.test/search" }),
+      source("mcp", { url: "https://mcp.test" }),
+    );
+    const chain = await resolveSearchChain();
+    expect(chain[0].provider?.extract).toBeUndefined();
+    expect(chain[1].provider?.extract).toBeUndefined();
+  });
 
-    setSearch({ provider: "mcp", mcp: { url: "https://mcp.test" } });
-    expect((await resolveSearchProvider()).extract).toBeUndefined();
+  it("skips disabled sources entirely", async () => {
+    setSources(source("firecrawl", { enabled: false }), source("exa"));
+    const chain = await resolveSearchChain();
+    expect(chain).toHaveLength(1);
+    expect(chain[0].label).toBe("Exa");
+  });
+});
 
-    setSearch({ provider: "mcp" });
-    await expect(resolveSearchProvider()).rejects.toThrow(/needs a URL/);
+describe("searchWithChain", () => {
+  it("falls through to the next source on a provider error", async () => {
+    keychain.set("search-default-firecrawl", "k");
+    keychain.set("search-default-tavily", "k");
+    setSources(source("firecrawl"), source("tavily"));
+    mocks.fetch
+      .mockResolvedValueOnce(errorResponse(500, "boom"))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          results: [{ title: "A", url: "https://a.test/x", content: "one" }],
+        }),
+      );
+    const tried: string[] = [];
+    const sources = await searchWithChain("cats", 5, (label) =>
+      tried.push(label),
+    );
+    expect(sources).toHaveLength(1);
+    expect(tried).toEqual(["Firecrawl", "Tavily"]);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls through on a quota answer", async () => {
+    keychain.set("search-default-firecrawl", "k");
+    keychain.set("search-default-tavily", "k");
+    setSources(source("firecrawl"), source("tavily"));
+    mocks.fetch
+      .mockResolvedValueOnce(errorResponse(429, "rate limit"))
+      .mockResolvedValueOnce(jsonResponse({ results: [] }));
+    expect(await searchWithChain("cats", 5)).toEqual([]);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats an empty answer as an answer and stops", async () => {
+    keychain.set("search-default-tavily", "k");
+    setSources(
+      source("searxng", { url: "https://searx.test" }),
+      source("tavily"),
+    );
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+    expect(await searchWithChain("cats", 5)).toEqual([]);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("aggregates every reason when the whole chain fails", async () => {
+    keychain.set("search-default-firecrawl", "k");
+    keychain.set("search-default-tavily", "k");
+    setSources(source("firecrawl"), source("tavily"));
+    mocks.fetch
+      .mockResolvedValueOnce(errorResponse(500, "boom"))
+      .mockResolvedValueOnce(errorResponse(401, "bad key"));
+    await expect(searchWithChain("cats", 5)).rejects.toThrow(
+      "Firecrawl: HTTP 500: boom; Tavily: HTTP 401: bad key",
+    );
+  });
+
+  it("skips a misconfigured source and still answers", async () => {
+    keychain.set("search-default-tavily", "k");
+    setSources(source("firecrawl"), source("tavily"));
+    mocks.fetch.mockResolvedValueOnce(
+      jsonResponse({
+        results: [{ title: "A", url: "https://a.test/x", content: "one" }],
+      }),
+    );
+    expect(await searchWithChain("cats", 5)).toHaveLength(1);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports when no source is enabled", async () => {
+    setSources();
+    await expect(searchWithChain("cats", 5)).rejects.toThrow(
+      /No enabled search source/,
+    );
+  });
+});
+
+describe("legacy search migration", () => {
+  const migrated = (legacy: unknown) => {
+    const data = seed();
+    (data.profiles[0].prefs as { search: unknown }).search = legacy;
+    return normalize(data).profiles[0].prefs.search.sources;
+  };
+
+  it("moves the single source into a one-entry chain keeping its key ref", () => {
+    expect(migrated({ provider: "firecrawl" })).toEqual([
+      {
+        id: "firecrawl",
+        kind: "firecrawl",
+        enabled: true,
+        keyRef: "search-default-firecrawl",
+      },
+    ]);
+  });
+
+  it("carries custom URLs, field mappings and tool names over", () => {
+    expect(
+      migrated({
+        provider: "http",
+        http: { url: "https://api.test/s", resultsPath: "data.web" },
+      }),
+    ).toEqual([
+      {
+        id: "http",
+        kind: "http",
+        enabled: true,
+        keyRef: "search-default-http",
+        url: "https://api.test/s",
+        fields: { resultsPath: "data.web" },
+      },
+    ]);
+    expect(
+      migrated({ provider: "searxng", searxngUrl: "https://s.test" }),
+    ).toMatchObject([{ url: "https://s.test" }]);
+    expect(
+      migrated({ provider: "mcp", mcp: { url: "https://m.test", tool: "s" } }),
+    ).toMatchObject([{ url: "https://m.test", tool: "s" }]);
+  });
+
+  it("keeps an explicit sources array, even empty, and drops bad entries", () => {
+    expect(migrated({ sources: [] })).toEqual([]);
+    expect(
+      migrated({
+        sources: [
+          source("exa"),
+          source("exa"),
+          { id: "x", kind: "nope", enabled: true },
+          { kind: "tavily", enabled: true },
+        ],
+      }),
+    ).toEqual([source("exa")]);
   });
 });
 
@@ -148,6 +289,12 @@ describe("adapter mapping", () => {
     expect(await tavilySearch("q", 5, "k")).toEqual([
       { title: "A", domain: "a.test", url: "https://a.test/x", content: "one" },
     ]);
+  });
+
+  it("caps Tavily max_results at the API's twenty", async () => {
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+    await tavilySearch("q", 100, "k");
+    expect(JSON.parse(lastInit().body).max_results).toBe(20);
   });
 
   it("maps a custom HTTP body through a dot path and field names", async () => {

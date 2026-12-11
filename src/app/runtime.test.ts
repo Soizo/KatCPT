@@ -838,7 +838,7 @@ describe("chat runtime", () => {
       {} as never,
     );
     expect(failed).toEqual({
-      error: "Couldn't read the page (direct: direct down; extract: exa down)",
+      error: "Couldn't read the page (direct: direct down; Exa: exa down)",
     });
   });
 

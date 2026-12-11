@@ -35,6 +35,7 @@ import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
 import { ModelEditSection, ModelsSection } from "./models-section";
+import { SearchEditSection } from "./search-edit-section";
 import { SearchSection } from "./search-section";
 import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
@@ -56,6 +57,7 @@ import {
 const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   "agent-edit": "preferences.item.agentEdit",
   "model-edit": "preferences.item.modelEdit",
+  "search-edit": "preferences.item.searchEdit",
 };
 
 const sectionKey = (id: SectionId) =>
@@ -76,6 +78,7 @@ export function PreferencesPage({
   const [section, setSection] = useState<SectionId>("general");
   const [agentEditId, setAgentEditId] = useState<string | null>(null);
   const [modelEditId, setModelEditId] = useState<string | null>(null);
+  const [searchEditId, setSearchEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
   const [exportError, setExportError] = useState<string | null>(null);
@@ -85,7 +88,9 @@ export function PreferencesPage({
       ? ["agents", "agent-edit"]
       : section === "model-edit"
         ? ["models", "model-edit"]
-        : [section];
+        : section === "search-edit"
+          ? ["search", "search-edit"]
+          : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -287,7 +292,20 @@ export function PreferencesPage({
               }}
             />
           )}
-          {section === "search" && <SearchSection />}
+          {section === "search-edit" && (
+            <SearchEditSection
+              selectedId={searchEditId}
+              onSelect={setSearchEditId}
+            />
+          )}
+          {section === "search" && (
+            <SearchSection
+              onEdit={(sourceId) => {
+                setSearchEditId(sourceId);
+                setSection("search-edit");
+              }}
+            />
+          )}
           {section === "connect" && <ConnectSection />}
           {section === "services" && <ServiceAgentsSection />}
           {section === "data" && (

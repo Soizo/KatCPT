@@ -27,20 +27,32 @@ export const SEARCH_PROVIDERS = [
 ] as const;
 export type SearchProviderId = (typeof SEARCH_PROVIDERS)[number];
 
-export type SearchPrefs = {
-  provider: SearchProviderId;
-  /** Custom SearXNG instance base URL. */
-  searxngUrl?: string;
-  /** Custom HTTP search endpoint; field names map its JSON onto a source. */
-  http?: {
-    url: string;
+/** One configured source instance. The sources array order is the fallback
+ * chain: a failed search or page read tries the next enabled source. Several
+ * instances of one kind are allowed (two SearXNG boxes, two keys of a vendor);
+ * each keeps its own keychain reference. */
+export type SearchSource = {
+  id: string;
+  kind: SearchProviderId;
+  enabled: boolean;
+  /** Display name; unset shows the kind's product name. */
+  name?: string;
+  keyRef?: string;
+  /** SearXNG base, custom HTTP endpoint or MCP server URL. */
+  url?: string;
+  /** Custom HTTP JSON mapping onto a source row. */
+  fields?: {
     resultsPath?: string;
     titleField?: string;
     urlField?: string;
     contentField?: string;
   };
-  /** Custom MCP search server and the search tool it exposes. */
-  mcp?: { url: string; tool?: string };
+  /** Custom MCP search tool name. */
+  tool?: string;
+};
+
+export type SearchPrefs = {
+  sources: SearchSource[];
 };
 
 export type Prefs = {
@@ -304,35 +316,100 @@ const normalizeConnect = (value: unknown): Prefs["connect"] => {
   };
 };
 
-/** A hand-edited search block falls back to the keyless Exa default; custom
- * source URLs are kept only when present, and keys stay in the keychain. */
-const normalizeSearch = (value: unknown): Prefs["search"] => {
-  const search = (value ?? {}) as Partial<Prefs["search"]>;
-  const provider = SEARCH_PROVIDERS.includes(
-    search.provider as SearchProviderId,
-  )
-    ? (search.provider as SearchProviderId)
-    : DEFAULT_PREFS.search.provider;
-  const next: Prefs["search"] = { provider };
-  if (typeof search.searxngUrl === "string" && search.searxngUrl)
-    next.searxngUrl = search.searxngUrl;
-  const http = search.http;
-  if (http && typeof http.url === "string" && http.url) {
-    next.http = { url: http.url };
-    if (typeof http.resultsPath === "string")
-      next.http.resultsPath = http.resultsPath;
-    if (typeof http.titleField === "string")
-      next.http.titleField = http.titleField;
-    if (typeof http.urlField === "string") next.http.urlField = http.urlField;
-    if (typeof http.contentField === "string")
-      next.http.contentField = http.contentField;
+/** Kinds whose credential is an API key; Exa's is optional (keyless default). */
+const KEYED_SEARCH: readonly SearchProviderId[] = [
+  "exa",
+  "firecrawl",
+  "tavily",
+  "http",
+];
+
+const cleanSearchSource = (value: unknown): SearchSource | null => {
+  const raw = (value ?? {}) as Partial<SearchSource>;
+  if (typeof raw.id !== "string" || !raw.id) return null;
+  if (!SEARCH_PROVIDERS.includes(raw.kind as SearchProviderId)) return null;
+  const next: SearchSource = {
+    id: raw.id,
+    kind: raw.kind as SearchProviderId,
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
+  };
+  if (typeof raw.name === "string" && raw.name) next.name = raw.name;
+  if (typeof raw.keyRef === "string" && raw.keyRef) next.keyRef = raw.keyRef;
+  if (typeof raw.url === "string" && raw.url) next.url = raw.url;
+  const fields = raw.fields;
+  if (fields && typeof fields === "object") {
+    const clean: NonNullable<SearchSource["fields"]> = {};
+    for (const key of [
+      "resultsPath",
+      "titleField",
+      "urlField",
+      "contentField",
+    ] as const)
+      if (typeof fields[key] === "string") clean[key] = fields[key];
+    if (Object.keys(clean).length) next.fields = clean;
   }
-  const mcp = search.mcp;
-  if (mcp && typeof mcp.url === "string" && mcp.url) {
-    next.mcp = { url: mcp.url };
-    if (typeof mcp.tool === "string" && mcp.tool) next.mcp.tool = mcp.tool;
-  }
+  if (typeof raw.tool === "string" && raw.tool) next.tool = raw.tool;
   return next;
+};
+
+/** A hand-edited sources array is the user's own (even empty). The old
+ * single-source shape migrates to a one-entry chain that keeps its stored
+ * keychain reference, so no key is ever re-entered. */
+const normalizeSearch = (
+  value: unknown,
+  profileId: string,
+): Prefs["search"] => {
+  const search = (value ?? {}) as Record<string, unknown>;
+  if (Array.isArray(search.sources)) {
+    const seen = new Set<string>();
+    const sources: SearchSource[] = [];
+    for (const entry of search.sources) {
+      const clean = cleanSearchSource(entry);
+      if (!clean || seen.has(clean.id)) continue;
+      seen.add(clean.id);
+      sources.push(clean);
+    }
+    return { sources };
+  }
+  const kind = SEARCH_PROVIDERS.includes(search.provider as SearchProviderId)
+    ? (search.provider as SearchProviderId)
+    : "exa";
+  const source: SearchSource = { id: kind, kind, enabled: true };
+  if (KEYED_SEARCH.includes(kind))
+    source.keyRef = `search-${profileId}-${kind}`;
+  if (
+    kind === "searxng" &&
+    typeof search.searxngUrl === "string" &&
+    search.searxngUrl
+  )
+    source.url = search.searxngUrl;
+  const http = search.http as
+    | {
+        url?: unknown;
+        resultsPath?: unknown;
+        titleField?: unknown;
+        urlField?: unknown;
+        contentField?: unknown;
+      }
+    | undefined;
+  if (kind === "http" && http && typeof http.url === "string" && http.url) {
+    source.url = http.url;
+    const fields: NonNullable<SearchSource["fields"]> = {};
+    if (typeof http.resultsPath === "string")
+      fields.resultsPath = http.resultsPath;
+    if (typeof http.titleField === "string")
+      fields.titleField = http.titleField;
+    if (typeof http.urlField === "string") fields.urlField = http.urlField;
+    if (typeof http.contentField === "string")
+      fields.contentField = http.contentField;
+    if (Object.keys(fields).length) source.fields = fields;
+  }
+  const mcp = search.mcp as { url?: unknown; tool?: unknown } | undefined;
+  if (kind === "mcp" && mcp && typeof mcp.url === "string" && mcp.url) {
+    source.url = mcp.url;
+    if (typeof mcp.tool === "string" && mcp.tool) source.tool = mcp.tool;
+  }
+  return { sources: [source] };
 };
 
 const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
@@ -371,7 +448,7 @@ export const normalize = (data: UserData): UserData => {
     prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
     prefs.services = normalizeServices(prefs.services);
     prefs.connect = normalizeConnect(prefs.connect);
-    prefs.search = normalizeSearch(prefs.search);
+    prefs.search = normalizeSearch(prefs.search, profile.id);
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of Object.keys(
       DEFAULT_PREFS.fonts,

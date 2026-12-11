@@ -9,10 +9,10 @@ import { activeProfile, readUserData } from "./user-data-state";
 export const providerKeyRef = (providerId: string): string =>
   `provider-${activeProfile(readUserData()).id}-${providerId}`;
 
-/** Search-source keys are scoped like provider keys; the source id names the
- * entry (exa/firecrawl/tavily/http), so two profiles keep separate keys. */
-export const searchKeyRef = (providerId: string): string =>
-  `search-${activeProfile(readUserData()).id}-${providerId}`;
+/** Search-source keys are scoped by profile and by source instance, so two
+ * instances of one kind (or two profiles) keep separate keys. */
+export const searchKeyRef = (instanceId: string): string =>
+  `search-${activeProfile(readUserData()).id}-${instanceId}`;
 
 /** The key itself never enters the document or a transcript; these thin
  * wrappers move it between the UI and the OS keychain. */

@@ -4,35 +4,50 @@ Read when touching search, page reading, Python, git or the GitHub connector.
 
 ## Search
 
-Search speaks to a user-chosen source, selected in Preferences → Search: Exa,
-Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or a custom MCP
-server. The choice lives in `prefs.search`; an API key, when the source needs
-one, lives in the encrypted secrets store under a profile-scoped reference
-and the YAML holds no secret. Exa is the keyless default: it speaks the Model
-Context Protocol directly to `https://mcp.exa.ai/mcp` through the official
-`@modelcontextprotocol/sdk` client, needs no account, and anonymous requests
-are rate limited. A stored Exa key switches it to the REST API
-(`api.exa.ai/search` and `/contents`); Firecrawl and Tavily ride their own REST
-search and extract endpoints. The SDK and its Streamable HTTP transport load
-only when an MCP search runs. HTTP goes through Tauri's HTTP plugin so the page
-CSP never sees the call. `search-provider.ts` resolves the active source and its
-key into one adapter; the adapters live beside it (`exa-search.ts`,
+Search speaks to a chain of user-configured sources, managed in Preferences →
+Search: Exa, Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or a
+custom MCP server. The chain lives in `prefs.search.sources`, an ordered array
+of source instances; the order is the try order, and several instances of one
+kind are allowed (two SearXNG boxes, two keys of a vendor). Each instance keeps
+its own API key in the encrypted secrets store under a profile- and
+instance-scoped reference; the YAML holds no secret. The list sorts by drag
+(the stock dnd-kit pattern) and a row opens Search Edit for that instance's
+name, credential and connection. The old single-source shape migrates to a
+one-entry chain keeping its stored key reference. Exa is the keyless default:
+it speaks the Model Context Protocol directly to `https://mcp.exa.ai/mcp`
+through the official `@modelcontextprotocol/sdk` client, needs no account, and
+anonymous requests are rate limited. A stored Exa key switches it to the REST
+API (`api.exa.ai/search` and `/contents`); Firecrawl (v2) and Tavily ride their
+own REST search and extract endpoints. The SDK and its Streamable HTTP
+transport load only when an MCP search runs. HTTP goes through Tauri's HTTP
+plugin so the page CSP never sees the call. `search-provider.ts` resolves the
+enabled sources into adapters (`resolveSearchChain`) and walks them in
+`searchWithChain`; the adapters live beside it (`exa-search.ts`,
 `search-firecrawl.ts`, `search-tavily.ts`, `search-searxng.ts`,
 `search-custom.ts`), and the `web_search` tool factory is `web-search.ts`.
 
 The tool takes a `query` and a `limit`. The model picks the count, defaulting
 to 8; anything above 40 is clamped to 40, and Tavily's API caps it at 20. The
 keyless Exa endpoint has no pagination, so the app keeps a short-lived
-per-query cursor: the first call returns `limit` new sources, repeating the
-same query returns the next batch, and one query tops out at Exa's 100-source
-ceiling. After that the tool returns no rows and the model refines the query.
-The copy handed to the model is capped — 1,200 characters per source and
-12,000 for the batch, spread evenly — so a 40-source request cannot become a
-page-sized prompt; the description points the model to `webfetch` for the
-whole page. Keyless Exa calls are serialized with a small gap so parallel tool
-calls cannot burst the free endpoint; a 429 starts a 60-second cooldown and
-fails fast instead of retrying. There is no per-turn search cap. A dead MCP
-session gets one fresh handshake.
+per-query cursor, scoped per profile: the first call returns `limit` new
+sources, repeating the same query returns the next batch, and one query tops
+out at Exa's 100-source ceiling. After that the tool returns no rows and the
+model refines the query. The copy handed to the model is capped — 1,200
+characters per source and 12,000 for the batch, spread evenly — so a 40-source
+request cannot become a page-sized prompt; the description points the model to
+`webfetch` for the whole page. Keyless Exa calls are serialized with a small
+gap so parallel tool calls cannot burst the free endpoint; a 429 starts a
+60-second cooldown and fails fast instead of retrying. There is no per-turn
+search cap. A dead MCP session gets one fresh handshake.
+
+The chain is the governor: a source that errors, answers 429 or cannot be
+configured is skipped with its reason and the next enabled source tries; an
+empty result set is a legitimate answer and stops the chain. Every REST
+request carries its own deadline (30s, Firecrawl scrape 60s) so a hung provider
+cannot stall the chain. When every source fails, the tool error aggregates
+each source's reason. While a call runs, one quiet muted line above the card
+names the sources tried so far (`search-progress.ts`, keyed by tool call id);
+it disappears when the call ends and never enters the transcript.
 
 The search UI is the stock `elements-web-search` registry element with its
 copy-only i18n treatment. The Demo rotation carries a mock search so the
@@ -56,19 +71,19 @@ switch is off too.
 
 `webfetch` runs in the app: `@mozilla/readability` finds the article and
 `turndown` converts it to markdown. When the local read fails, comes back
-empty, or hits a bot check, the page is retried through the chosen search
-source's `extract`, if it has one — Exa's crawler (keyless MCP or keyed REST),
-Firecrawl's scrape or Tavily's extract. SearXNG, custom HTTP and custom MCP
-sources offer no extract, so the local read is their only reader. Only the
-page URL is sent to the source, and only on that fallback path. A Cloudflare
-challenge is not content: a `cf-mitigated: challenge` header, a "Just a
-moment…" title, or the verification body is detected, and a challenge page
-returned by the crawler fails the read instead of being passed on as content.
-If every reader fails, the tool reports the page as unreadable. The markdown
-handed to the model is capped at 8,000 characters with a visible truncation
-marker; the card preview reads no more than 600 characters. A page that needs
-more should be read in parts rather than carried whole through every later
-turn.
+empty, or hits a bot check, the page is retried through the search chain's
+`extract` capabilities in order — Exa's crawler (keyless MCP or keyed REST),
+Firecrawl's scrape or Tavily's extract. Sources without an extract are skipped
+with a reason, so SearXNG, custom HTTP and custom MCP entries never read pages.
+Only the page URL is sent to a source, and only on that fallback path. A
+Cloudflare challenge is not content: a `cf-mitigated: challenge` header, a
+"Just a moment…" title, or the verification body is detected, and a challenge
+page returned by the crawler fails that attempt instead of being passed on as
+content. If every reader fails, the tool reports the page as unreadable with
+each reader's reason. The markdown handed to the model is capped at 8,000
+characters with a visible truncation marker; the card preview reads no more
+than 600 characters. A page that needs more should be read in parts rather
+than carried whole through every later turn.
 
 A `focus` argument asks one question of the page: `condensePage` in
 `webfetch.ts` runs a second generation against the session's model, keeps
