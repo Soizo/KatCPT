@@ -480,7 +480,6 @@ export function AgentEditSection({
               onChange={(e) =>
                 updateAgent(current.id, { reminder: e.target.value })
               }
-              placeholder={DEFAULT_REMINDER}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",

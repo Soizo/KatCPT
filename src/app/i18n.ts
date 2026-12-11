@@ -397,7 +397,7 @@ const en = {
   "recall.failed": "Recall failed",
   "agent.connector.github": "GitHub",
   "agent.prompt": "System Prompt",
-  "agent.promptPlaceholder": "You are Kat, a curious and concise companion...",
+  "agent.promptPlaceholder": "",
   "agent.pattern": "Pattern",
   "agent.flags": "Flags",
   "agent.flag.global": "Global",
@@ -406,8 +406,7 @@ const en = {
   "agent.flag.dotAll": "Dot All",
   "agent.flag.unicode": "Unicode",
   "agent.variables": "Variables",
-  "agent.variablesPlaceholder":
-    "const { agent, today } = ctx;\nreturn { name: agent.name, today };",
+  "agent.variablesPlaceholder": "",
   "agent.reminder": "Reminder",
   "agent.test": "Test",
   "agent.testing": "Testing…",
