@@ -38,11 +38,17 @@ scope.onmessage = async (event: MessageEvent<Request>) => {
         vars,
         await runPromptScript(request.script, request.context),
       );
-    const system = resolvePrompt(request.system, vars, request.template).text;
+    const system = resolvePrompt(request.system, vars, request.template);
     const reminder = request.reminder
-      ? resolvePrompt(request.reminder, vars, request.template, true).text
-      : "";
-    scope.postMessage({ id: request.id, system, reminder });
+      ? resolvePrompt(request.reminder, vars, request.template, true)
+      : { text: "", unknown: [] as string[] };
+    scope.postMessage({
+      id: request.id,
+      system: system.text,
+      reminder: reminder.text,
+      vars,
+      unknown: [...new Set([...system.unknown, ...reminder.unknown])],
+    });
   } catch (error) {
     scope.postMessage({
       id: request.id,

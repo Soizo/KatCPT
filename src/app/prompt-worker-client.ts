@@ -23,12 +23,18 @@ export type PromptResolution = {
 export type ResolvedPrompts = {
   system: string;
   reminder: string;
+  /** Every variable the resolution saw: built-ins plus the script's output. */
+  vars: Record<string, string>;
+  /** Names the prompts asked for but no value defined, across both texts. */
+  unknown: string[];
 };
 
 type Reply = {
   id: number;
   system?: string;
   reminder?: string;
+  vars?: Record<string, string>;
+  unknown?: string[];
   error?: string;
 };
 
@@ -68,6 +74,8 @@ const ensureWorker = (): Worker => {
       entry.resolve({
         system: reply.system ?? "",
         reminder: reply.reminder ?? "",
+        vars: reply.vars ?? {},
+        unknown: reply.unknown ?? [],
       });
   };
   created.onerror = (event) =>
@@ -85,11 +93,15 @@ const direct = async (request: PromptResolution): Promise<ResolvedPrompts> => {
     const { runPromptScript } = await import("./prompt-script");
     Object.assign(vars, await runPromptScript(request.script, request.context));
   }
+  const system = resolvePrompt(request.system, vars, request.template);
+  const reminder = request.reminder
+    ? resolvePrompt(request.reminder, vars, request.template, true)
+    : { text: "", unknown: [] as string[] };
   return {
-    system: resolvePrompt(request.system, vars, request.template).text,
-    reminder: request.reminder
-      ? resolvePrompt(request.reminder, vars, request.template, true).text
-      : "",
+    system: system.text,
+    reminder: reminder.text,
+    vars,
+    unknown: [...new Set([...system.unknown, ...reminder.unknown])],
   };
 };
 

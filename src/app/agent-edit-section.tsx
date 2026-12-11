@@ -1,7 +1,15 @@
 /** Preferences → Agent Edit: the edit form for one agent, opened from its
  * catalog row. Form rows use Field. */
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FC,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,7 +36,12 @@ import {
 } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { mono } from "@/components/assistant-ui/elements/surfaces";
+import { mono, field } from "@/components/assistant-ui/elements/surfaces";
+import {
+  CollapsibleContent,
+  CollapsibleRoot,
+  CollapsibleTrigger,
+} from "@/components/assistant-ui/elements/collapsible-root";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { errorMessage } from "./error-message";
@@ -103,12 +116,14 @@ export function AgentEditSection({
     agentId: string;
     system: string;
     reminder: string;
+    vars: Record<string, string>;
+    unknown: string[];
   } | null>(null);
   const [previewError, setPreviewError] = useState<{
     agentId: string;
     message: string;
   } | null>(null);
-  const [testing, setTesting] = useState(false);
+  const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
   const providers = useSyncExternalStore(subscribeUserData, readProviders);
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
   const groups = useMemo(
@@ -131,28 +146,27 @@ export function AgentEditSection({
     });
   };
 
-  const testPrompt = async () => {
-    setTesting(true);
-    setPreview(null);
-    setPreviewError(null);
-    const now = new Date();
-    const connects = enabledConnectors(connectors, readPrefs().connect);
-    // The preview shows the agent's default model; a real run uses whatever
-    // the picker selected. Model ids may contain slashes (openrouter).
-    const [modelProvider, ...modelRest] = (
-      current.defaultModel?.value ?? ""
-    ).split("/");
-    const model = current.defaultModel
-      ? modelName(modelProvider, modelRest.join("/"))
-      : "";
-    const reminder =
-      current.reminder !== undefined
-        ? current.reminder
-        : current.systemPrompt
-          ? DEFAULT_REMINDER
-          : undefined;
-    try {
-      const result = await resolveAgentPrompts({
+  // Live preview: any prompt-shaping edit re-resolves after a short quiet
+  // period, so the variable table and the folded previews always match the
+  // form. The preview shows the agent's configuration; session overrides and
+  // the picker's model only apply on a real run.
+  useEffect(() => {
+    let active = true;
+    const handle = setTimeout(() => {
+      const now = new Date();
+      const template = normalizeTemplate(current.template);
+      const connects = enabledConnectors(connectors, prefs.connect);
+      // Model ids may contain slashes (openrouter).
+      const [modelProvider, ...modelRest] = (
+        current.defaultModel?.value ?? ""
+      ).split("/");
+      const reminder =
+        current.reminder !== undefined
+          ? current.reminder
+          : current.systemPrompt
+            ? DEFAULT_REMINDER
+            : undefined;
+      resolveAgentPrompts({
         ...(current.variables ? { script: current.variables } : {}),
         context: {
           name: current.name,
@@ -160,31 +174,48 @@ export function AgentEditSection({
           today: localDate(now),
           now: now.toISOString(),
           localDateTime: localDateTime(now),
-          language: readPrefs().language,
-          // The preview shows the agent's configuration; session overrides
-          // only apply on a real run.
+          language: prefs.language,
           tools: modelToolNames(tools, connects.includes("github")),
           connects,
-          model,
+          model: current.defaultModel
+            ? modelName(modelProvider, modelRest.join("/"))
+            : "",
         },
         template,
         system: current.systemPrompt ?? "",
         ...(reminder !== undefined ? { reminder } : {}),
-      });
-      setPreview({
-        agentId: current.id,
-        system: result.system,
-        reminder: result.reminder,
-      });
-    } catch (error) {
-      setPreviewError({
-        agentId: current.id,
-        message: errorMessage(error),
-      });
-    } finally {
-      setTesting(false);
-    }
-  };
+      })
+        .then((result) => {
+          if (!active) return;
+          setPreview({ agentId: current.id, ...result });
+          setPreviewError(null);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setPreview(null);
+          setPreviewError({
+            agentId: current.id,
+            message: errorMessage(error),
+          });
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(handle);
+    };
+  }, [
+    current.id,
+    current.name,
+    current.variables,
+    current.systemPrompt,
+    current.reminder,
+    current.defaultModel,
+    current.template,
+    tools,
+    connectors,
+    prefs.language,
+    prefs.connect,
+  ]);
 
   const commitId = async () => {
     const oldId = current.id;
@@ -321,29 +352,18 @@ export function AgentEditSection({
       <PreferencesSection
         title={t("preferences.section.variables")}
         action={
-          <span className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() =>
-                updateAgent(current.id, {
-                  variables: DEFAULT_VARIABLES_SCRIPT,
-                })
-              }
-              data-slot="aui_agent-variables-reset"
-            >
-              {t("agent.reset")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void testPrompt()}
-              disabled={testing}
-              data-slot="aui_agent-test"
-            >
-              {testing ? t("agent.testing") : t("agent.test")}
-            </Button>
-          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() =>
+              updateAgent(current.id, {
+                variables: DEFAULT_VARIABLES_SCRIPT,
+              })
+            }
+            data-slot="aui_agent-variables-reset"
+          >
+            {t("agent.reset")}
+          </Button>
         }
       >
         <FieldGroup className="gap-3">
@@ -438,12 +458,37 @@ export function AgentEditSection({
           )}
           {preview?.agentId === current.id && (
             <>
-              <PreviewBlock label={t("agent.previewSystem")}>
+              <div
+                className={cn(
+                  field,
+                  "flex flex-col gap-1 rounded-xl px-3 py-2",
+                )}
+                data-slot="aui_agent-variables-table"
+              >
+                {Object.entries(preview.vars).map(([name, value]) => (
+                  <div key={name} className="flex items-baseline gap-3 text-xs">
+                    <span
+                      className={cn(mono, "text-muted-foreground shrink-0")}
+                    >
+                      {name}
+                    </span>
+                    <span className={cn(mono, "font-mono! break-all")}>
+                      {value || "—"}
+                    </span>
+                  </div>
+                ))}
+                {preview.unknown.map((name) => (
+                  <p key={name} className="text-destructive text-xs">
+                    {t("agent.unknownVariable", { name })}
+                  </p>
+                ))}
+              </div>
+              <PreviewCollapsible label={t("agent.previewSystem")}>
                 {preview.system || "—"}
-              </PreviewBlock>
-              <PreviewBlock label={t("agent.previewReminder")}>
+              </PreviewCollapsible>
+              <PreviewCollapsible label={t("agent.previewReminder")}>
                 {preview.reminder || "—"}
-              </PreviewBlock>
+              </PreviewCollapsible>
             </>
           )}
         </FieldGroup>
@@ -523,3 +568,38 @@ export function AgentEditSection({
     </div>
   );
 }
+
+/** A resolved preview folds under its label so the variable table stays the
+ *  open summary; the motion mirrors the registry collapsible elsewhere. */
+const PreviewCollapsible: FC<{ label: string; children: ReactNode }> = ({
+  label,
+  children,
+}) => (
+  <CollapsibleRoot
+    className="flex flex-col gap-1"
+    style={{ "--animation-duration": "200ms" } as CSSProperties}
+    data-slot="aui_agent-preview"
+  >
+    <CollapsibleTrigger className="group/trigger flex w-fit items-center gap-2.5 text-start">
+      <span className={cn(mono, "text-muted-foreground")}>{label}</span>
+      <ChevronDown
+        className={cn(
+          "size-3.5 shrink-0 text-muted-foreground",
+          "transition-transform duration-(--animation-duration) ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          "-rotate-90 group-data-open/trigger:rotate-0 group-data-panel-open/trigger:rotate-0",
+        )}
+      />
+    </CollapsibleTrigger>
+    <CollapsibleContent
+      className={cn(
+        "relative overflow-hidden outline-none",
+        "ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:animate-none",
+        "data-closed:animate-collapsible-up data-open:animate-collapsible-down",
+        "data-closed:fill-mode-forwards data-closed:pointer-events-none",
+        "[--tw-duration:var(--animation-duration)]",
+      )}
+    >
+      <PreviewBlock>{children}</PreviewBlock>
+    </CollapsibleContent>
+  </CollapsibleRoot>
+);
