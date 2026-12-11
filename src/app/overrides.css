@@ -127,15 +127,22 @@ textarea {
   color: var(--background);
 }
 
-/* Chrome and non-prose surfaces are not selectable; prose stays selectable. */
+/* Chrome, chips and record bubbles are not selectable; prose stays
+   selectable. */
 .aui-md-ol li::marker,
 .aui-md-ul li::marker,
 .katex,
 ::marker,
 [data-slot="aui_app-toolbar-title"],
+[data-slot="aui_command-chip"],
+[data-slot="aui_command-message"],
+[data-slot="aui_command-receipt"],
+[data-slot="aui_command-run"],
+[data-slot="aui_composer-queue"],
 [data-slot="aui_preferences-path"],
 [data-slot="aui_preferences-header"],
 [data-slot="command"],
+[data-slot="composer-attachment"],
 [data-slot="conversation-map-rail"],
 [data-slot="conversation-map-rail"] *,
 [data-slot="field"],
