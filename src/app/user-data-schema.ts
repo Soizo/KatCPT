@@ -96,6 +96,8 @@ export type Prefs = {
     mono: string;
     serif: string;
     latex: string;
+    /** Emoji rendering: the bundled Twemoji Clean font or the platform font. */
+    emoji: "twemoji" | "system";
   };
 };
 
@@ -451,8 +453,15 @@ export const normalize = (data: UserData): UserData => {
     const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
     for (const key of ["sans", "mono", "serif", "latex"] as const)
       if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
-    // Profiles stored by the retired emoji feature drop the slot on save.
-    delete (fonts as Record<string, unknown>).emoji;
+    // The retired emoji feature stored {mode, stack} or a bare stack string;
+    // only an explicit system choice survives, everything else seeds Twemoji.
+    const legacy = fonts.emoji as unknown;
+    const legacyMode =
+      typeof legacy === "object" && legacy !== null
+        ? (legacy as { mode?: unknown }).mode
+        : legacy;
+    fonts.emoji =
+      legacyMode === "system" ? "system" : DEFAULT_PREFS.fonts.emoji;
     prefs.fonts = fonts;
     const activeAgentId = profile.agents.some(
       (a) => a.id === profile.activeAgentId,

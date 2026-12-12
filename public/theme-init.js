@@ -5,11 +5,35 @@
 const mq = matchMedia("(prefers-color-scheme: dark)");
 let pref = "system";
 
+// WebKit keeps the pre-toggle color of text that shares a run with a COLR
+// emoji glyph (webkit.org/b/281739). Dropping the emoji family for one layout
+// pass makes it re-record the glyphs with the new theme color; fonts.ts leads
+// the stacks with this family while the mode is twemoji.
+const repaintEmojiRuns = () => {
+  const root = document.documentElement;
+  if (root.dataset.emojiMode !== "twemoji") return;
+  const slots = ["sans", "mono", "serif", "latex"];
+  const saved = slots.map((slot) =>
+    root.style.getPropertyValue(`--font-${slot}`),
+  );
+  slots.forEach((slot, i) =>
+    root.style.setProperty(
+      `--font-${slot}`,
+      saved[i].replace(/^"Twemoji Clean", /, ""),
+    ),
+  );
+  void root.offsetHeight;
+  slots.forEach((slot, i) =>
+    root.style.setProperty(`--font-${slot}`, saved[i]),
+  );
+};
+
 const apply = () => {
   document.documentElement.classList.toggle(
     "dark",
     pref === "dark" || (pref === "system" && mq.matches),
   );
+  repaintEmojiRuns();
 };
 apply();
 mq.addEventListener("change", apply);

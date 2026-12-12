@@ -40,6 +40,8 @@ export const DEFAULT_PREFS: Prefs = {
     serif: 'Georgia, "I.Ming", serif',
     mono: '"Maple Mono NF CN", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
     latex: 'KaTeX_Main, "Times New Roman", serif',
+    // Bundled Twemoji Clean by default; system keeps the platform emoji font.
+    emoji: "twemoji",
   },
 };
 

@@ -604,6 +604,43 @@ describe("font prefs", () => {
     expect(fonts.mono).toBe(DEFAULT_PREFS.fonts.mono);
     expect(fonts.serif).toBe(DEFAULT_PREFS.fonts.serif);
     expect(fonts.latex).toBe(DEFAULT_PREFS.fonts.latex);
+    expect(fonts.emoji).toBe("twemoji");
+  });
+
+  it("keeps an explicit system choice from the retired emoji slot", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      fonts:",
+      "        emoji:",
+      "          mode: system",
+      "          stack: '\"Apple Color Emoji\"'",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().fonts.emoji).toBe("system");
+  });
+
+  it("seeds Twemoji for a retired custom-font emoji slot", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      fonts:",
+      "        emoji:",
+      "          mode: font",
+      "          stack: '\"Twemoji Mozilla\"'",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().fonts.emoji).toBe("twemoji");
   });
 
   it("round-trips a fully valid fonts object through the YAML", async () => {
@@ -612,6 +649,7 @@ describe("font prefs", () => {
       mono: "var(--font-mono)",
       serif: "Georgia, serif",
       latex: "Latin Modern Math, serif",
+      emoji: "system" as const,
     };
     const baseline = saves().length;
     writePrefs({ ...readPrefs(), fonts: custom });

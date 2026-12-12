@@ -363,6 +363,21 @@ textarea {
   display: none;
 }
 
+/* ---- Emoji ---- */
+
+/* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every
+   emoji surface, fields included: fonts.ts leads the four runtime stacks with
+   the family, and the font's cmap carries no digits or text-default symbols,
+   so ordinary text and bare ❤ never reach it. COLRv0 needs Safari 18+; older
+   engines skip the face and keep the platform emoji. */
+@supports font-tech(color-COLRv0) {
+  @font-face {
+    font-family: "Twemoji Clean";
+    src: url("/twemoji/TwemojiClean.woff2") format("woff2");
+    font-display: swap;
+  }
+}
+
 /* ---- User message layout ---- */
 
 /* A user message's hover actions hang to the left of the bubble. Reserve the

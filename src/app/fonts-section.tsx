@@ -18,10 +18,11 @@ import {
 } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
+import { ChoicePicker } from "./choice-picker";
 import { DEFAULT_PREFS } from "./defaults";
 import type { Prefs } from "./user-data";
 
-type FontSlot = keyof Prefs["fonts"];
+type FontSlot = Exclude<keyof Prefs["fonts"], "emoji">;
 
 const GROUPS: { sectionKey: string; slots: FontSlot[] }[] = [
   {
@@ -48,6 +49,37 @@ export function FontsSection({
         <FieldSet key={group.sectionKey} className="gap-3">
           <FieldLegend>{t(group.sectionKey)}</FieldLegend>
           <FieldGroup className="gap-3">
+            {group.sectionKey === "preferences.section.interface" && (
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="aui-font-emoji">
+                  {t("preferences.fonts.emoji")}
+                </FieldLabel>
+                <ChoicePicker
+                  id="aui-font-emoji"
+                  value={prefs.fonts.emoji}
+                  items={[
+                    {
+                      value: "twemoji",
+                      label: t("preferences.fonts.emoji.twemoji"),
+                    },
+                    {
+                      value: "system",
+                      label: t("preferences.fonts.emoji.system"),
+                    },
+                  ]}
+                  onValueChange={(value) =>
+                    onPrefsChange({
+                      ...prefs,
+                      fonts: {
+                        ...prefs.fonts,
+                        emoji: value as Prefs["fonts"]["emoji"],
+                      },
+                    })
+                  }
+                  dataSlot="aui_preferences-font-emoji"
+                />
+              </Field>
+            )}
             {group.slots.map((slot) => (
               <Field key={slot} orientation="horizontal">
                 <FieldLabel htmlFor={`aui-font-${slot}`}>
