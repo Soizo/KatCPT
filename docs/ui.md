@@ -229,8 +229,11 @@ latter.
 Theme changes re-record COLR run colors: `theme-init.js` drops the emoji
 lead from the four variables for one layout pass after every theme apply,
 because WebKit otherwise keeps the pre-toggle text color of runs containing
-a COLR glyph (webkit.org/b/281739). Keep the family literal in sync with
-`fonts.ts` and `overrides.css`.
+a COLR glyph (webkit.org/b/281739). The selection foreground misses the same
+runs, so a `selectionchange` listener nudges on every range change (before
+the frame paints); caret-only moves and repeated identical ranges are
+skipped, since they cannot change text color. Keep the family literal in
+sync with `fonts.ts` and `overrides.css`.
 
 ## Math
 

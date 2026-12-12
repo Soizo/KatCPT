@@ -41,3 +41,31 @@ addEventListener("katcpt:theme", (e) => {
   pref = e.detail;
   apply();
 });
+
+// The selection foreground misses the same COLR runs: selected text keeps
+// its pre-selection color while the selection background paints under it.
+// Re-record on every range change, in the event so the fix lands before the
+// frame paints. Caret-only moves cannot change text color, so skip them.
+let lastSel = null;
+document.addEventListener("selectionchange", () => {
+  const sel = getSelection();
+  const prev = lastSel;
+  lastSel = {
+    collapsed: sel.isCollapsed,
+    anchorNode: sel.anchorNode,
+    anchorOffset: sel.anchorOffset,
+    focusNode: sel.focusNode,
+    focusOffset: sel.focusOffset,
+  };
+  if (prev && prev.collapsed && lastSel.collapsed) return;
+  if (
+    prev &&
+    prev.collapsed === lastSel.collapsed &&
+    prev.anchorNode === lastSel.anchorNode &&
+    prev.anchorOffset === lastSel.anchorOffset &&
+    prev.focusNode === lastSel.focusNode &&
+    prev.focusOffset === lastSel.focusOffset
+  )
+    return;
+  repaintEmojiRuns();
+});
