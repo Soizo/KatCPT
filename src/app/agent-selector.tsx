@@ -16,7 +16,6 @@ import {
 
 import { focusChatAgent } from "./chat-agents";
 import { readAgents, subscribeUserData } from "./user-data";
-import { EmojiText } from "./emoji-text";
 
 /** Sidebar header agent picker: plain-text trigger and menu, stock
  * dropdown-menu. Reads the store directly so external reloads and writes
@@ -54,7 +53,7 @@ export function AgentSelector({
               data-slot="aui_agent-selector-name"
               className="aui-sidebar-header-title font-semibold group-data-[collapsible=icon]:hidden"
             >
-              <EmojiText text={agent.name} />
+              {agent.name}
             </span>
             <span
               data-slot="aui_agent-selector-initial"
@@ -76,7 +75,7 @@ export function AgentSelector({
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
               {agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
-                  <EmojiText text={a.name} />
+                  {a.name}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "postinstall": "node scripts/fetch-pyodide.mjs && node scripts/fetch-twemoji.mjs",
+    "postinstall": "node scripts/fetch-pyodide.mjs",
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
@@ -61,7 +61,6 @@
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
-    "emoji-regex": "^10.6.0",
     "i18next": "^27.2.10",
     "katex": "^0.19.1",
     "lexical": "^0.54.0",

@@ -4,7 +4,6 @@
 
 import { useEffect } from "react";
 import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
-import { selectionText, syncEmojiSelection } from "./copy-text";
 import i18n from "./i18n";
 import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
@@ -111,36 +110,20 @@ export const useWindowEffects = (prefs: Prefs) => {
   }, []);
 
   // Selection copy carries plain text only: rendered prose would otherwise put
-  // text/html on the pasteboard. Emoji images carry no text of their own, so a
-  // selection spanning them is rebuilt from the live DOM with the characters
-  // restored. An empty selection (a textarea's own copy, an image) is left to
-  // the native path; a prevented event belongs to a richer handler (the
-  // Lexical composer copies node text, which the DOM serialization would
-  // miss), and the composer's image/attachment paste is a separate path.
+  // text/html on the pasteboard. An empty selection (a textarea's own copy, an
+  // image) is left to the native path; a prevented event belongs to a richer
+  // handler (the Lexical composer copies node text), and the composer's
+  // image/attachment paste is a separate path.
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
       if (event.defaultPrevented) return;
-      const selection = window.getSelection();
-      const text = selection?.toString() ?? "";
-      if (!selection || !text || !event.clipboardData) return;
-      event.clipboardData.setData("text/plain", selectionText(selection, text));
+      const text = window.getSelection()?.toString() ?? "";
+      if (!text || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", text);
       event.preventDefault();
     };
     document.addEventListener("copy", onCopy);
     return () => document.removeEventListener("copy", onCopy);
-  }, []);
-
-  // WebKit paints no selection background behind replaced elements, so a
-  // selection spanning Twemoji images leaves holes in the highlight bar.
-  // The wrapper spans carry the bar, marked from the live selection.
-  useEffect(() => {
-    const marked = new Set<HTMLElement>();
-    const sync = () => syncEmojiSelection(window.getSelection(), marked);
-    document.addEventListener("selectionchange", sync);
-    return () => {
-      document.removeEventListener("selectionchange", sync);
-      for (const el of marked) el.classList.remove("aui-emoji-selected");
-    };
   }, []);
 
   // Each webview keeps its own store cache; the other window's writes arrive

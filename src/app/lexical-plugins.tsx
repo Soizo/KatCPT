@@ -39,9 +39,9 @@ const $selectionText = (): string | null => {
 /** Selection copy writes plain text only (the app clipboard contract).
  *  Lexical's own copy handler also puts text/html on the pasteboard, so this
  *  takes the command at critical priority and writes the node-based text —
- *  emoji characters and directive tokens included, which a DOM serialization
- *  would miss. The document-level interceptor in window-effects stands down
- *  on the prevented event. */
+ *  directive tokens included, which a DOM serialization would miss. The
+ *  document-level interceptor in window-effects stands down on the prevented
+ *  event. */
 export const ClipboardPlugin: FC = () => {
   const [editor] = useLexicalComposerContext();
   useEffect(

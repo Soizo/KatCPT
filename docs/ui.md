@@ -1,6 +1,6 @@
 # UI reference
 
-Read when touching registry components, i18n copies, fonts, emoji, KaTeX or
+Read when touching registry components, i18n copies, fonts, KaTeX or
 `overrides.css`. Visual rules live in [DESIGN.md](../DESIGN.md).
 
 ## Registry files
@@ -17,7 +17,7 @@ elements we render are project-maintained i18n copies: `markdown-text.tsx`,
 `web-search.tsx`, `file.tsx`, `attachment.aui.tsx`,
 `tool-fallback.aui.tsx`, `media-player.tsx`, `conversation-map.aui.tsx`,
 `conversation-map.tsx` and `reasoning.tsx`. Their diffs are
-copy-only (plus `useTranslation` hooks and the emoji slot) and the extension
+copy-only (plus `useTranslation` hooks) and the extension
 points below. A newly adopted element with visible copy joins this list;
 everything else stays byte-identical to upstream.
 
@@ -57,9 +57,8 @@ its diffs after a registry install.
 - `CodeInput` (`src/app/code-input.tsx`) renders the settings code fields
   (Variables script as TypeScript, Pattern as regex): a native textarea/input
   over a Shiki mirror that shares `defaultCodeTheme` with markdown code
-  blocks. IME composition paints opaquely with the mirror hidden; emoji stay
-  characters, the same rule as rendered code blocks. Prism-based editor
-  dependencies cannot share the Shiki themes, hence the thin overlay.
+  blocks. IME composition paints opaquely with the mirror hidden. Prism-based
+  editor dependencies cannot share the Shiki themes, hence the thin overlay.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.
@@ -177,100 +176,6 @@ Project menus use Base UI. Its `DropdownMenuItem` action prop is `onClick`;
 edit composers also opt out of `content-visibility` so the focused editor always
 paints.
 
-## Emoji
-
-The emoji slot is a mode: `twemoji` (default) renders bundled SVG images,
-`system` uses the platform font, `font` keeps a custom stack. The mode lives
-in `prefs.fonts.emoji` (`{mode, stack}`); legacy string stacks migrate on
-load (the untouched platform default becomes `system`, an edited one stays
-`font`). `applyFonts` pushes the mode to `src/app/emoji-mode.ts`, and render
-points subscribe so a settings switch re-renders them.
-
-Twemoji assets are fetched at postinstall (`scripts/fetch-twemoji.mjs`,
-pinned jdecked/twemoji) into gitignored `public/twemoji/svg` and ship in the
-bundle; `src/app/twemoji.ts` owns the codepoint-to-filename convention (fe0f
-stripped outside ZWJ sequences, kept inside, one shipped outlier). Images
-render at 1em through `EmojiImage`; a missing asset falls back to the
-character. The selection-copy interceptor in `window-effects.ts` restores
-`data-char` images to their characters so text/plain keeps emoji; it
-serializes from the live DOM (`copy-text.ts`), skipping non-selectable
-subtrees exactly as the native selection does, so chrome labels and their
-block newlines never leak into the copy. WKWebView exposes the computed
-non-selectable flag only under `-webkit-user-select` (the unprefixed read is
-undefined), so the serializer honours whichever property the engine reports;
-trusting the unprefixed one alone leaked every chrome label into a select-all
-copy. The interceptor stands down on a prevented event: the Lexical composer
-copies its own node text (see below), which a DOM serialization would miss.
-
-`markdown-text.tsx` mounts the app's `rehypeEmoji` plugin
-(`src/app/emoji-rehype.ts`). Segmentation uses `emoji-regex` (`src/app/emoji.ts`),
-whose pattern is generated from Unicode's `emoji-test.txt`, so keycaps, tag
-flags and ZWJ chains stay whole; a text-presentation symbol such as `©` only
-counts as an emoji when its sequence carries a presentation marker. In
-Twemoji mode it emits an image carrying `data-char`; in the font modes it
-wraps each emoji in `.aui-emoji` so the user's emoji font only ever applies
-to the glyph: a COLR emoji font inside a text run
-makes WebKit paint the text after it with the emoji palette
-(webkit.org/b/281739), which also leaves that text on its old color when the
-theme changes. Keep the emoji font out of the `html` and `.aui-md` stacks.
-
-Plain-text render points (user messages, session titles, spoken text, agent
-names, search rows, tool-approval text, follow-up suggestions and the
-conversation-map card) use `EmojiText` (`src/app/emoji-text.tsx`), which
-splits the same way and follows the mode, so images or the font slot reach
-those too. The conversation-map
-and tool-fallback slots ride in the maintained i18n copies above.
-`follow-up-suggestions.aui.tsx` renders only dynamic copy, so its sole diff
-is the emoji slot on the suggestion title and label; it stays registry-owned
-otherwise, and that correction has to be re-applied after a registry install.
-
-In `font` mode `applyFonts` drops the platform emoji family (Apple Color
-Emoji, Segoe UI Emoji or Noto Color Emoji) from the emoji slot unless the
-user put it first. WebKit
-gives the platform font every emoji glyph as soon as it appears anywhere in the
-list, so a stack of `"Twemoji", "Apple Color Emoji"` paints Twemoji nowhere; the
-platform font still resolves as glyph fallback when it is left out.
-
-Editable fields in `font` mode are the exception: a `textarea`, `input` or
-Lexical `contenteditable` cannot hold a span per glyph, so they use the
-derived `--font-field`. WebKit
-only uses an emoji family that leads the list, so a custom emoji font goes
-first there; when the platform family leads the emoji slot, the Sans stack
-stays first because the platform font's keycap digits would space out
-ordinary numbers. That leaves the stale-paint half of the bug, so
-`public/theme-init.js` re-shapes each field once after a theme change (the
-emoji font drops for one frame) and WebKit records the glyphs again with the
-new color — only in `font` mode, the only mode with COLR glyphs in fields.
-The reshape covers `textarea`, `input` and `[contenteditable='true']` alike.
-Both halves are needed; keep them in sync.
-
-In `twemoji` mode the chat composer and the normal user editor show the images
-inside the input itself: `EmojiPlugin` (`src/app/lexical-emoji.tsx`) rides a
-TextNode transform that splits clusters with the shared `splitEmoji`
-segmentation into token-mode TextNodes whose inline style paints the bundled
-SVG over a transparent glyph — the playground EmojiNode rendering, on public
-API only. A node subclass is impossible here: `LexicalComposerInput` builds its
-own editor with just `DirectiveNode` registered, and Lexical has no public hook
-to register a node class from a child plugin. The model keeps the real
-characters, so composer text, copy and the send path are unchanged; an Image
-probe keeps the native glyph visible until the asset confirms, and a failed
-probe keeps it for good (a newer Unicode than the pinned Twemoji set). The
-engine owns selection, IME and undo: caret and backspace move by whole
-clusters, and undo restores them. A mode switch back to `system`/`font`
-restores native glyphs in place. The inverted global `::selection` would bury
-the image, so the emoji token keeps its glyph transparent under a translucent
-bar (`overrides.css`) and the image shows through the highlight.
-
-On the rendered surfaces WebKit paints no selection background behind
-replaced elements, so each image rides in an inline wrapper span that carries
-the highlight bar while a live selection spans it (`syncEmojiSelection` in
-`copy-text.ts`, marked on `selectionchange`); the bar's color matches
-`::selection` and its height follows the font metrics like the text bar. A
-transparent-control mirror overlay was tried and
-retired: emoji images change the glyph geometry versus the platform font, so
-selection, caret, wrapping and IME could never stay aligned with the mirror.
-The Lexical engine is the replacement: it owns those surfaces natively.
-
 Clipboard inside the editor: `ClipboardPlugin` takes COPY/CUT at critical
 priority and writes node-based text/plain only — Lexical's own plain-text
 handler would add text/html, and a DOM serialization would miss directive
@@ -280,12 +185,10 @@ code, raw XML and masked fields stay native textarea/input.
 
 ## Fonts
 
-`applyFonts` writes the four stack slots onto the root as `--font-*` and
-derives `--font-emoji` / `--font-field` from the emoji mode. Keep the font
-tokens in a non-inline `@theme`
-block: `@theme inline` bakes the seeded Geist
-stack into every `font-sans` utility, so the user's Sans slot never reaches
-chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
+`applyFonts` writes the four stack slots onto the root as `--font-*`. Keep
+the font tokens in a non-inline `@theme` block: `@theme inline` bakes the
+seeded Geist stack into every `font-sans` utility, so the user's Sans slot
+never reaches chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
 `.aui-shiki-base pre` override; inline code already uses `font-mono`.
 
 ## Math
@@ -312,10 +215,5 @@ KaTeX `Size1`–`Size4` families and the page fonts stay as they are.
 `src/index.css` carries two maintained edits of its own. The font tokens sit in
 a non-inline `@theme` block so `font-sans` resolves through the runtime slot;
 `@theme inline` would freeze the seeded Geist stack into the utility. The
-palette is plain sRGB instead of the registry's `oklch()`. When a COLR emoji
-glyph is painted, WebKit draws the text after it with a colour derived from the
-emoji palette (webkit.org/b/281739): `oklch()` tokens come out as a dark olive
-or blue instead of the theme colour, while sRGB values survive. Reverting the
-conversion was tried and brought the bleeding back, so keep it — the emoji
-plugin above only prevents the stale repaint. Re-apply after a registry
-install.
+palette is plain sRGB instead of the registry's `oklch()`; keep it. Re-apply
+after a registry install.

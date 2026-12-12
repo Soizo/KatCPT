@@ -48,7 +48,6 @@ import {
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_TOOLS } from "./defaults";
-import { EmojiText } from "./emoji-text";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import {
   ensureSessionIndex,
@@ -118,9 +117,7 @@ function SortableAgentRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle>
-          <span className="truncate">
-            <EmojiText text={agent.name} />
-          </span>
+          <span className="truncate">{agent.name}</span>
         </ItemTitle>
       </ItemContent>
       <ItemActions>

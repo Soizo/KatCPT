@@ -37,7 +37,7 @@ directly instead of asking.
 - Hand-edit registry files under `src/components/`, `src/hooks/`,
   `src/lib/utils.ts` or `src/index.css`. The maintained i18n copies listed in
   [docs/ui.md](docs/ui.md) are the only exception; their diffs stay copy-only
-  plus hooks/emoji.
+  plus hooks.
 - Duplicate logic or styling that already exists.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.
@@ -57,7 +57,7 @@ coverage.
 | Storage, windows, keychain                  | [docs/architecture.md](docs/architecture.md) |
 | Providers, caching, compaction, attachments | [docs/runtime.md](docs/runtime.md)           |
 | Search, Python, git, GitHub                 | [docs/tools.md](docs/tools.md)               |
-| Registry copies, i18n, emoji, KaTeX, fonts  | [docs/ui.md](docs/ui.md)                     |
+| Registry copies, i18n, KaTeX, fonts         | [docs/ui.md](docs/ui.md)                     |
 | Version, release, CI                        | [docs/release.md](docs/release.md)           |
 
 ## Finish

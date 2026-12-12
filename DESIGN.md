@@ -22,10 +22,10 @@ and up; pills and avatars `full`.
 
 ## Typography
 
-Five user font slots: sans (UI/prose), mono (identifiers/code/labels), serif
-(welcome text, CJK in math), latex (KaTeX), emoji (own spans). `applyFonts`
-writes slots to the root; Tailwind font tokens stay non-inline so `font-sans`/
-`font-mono` read runtime variables. Row text 14px; sidebar group labels 12px.
+Four user font slots: sans (UI/prose), mono (identifiers/code/labels), serif
+(welcome text, CJK in math), latex (KaTeX). `applyFonts` writes slots to the
+root; Tailwind font tokens stay non-inline so `font-sans`/`font-mono` read
+runtime variables. Row text 14px; sidebar group labels 12px.
 
 ## Theme
 
@@ -87,11 +87,10 @@ Selection copy writes plain text only: an app-level `copy` interceptor in
 carries `text/html`. Copy buttons already write plain text. Paste stays plain
 text everywhere except the composer's image/attachment paste. Inside the
 Lexical composer the editor's own critical-priority copy/cut handler writes
-node-based plain text (emoji characters and command tokens included) and the
-document interceptor stands down on the prevented event. A select-all copy
-carries the conversation, never the chrome around it: the serializer skips
-non-selectable subtrees, honouring the prefixed `-webkit-user-select` that
-WKWebView alone reports.
+node-based plain text (command tokens included) and the document interceptor
+stands down on the prevented event. A select-all copy carries the conversation,
+never the chrome around it: chrome, chips and record bubbles are
+non-selectable (`user-select: none` in `overrides.css`).
 
 ## Markdown
 
@@ -141,14 +140,11 @@ mechanics in [docs/architecture.md](docs/architecture.md); sequencing in
 
 ## Landmines (rule + reason)
 
-- Keep the emoji font out of `html` and `.aui-md`; keep the palette sRGB. A COLR
-  glyph makes WebKit paint following text with the emoji palette and `oklch()`
-  colours bleed. In the emoji slot the platform family must not follow a custom
-  one (WebKit then paints every emoji with the platform font).
+- Keep the palette sRGB (docs/ui.md, index.css edits).
 - Resolve KaTeX to one version across `rehype-katex`, `remark-math` and the
   stylesheet; a nested copy leaves scripts at full size.
-- Re-apply the documented i18n and emoji edits after a registry install (files
-  listed in [docs/ui.md](docs/ui.md)).
+- Re-apply the documented i18n edits after a registry install (files listed in
+  [docs/ui.md](docs/ui.md)).
 - Keep the pinned "KatCPT Dev" signing identity for dev builds; an ad-hoc
   signature asks for keychain access again after every rebuild.
 - `button.tsx` secondary hover uses `color-mix(in oklch)`; registry-owned, so

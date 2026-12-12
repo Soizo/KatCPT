@@ -19,7 +19,6 @@ import {
   memo,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 import type { TextMessagePartProps } from "@assistant-ui/react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -28,8 +27,6 @@ import {
   markdownRehypePlugins,
   markdownRemarkPlugins,
 } from "@/app/markdown-plugins";
-import { getEmojiMode, subscribeEmojiMode } from "@/app/emoji-mode";
-import { EmojiImage } from "@/app/emoji-image";
 import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { MermaidDiagram } from "@/components/assistant-ui/elements/mermaid-diagram.aui";
@@ -67,9 +64,6 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
   components,
   componentsByLanguage,
 }) => {
-  // An emoji mode change re-parses: the rehype pass reads the mode store, so
-  // the primitive remounts on the rare settings switch.
-  const emojiMode = useSyncExternalStore(subscribeEmojiMode, getEmojiMode);
   const stableComponents = useShallowStable(components);
   const stableComponentsByLanguage = useShallowStable(componentsByLanguage);
   const markdownComponents = useMemo(() => {
@@ -89,7 +83,6 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
 
   return (
     <MarkdownTextPrimitive
-      key={emojiMode}
       remarkPlugins={markdownRemarkPlugins}
       rehypePlugins={markdownRehypePlugins}
       className="aui-md"
@@ -381,16 +374,7 @@ const defaultComponents = memoizeMarkdownComponents({
         {...props}
       />
     ),
-  img: (props) => {
-    const { "data-char": char, ...rest } = props as ComponentProps<"img"> & {
-      "data-char"?: string;
-    };
-    return typeof char === "string" ? (
-      <EmojiImage char={char} />
-    ) : (
-      <WorkspaceImage {...rest} />
-    );
-  },
+  img: (props) => <WorkspaceImage {...props} />,
   del: ({ className, ...props }) => (
     <del
       className={cn("aui-md-del text-muted-foreground line-through", className)}

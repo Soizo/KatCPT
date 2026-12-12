@@ -16,7 +16,6 @@ import { CommandChip } from "@/app/command-chip";
 import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
 import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
-import { EmojiPlugin } from "@/app/lexical-emoji";
 import {
   AttachmentPlugin,
   ClipboardPlugin,
@@ -26,7 +25,6 @@ import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
-import { EmojiText } from "@/app/emoji-text";
 import {
   parseMessageSource,
   serializeMessageSource,
@@ -437,17 +435,13 @@ const useVoiceRunPosition = (): VoiceRunPosition =>
   });
 
 const SpokenText: TextMessagePartComponent = ({ text }) => (
-  <p className="aui-spoken-message-text m-0">
-    <EmojiText text={text} />
-  </p>
+  <p className="aui-spoken-message-text m-0">{text}</p>
 );
 
-/** User text is plain prose, not markdown: keep the default `pre-line` layout
- *  and only add the emoji slots so a color glyph never paints the rest. */
+/** User text is plain prose, not markdown: keep the default `pre-line`
+ *  layout. */
 const UserProse: FC<{ text: string }> = ({ text }) => (
-  <p style={{ whiteSpace: "pre-line" }}>
-    <EmojiText text={text} />
-  </p>
+  <p style={{ whiteSpace: "pre-line" }}>{text}</p>
 );
 
 const UserText: TextMessagePartComponent = ({ text }) => (
@@ -741,7 +735,7 @@ const ComposerBody: FC<{
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
                         className="aui-composer-input relative max-h-48 min-h-10 w-full"
-                      ><EmojiPlugin /><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>

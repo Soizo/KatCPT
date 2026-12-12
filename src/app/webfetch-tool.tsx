@@ -8,7 +8,6 @@ import { jsonSchema, tool } from "ai";
 import { LinkIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
-import { EmojiText } from "./emoji-text";
 import { errorMessage } from "./error-message";
 import { ToolCard } from "./tool-card";
 import { readPage, type PageCondense } from "./webfetch";
@@ -106,7 +105,7 @@ function WebFetchCard({
       trailing={
         title ? (
           <span className="text-foreground/90 min-w-0 truncate text-xs">
-            <EmojiText text={title} />
+            {title}
           </span>
         ) : undefined
       }

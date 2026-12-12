@@ -10,7 +10,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { cn } from "@/lib/utils";
-import { EmojiText } from "@/app/emoji-text";
 import { floating } from "./surfaces";
 import { clamp } from "../utils/range";
 
@@ -149,11 +148,11 @@ export function ConversationMap({
                 )}
               >
                 <p className="line-clamp-2 text-[13px] leading-snug font-medium">
-                  {payload?.title ? <EmojiText text={payload.title} /> : null}
+                  {payload?.title ? payload.title : null}
                 </p>
                 {payload?.preview && (
                   <p className="text-muted-foreground mt-1 line-clamp-3 text-[13px] leading-relaxed">
-                    <EmojiText text={payload.preview} />
+                    {payload.preview}
                   </p>
                 )}
               </PreviewCard.Popup>

@@ -51,7 +51,7 @@ The file-by-file map lives in [docs/architecture.md](docs/architecture.md).
 | App shell, store, sessions, windows, keychain, signing | [docs/architecture.md](docs/architecture.md) |
 | Providers, AI SDK, caching, compaction, attachments    | [docs/runtime.md](docs/runtime.md)           |
 | Search, Python, git, GitHub                            | [docs/tools.md](docs/tools.md)               |
-| Registry copies, i18n, emoji, KaTeX, fonts             | [docs/ui.md](docs/ui.md)                     |
+| Registry copies, i18n, KaTeX, fonts                    | [docs/ui.md](docs/ui.md)                     |
 | Version bump, release workflows, CI                    | [docs/release.md](docs/release.md)           |
 
 ## Releasing

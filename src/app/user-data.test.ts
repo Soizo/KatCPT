@@ -604,7 +604,6 @@ describe("font prefs", () => {
     expect(fonts.mono).toBe(DEFAULT_PREFS.fonts.mono);
     expect(fonts.serif).toBe(DEFAULT_PREFS.fonts.serif);
     expect(fonts.latex).toBe(DEFAULT_PREFS.fonts.latex);
-    expect(fonts.emoji).toEqual(DEFAULT_PREFS.fonts.emoji);
   });
 
   it("round-trips a fully valid fonts object through the YAML", async () => {
@@ -613,48 +612,12 @@ describe("font prefs", () => {
       mono: "var(--font-mono)",
       serif: "Georgia, serif",
       latex: "Latin Modern Math, serif",
-      emoji: { mode: "font" as const, stack: '"Noto Color Emoji", sans-serif' },
     };
     const baseline = saves().length;
     writePrefs({ ...readPrefs(), fonts: custom });
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
     await initUserData();
     expect(readPrefs().fonts).toEqual(custom);
-  });
-
-  it("migrates a legacy emoji stack string into a mode", async () => {
-    yamlDoc = [
-      "profiles:",
-      "  - id: default",
-      "    name: Default",
-      "    prefs:",
-      "      fonts:",
-      '        emoji: \'"Twemoji", "Apple Color Emoji"\'',
-      "    agents: [kat]",
-      "    activeAgentId: kat",
-      "activeProfileId: default",
-    ].join("\n");
-    await initUserData();
-    expect(readPrefs().fonts.emoji).toEqual({
-      mode: "font",
-      stack: '"Twemoji", "Apple Color Emoji"',
-    });
-  });
-
-  it("maps the untouched legacy platform stack to system mode", async () => {
-    yamlDoc = [
-      "profiles:",
-      "  - id: default",
-      "    name: Default",
-      "    prefs:",
-      "      fonts:",
-      '        emoji: \'"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"\'',
-      "    agents: [kat]",
-      "    activeAgentId: kat",
-      "activeProfileId: default",
-    ].join("\n");
-    await initUserData();
-    expect(readPrefs().fonts.emoji.mode).toBe("system");
   });
 });
 

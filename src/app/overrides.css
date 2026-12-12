@@ -54,27 +54,9 @@ html {
   font-family: var(--font-mono);
 }
 
-.aui-emoji {
-  font-family: var(--font-emoji);
-}
-
-/* Twemoji images ride the text: one em tall, baseline-aligned like a glyph. */
-img.aui-emoji {
-  display: inline-block;
-  height: 1em;
-  width: auto;
-  vertical-align: -0.15em;
-}
-
-/* WebKit paints no selection background behind replaced elements: the
-   wrapper span carries the highlight bar while its image is selected. */
-.aui-emoji-selected {
-  background: color-mix(in srgb, var(--foreground) 99%, transparent);
-}
-
 input,
 textarea {
-  font-family: var(--font-field, var(--font-sans));
+  font-family: var(--font-sans);
 }
 
 /* ---- Math (KaTeX) ---- */
@@ -196,7 +178,7 @@ textarea {
    wrapper scrolls (the package sets overflow-y); the input carries the field
    font and the old textarea's metrics. */
 .aui-lexical-input {
-  font-family: var(--font-field, var(--font-sans));
+  font-family: var(--font-sans);
   outline: none;
   white-space: pre-wrap;
   word-break: break-word;
@@ -231,15 +213,6 @@ textarea {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-/* An emoji cluster is a token TextNode: a transparent glyph under the
-   Twemoji background. The inverted global ::selection would bury the image,
-   so the emoji keeps its glyph transparent under a translucent bar — the
-   image shows through the highlight, like the rendered surfaces' bar. */
-.aui-lexical-input [style*="--aui-emoji"]::selection {
-  color: transparent;
-  background: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
 /* Search rests a shade back until approached; New Session keeps full ink. */

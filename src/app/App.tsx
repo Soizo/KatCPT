@@ -40,7 +40,6 @@ import {
   useSlashCommands,
 } from "./commands";
 import { ComposerToolsMenu } from "./composer-tools-menu";
-import { EmojiText } from "./emoji-text";
 import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
 import { createSessionAdapter } from "./session-storage";
@@ -178,7 +177,7 @@ const SessionTitle = () => {
       className="min-w-0 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
-      <EmojiText text={title || t("session.new")} />
+      {title || t("session.new")}
     </span>
   );
 };

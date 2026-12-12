@@ -18,8 +18,7 @@ V1.5.3 shipped the defaults-and-rendering batch: the first agent seeds a full
 default persona with a Persona reset, prompts gain `{{tools}}`, `{{connects}}`
 and `{{model}}` built-ins beside a refreshed default reminder and an
 Intl-backed `{{today}}`; the default font stacks prefer locally installed CJK
-fonts (README lists the sources); emoji become a three-mode slot — bundled
-Twemoji images by default, platform font, or the legacy custom stack;
+fonts (README lists the sources);
 markdown emphasis parses CJK punctuation through remark-cjk-friendly;
 image-only and attachment-only turns keep their action bars; the Variables
 section shows a live variable table with folded previews instead of a Test
@@ -31,12 +30,7 @@ and auto-titles.
 V1.6.0 shipped the Lexical composer: the official
 `@assistant-ui/react-lexical` `LexicalComposerInput` replaces the plain
 composer input and the normal user editor, so the engine owns selection, IME
-and undo. Emoji clusters become token-mode TextNodes painting the bundled
-Twemoji SVG over a transparent glyph (the playground rendering on public API
-— the package builds its own editor and Lexical has no hook to register a
-node class from a child plugin); the model keeps the real characters, an
-Image probe keeps the native glyph until the asset confirms, and a mode
-switch restores glyphs in place. Slash commands ride the native
+and undo. Slash commands ride the native
 TriggerPopover/Directive system with the inline chip; a leading known command
 token in the draft is a command turn. Critical-priority plugins keep the
 textarea Enter semantics (mid-run interrupt send, steer hotkey, compaction
@@ -48,9 +42,8 @@ fields stay native.
 Remaining acceptance: the slices that need real trusted input or hover —
 normal user Edit (hover the bubble, cmd/ctrl+enter submits, Escape cancels),
 file paste into the composer (WebKit refuses paste from synthetic events),
-IME composition, and the emoji mode switch through Preferences > Fonts. The
-Chinese locale alongside English is the other open slice; `src/app/i18n.ts`
-is English-only today.
+and IME composition. The Chinese locale alongside English is the other open
+slice; `src/app/i18n.ts` is English-only today.
 
 ## Next: work mode
 

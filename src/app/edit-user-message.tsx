@@ -20,7 +20,6 @@ import {
 } from "@assistant-ui/react";
 import { TriangleAlertIcon } from "lucide-react";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
-import { EmojiPlugin } from "./lexical-emoji";
 import {
   AttachmentPlugin,
   ClipboardPlugin,
@@ -277,7 +276,6 @@ export const UserEditMessage: FC = () => {
             formatter={null}
             className="aui-edit-composer-input relative max-h-[72vh] min-h-14 w-full"
           >
-            <EmojiPlugin />
             <ClipboardPlugin />
             <AttachmentPlugin />
             <EditSubmitPlugin onSubmit={() => void submit(canUpdate)} />

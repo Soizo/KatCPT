@@ -12,8 +12,6 @@ dist
 dist-ssr
 *.local
 
-# Fetched emoji assets (scripts/fetch-twemoji.mjs)
-public/twemoji/
 
 # Editor directories and files
 .vscode/*

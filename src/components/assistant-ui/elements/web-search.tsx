@@ -4,7 +4,6 @@ import { useState, type ComponentProps, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { EmojiText } from "@/app/emoji-text";
 import {
   CollapsibleContent,
   CollapsibleRoot,
@@ -131,7 +130,7 @@ export function WebSearch({
           >
             <Favicon domain={result.domain} />
             <span className="text-foreground/90 min-w-0 flex-1 truncate text-[13.5px]">
-              <EmojiText text={result.title} />
+              {result.title}
             </span>
             <span className={cn(mono, "text-muted-foreground shrink-0")}>
               {result.domain}

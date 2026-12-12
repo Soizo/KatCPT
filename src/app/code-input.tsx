@@ -1,10 +1,9 @@
 /** A settings code field: the native textarea/input stays the source of
  *  truth (selection, IME, undo, form semantics) while a Shiki mirror behind
  *  it paints the tokens — the same themes as markdown code blocks, from one
- *  shared constant. Emoji stay characters here: code is plain text, the same
- *  rule as rendered code blocks. Prism-based editor dependencies cannot share
- *  the Shiki themes, so the mirror is a thin overlay on the existing
- *  highlighter instead. */
+ *  shared constant. Prism-based editor dependencies cannot share the Shiki
+ *  themes, so the mirror is a thin overlay on the existing highlighter
+ *  instead. */
 
 import { useRef, useState, type FC, type UIEvent } from "react";
 import { useShikiHighlighter } from "react-shiki/core";

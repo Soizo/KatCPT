@@ -2,7 +2,6 @@
 
 import { useTranslation } from "react-i18next";
 
-import { EmojiText } from "@/app/emoji-text";
 import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -329,10 +328,10 @@ const ThreadListSkeleton: FC = () => {
   );
 };
 
-/** Session title in the sidebar; emoji get their own element like any prose. */
+/** Session title in the sidebar. */
 const ThreadTitle: FC<{ fallback: string }> = ({ fallback }) => {
   const title = useAuiState((s) => s.threadListItem.title);
-  return <EmojiText text={title || fallback} />;
+  return <>{title || fallback}</>;
 };
 
 export const ThreadListItem: FC = () => {

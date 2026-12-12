@@ -15,7 +15,6 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { PluggableList } from "unified";
 import { rehypeCopySource } from "./rehype-copy-source";
-import { rehypeEmoji } from "./emoji-rehype";
 import { rehypeImageParagraphs } from "./rehype-image-paragraphs";
 import { remarkDisplayMath } from "./remark-display-math";
 
@@ -30,7 +29,6 @@ export const markdownRemarkPlugins: PluggableList = [
 
 export const markdownRehypePlugins: PluggableList = [
   rehypeImageParagraphs,
-  rehypeEmoji,
   rehypeCopySource,
   rehypeKatex,
 ];
