@@ -42,7 +42,8 @@ fields stay native.
 The emoji rework landed as a font, not images: the bundled Twemoji Clean
 color font leads the four font stacks (Preferences → Fonts switches to the
 platform font), covering prose, chrome and every input field with native
-clipboard, IME and undo; theme-init repaints COLR runs after theme changes.
+clipboard, IME and undo; an sbix bitmap strike keeps theme and selection
+repaints clean on WebKit.
 
 Remaining acceptance: the slices that need real trusted input or hover —
 normal user Edit (hover the bubble, cmd/ctrl+enter submits, Escape cancels),

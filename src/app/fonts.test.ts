@@ -23,7 +23,6 @@ describe("applyFonts", () => {
     const style = document.documentElement.style;
     for (const slot of SLOTS)
       expect(style.getPropertyValue(`--font-${slot}`)).toBe(STACKS[slot]);
-    expect(document.documentElement.dataset.emojiMode).toBe("system");
   });
 
   it("leads every stack with the emoji family without mutating the prefs", () => {
@@ -34,7 +33,6 @@ describe("applyFonts", () => {
       expect(style.getPropertyValue(`--font-${slot}`)).toBe(
         `"Twemoji Clean", ${STACKS[slot]}`,
       );
-    expect(document.documentElement.dataset.emojiMode).toBe("twemoji");
     expect(fonts.sans).toBe(STACKS.sans);
     expect(fonts.emoji).toBe("twemoji");
   });

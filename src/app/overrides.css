@@ -368,9 +368,11 @@ textarea {
 /* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every
    emoji surface, fields included: fonts.ts leads the four runtime stacks with
    the family, and the font's cmap carries no digits or text-default symbols,
-   so ordinary text and bare ❤ never reach it. COLRv0 needs Safari 18+; older
-   engines skip the face and keep the platform emoji. */
-@supports font-tech(color-COLRv0) {
+   so ordinary text and bare ❤ never reach it. The face is an sbix bitmap
+   strike: WebKit keeps a stale text color on runs that share a COLR glyph
+   when the theme or the selection changes, and a bitmap repaints cleanly.
+   Engines without sbix support skip the face and keep the platform emoji. */
+@supports font-tech(color-sbix) {
   @font-face {
     font-family: "Twemoji Clean";
     src: url("/twemoji/TwemojiClean.woff2") format("woff2");

@@ -33,9 +33,9 @@ Emoji render in the bundled Twemoji Clean color font by default; Preferences
 → Fonts switches to the platform font. The family leads the four runtime
 stacks, so prose, chrome and every input field share one rendering, while
 the font's cmap omits digits and text-default symbols: plain text and bare
-text-default symbols (❤, ↔) stay in the text font. Theme and selection
-changes repaint COLR runs through a one-pass font drop in `theme-init.js`
-(WebKit stale-color bug). Mechanics and landmines in [docs/ui.md](docs/ui.md).
+text-default symbols (❤, ↔) stay in the text font. An sbix bitmap strike
+keeps theme and selection repaints clean on WebKit, where COLR layers leave
+stale text colors. Mechanics and landmines in [docs/ui.md](docs/ui.md).
 
 ## Theme
 

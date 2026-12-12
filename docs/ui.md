@@ -197,43 +197,42 @@ never reaches chrome or prose. Code blocks follow the Mono slot through the `.au
 The emoji mode lives in `prefs.fonts.emoji` (`twemoji` default, `system`);
 the retired feature's `{mode, stack}` and bare-string shapes migrate in
 normalize, where only an explicit `system` survives. `applyFonts` leads the
-four runtime stacks with `"Twemoji Clean", ` in twemoji mode and publishes
-the mode on `document.documentElement.dataset.emojiMode`; stored stacks stay
-untouched. Leading is required: WKWebView hands FE0F sequences to the
+four runtime stacks with `"Twemoji Clean", ` in twemoji mode; stored stacks
+stay untouched. Leading is required: WKWebView hands FE0F sequences to the
 platform emoji font unless an author emoji family comes first
 (webkit.org/b/258877), while single emoji and ZWJ/modifier/flag clusters
 reach a trailing family fine.
 
 The font is the owner's Twemoji Clean build
 ([soizo/twemoji-fonts](https://github.com/soizo/twemoji-fonts), vendored
-woff2 in `public/twemoji/` with provenance and SHA-256; COLRv0/CPAL,
-jdecked/twemoji v17.0.3 artwork, CC-BY-4.0). Its cmap removes — not blanks —
-the mappings for digits, `#`, `*`, space and the text-default symbols;
-those characters exist only as FE0F variation sequences (cmap format 14)
-and GSUB ligatures, so bare ❤ stays in the text font while ❤️, keycaps and
-ZWJ chains render Twemoji. No unicode-range is needed or used: WKWebView
-bypasses range filtering on some emoji paths, so the cmap is the reliable
-gate. `overrides.css` declares the face inside
-`@supports font-tech(color-COLRv0)` so pre-Safari-18 engines skip it and
-keep platform emoji instead of blank glyphs.
+woff2 in `public/twemoji/` with provenance and SHA-256; jdecked/twemoji
+v17.0.3 artwork, CC-BY-4.0). Its cmap removes — not blanks — the mappings for
+digits, `#`, `*`, space and the text-default symbols; those characters exist
+only as FE0F variation sequences (cmap format 14) and GSUB ligatures, so bare
+❤ stays in the text font while ❤️, keycaps and ZWJ chains render Twemoji. No
+unicode-range is needed or used: WKWebView bypasses range filtering on some
+emoji paths, so the cmap is the reliable gate.
+
+Color comes from an sbix bitmap strike, not COLRv0 layers: WebKit keeps the
+previous text color of runs that share a COLR glyph when the foreground
+changes, so theme switches and selection repaints left stale colors, worst
+inside the `contain: paint` message roots, and no event-timed nudge fixed
+every case. A bitmap carries no text color and repaints cleanly, with the
+same coverage, metrics and artwork placement as the COLR build.
+`overrides.css` declares the face inside `@supports font-tech(color-sbix)` so
+engines without sbix support skip it and keep platform emoji. Do not switch
+back to a COLR build without a font-drop nudge after every theme and
+selection change (webkit.org/b/281739).
 
 Coverage is whole-document: prose, chrome, native inputs, textareas and the
 Lexical composer all inherit the slots, so no render points, segmentation,
 Lexical plugin or clipboard serializer exists — selection copy stays the
 native plain text. KaTeX and mermaid internals keep platform emoji (the
 variables do not reach their inner spans). Legacy keycaps without FE0F
-(`1⃣`) and ©️ fall back to platform/text rendering; the font policy does not
-guarantee the former, and WKWebView's cmap-14 cluster fallback misses the
-latter.
-
-Theme changes re-record COLR run colors: `theme-init.js` drops the emoji
-lead from the four variables for one layout pass after every theme apply,
-because WebKit otherwise keeps the pre-toggle text color of runs containing
-a COLR glyph (webkit.org/b/281739). The selection foreground misses the same
-runs, so a `selectionchange` listener nudges on every range change (before
-the frame paints); caret-only moves and repeated identical ranges are
-skipped, since they cannot change text color. Keep the family literal in
-sync with `fonts.ts` and `overrides.css`.
+(`1⃣`) fall back to platform rendering, since the font policy does not
+guarantee them. ©️ renders Twemoji's own dark artwork; it is not a fallback.
+`theme-init.js` therefore only applies the theme; keep the family literal in
+sync between `fonts.ts` and `overrides.css`.
 
 ## Math
 
