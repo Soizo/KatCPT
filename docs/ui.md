@@ -185,11 +185,52 @@ code, raw XML and masked fields stay native textarea/input.
 
 ## Fonts
 
-`applyFonts` writes the four stack slots onto the root as `--font-*`. Keep
+`applyFonts` writes the four stack slots onto the root as `--font-*`, leading
+them with the emoji family per the mode (see Emoji). Keep
 the font tokens in a non-inline `@theme` block: `@theme inline` bakes the
 seeded Geist stack into every `font-sans` utility, so the user's Sans slot
 never reaches chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
 `.aui-shiki-base pre` override; inline code already uses `font-mono`.
+
+## Emoji
+
+The emoji mode lives in `prefs.fonts.emoji` (`twemoji` default, `system`);
+the retired feature's `{mode, stack}` and bare-string shapes migrate in
+normalize, where only an explicit `system` survives. `applyFonts` leads the
+four runtime stacks with `"Twemoji Clean", ` in twemoji mode and publishes
+the mode on `document.documentElement.dataset.emojiMode`; stored stacks stay
+untouched. Leading is required: WKWebView hands FE0F sequences to the
+platform emoji font unless an author emoji family comes first
+(webkit.org/b/258877), while single emoji and ZWJ/modifier/flag clusters
+reach a trailing family fine.
+
+The font is the owner's Twemoji Clean build
+([soizo/twemoji-fonts](https://github.com/soizo/twemoji-fonts), vendored
+woff2 in `public/twemoji/` with provenance and SHA-256; COLRv0/CPAL,
+jdecked/twemoji v17.0.3 artwork, CC-BY-4.0). Its cmap removes — not blanks —
+the mappings for digits, `#`, `*`, space and the text-default symbols;
+those characters exist only as FE0F variation sequences (cmap format 14)
+and GSUB ligatures, so bare ❤ stays in the text font while ❤️, keycaps and
+ZWJ chains render Twemoji. No unicode-range is needed or used: WKWebView
+bypasses range filtering on some emoji paths, so the cmap is the reliable
+gate. `overrides.css` declares the face inside
+`@supports font-tech(color-COLRv0)` so pre-Safari-18 engines skip it and
+keep platform emoji instead of blank glyphs.
+
+Coverage is whole-document: prose, chrome, native inputs, textareas and the
+Lexical composer all inherit the slots, so no render points, segmentation,
+Lexical plugin or clipboard serializer exists — selection copy stays the
+native plain text. KaTeX and mermaid internals keep platform emoji (the
+variables do not reach their inner spans). Legacy keycaps without FE0F
+(`1⃣`) and ©️ fall back to platform/text rendering; the font policy does not
+guarantee the former, and WKWebView's cmap-14 cluster fallback misses the
+latter.
+
+Theme changes re-record COLR run colors: `theme-init.js` drops the emoji
+lead from the four variables for one layout pass after every theme apply,
+because WebKit otherwise keeps the pre-toggle text color of runs containing
+a COLR glyph (webkit.org/b/281739). Keep the family literal in sync with
+`fonts.ts` and `overrides.css`.
 
 ## Math
 

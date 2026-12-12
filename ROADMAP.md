@@ -39,6 +39,11 @@ select-all copy chrome leak is fixed (WKWebView reports the non-selectable
 flag only under `-webkit-user-select`). Settings, code, raw XML and masked
 fields stay native.
 
+The emoji rework landed as a font, not images: the bundled Twemoji Clean
+color font leads the four font stacks (Preferences → Fonts switches to the
+platform font), covering prose, chrome and every input field with native
+clipboard, IME and undo; theme-init repaints COLR runs after theme changes.
+
 Remaining acceptance: the slices that need real trusted input or hover —
 normal user Edit (hover the bubble, cmd/ctrl+enter submits, Escape cancels),
 file paste into the composer (WebKit refuses paste from synthetic events),

@@ -33,13 +33,14 @@ the stacks fall back to system fonts. Geist is bundled with the app, so it
 needs no install. Install both Plangothic files (P1 and P2): the family is
 split across two files.
 
-| Font               | Used for                       | Source                                                                                                         |
-| ------------------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Geist Variable     | Sans (bundled)                 | [vercel/geist-font](https://github.com/vercel/geist-font)                                                      |
-| Sarasa UI SC       | Sans, CJK                      | [be5invis/Sarasa-Gothic releases](https://github.com/be5invis/Sarasa-Gothic/releases)                          |
-| Plangothic P1 / P2 | Sans, CJK extension ideographs | [Plangothic_Project releases](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases) |
-| I.Ming             | Serif, KaTeX CJK fallback      | [ichitenfont/I.Ming releases](https://github.com/ichitenfont/I.Ming/releases)                                  |
-| Maple Mono NF CN   | Mono                           | [subframe7536/maple-font releases](https://github.com/subframe7536/maple-font/releases)                        |
+| Font               | Used for                       | Source                                                                                                                                        |
+| ------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Geist Variable     | Sans (bundled)                 | [vercel/geist-font](https://github.com/vercel/geist-font)                                                                                     |
+| Sarasa UI SC       | Sans, CJK                      | [be5invis/Sarasa-Gothic releases](https://github.com/be5invis/Sarasa-Gothic/releases)                                                         |
+| Plangothic P1 / P2 | Sans, CJK extension ideographs | [Plangothic_Project releases](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases)                                |
+| I.Ming             | Serif, KaTeX CJK fallback      | [ichitenfont/I.Ming releases](https://github.com/ichitenfont/I.Ming/releases)                                                                 |
+| Maple Mono NF CN   | Mono                           | [subframe7536/maple-font releases](https://github.com/subframe7536/maple-font/releases)                                                       |
+| Twemoji Clean      | Emoji (bundled)                | [soizo/twemoji-fonts](https://github.com/soizo/twemoji-fonts); graphics from [jdecked/twemoji](https://github.com/jdecked/twemoji), CC BY 4.0 |
 
 ## License
 
