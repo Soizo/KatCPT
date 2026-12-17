@@ -1,53 +1,99 @@
-/** A settings code field: the native textarea/input stays the source of
- *  truth (selection, IME, undo, form semantics) while a Shiki mirror behind
- *  it paints the tokens — the same themes as markdown code blocks, from one
- *  shared constant. Prism-based editor dependencies cannot share the Shiki
- *  themes, so the mirror is a thin overlay on the existing highlighter
- *  instead. */
+/** A settings code field, built on CodeMirror 6. The editor owns the text,
+ *  so IME composition, selection and undo are native — no mirror overlay to
+ *  keep in sync. Token colors read the `--katcpt-code-*` variables from
+ *  `overrides.css`, so a theme switch is a CSS change, not a restyle. */
 
-import { useRef, useState, type FC, type UIEvent } from "react";
-import { useShikiHighlighter } from "react-shiki/core";
-import type { HighlighterCore } from "shiki/core";
+import { useEffect, useRef, type FC } from "react";
 import {
-  defaultCodeTheme,
-  useEngineHighlighter,
-} from "@/components/assistant-ui/elements/shiki-highlighter";
+  bracketMatching,
+  HighlightStyle,
+  indentOnInput,
+  LanguageSupport,
+  StreamLanguage,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
+import { javascript } from "@codemirror/lang-javascript";
+import { EditorState, type Extension } from "@codemirror/state";
+import {
+  EditorView,
+  keymap,
+  placeholder as editorPlaceholder,
+} from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import { regexStreamParser } from "./code-regex";
 import { cn } from "@/lib/utils";
 
-/** The highlighted tokens; mounted only once the engine's highlighter is
- *  ready so react-shiki/core never falls back to another engine. */
-const HighlightedMirror: FC<{
-  code: string;
-  language: string;
-  highlighter: HighlighterCore;
-}> = ({ code, language, highlighter }) => {
-  const highlighted = useShikiHighlighter(code, language, defaultCodeTheme, {
-    defaultColor: "light-dark()",
-    highlighter,
-    delay: 150,
-  });
-  return <>{highlighted ?? code}</>;
+const languageExtensions = (language: string): Extension => {
+  switch (language) {
+    case "javascript":
+      return javascript();
+    case "typescript":
+      return javascript({ typescript: true });
+    case "regex":
+      return new LanguageSupport(StreamLanguage.define(regexStreamParser));
+    default:
+      return [];
+  }
 };
 
-/** Shiki's pre must inherit the field's metrics and lose its own chrome;
- *  wrapping matches the native control so tokens never drift off glyphs. */
-const mirrorChrome = cn(
-  "pointer-events-none absolute inset-0 overflow-hidden",
-  "[&_pre]:m-0! [&_pre]:bg-transparent! [&_pre]:p-0!",
-  "[&_pre]:font-[inherit] [&_pre]:whitespace-pre-wrap [&_pre]:break-words",
-);
+/** A restrained palette for a settings field, not an IDE: identifiers and
+ *  literals stay at the text color; structure carries the token hues. */
+const codeTokens = HighlightStyle.define([
+  { tag: [tags.keyword, tags.modifier], color: "var(--katcpt-code-keyword)" },
+  { tag: [tags.string, tags.escape], color: "var(--katcpt-code-string)" },
+  { tag: tags.number, color: "var(--katcpt-code-number)" },
+  {
+    tag: [tags.lineComment, tags.blockComment],
+    color: "var(--katcpt-code-comment)",
+  },
+  {
+    tag: [tags.operator, tags.punctuation, tags.bracket],
+    color: "var(--katcpt-code-punctuation)",
+  },
+  {
+    tag: [tags.className, tags.typeName, tags.tagName],
+    color: "var(--katcpt-code-tag)",
+  },
+]);
 
-const plainMirror = "whitespace-pre-wrap break-words font-[inherit]";
+/** Everything visual keys off app variables, so light/dark needs no second
+ *  theme and the field chrome stays with the wrapper's Tailwind classes. */
+const fieldTheme = EditorView.theme({
+  "&": { height: "100%", backgroundColor: "transparent", color: "inherit" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit" },
+  ".cm-content": { caretColor: "var(--color-foreground)", outline: "none" },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--color-foreground)",
+  },
+  ".cm-placeholder": { color: "var(--color-muted-foreground)" },
+});
+
+/** Multiline repeats the old textarea: wrap, and pad like `px-3 py-3`. */
+const multilineTheme = EditorView.theme({
+  ".cm-scroller": { padding: "0.75rem" },
+});
+
+/** Single line repeats the old input: no wrap, vertically centered (the
+ *  base theme pins `flex-start !important`, so the override must pin too). */
+const singleLineTheme = EditorView.theme({
+  ".cm-scroller": { alignItems: "center !important" },
+});
 
 export type CodeInputProps = {
   value: string;
   onChange: (value: string) => void;
-  /** A bundled Shiki language id, e.g. "typescript" or "regex". */
+  /** The grammar to highlight: "typescript", "javascript" or "regex". */
   language: string;
-  /** Multiline renders a textarea; single line an input (Enter never inserts
-   *  a newline, the native control keeps its form semantics). */
+  /** Multiline grows a wrapping editor; single line never takes a newline. */
   multiline?: boolean;
-  /** Applied to the control AND the mirror so their metrics stay identical. */
+  /** Applied to the wrapper; the editor inherits its font and metrics. */
   className?: string;
   id?: string;
   "aria-label"?: string;
@@ -68,105 +114,104 @@ export const CodeInput: FC<CodeInputProps> = ({
   spellCheck = false,
   "data-slot": dataSlot,
 }) => {
-  const mirrorRef = useRef<HTMLDivElement>(null);
-  // During IME composition the composing text must be visible: the control
-  // paints it opaquely and the mirror steps out until composition ends.
-  const [composing, setComposing] = useState(false);
-  const highlighter = useEngineHighlighter("javascript", {
-    code: value,
-    language,
-    theme: defaultCodeTheme,
-    options: {},
-  });
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const latestValue = useRef(value);
+  latestValue.current = value;
+  const latestOnChange = useRef(onChange);
+  latestOnChange.current = onChange;
 
-  const syncScroll = (
-    event: UIEvent<HTMLTextAreaElement | HTMLInputElement>,
-  ) => {
-    const mirror = mirrorRef.current;
-    if (!mirror) return;
-    mirror.scrollTop = event.currentTarget.scrollTop;
-    mirror.scrollLeft = event.currentTarget.scrollLeft;
-  };
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const extensions: Extension[] = [
+      history(),
+      indentOnInput(),
+      bracketMatching(),
+      syntaxHighlighting(codeTokens),
+      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+      fieldTheme,
+      languageExtensions(language),
+      EditorView.contentAttributes.of({
+        spellcheck: spellCheck ? "true" : "false",
+        ...(id ? { id } : null),
+        ...(ariaLabel ? { "aria-label": ariaLabel } : null),
+        // The group's focus ring keys off this slot, like InputGroupInput.
+        ...(multiline ? null : { "data-slot": "input-group-control" }),
+      }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          latestOnChange.current(update.state.doc.toString());
+        }
+      }),
+    ];
+    if (placeholder) extensions.push(editorPlaceholder(placeholder));
+    extensions.push(
+      multiline
+        ? [EditorView.lineWrapping, multilineTheme]
+        : [
+            singleLineTheme,
+            EditorView.domEventHandlers({
+              keydown: (event) => {
+                if (event.isComposing || event.key !== "Enter") return false;
+                event.preventDefault();
+                return true;
+              },
+            }),
+          ],
+    );
+    const view = new EditorView({
+      parent: host,
+      state: EditorState.create({ doc: latestValue.current, extensions }),
+    });
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [multiline, language, id, ariaLabel, placeholder, spellCheck]);
 
-  const mirror = (
-    <div
-      ref={mirrorRef}
-      aria-hidden
-      className={cn(
-        mirrorChrome,
-        multiline ? "px-3 py-3" : "flex items-center px-3",
-        className,
-      )}
-      style={composing ? { visibility: "hidden" } : undefined}
-    >
-      {highlighter ? (
-        <HighlightedMirror
-          code={value}
-          language={language}
-          highlighter={highlighter}
-        />
-      ) : (
-        <pre className={cn(plainMirror, !multiline && "whitespace-pre")}>
-          {value}
-        </pre>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const doc = view.state.doc;
+    if (doc.toString() === value) return;
+    view.dispatch({ changes: { from: 0, to: doc.length, insert: value } });
+  }, [value]);
 
-  const controlClass = cn(
-    "bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground",
-    multiline ? "relative block w-full px-3 py-3" : "h-full w-full px-3",
-    className,
-  );
-  const controlStyle = composing
-    ? { color: "var(--color-foreground)" }
-    : undefined;
-  const composition = {
-    onCompositionStart: () => setComposing(true),
-    onCompositionEnd: () => setComposing(false),
-    onBlur: () => setComposing(false),
-  };
+  // A label's native activation only forwards to form controls; the content
+  // element is not labelable, so forward the click to the editor by hand.
+  useEffect(() => {
+    if (!id) return;
+    const label = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+    if (!label) return;
+    const onClick = () => viewRef.current?.focus();
+    label.addEventListener("click", onClick);
+    return () => label.removeEventListener("click", onClick);
+  }, [id]);
 
   if (multiline) {
     return (
       <div
-        className="relative w-full rounded-2xl border border-transparent bg-input/50 transition-[color,box-shadow,background-color] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
         data-slot={dataSlot}
+        className={cn(
+          "relative w-full overflow-hidden rounded-2xl border border-transparent bg-input/50",
+          "transition-[color,box-shadow,background-color]",
+          "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
+          className,
+        )}
       >
-        {mirror}
-        <textarea
-          id={id}
-          aria-label={ariaLabel}
-          placeholder={placeholder}
-          spellCheck={spellCheck}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onScroll={syncScroll}
-          className={controlClass}
-          style={controlStyle}
-          {...composition}
-        />
+        <div ref={hostRef} className="absolute inset-0" />
       </div>
     );
   }
 
   return (
-    <div className="relative min-w-0 flex-1 self-stretch" data-slot={dataSlot}>
-      {mirror}
-      {/* The group's focus ring keys off this slot, like InputGroupInput. */}
-      <input
-        id={id}
-        data-slot="input-group-control"
-        aria-label={ariaLabel}
-        placeholder={placeholder}
-        spellCheck={spellCheck}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onScroll={syncScroll}
-        className={controlClass}
-        style={controlStyle}
-        {...composition}
-      />
+    <div
+      data-slot={dataSlot}
+      className={cn("relative min-w-0 flex-1 self-stretch", className)}
+    >
+      <div ref={hostRef} className="absolute inset-0 overflow-hidden px-3" />
     </div>
   );
 };
