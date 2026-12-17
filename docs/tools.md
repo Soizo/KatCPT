@@ -206,10 +206,33 @@ arguments as an array, so no shell parses them; the runtime offers the tool
 only while the connector is on and the active agent's Connect switch allows
 it. The Connect switch sits in Agent Edit beside Tools and defaults on.
 
+## Media
+
+The `media` tool inspects and collects image media; one agent switch, on by
+default, mounts it. Actions: `view` returns a source image to the model as a
+multimodal tool result plus its dimensions/format/bytes; `fetch` downloads
+an http(s) URL (10 MB cap, declared and actual) into
+`workspace/.katcpt/collected/` under a stable URL-hash name, so a repeat
+fetch overwrites instead of piling copies; `svg_png` rasterizes an SVG
+source to PNG under `.katcpt/media/`; `info` reports dimensions, format and
+bytes; `resize` scales to a maximum side (default 2048, capped 4096, never
+upscaling) and saves a PNG beside it. Sources are `attachment:<id>`
+(resolved against the session's stored attachments) or a workspace path;
+traversal is rejected before Rust sees it.
+
+Image parts in tool results ride only while the model reads images (the
+catalog's attachment capability plus image input); a text-only model gets
+paths and metadata. SVG sources rasterize for the model copy through the
+same webview pipeline as request attachments. Saved files render through
+the normal workspace row and the model shows them in a reply as
+`![description](/workspace/<path>)`. The re-view path is the counterpart of
+the history diet: an attachment the diet reduced to a placeholder can be
+seen again through `view`.
+
 ## Tool gating
 
 `tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`,
-`files`, `recall`) and the agent defaults; Preferences edits those
+`files`, `recall`, `media`) and the agent defaults; Preferences edits those
 defaults. The Upload & Tools menu lists the same catalogue and writes a
 sparse `custom.tools` override on the session, so a switch changes only that
 conversation's later runs. A model without tool calling, and a run with

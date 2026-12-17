@@ -55,7 +55,11 @@ its diffs after a registry install.
   still the stock `AttachmentUI`, and the edit composer passes a tile with the
   replace action.
 - `AttachmentUI` accepts `onReplace` / `replaceLabel` for composer edits; the
-  default tile keeps its preview and remove behaviour.
+  default tile keeps its preview and remove behaviour. It also accepts
+  `onPin` / `pinned` for sent-message tiles: `UserMessageAttachments` reads
+  the session's `custom.pinnedAttachments` through `subscribeUserData` and
+  toggles via `writeSessionMeta` (`src/app/pinned-attachments.ts`); pinned
+  attachments skip the model-history diet. Composer tiles stay unpinned.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -82,8 +86,10 @@ its diffs after a registry install.
   `StreamLanguage` tokenizer, pinned by `code-regex.test.ts`. Token colors are
   `HighlightStyle` entries reading the `--katcpt-code-*` variables in
   `overrides.css`, so theme switching needs no restyle. The fields stay
-  quiet — no line numbers, no autocomplete. Opening them in an external
-  editor comes in a later batch.
+  quiet — no line numbers, no autocomplete. The Variables field's action
+  opens the script in the OS default editor through the opener plugin, as a
+  temp file under `katcpt-external-edit`; a 500 ms mtime poll applies saves
+  back live, and Done stops the poll and removes the temp file.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.
