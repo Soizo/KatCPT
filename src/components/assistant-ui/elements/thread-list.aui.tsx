@@ -3,6 +3,11 @@
 import { useTranslation } from "react-i18next";
 
 import { useCommandRunActive } from "@/app/command-runs";
+import {
+  buildSessionSearchIndex,
+  rankSessionSearch,
+  type SessionSearchDocument,
+} from "@/app/session-search";
 import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,8 +38,10 @@ import {
   DropdownMenu as DropdownMenuPrimitive,
 } from "radix-ui";
 import {
+  createContext,
   forwardRef,
   Fragment,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -228,15 +235,99 @@ export const useThreadListGroups = (searchQuery = "") => {
   }, [threadIds, threadItems, query, startOfToday, t]);
 };
 
+const EMPTY_SNIPPETS = new Map<string, string>();
+const ThreadListSnippetContext = createContext<Map<string, string>>(
+  EMPTY_SNIPPETS,
+);
+
+type ThreadListSearchItem = {
+  id: string;
+  remoteId?: string;
+  title?: string;
+  lastMessageAt?: Date;
+};
+
 const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
   searchQuery = "",
 }) => {
   const { t } = useTranslation();
   const { threadIds, filteredIndices, groups } =
     useThreadListGroups(searchQuery);
+  const threadItems = useAuiState((s) => s.threads.threadItems);
   const query = searchQuery.trim();
+  const [ranked, setRanked] = useState<{
+    query: string;
+    indices: number[];
+    snippets: Map<string, string>;
+  } | null>(null);
 
-  if (query && filteredIndices.length === 0) {
+  useEffect(() => {
+    if (!query) {
+      setRanked(null);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      const itemsById = new Map(
+        threadItems.map((item) => [item.id, item as ThreadListSearchItem]),
+      );
+      const sessionIds = threadIds.map((id) => {
+        const item = itemsById.get(id);
+        return item?.remoteId ?? id;
+      });
+      void buildSessionSearchIndex(sessionIds, controller.signal)
+        .then((index) => {
+          if (cancelled) return;
+          const indicesBySession = new Map<string, number>();
+          const documents: SessionSearchDocument[] = threadIds.map(
+            (id, itemIndex) => {
+              const item = itemsById.get(id);
+              const sessionId = item?.remoteId ?? id;
+              if (!indicesBySession.has(sessionId)) {
+                indicesBySession.set(sessionId, itemIndex);
+              }
+              const entry = index.get(sessionId);
+              return {
+                id: sessionId,
+                exposedId: sessionId,
+                title: entry?.title || item?.title || t("session.new"),
+                updatedAt:
+                  entry?.updatedAt ?? item?.lastMessageAt?.getTime(),
+                createdAt: entry?.createdAt,
+                texts: entry?.texts ?? [],
+              };
+            },
+          );
+          const results = rankSessionSearch(query, documents);
+          const indices: number[] = [];
+          const snippets = new Map<string, string>();
+          for (const result of results) {
+            const itemIndex = indicesBySession.get(result.id);
+            if (itemIndex === undefined) continue;
+            indices.push(itemIndex);
+            if (result.snippet) snippets.set(result.id, result.snippet);
+          }
+          setRanked({ query, indices, snippets });
+        })
+        .catch((error) => {
+          if (!cancelled) console.error("session search failed", error);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [query, threadIds, threadItems, t]);
+
+  const isSearching = query.length > 0;
+  const rankedResults = ranked?.query === query ? ranked : null;
+  const displayedIndices = isSearching
+    ? (rankedResults?.indices ?? filteredIndices)
+    : filteredIndices;
+
+  if (isSearching && displayedIndices.length === 0) {
     return (
       <div
         data-slot="aui_thread-list-empty"
@@ -244,6 +335,22 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
       >
         {t("session.empty")}
       </div>
+    );
+  }
+
+  if (isSearching) {
+    return (
+      <ThreadListSnippetContext.Provider
+        value={rankedResults?.snippets ?? EMPTY_SNIPPETS}
+      >
+        {displayedIndices.map((index) => (
+          <ThreadListPrimitive.ItemByIndex
+            key={threadIds[index]}
+            index={index}
+            components={{ ThreadListItem }}
+          />
+        ))}
+      </ThreadListSnippetContext.Provider>
     );
   }
 
@@ -341,6 +448,7 @@ export const ThreadListItem: FC = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
   );
+  const snippet = useContext(ThreadListSnippetContext).get(sessionId ?? "");
   const commandRunning = useCommandRunActive(sessionId);
   const isRunning = threadRunning || commandRunning;
   const [isRenaming, setIsRenaming] = useState(false);
@@ -358,7 +466,10 @@ export const ThreadListItem: FC = () => {
       <ContextMenuPrimitive.Trigger asChild>
         <ThreadListItemPrimitive.Root
           data-slot="aui_thread-list-item"
-          className="group hover:bg-muted focus-visible:bg-muted data-active:bg-muted has-focus-visible:bg-muted has-data-[state=open]:bg-muted relative flex h-8 items-center rounded-md transition-colors focus-visible:outline-none"
+          className={cn(
+            "group hover:bg-muted focus-visible:bg-muted data-active:bg-muted has-focus-visible:bg-muted has-data-[state=open]:bg-muted relative flex items-center rounded-md transition-colors focus-visible:outline-none",
+            snippet ? "min-h-11 py-1" : "h-8",
+          )}
         >
           {isRenaming ? (
             <ThreadListItemRename
@@ -382,10 +493,20 @@ export const ThreadListItem: FC = () => {
               )}
               <span
                 data-slot="aui_thread-list-item-title"
-                className="min-w-0 flex-1 truncate"
+                className="flex min-w-0 flex-1 flex-col"
                 onDoubleClick={() => setIsRenaming(true)}
               >
-                <ThreadTitle fallback={t("session.new")} />
+                <span className="truncate">
+                  <ThreadTitle fallback={t("session.new")} />
+                </span>
+                {snippet && (
+                  <span
+                    data-slot="aui_thread-list-item-snippet"
+                    className="text-muted-foreground truncate text-xs"
+                  >
+                    {snippet}
+                  </span>
+                )}
               </span>
               {isRunning && (
                 <span className="sr-only">{t("session.running")}</span>
