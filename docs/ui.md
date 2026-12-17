@@ -239,6 +239,12 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   Queued drafts flush after the run settles or is stopped, or when their
   session becomes the displayed one again. Like Stop, the steer drops
   pending queue items.
+- The primary composer control is a single native-style button at the input's
+  right edge (`ComposerSendStop`): send when idle, stop during a run or
+  compaction, resume on a stale run. There is no separate queue button —
+  mid-run queuing is implicit (Enter sends into the native queue). The row
+  below the input (`ComposerAction`) keeps the add-attachment menu, the model
+  selector and conditional dictation only.
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.
