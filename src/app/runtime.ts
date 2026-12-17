@@ -4,6 +4,7 @@ import {
   type ToolCallMessagePart,
 } from "@assistant-ui/react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   streamText,
   type JSONValue,
@@ -325,43 +326,51 @@ export const toModelMessages = (
             typeof attachment.name === "string" && attachment.name
               ? attachment.name
               : "attachment";
-          if (
-            keepMedia ||
-            (typeof attachment.id === "string" && pinned?.has(attachment.id))
-          )
-            return attachment.content.flatMap((value) => part(value, false));
-          return attachment.content.flatMap((value): UserPart[] => {
-            if (value.type === "image")
-              return [
-                {
-                  type: "text",
-                  text: mediaPlaceholder("image", attachmentName),
-                },
-              ];
-            if (value.type === "file")
-              return [
-                {
-                  type: "text",
-                  text: mediaPlaceholder(
-                    "file",
-                    attachmentName,
-                    attachmentChars(value),
-                  ),
-                },
-              ];
-            if (value.type === "text")
-              return [
-                {
-                  type: "text",
-                  text: mediaPlaceholder(
-                    "file",
-                    attachmentName,
-                    attachmentChars(value),
-                  ),
-                },
-              ];
-            return [];
-          });
+          const attachmentId =
+            typeof attachment.id === "string" ? attachment.id : "";
+          // The model needs the id to reference the attachment through the
+          // media tool (view/pin); the image part alone carries no id.
+          const label: UserPart = {
+            type: "text",
+            text: `[attachment id=${attachmentId || "?"} name=${attachmentName}]`,
+          };
+          const kept =
+            keepMedia || (attachmentId !== "" && pinned?.has(attachmentId));
+          const body = kept
+            ? attachment.content.flatMap((value) => part(value, false))
+            : attachment.content.flatMap((value): UserPart[] => {
+                if (value.type === "image")
+                  return [
+                    {
+                      type: "text",
+                      text: mediaPlaceholder("image", attachmentName),
+                    },
+                  ];
+                if (value.type === "file")
+                  return [
+                    {
+                      type: "text",
+                      text: mediaPlaceholder(
+                        "file",
+                        attachmentName,
+                        attachmentChars(value),
+                      ),
+                    },
+                  ];
+                if (value.type === "text")
+                  return [
+                    {
+                      type: "text",
+                      text: mediaPlaceholder(
+                        "file",
+                        attachmentName,
+                        attachmentChars(value),
+                      ),
+                    },
+                  ];
+                return [];
+              });
+          return [label, ...body];
         }),
       ];
       if (reminder && message.id === lastUserId)
@@ -719,7 +728,10 @@ export const chatModel: ChatModelAdapter = {
     let settledSuccessfully = false;
     try {
       if (runKey) {
-        claimed = await invoke<boolean>("claim_session_run", { key: runKey });
+        claimed = await invoke<boolean>("claim_session_run", {
+          key: runKey,
+          label: getCurrentWebviewWindow().label,
+        });
         if (!claimed) {
           trace("busy", { ms: elapsed() });
           throw new Error(i18n.t("runtime.sessionBusy"));

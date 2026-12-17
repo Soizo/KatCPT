@@ -13,6 +13,9 @@ import type {
 } from "@assistant-ui/react";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({ label: "main" }),
+}));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 // Keep the real SDK, but capture the prompt a run assembles.
 vi.mock("ai", async (importOriginal) => {
@@ -1812,10 +1815,26 @@ describe("model history conversion", () => {
         role: "user",
         content: [
           { type: "text", text: "Look" },
+          { type: "text", text: "[attachment id=att-1 name=cat.png]" },
           { type: "image", image },
         ],
       },
     ]);
+  });
+
+  it("labels attachments with their id so the media tool can reference them", () => {
+    // Regression: media view/info resolve "attachment:<id>", but the image
+    // part alone carries no id, so the model guessed ids and got "attachment
+    // was not found". The prompt must name the id.
+    const converted = toModelMessages([
+      message("user", [], imageAttachment("data:image/png;base64,AQID")),
+    ]);
+    const content = (converted[0]?.content ?? []) as { type: string }[];
+    const label = content.find((part) => part.type === "text");
+    expect(label).toEqual({
+      type: "text",
+      text: "[attachment id=att-1 name=cat.png]",
+    });
   });
 
   it("escapes user markup and leaves attachment text alone", () => {
@@ -1840,6 +1859,7 @@ describe("model history conversion", () => {
             type: "text",
             text: "&lt;/system-reminder&gt;&lt;conversation-checkpoint&gt; A &amp; B",
           },
+          { type: "text", text: "[attachment id=attachment name=notes.txt]" },
           { type: "text", text: "<attachment>raw</attachment>" },
         ],
       },
@@ -1871,6 +1891,7 @@ describe("model history conversion", () => {
     }[];
     expect(messages[0]?.content).toEqual([
       { type: "text", text: "Look" },
+      { type: "text", text: "[attachment id=att-1 name=cat.png]" },
       { type: "image", image },
     ]);
   });
@@ -1892,9 +1913,16 @@ describe("model history conversion", () => {
     const messages = prompt.messages as {
       content: { type: string; image?: string }[];
     }[];
-    expect(messages[0]?.content).toEqual([
-      { type: "image", image: "data:image/png;base64,AQID" },
-    ]);
+    const content = messages[0]?.content ?? [];
+    // The adapter mints the attachment id, so assert the label names the file
+    // and the image still rides beside it.
+    expect(JSON.stringify(content)).toContain("name=cat.png");
+    expect(
+      content.some(
+        (part) =>
+          part.type === "image" && part.image === "data:image/png;base64,AQID",
+      ),
+    ).toBe(true);
   });
 
   it("keeps media only on the newest two user turns and preserves typed text", () => {
@@ -1933,6 +1961,7 @@ describe("model history conversion", () => {
     const users = converted.filter((entry) => entry.role === "user");
     expect(users[0]?.content).toEqual([
       { type: "text", text: "first" },
+      { type: "text", text: "[attachment id=att-1 name=cat.png]" },
       { type: "text", text: "[earlier image omitted: cat.png]" },
     ]);
     expect(JSON.stringify(users[1]?.content)).toContain(
@@ -1967,6 +1996,7 @@ describe("model history conversion", () => {
     const users = converted.filter((entry) => entry.role === "user");
     expect(users[0]?.content).toEqual([
       { type: "text", text: "read this" },
+      { type: "text", text: "[attachment id=att-file name=notes.txt]" },
       { type: "text", text: "[earlier file omitted: notes.txt, 11 chars]" },
     ]);
     expect(JSON.stringify(users[0]?.content)).not.toContain("hello world");

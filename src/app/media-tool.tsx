@@ -69,7 +69,7 @@ const MAX_CAP = 4096;
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 
-const MEDIA_DESCRIPTION = `Inspect and collect image media. action view shows a source image to you (from "attachment:<id>" or a workspace path) and returns its details; fetch downloads an http(s) URL (10 MB max) into .katcpt/collected and returns the saved path; svg_png rasterizes an SVG source to PNG under .katcpt/media; info reports width, height, format and bytes; resize scales an image to fit width (maximum side, default 2048, capped at 4096) and saves a PNG under .katcpt/media; pin keeps an attachment in your prompt after its turn leaves the newest-turn window (source must be "attachment:<id>"); unpin removes it from that kept set. Reference saved images in a reply as ![description](/workspace/<path>).`;
+const MEDIA_DESCRIPTION = `Inspect and collect image media. User attachments are labeled in the conversation as [attachment id=<id> name=<name>]; reference one as "attachment:<id>". action view shows a source image to you (from "attachment:<id>" or a workspace path) and returns its details; fetch downloads an http(s) URL (10 MB max) into .katcpt/collected and returns the saved path; svg_png rasterizes an SVG source to PNG under .katcpt/media; info reports width, height, format and bytes; resize scales an image to fit width (maximum side, default 2048, capped at 4096) and saves a PNG under .katcpt/media; pin keeps an attachment in your prompt after its turn leaves the newest-turn window (source must be "attachment:<id>"); unpin removes it from that kept set. Reference saved images in a reply as ![description](/workspace/<path>).`;
 
 const MEDIA_SCHEMA = jsonSchema<MediaArgs>({
   type: "object",
