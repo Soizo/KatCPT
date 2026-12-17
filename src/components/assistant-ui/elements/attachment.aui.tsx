@@ -6,6 +6,7 @@ import {
   useState,
   type FC,
   isValidElement,
+  useMemo,
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,11 +17,13 @@ import {
   Loader2Icon,
   AlertCircleIcon,
   RefreshCwIcon,
+  PinIcon,
 } from "lucide-react";
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
   MessagePrimitive,
+  useAuiState,
 } from "@assistant-ui/react";
 import {
   Tooltip,
@@ -46,6 +49,11 @@ import {
   attachmentAccept,
   subscribeModelCapabilities,
 } from "@/app/model-capabilities";
+import { subscribeUserData } from "@/app/user-data";
+import {
+  pinnedAttachmentSnapshot,
+  togglePinnedAttachment,
+} from "@/app/pinned-attachments";
 import { useAttachmentState } from "./attachment-state";
 import { cn } from "@/lib/utils";
 
@@ -133,11 +141,16 @@ type AttachmentUIProps = {
   /** Composer-only: turning a tile into a replace target for this message. */
   onReplace?: (() => void) | undefined;
   replaceLabel?: string | undefined;
+  /** Sent-message tiles: toggles keeping this attachment in the model's prompt. */
+  onPin?: (() => void) | undefined;
+  pinned?: boolean | undefined;
 };
 
 export const AttachmentUI: FC<AttachmentUIProps> = ({
   onReplace,
   replaceLabel,
+  onPin,
+  pinned,
 }) => {
   const {
     isComposer,
@@ -246,6 +259,29 @@ export const AttachmentUI: FC<AttachmentUIProps> = ({
               <RefreshCwIcon className="size-3 stroke-[2.5]" />
             </TooltipIconButton>
           )}
+          {!isComposer && onPin && (
+            <TooltipIconButton
+              tooltip={
+                pinned
+                  ? t("media.unpin", { name })
+                  : t("media.pin", { name })
+              }
+              aria-pressed={pinned}
+              className={cn(
+                "aui-attachment-tile-pin absolute end-1 top-1 size-5 rounded-full bg-black/50! text-white after:absolute after:-inset-1.5 hover:bg-black/70! hover:text-white! active:scale-[0.96] motion-reduce:transition-none",
+                pinned && "bg-black/70!",
+              )}
+              side="top"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPin();
+              }}
+            >
+              <PinIcon
+                className={cn("size-3 stroke-[2.5]", pinned && "fill-current")}
+              />
+            </TooltipIconButton>
+          )}
           {isComposer && <AttachmentRemove name={name} />}
         </AttachmentPrimitive.Root>
         <TooltipContent side="top">
@@ -276,11 +312,42 @@ const AttachmentRemove: FC<{ name: string }> = ({ name }) => {
   );
 };
 
+const PinnedAttachment: FC<{
+  sessionId: string | undefined;
+  pinnedIds: ReadonlySet<string>;
+}> = ({ sessionId, pinnedIds }) => {
+  const id = useAuiState((s) => s.attachment.id);
+  return (
+    <AttachmentUI
+      pinned={pinnedIds.has(id)}
+      onPin={
+        sessionId
+          ? () => {
+              void togglePinnedAttachment(sessionId, id);
+            }
+          : undefined
+      }
+    />
+  );
+};
+
 export const UserMessageAttachments: FC = () => {
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+  const snapshot = useSyncExternalStore(subscribeUserData, () =>
+    pinnedAttachmentSnapshot(sessionId),
+  );
+  const pinnedIds = useMemo(
+    () => new Set(JSON.parse(snapshot) as string[]),
+    [snapshot],
+  );
   return (
     <div className="aui-user-message-attachments-end col-span-full col-start-1 row-start-1 flex w-full flex-row justify-end gap-2 empty:hidden">
       <MessagePrimitive.Attachments>
-        {() => <AttachmentUI />}
+        {() => (
+          <PinnedAttachment sessionId={sessionId} pinnedIds={pinnedIds} />
+        )}
       </MessagePrimitive.Attachments>
     </div>
   );

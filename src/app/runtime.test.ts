@@ -48,6 +48,7 @@ import {
   writeAgents,
   writePrefs,
   writeProviders,
+  writeSessionMeta,
 } from "./user-data";
 
 const mockStreamText = vi.mocked(streamText);
@@ -455,6 +456,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -613,6 +615,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -637,6 +640,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -681,6 +685,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -706,6 +711,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -731,6 +737,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -756,6 +763,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -788,6 +796,7 @@ describe("chat runtime", () => {
             python: false,
             files: false,
             recall: false,
+            media: false,
           },
           connectors: { github: false },
         },
@@ -811,6 +820,7 @@ describe("chat runtime", () => {
       "delete_file",
       "edit",
       "git",
+      "media",
       "python",
       "read",
       "recall",
@@ -833,6 +843,7 @@ describe("chat runtime", () => {
             python: true,
             files: false,
             recall: false,
+            media: false,
           },
         },
       ],
@@ -1883,6 +1894,200 @@ describe("model history conversion", () => {
     }[];
     expect(messages[0]?.content).toEqual([
       { type: "image", image: "data:image/png;base64,AQID" },
+    ]);
+  });
+
+  it("keeps media only on the newest two user turns and preserves typed text", () => {
+    const image = (id: string, name: string, data: string) => [
+      {
+        id,
+        type: "image",
+        name,
+        contentType: "image/png",
+        status: { type: "complete" },
+        content: [{ type: "image", image: `data:image/png;base64,${data}` }],
+      },
+    ];
+    const converted = toModelMessages([
+      message(
+        "user",
+        [{ type: "text", text: "first" }],
+        image("att-1", "cat.png", "AQID"),
+        "u1",
+      ),
+      message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
+      message(
+        "user",
+        [{ type: "text", text: "second" }],
+        image("att-2", "dog.png", "BAUG"),
+        "u2",
+      ),
+      message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
+      message(
+        "user",
+        [{ type: "text", text: "third" }],
+        image("att-3", "bird.png", "BwgJ"),
+        "u3",
+      ),
+    ]);
+    const users = converted.filter((entry) => entry.role === "user");
+    expect(users[0]?.content).toEqual([
+      { type: "text", text: "first" },
+      { type: "text", text: "[earlier image omitted: cat.png]" },
+    ]);
+    expect(JSON.stringify(users[1]?.content)).toContain(
+      "data:image/png;base64,BAUG",
+    );
+    expect(JSON.stringify(users[2]?.content)).toContain(
+      "data:image/png;base64,BwgJ",
+    );
+  });
+
+  it("replaces earlier file and text attachments with a char-count placeholder", () => {
+    const attachment = {
+      id: "att-file",
+      type: "document",
+      name: "notes.txt",
+      contentType: "text/plain",
+      status: { type: "complete" },
+      content: [{ type: "text", text: "hello world" }],
+    };
+    const converted = toModelMessages([
+      message(
+        "user",
+        [{ type: "text", text: "read this" }],
+        [attachment],
+        "u1",
+      ),
+      message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
+      message("user", [{ type: "text", text: "next" }], [], "u2"),
+      message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
+      message("user", [{ type: "text", text: "last" }], [], "u3"),
+    ]);
+    const users = converted.filter((entry) => entry.role === "user");
+    expect(users[0]?.content).toEqual([
+      { type: "text", text: "read this" },
+      { type: "text", text: "[earlier file omitted: notes.txt, 11 chars]" },
+    ]);
+    expect(JSON.stringify(users[0]?.content)).not.toContain("hello world");
+  });
+
+  it("lets pinned attachments skip the media diet", () => {
+    const pinnedImage = imageAttachment("data:image/png;base64,AQID");
+    const attachment = {
+      id: "att-file",
+      type: "document",
+      name: "notes.txt",
+      contentType: "text/plain",
+      status: { type: "complete" },
+      content: [{ type: "text", text: "hello world" }],
+    };
+    const converted = toModelMessages(
+      [
+        message(
+          "user",
+          [{ type: "text", text: "old" }],
+          [...pinnedImage, attachment],
+          "u1",
+        ),
+        message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
+        message("user", [{ type: "text", text: "middle" }], [], "u2"),
+        message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
+        message("user", [{ type: "text", text: "newest" }], [], "u3"),
+      ],
+      undefined,
+      new Set(["att-1"]),
+    );
+    const users = converted.filter((entry) => entry.role === "user");
+    const old = JSON.stringify(users[0]?.content);
+    expect(old).toContain("data:image/png;base64,AQID");
+    expect(old).toContain("[earlier file omitted: notes.txt, 11 chars]");
+    expect(old).not.toContain("hello world");
+  });
+
+  it("reads pinned attachment ids from the session meta during a run", async () => {
+    writeAgents({ agents: [{ id: "kat", name: "Kat" }], activeAgentId: "kat" });
+    writeProviders([localProvider()]);
+    await writeSessionMeta({
+      id: "pinned-session",
+      agentId: "kat",
+      title: "",
+      createdAt: 1,
+      custom: { pinnedAttachments: ["att-old"] },
+    });
+    const oldImage = [
+      {
+        id: "att-old",
+        type: "image",
+        name: "old.png",
+        contentType: "image/png",
+        status: { type: "complete" },
+        content: [{ type: "image", image: "data:image/png;base64,T0xE" }],
+      },
+    ];
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        {
+          threadId: "pinned-session",
+          messages: [
+            message("user", [{ type: "text", text: "first" }], oldImage, "u1"),
+            message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
+            message("user", [{ type: "text", text: "second" }], [], "u2"),
+            message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
+            message("user", [{ type: "text", text: "third" }], [], "u3"),
+          ],
+        },
+      ).next(),
+    );
+    expect(JSON.stringify(prompt.messages)).toContain(
+      "data:image/png;base64,T0xE",
+    );
+  });
+
+  it("passes image parts from a tool result as multimodal content", () => {
+    const result = {
+      content: [
+        { type: "text", text: "Saved" },
+        { type: "image", image: "data:image/png;base64,AQID" },
+      ],
+    };
+    const converted = toModelMessages([
+      message("assistant", [webSearchCall({ result })], [], "a1"),
+    ]);
+    expect(converted).toEqual([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "web_search",
+            input: { query: "katcpt" },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "web_search",
+            output: {
+              type: "content",
+              value: [
+                { type: "text", text: "Saved" },
+                {
+                  type: "file",
+                  mediaType: "image/png",
+                  data: { type: "data", data: "AQID" },
+                },
+              ],
+            },
+          },
+        ],
+      },
     ]);
   });
 });

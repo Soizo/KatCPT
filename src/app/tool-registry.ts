@@ -16,6 +16,7 @@ export const TOOL_DEFINITIONS = [
   { id: "python", labelKey: "agent.tool.python", defaultEnabled: true },
   { id: "files", labelKey: "agent.tool.files", defaultEnabled: true },
   { id: "recall", labelKey: "agent.tool.recall", defaultEnabled: true },
+  { id: "media", labelKey: "agent.tool.media", defaultEnabled: true },
 ] as const satisfies readonly ToolDefinition[];
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];
@@ -83,6 +84,7 @@ const MODEL_TOOL_NAMES: Record<ToolId, readonly string[]> = {
   python: ["python", "git"],
   files: ["read", "write", "edit", "delete_file"],
   recall: ["recall"],
+  media: ["media"],
 };
 
 /** The connectors this agent may use: the profile connection is on and the

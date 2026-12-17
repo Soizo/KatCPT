@@ -65,6 +65,7 @@ describe("tool registry", () => {
       "edit",
       "delete_file",
       "recall",
+      "media",
     ]);
     expect(modelToolNames(DEFAULT_TOOLS, true).at(-1)).toBe("github");
     const allOff = effectiveTools(
@@ -77,7 +78,7 @@ describe("tool registry", () => {
         effectiveTools(DEFAULT_TOOLS, { python: false, files: false }),
         false,
       ),
-    ).toEqual(["web_search", "webfetch", "recall"]);
+    ).toEqual(["web_search", "webfetch", "recall", "media"]);
   });
 
   it("applies session overrides over the agent defaults", () => {
@@ -88,6 +89,7 @@ describe("tool registry", () => {
       python: false,
       files: true,
       recall: true,
+      media: true,
     });
   });
 });
