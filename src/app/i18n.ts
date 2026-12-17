@@ -270,8 +270,6 @@ const en = {
   "media.doneSimple": "Done",
   "media.preview": "Media preview",
   "media.noOutput": "No output",
-  "media.pin": "Pin {{name}}",
-  "media.unpin": "Unpin {{name}}",
   "files.readTitle": "Read",
   "files.writeTitle": "Write",
   "files.editTitle": "Edit",

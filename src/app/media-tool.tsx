@@ -24,6 +24,7 @@ import {
   parseMediaSource,
 } from "./media-source";
 import { resilientFetch } from "./model-run";
+import { setPinnedAttachment } from "./pinned-attachments";
 import { rasterizeSvgToPngResult } from "./svg-image";
 import { readSessionMessages } from "./user-data";
 import {
@@ -37,7 +38,8 @@ import { ToolCard } from "./tool-card";
 import { useWorkspaceBlob } from "./workspace-blob";
 import { WorkspaceFileRow } from "./workspace-file-row";
 
-export type MediaAction = "view" | "fetch" | "svg_png" | "info" | "resize";
+export type MediaAction =
+  "view" | "fetch" | "svg_png" | "info" | "resize" | "pin" | "unpin";
 
 export type MediaArgs = {
   action: MediaAction;
@@ -67,20 +69,20 @@ const MAX_CAP = 4096;
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 
-const MEDIA_DESCRIPTION = `Inspect and collect image media. action view shows a source image to you (from "attachment:<id>" or a workspace path) and returns its details; fetch downloads an http(s) URL (10 MB max) into .katcpt/collected and returns the saved path; svg_png rasterizes an SVG source to PNG under .katcpt/media; info reports width, height, format and bytes; resize scales an image to fit width (maximum side, default 2048, capped at 4096) and saves a PNG under .katcpt/media. Reference saved images in a reply as ![description](/workspace/<path>).`;
+const MEDIA_DESCRIPTION = `Inspect and collect image media. action view shows a source image to you (from "attachment:<id>" or a workspace path) and returns its details; fetch downloads an http(s) URL (10 MB max) into .katcpt/collected and returns the saved path; svg_png rasterizes an SVG source to PNG under .katcpt/media; info reports width, height, format and bytes; resize scales an image to fit width (maximum side, default 2048, capped at 4096) and saves a PNG under .katcpt/media; pin keeps an attachment in your prompt after its turn leaves the newest-turn window (source must be "attachment:<id>"); unpin removes it from that kept set. Reference saved images in a reply as ![description](/workspace/<path>).`;
 
 const MEDIA_SCHEMA = jsonSchema<MediaArgs>({
   type: "object",
   properties: {
     action: {
       type: "string",
-      enum: ["view", "fetch", "svg_png", "info", "resize"],
+      enum: ["view", "fetch", "svg_png", "info", "resize", "pin", "unpin"],
       description: "Which media operation to run.",
     },
     source: {
       type: "string",
       description:
-        'An attachment reference such as "attachment:<id>", or a workspace path. Used by view, svg_png, info and resize.',
+        'An attachment reference such as "attachment:<id>", or a workspace path. Used by view, svg_png, info, resize, pin and unpin; pin and unpin require an attachment reference.',
     },
     url: {
       type: "string",
@@ -451,6 +453,33 @@ export const createMediaTool = ({
         }
 
         if (!source?.trim()) throw new Error("The source is required.");
+
+        if (action === "pin" || action === "unpin") {
+          const parsed = parseMediaSource(source);
+          if (parsed.kind !== "attachment")
+            throw new Error("Pin and unpin need an attachment:<id> source.");
+          const attachment = await attachmentById(session, parsed.id);
+          if (!attachment) throw new Error("The attachment was not found.");
+          const name =
+            typeof attachment.name === "string" && attachment.name
+              ? attachment.name
+              : "attachment";
+          const pinned = action === "pin";
+          await setPinnedAttachment(session, parsed.id, pinned);
+          return {
+            content: [
+              {
+                type: "text" as const,
+                text: pinned
+                  ? `Pinned ${name} (attachment:${parsed.id}); it stays in your prompt after its turn leaves the newest-turn window.`
+                  : `Unpinned ${name} (attachment:${parsed.id}); it follows the normal history diet again.`,
+              },
+            ],
+            agent,
+            session,
+          };
+        }
+
         const resolved = await resolveSource(agent, session, source);
 
         if (action === "view") {
@@ -580,7 +609,7 @@ export const createMediaTool = ({
     },
   });
 
-function MediaToolUI({
+export function MediaToolUI({
   args,
   result,
   status,
