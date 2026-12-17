@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
 import type { ThreadMessage } from "@assistant-ui/react";
 import i18n from "@/app/i18n";
+import { commandOf, commandText } from "@/app/command-message";
+import { checkpointSummary, isCompactionCheckpoint } from "@/app/compact";
 import { cn } from "@/lib/utils";
 import { ConversationMap, type ConversationMapEntry } from "./conversation-map";
 
@@ -56,6 +58,13 @@ const cutAtWord = (text: string, limit: number) => {
   return boundary > limit / 2 ? head.slice(0, boundary) : head;
 };
 
+/** The text as display lines: markdown decoration stripped, blanks dropped. */
+const cleanLines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.replace(/^[\s#>*`-]+/, "").trim())
+    .filter(Boolean);
+
 const summarizeMessage = (message: ThreadMessage): MessageSummary => {
   const content = message.content;
   const textParts: string[] = [];
@@ -93,10 +102,36 @@ const summarizeMessage = (message: ThreadMessage): MessageSummary => {
   }
 
   const text = textParts.join("\n").trim();
-  const lines = text
-    .split("\n")
-    .map((line) => line.replace(/^[\s#>*`-]+/, "").trim())
-    .filter(Boolean);
+  const lines = cleanLines(text);
+
+  // A command turn is named by the line that was typed; its data part would
+  // otherwise reach the label chain as an unrecognised attachment. The preview
+  // stays the turn's own text, and `describe` prefers the answer as always.
+  const command = commandOf(message);
+  if (command) {
+    const body = lines.join(" ").trim().slice(0, PREVIEW_LENGTH);
+    return {
+      hasText: text.length > 0,
+      title: cutAtWord(commandText(command), TITLE_LENGTH),
+      answerPreview: body,
+      questionPreview: body,
+    };
+  }
+
+  // A compaction checkpoint is named by what it is, not by its summary text;
+  // the stored summary is what the card should preview.
+  if (isCompactionCheckpoint(message)) {
+    const summary = cleanLines(checkpointSummary(message))
+      .join(" ")
+      .trim()
+      .slice(0, PREVIEW_LENGTH);
+    return {
+      hasText: summary.length > 0,
+      title: i18n.t("conversationMap.checkpoint"),
+      answerPreview: summary,
+      questionPreview: summary,
+    };
+  }
 
   // Card labels resolve at call time through the i18n instance; the summary
   // cache only ever holds the shipped locale.

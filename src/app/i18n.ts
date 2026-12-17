@@ -139,6 +139,7 @@ const en = {
   "conversationMap.reasoning": "Reasoning",
   "conversationMap.image": "Image",
   "conversationMap.file": "File",
+  "conversationMap.checkpoint": "Checkpoint",
   "conversationMap.attachment": "Attachment",
   "conversationMap.message": "Message",
   "conversationMap.response": "Response",
