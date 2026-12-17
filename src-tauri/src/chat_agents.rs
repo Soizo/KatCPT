@@ -183,22 +183,47 @@ pub(crate) fn last_chat_agent(
 
 /// One run per session at a time. Two chat windows on the same session would
 /// otherwise append two transcripts at the same head and fork the history.
-/// The timestamp lets a crashed webview's claim expire instead of locking the
-/// session until the app exits.
-pub(crate) struct SessionRuns(pub(crate) Mutex<HashMap<String, std::time::Instant>>);
+/// A session run claim: the owning window label and when it was claimed. The
+/// label lets the SAME window reclaim after a reload or crash recovery (its
+/// stale claim would otherwise block it), while a different window is still
+/// refused. The timestamp lets a dead window's claim expire instead of locking
+/// the session until the app exits.
+pub(crate) struct SessionClaim {
+  label: String,
+  started: std::time::Instant,
+}
+
+pub(crate) struct SessionRuns(pub(crate) Mutex<HashMap<String, SessionClaim>>);
 const SESSION_RUN_TTL: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 #[tauri::command]
-pub(crate) fn claim_session_run(state: tauri::State<SessionRuns>, key: String) -> bool {
+pub(crate) fn claim_session_run(
+  state: tauri::State<SessionRuns>,
+  key: String,
+  label: String,
+) -> bool {
   let Ok(mut runs) = state.0.lock() else {
     return false;
   };
-  if let Some(started) = runs.get(&key) {
-    if started.elapsed() < SESSION_RUN_TTL {
+  claim_run(&mut runs, &key, &label)
+}
+
+/// The claim rule, free of Tauri state so it can be tested: a free key, an
+/// expired claim, or the SAME window reclaiming its own claim all succeed; a
+/// different window inside the TTL is refused.
+fn claim_run(runs: &mut HashMap<String, SessionClaim>, key: &str, label: &str) -> bool {
+  if let Some(claim) = runs.get(key) {
+    if claim.label != label && claim.started.elapsed() < SESSION_RUN_TTL {
       return false;
     }
   }
-  runs.insert(key, std::time::Instant::now());
+  runs.insert(
+    key.to_string(),
+    SessionClaim {
+      label: label.to_string(),
+      started: std::time::Instant::now(),
+    },
+  );
   true
 }
 
@@ -206,6 +231,14 @@ pub(crate) fn claim_session_run(state: tauri::State<SessionRuns>, key: String) -
 pub(crate) fn release_session_run(state: tauri::State<SessionRuns>, key: String) {
   if let Ok(mut runs) = state.0.lock() {
     runs.remove(&key);
+  }
+}
+
+/// Drop every claim a window owned when it is destroyed, so a closed or
+/// crashed window never leaves its sessions locked.
+pub(crate) fn release_session_runs_for_label(state: tauri::State<SessionRuns>, label: &str) {
+  if let Ok(mut runs) = state.0.lock() {
+    runs.retain(|_, claim| claim.label != label);
   }
 }
 
@@ -226,5 +259,29 @@ mod tests {
     state.focus.remove("chat-1");
     assert_eq!(most_recent(&state), Some("main".to_string()));
     assert_eq!(state.agents.get("main"), Some(&"alpha".to_string()));
+  }
+
+  #[test]
+  fn a_session_claim_reclaims_for_its_own_window_but_blocks_another() {
+    let mut runs: HashMap<String, SessionClaim> = HashMap::new();
+    assert!(claim_run(&mut runs, "kat:s1", "main"));
+    // The same window reclaims after a reload/crash recovery.
+    assert!(claim_run(&mut runs, "kat:s1", "main"));
+    // A different window is refused inside the TTL.
+    assert!(!claim_run(&mut runs, "kat:s1", "chat-2"));
+    // An expired claim frees the session for anyone.
+    runs.get_mut("kat:s1").unwrap().started =
+      std::time::Instant::now() - SESSION_RUN_TTL - std::time::Duration::from_secs(1);
+    assert!(claim_run(&mut runs, "kat:s1", "chat-2"));
+  }
+
+  #[test]
+  fn destroying_a_window_releases_only_its_claims() {
+    let mut runs: HashMap<String, SessionClaim> = HashMap::new();
+    claim_run(&mut runs, "kat:s1", "main");
+    claim_run(&mut runs, "kat:s2", "chat-2");
+    runs.retain(|_, claim| claim.label != "main");
+    assert!(!runs.contains_key("kat:s1"));
+    assert!(runs.contains_key("kat:s2"));
   }
 }

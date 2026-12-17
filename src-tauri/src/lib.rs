@@ -20,7 +20,9 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::chat_agents::{ChatAgentState, ChatAgents, SessionRuns, most_recent};
+use crate::chat_agents::{
+  ChatAgentState, ChatAgents, SessionRuns, most_recent, release_session_runs_for_label,
+};
 
 const DATA_FILE: &str = "user-data.yaml";
 const AGENTS_DIR: &str = "agents";
@@ -773,6 +775,9 @@ pub fn run() {
       let app = window.app_handle();
       let state = app.state::<ChatAgents>();
       let label = window.label().to_string();
+      // A destroyed window never leaves its sessions locked, even if it had
+      // no registered agent (a crash can precede registration).
+      release_session_runs_for_label(app.state::<SessionRuns>(), &label);
       let next = {
         let Ok(mut guard) = state.0.lock() else {
           return;
