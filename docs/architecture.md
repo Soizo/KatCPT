@@ -139,8 +139,10 @@ compaction summary prompts and checkpoint predicates in `compact.ts`,
 `web-search.ts`, and model resolution (`modelFor`, `resolveModel`,
 `ModelRunConfig`) in `model-run.ts`; `runtime.ts` re-exports its public API.
 `commands.tsx` composes `command-list.ts`, `command-run.tsx`,
-`command-execution.ts` (the shared `beginRun`, `threadRunningGuard` and
-`isRunnableCommand` helpers), `use-auto-compact.ts` and `use-slash-menu.tsx`.
+`command-execution.ts` (the shared `threadRunningGuard` and
+`isRunnableCommand` helpers over the per-session registry in
+`command-runs.ts`) and `use-slash-menu.tsx`; the auto-compact trigger fires
+at chat-run completion in `runtime.ts`.
 `agent-section.tsx` and `models-section.tsx` are barrels re-exporting
 `agent-edit-section.tsx` + `agent-list-section.tsx` and
 `model-edit-section.tsx` + `model-list-section.tsx`. `error-message.ts`

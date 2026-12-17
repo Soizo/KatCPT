@@ -31,6 +31,19 @@ its diffs after a registry install.
 
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
   stock item.
+- `ThreadListItem`'s working indicator combines `threadListItem.isRunning`
+  with `useCommandRunActive(remoteId ?? id)` from `src/app/command-runs.ts`,
+  so a compaction shows the spinner even though no chat run is active.
+- `ConversationMap` caps its rail at half the measured container height and
+  window-lists entries at the 14px tick pitch when the thread outgrows it: a
+  non-passive wheel listener slides the tick window under the pointer (about
+  three ticks per notch), the active turn auto-follows to the nearest window
+  edge, and Home/End/arrows jump the window; the wheel math lives in the
+  exported pure helpers (`windowCapacity` / `stepWindow` / `followWindow`),
+  pinned by `conversation-map.test.ts`. `ConversationMapAui`'s
+  `summarizeMessage` names command turns by their command line and
+  checkpoints via `conversationMap.checkpoint`, previewing the checkpoint's
+  stored summary.
 - `ComposerAttachments` accepts a `renderAttachment` callback; the default is
   still the stock `AttachmentUI`, and the edit composer passes a tile with the
   replace action.
@@ -132,8 +145,10 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   `src/app/command-directive.ts`); the chip serializes to `/name`, and a
   leading known command token in the draft text is a command turn (the Slack
   model), so an Escape-dismissed menu still executes on Enter. The controller
-  (`src/app/commands.tsx`) keeps execution, compaction, resend and the
-  auto-compact trigger, and intercepts the send through `interceptSend()`.
+  (`src/app/commands.tsx`) keeps execution, compaction, resend and the queued
+  drafts over the per-session registry (`src/app/command-runs.ts`), and
+  intercepts the send through `interceptSend()`; the auto-compact trigger
+  lives at chat-run completion in `runtime.ts`.
   Enter mirrors the old textarea: any non-shift Enter sends (cmd/ctrl+enter
   included), cmd/ctrl+shift+enter steers, and the popover keeps first refusal
   so Enter selects the highlighted command. A sent command becomes a user
@@ -150,19 +165,18 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   drives; online and idle renders nothing.
 - The chat composer enables assistant-ui's native message queue
   (`unstable_enableMessageQueue: true` in `runtimeOptions`), so a send made
-  mid-run is held in `composer.queue` instead of being blocked. `ComposerQueue`
-  renders the native `ComposerPrimitive.Queue` above the input — each item shows
-  `QueueItemPrimitive.Text`, a "Run now" steer and a remove. The default mid-run
-  send (Send button, Enter or cmd/ctrl+enter — the keys through
-  `ComposerSubmitPlugin` at critical priority) interrupts: `interruptAndSend`
-  (`src/app/interrupt-send.ts`) calls `cancelRun()` to abort the reply, then
-  sends; the send lands in the native queue, which dispatches it as soon as the
-  cancelled run settles. The local runtime's queue driver has no cancel hook,
-  so the cancel must come from the composer, before the send — cancelRun clears
-  pending queue items, and a send placed first would be wiped by it. Like Stop,
-  the interrupt drops pending queue items. A small "Queue message" affordance
-  sends with `steer: false` to defer behind the run; no stock primitive sends
-  that way.
+  mid-run is held in `composer.queue` instead of being blocked — the
+  upstream default; the project's old interrupt-send override is gone.
+  `ComposerQueue` renders the native `ComposerPrimitive.Queue` above the
+  input — each item shows `QueueItemPrimitive.Text`, a "Run now" steer and a
+  remove. Enter and Send queue; cmd/ctrl+shift+enter steers (interrupts and
+  sends now); Enter no longer stops a compaction. While a compaction runs
+  for the current session the thread is not running, so `interceptSend`
+  queues the draft in the command-run registry instead (text plus settled
+  attachments; a still-preparing attachment takes the normal send path).
+  Queued drafts flush after the run settles or is stopped, or when their
+  session becomes the displayed one again. Like Stop, the steer drops
+  pending queue items.
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.

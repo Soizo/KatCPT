@@ -185,16 +185,18 @@ with no text and no error. The web search tool's `limit` is model-controlled
 ## Compaction
 
 `compact.ts` owns the summary prompts, chunking and checkpoint predicates;
-`use-auto-compact.ts` owns the automatic trigger. `/compact` asks the
-session's current model for a structured continuation checkpoint of the
-conversation before the command, then appends one checkpoint user message
-at that position. The summarizer follows OpenCode's shape: the transcript is
-wrapped in `<conversation>` tags, or the reduced chunk notes in
-`<conversation-fragments>`, the instruction and template come after it, and
-the reply must use the sections Objective, Requirements, Decisions, Work
-State, Next Move, Relevant Files and Important Context. A reply that skips
-the template gets one nudge and then fails, so a chat reply is never stored
-as a summary.
+the run-completion trigger in `runtime.ts` owns the automatic path.
+`/compact` asks the session's current model for a structured continuation
+checkpoint of the conversation before the command, then appends one
+checkpoint user message at that position. The summarizer follows OpenCode's
+shape: the transcript is wrapped in `<conversation>` tags, or the reduced
+chunk notes in `<conversation-fragments>`, the instruction and template come
+after it, and the reply must use the sections Objective, Requirements,
+Decisions, Work State, Next Move, Relevant Files and Important Context. A
+reply that skips the template gets one nudge and then fails, so a chat reply
+is never stored as a summary. Background summary calls disable reasoning
+per provider dialect and cap output at 8,192 tokens; reasoning in the
+transcript is clipped to 1,000 characters (the full thought stays stored).
 
 With an existing checkpoint, only the messages after it are new, and the
 prompt asks for an updated checkpoint instead of re-summarizing the raw
@@ -214,21 +216,31 @@ context window, floored at 32k and capped at 120k — the same compaction
 path runs automatically, so a model with a huge advertised window still
 compacts before the prompt gets slow or expensive. Unknown models, and
 providers that do not report usage, fall back to a CJK-aware estimate
-(`token-budget.ts`). Preferences → General has the "Auto Compact" switch;
-the manual command's indicator, Stop control and failure receipt are
-reused.
+(`token-budget.ts`). The trigger fires at chat-run completion in
+`runtime.ts` for any session, displayed or background (the live thread when
+main, the stored transcript otherwise), deduped per last assistant message
+id. Preferences → General has the "Auto Compact" switch; the manual
+command's indicator, Stop control and failure receipt are reused.
 
 A transcript longer than 40,000 characters is reduced in order before the
-template pass: each chunk yields compact notes, and the final call merges
-those notes with the previous checkpoint. The beginning of a conversation
-is never clipped away in favor of the tail.
+template pass: chunks are summarized in parallel (concurrency 3) with their
+notes kept in order, and the final call merges those notes with the previous
+checkpoint. The beginning of a conversation is never clipped away in favor
+of the tail.
 
-Compaction refuses while a run is active and aborts if the thread changed
-while the summary was being generated. While it runs, the composer shows
-the official `ThinkingIndicator` with the label "Compacting conversation…"
-and a live elapsed badge, and the send control becomes a Stop button.
-Stopping aborts the summary and keeps the command chip and draft for a
-retry; a running model turn uses the same stop control.
+Command runs live in the per-session registry (`command-runs.ts`), one
+active command per session, independent of the displayed thread. Compaction
+refuses while a chat run is active in that session. A detached compaction
+reads the stored transcript, and on completion lands the checkpoint at the
+current repository head only when the captured head is still an ancestor of
+it; a branch switch fails with the "conversation changed" receipt instead.
+Switching sessions does not abort a compaction: it keeps running, the
+sidebar item shows its working indicator, and switching back shows the
+running row and Stop again. While it runs, the composer shows the official
+`ThinkingIndicator` with the label "Compacting conversation…" and a live
+elapsed badge, and the send control becomes a Stop button. Stopping aborts
+the summary and keeps the command chip and draft for a retry; a running
+model turn uses the same stop control.
 
 ## Recall
 
@@ -327,7 +339,10 @@ summaries and title generation skip it. Update on a sent command is a
 resend: it forks to before the command turn and runs the command again, so
 the old command and whatever it produced leave the active branch. The
 running command and its stop or receipt render after the messages, not in
-the composer, and switching sessions clears them.
+the composer, and follow their session across switches. A plain send while
+a command runs queues in the registry (text plus settled attachments) and
+flushes when the run settles or stops, or when that session is displayed
+again.
 
 Only `/compact` executes today: `isRunnableCommand` in
 `command-execution.ts` hard-returns for any other name, in both the execute
