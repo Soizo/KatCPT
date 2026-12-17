@@ -154,6 +154,54 @@ describe("MediaToolUI", () => {
     URL.revokeObjectURL(blob);
   });
 
+  it("opens the card when a fetch result arrives with a path", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let root: Root | undefined;
+    let error: unknown;
+    try {
+      await act(async () => {
+        root = createRoot(host, {
+          onUncaughtError: (cause) => {
+            error = cause;
+          },
+          onCaughtError: (cause) => {
+            error = cause;
+          },
+        });
+        root.render(
+          <MediaToolUI
+            {...baseProps}
+            args={{ action: "fetch", url: "https://x/a.png" }}
+            status={{ type: "running" }}
+          />,
+        );
+      });
+      await act(async () => {
+        root?.render(
+          <MediaToolUI
+            {...baseProps}
+            args={{ action: "fetch", url: "https://x/a.png" }}
+            result={completeResult}
+            status={{ type: "complete" }}
+          />,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    } catch (cause) {
+      error = cause;
+    }
+    expect(error).toBeUndefined();
+    expect(host.querySelector("[data-slot='image-root']")).not.toBeNull();
+    expect(host.querySelector("[data-slot='file-root']")).not.toBeNull();
+    await act(async () => {
+      root?.unmount();
+    });
+    host.remove();
+  });
+
   it("renders a completed fetch result with its workspace blob", async () => {
     const { host, root, error } = await mount(
       <MediaToolUI
@@ -174,6 +222,71 @@ describe("MediaToolUI", () => {
     await act(async () => {
       root?.unmount();
     });
+  });
+
+  it("opens the card after an error result transition", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let root: Root | undefined;
+    let error: unknown;
+    try {
+      await act(async () => {
+        root = createRoot(host, {
+          onUncaughtError: (cause) => {
+            error = cause;
+          },
+          onCaughtError: (cause) => {
+            error = cause;
+          },
+        });
+        root.render(
+          <MediaToolUI
+            {...baseProps}
+            args={{ action: "view", source: "attachment:x" }}
+            status={{ type: "running" }}
+          />,
+        );
+      });
+      await act(async () => {
+        root?.render(
+          <MediaToolUI
+            {...baseProps}
+            args={{ action: "view", source: "attachment:x" }}
+            result={{
+              error: "The attachment was not found.",
+              agent: "kat",
+              session: "s",
+            }}
+            status={{ type: "complete" }}
+          />,
+        );
+      });
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>("[data-slot='collapsible-trigger']")
+          ?.click();
+      });
+      await act(async () => {
+        root?.render(
+          <MediaToolUI
+            {...baseProps}
+            args={{ action: "fetch", url: "https://x/a.png" }}
+            result={completeResult}
+            status={{ type: "complete" }}
+          />,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    } catch (cause) {
+      error = cause;
+    }
+    expect(error).toBeUndefined();
+    await act(async () => {
+      root?.unmount();
+    });
+    host.remove();
   });
 
   it("renders a completed view result without a path", async () => {

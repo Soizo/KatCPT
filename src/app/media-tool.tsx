@@ -627,9 +627,11 @@ export function MediaToolUI({
   const running = status.type === "running";
   const failed = !running && Boolean(result?.error);
   const preview = url && mime.startsWith("image/") ? url : undefined;
-  const text = (result?.content ?? [])
+  const content = Array.isArray(result?.content) ? result.content : [];
+  const text = content
     .filter(
-      (part): part is { type: "text"; text: string } => part.type === "text",
+      (part): part is { type: "text"; text: string } =>
+        part?.type === "text" && typeof part.text === "string",
     )
     .map((part) => part.text)
     .join("\n");
@@ -642,7 +644,7 @@ export function MediaToolUI({
       slot="media-tool"
       icon={<ImageIcon className="text-muted-foreground size-3 shrink-0" />}
       title={t("media.title")}
-      detail={args.action}
+      detail={args?.action}
       status={
         running ? (
           <ShimmerLabel className="relative inline-block leading-none">

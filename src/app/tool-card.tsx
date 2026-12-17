@@ -1,7 +1,7 @@
 /** The shared tool-call shell: a surface pill, a status line and the fold that
  * carries the result. Tool renderers supply the icon, labels and content. */
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import {
   CollapsibleContent,
@@ -34,10 +34,17 @@ export function ToolCard({
   className?: string;
   children?: ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  // Tool results arrive after the card mounts; follow the prop in controlled
+  // state instead of changing an uncontrolled Collapsible's default.
+  useEffect(() => {
+    setOpen(defaultOpen);
+  }, [defaultOpen]);
   return (
     <CollapsibleRoot
       data-slot={slot}
-      defaultOpen={defaultOpen}
+      open={open}
+      onOpenChange={setOpen}
       className={cn("my-2 flex w-full max-w-none flex-col gap-2.5", className)}
     >
       <CollapsibleTrigger className="group/trigger flex w-full items-start gap-2.5 text-start">

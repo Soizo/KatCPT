@@ -5,7 +5,7 @@
  *  scope) take the whole window down, and pure-logic tests never see them. */
 
 import { describe, expect, it } from "vitest";
-import { act, useEffect } from "react";
+import { act, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
   AssistantRuntimeProvider,
@@ -104,6 +104,52 @@ const mediaModel: ChatModelAdapter = {
   },
 };
 
+const failingMediaModel: ChatModelAdapter = {
+  async *run() {
+    yield {
+      content: [
+        { type: "reasoning", text: "Let me look at the image." },
+        {
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "media",
+          args: { action: "view", source: "attachment:x" },
+          argsText: '{"action":"view","source":"attachment:x"}',
+        },
+      ],
+    };
+    yield {
+      content: [
+        { type: "reasoning", text: "Let me look at the image." },
+        {
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "media",
+          args: { action: "view", source: "attachment:x" },
+          argsText: '{"action":"view","source":"attachment:x"}',
+          result: mediaResult,
+        },
+      ],
+    };
+    throw new Error("AI_APICallError: Bad Request");
+  },
+};
+
+const FailingMediaThreadHarness = () => {
+  const runtime = useLocalRuntime(failingMediaModel, {
+    initialMessages: [imageOnlyTurn],
+  });
+  return (
+    <AssistantRuntimeProvider
+      runtime={runtime}
+      config={AuiConfig({ tools: Tools({ toolkit: appToolkit }) })}
+    >
+      <RunMedia />
+      <Thread />
+    </AssistantRuntimeProvider>
+  );
+};
+
 const RunMedia = () => {
   const aui = useAui();
   useEffect(() => {
@@ -167,7 +213,11 @@ describe("Thread mount", () => {
             error = cause;
           },
         });
-        root.render(<MediaThreadHarness />);
+        root.render(
+          <StrictMode>
+            <MediaThreadHarness />
+          </StrictMode>,
+        );
       });
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -178,6 +228,41 @@ describe("Thread mount", () => {
     expect(error).toBeUndefined();
     expect(host.querySelector("[data-slot='media-tool']")).not.toBeNull();
     expect(host.textContent).toContain("here it is");
+    await act(async () => {
+      root?.unmount();
+    });
+    host.remove();
+  });
+
+  it("renders an error after a media tool result without a crash", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let root: Root | undefined;
+    let error: unknown;
+    try {
+      await act(async () => {
+        root = createRoot(host, {
+          onUncaughtError: (cause) => {
+            error = cause;
+          },
+          onCaughtError: (cause) => {
+            error = cause;
+          },
+        });
+        root.render(
+          <StrictMode>
+            <FailingMediaThreadHarness />
+          </StrictMode>,
+        );
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    } catch (cause) {
+      error = cause;
+    }
+    expect(error).toBeUndefined();
+    expect(host.textContent).toContain("AI_APICallError: Bad Request");
     await act(async () => {
       root?.unmount();
     });
