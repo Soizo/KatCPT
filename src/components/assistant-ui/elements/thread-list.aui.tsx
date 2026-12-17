@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useCommandRunActive } from "@/app/command-runs";
+import { requestReveal } from "@/app/reveal-message";
 import {
   buildSessionSearchIndex,
   rankSessionSearch,
@@ -235,10 +236,12 @@ export const useThreadListGroups = (searchQuery = "") => {
   }, [threadIds, threadItems, query, startOfToday, t]);
 };
 
-const EMPTY_SNIPPETS = new Map<string, string>();
-const ThreadListSnippetContext = createContext<Map<string, string>>(
-  EMPTY_SNIPPETS,
-);
+type ThreadListSearchMatch = { snippet?: string; messageId?: string };
+
+const EMPTY_MATCHES = new Map<string, ThreadListSearchMatch>();
+const ThreadListSnippetContext = createContext<
+  Map<string, ThreadListSearchMatch>
+>(EMPTY_MATCHES);
 
 type ThreadListSearchItem = {
   id: string;
@@ -258,7 +261,7 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
   const [ranked, setRanked] = useState<{
     query: string;
     indices: number[];
-    snippets: Map<string, string>;
+    matches: Map<string, ThreadListSearchMatch>;
   } | null>(null);
 
   useEffect(() => {
@@ -301,14 +304,17 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
           );
           const results = rankSessionSearch(query, documents);
           const indices: number[] = [];
-          const snippets = new Map<string, string>();
+          const matches = new Map<string, ThreadListSearchMatch>();
           for (const result of results) {
             const itemIndex = indicesBySession.get(result.id);
             if (itemIndex === undefined) continue;
             indices.push(itemIndex);
-            if (result.snippet) snippets.set(result.id, result.snippet);
+            const match: ThreadListSearchMatch = {};
+            if (result.snippet) match.snippet = result.snippet;
+            if (result.messageId) match.messageId = result.messageId;
+            if (match.snippet || match.messageId) matches.set(result.id, match);
           }
-          setRanked({ query, indices, snippets });
+          setRanked({ query, indices, matches });
         })
         .catch((error) => {
           if (!cancelled) console.error("session search failed", error);
@@ -341,7 +347,7 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
   if (isSearching) {
     return (
       <ThreadListSnippetContext.Provider
-        value={rankedResults?.snippets ?? EMPTY_SNIPPETS}
+        value={rankedResults?.matches ?? EMPTY_MATCHES}
       >
         {displayedIndices.map((index) => (
           <ThreadListPrimitive.ItemByIndex
@@ -448,7 +454,9 @@ export const ThreadListItem: FC = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
   );
-  const snippet = useContext(ThreadListSnippetContext).get(sessionId ?? "");
+  const match = useContext(ThreadListSnippetContext).get(sessionId ?? "");
+  const snippet = match?.snippet;
+  const messageId = match?.messageId;
   const commandRunning = useCommandRunActive(sessionId);
   const isRunning = threadRunning || commandRunning;
   const [isRenaming, setIsRenaming] = useState(false);
@@ -483,6 +491,10 @@ export const ThreadListItem: FC = () => {
               ref={triggerRef}
               data-slot="aui_thread-list-item-trigger"
               className="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"
+              onClickCapture={() => {
+                if (sessionId && messageId)
+                  requestReveal(sessionId, messageId);
+              }}
             >
               {isRunning && (
                 <Loader2Icon

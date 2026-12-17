@@ -36,6 +36,7 @@ export type SessionSearchResult = {
   updatedAt?: number;
   createdAt?: number;
   snippet?: string;
+  messageId?: string;
 };
 
 export type MatchQuality = { position: number; coverage: number };
@@ -245,6 +246,7 @@ export const rankSessionSearch = (
     if (doc.updatedAt !== undefined) result.updatedAt = doc.updatedAt;
     if (doc.createdAt !== undefined) result.createdAt = doc.createdAt;
     if (messageTextEntry) {
+      result.messageId = messageTextEntry.id;
       const snippet = buildSnippet(messageTextEntry.text, needle);
       if (snippet) result.snippet = snippet;
     }

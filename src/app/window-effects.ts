@@ -91,6 +91,10 @@ export const useWindowEffects = (prefs: Prefs) => {
           if (isChatWindow())
             window.dispatchEvent(new CustomEvent("katcpt:duplicate-window"));
           break;
+        case "findInSession":
+          if (isChatWindow())
+            window.dispatchEvent(new CustomEvent("katcpt:find-in-session"));
+          break;
       }
     };
     window.addEventListener("keydown", onKeyDown);

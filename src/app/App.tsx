@@ -20,12 +20,14 @@ import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { ThinkingIndicator } from "@/components/assistant-ui/elements/thinking-indicator";
 import { ThreadListItemRename } from "@/components/assistant-ui/elements/thread-list.aui";
 import { ThreadListSidebar } from "@/components/assistant-ui/elements/threadlist-sidebar.aui";
+import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useTranslation } from "react-i18next";
+import { SearchIcon } from "lucide-react";
 import { AgentSelector } from "./agent-selector";
 import { ChatAgentContext } from "./chat-agent-context";
 import {
@@ -41,7 +43,9 @@ import {
 } from "./commands";
 import { ComposerToolsMenu } from "./composer-tools-menu";
 import { ComposerModelSelector } from "./model-selector";
+import { RevealMessageConsumer } from "./reveal-message";
 import { chatModel, runtimeOptions } from "./runtime";
+import { SessionFindBar } from "./session-find";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
@@ -195,7 +199,20 @@ function ChatShell({
   onSelectAgent: (agentId: string) => void;
   onPreferences: () => void;
 }) {
+  const { t } = useTranslation();
   const slash = useSlashCommands();
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocus, setFindFocus] = useState(0);
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+    setFindFocus((token) => token + 1);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("katcpt:find-in-session", openFind);
+    return () => window.removeEventListener("katcpt:find-in-session", openFind);
+  }, [openFind]);
+
   return (
     <SidebarProvider
       defaultOpen={!prefs.sidebarCollapsed}
@@ -224,8 +241,30 @@ function ChatShell({
           <ToolbarTrafficLights />
           <SidebarTrigger className="text-muted-foreground shrink-0" />
           <SessionTitle />
+          <TooltipIconButton
+            tooltip={t("find.placeholder")}
+            aria-label={t("find.placeholder")}
+            data-slot="aui_app-find-toggle"
+            aria-expanded={findOpen}
+            className="text-muted-foreground shrink-0"
+            onClick={() => {
+              if (findOpen) setFindOpen(false);
+              else openFind();
+            }}
+          >
+            <SearchIcon className="size-4" />
+          </TooltipIconButton>
         </header>
-        <div data-slot="aui_app-session" className="min-h-0 flex-1">
+        <div
+          data-slot="aui_app-session"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          {findOpen && (
+            <SessionFindBar
+              focusToken={findFocus}
+              onClose={() => setFindOpen(false)}
+            />
+          )}
           <ComposerCommandProvider value={slash}>
             <ChatAgentContext.Provider value={agentId}>
               <Thread
@@ -239,6 +278,7 @@ function ChatShell({
             </ChatAgentContext.Provider>
           </ComposerCommandProvider>
         </div>
+        <RevealMessageConsumer />
       </SidebarInset>
     </SidebarProvider>
   );

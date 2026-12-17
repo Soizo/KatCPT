@@ -218,7 +218,21 @@ describe("rankSessionSearch", () => {
     expect(snippet).toContain("active needle here");
     expect(snippet).not.toContain("abandoned");
     expect(snippet.startsWith("…")).toBe(true);
+    expect(session?.messageId).toBe("session-m1");
     expect(titleOnly?.snippet).toBeUndefined();
+    expect(titleOnly?.messageId).toBeUndefined();
+  });
+
+  it("reports the matched message id for unselected branches too", () => {
+    const [result] = rankSessionSearch("needle", [
+      doc({
+        id: "branch",
+        title: "Other",
+        texts: [{ text: "needle on an old branch", selected: false }],
+      }),
+    ]);
+    expect(result?.snippet).toContain("needle");
+    expect(result?.messageId).toBe("branch-m0");
   });
 });
 

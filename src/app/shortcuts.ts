@@ -4,13 +4,18 @@
  * alt): without one, ordinary typing would fire it. */
 
 export type ShortcutAction =
-  "newSession" | "newWindow" | "duplicateWindow" | "openPreferences";
+  | "newSession"
+  | "newWindow"
+  | "duplicateWindow"
+  | "findInSession"
+  | "openPreferences";
 
 /** Every bindable action, in display and dispatch order. */
 export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   "newSession",
   "newWindow",
   "duplicateWindow",
+  "findInSession",
   "openPreferences",
 ];
 
@@ -20,6 +25,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   newSession: ["meta+shift+o"],
   newWindow: ["meta+n"],
   duplicateWindow: ["meta+shift+n"],
+  findInSession: ["meta+f"],
   openPreferences: ["meta+,"],
 };
 
