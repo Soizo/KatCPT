@@ -751,7 +751,7 @@ const ComposerBody: FC<{
           onSubmit={onSubmit}
           className="aui-composer-root relative flex w-full flex-col"
         >
-          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
+          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
                         submitMode="enter"
                         placeholder={t("thread.placeholder")}
                         aria-label={t("thread.input")}
@@ -1461,7 +1461,7 @@ const EditComposer: FC = () => {
           submit(canUpdate);
         }}
         className={cn(
-          "aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]",
+          "aui-edit-composer-root border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color,box-shadow]",
           isUser ? "ms-auto" : "me-auto",
         )}
       >
