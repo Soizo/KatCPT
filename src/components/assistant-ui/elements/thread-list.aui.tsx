@@ -238,10 +238,66 @@ export const useThreadListGroups = (searchQuery = "") => {
 
 type ThreadListSearchMatch = { snippet?: string; messageId?: string };
 
+/** What `ThreadListItemGroups` shares with every rendered item: whether a
+ * search is active (rename by double-click stays out of the way while it
+ * is), the query to highlight, and the per-session match details. */
+type ThreadListSearchContext = {
+  searching: boolean;
+  query: string;
+  matches: Map<string, ThreadListSearchMatch>;
+};
+
 const EMPTY_MATCHES = new Map<string, ThreadListSearchMatch>();
-const ThreadListSnippetContext = createContext<
-  Map<string, ThreadListSearchMatch>
->(EMPTY_MATCHES);
+const NO_SEARCH: ThreadListSearchContext = {
+  searching: false,
+  query: "",
+  matches: EMPTY_MATCHES,
+};
+const ThreadListSnippetContext =
+  createContext<ThreadListSearchContext>(NO_SEARCH);
+
+/**
+ * Split `text` around every case-insensitive occurrence of `query` into
+ * plain and matched runs. An empty query, or one that never hits, keeps the
+ * text in a single plain run. Case folding matches the title filter, so a
+ * highlighted run is always a match.
+ */
+export const splitHighlight = (
+  text: string,
+  query: string,
+): { text: string; match: boolean }[] => {
+  if (!query) return [{ text, match: false }];
+  const needle = query.toLowerCase();
+  const haystack = text.toLowerCase();
+  const parts: { text: string; match: boolean }[] = [];
+  let from = 0;
+  for (;;) {
+    const at = haystack.indexOf(needle, from);
+    if (at === -1) break;
+    if (at > from) parts.push({ text: text.slice(from, at), match: false });
+    parts.push({ text: text.slice(at, at + needle.length), match: true });
+    from = at + needle.length;
+  }
+  if (from < text.length || parts.length === 0)
+    parts.push({ text: text.slice(from), match: false });
+  return parts;
+};
+
+/** `text` with every occurrence of `query` bolded. */
+const Highlight: FC<{ text: string; query: string }> = ({ text, query }) =>
+  query ? (
+    splitHighlight(text, query).map((part, index) =>
+      part.match ? (
+        <span key={index} className="font-semibold text-foreground">
+          {part.text}
+        </span>
+      ) : (
+        <Fragment key={index}>{part.text}</Fragment>
+      ),
+    )
+  ) : (
+    <>{text}</>
+  );
 
 type ThreadListSearchItem = {
   id: string;
@@ -347,7 +403,11 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
   if (isSearching) {
     return (
       <ThreadListSnippetContext.Provider
-        value={rankedResults?.matches ?? EMPTY_MATCHES}
+        value={{
+          searching: true,
+          query,
+          matches: rankedResults?.matches ?? EMPTY_MATCHES,
+        }}
       >
         {displayedIndices.map((index) => (
           <ThreadListPrimitive.ItemByIndex
@@ -360,33 +420,35 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
     );
   }
 
-  if (!groups) {
-    return filteredIndices.map((index) => (
-      <ThreadListPrimitive.ItemByIndex
-        key={threadIds[index]}
-        index={index}
-        components={{ ThreadListItem }}
-      />
-    ));
-  }
-
-  return groups.map((group) => (
-    <Fragment key={group.label}>
-      <div
-        data-slot="aui_thread-list-group-label"
-        className="text-muted-foreground px-2.5 pt-3 pb-1 font-mono text-xs font-medium"
-      >
-        {group.label}
-      </div>
-      {group.indices.map((index) => (
-        <ThreadListPrimitive.ItemByIndex
-          key={threadIds[index]}
-          index={index}
-          components={{ ThreadListItem }}
-        />
-      ))}
-    </Fragment>
-  ));
+  return (
+    <ThreadListSnippetContext.Provider value={NO_SEARCH}>
+      {!groups
+        ? filteredIndices.map((index) => (
+            <ThreadListPrimitive.ItemByIndex
+              key={threadIds[index]}
+              index={index}
+              components={{ ThreadListItem }}
+            />
+          ))
+        : groups.map((group) => (
+            <Fragment key={group.label}>
+              <div
+                data-slot="aui_thread-list-group-label"
+                className="text-muted-foreground px-2.5 pt-3 pb-1 font-mono text-xs font-medium"
+              >
+                {group.label}
+              </div>
+              {group.indices.map((index) => (
+                <ThreadListPrimitive.ItemByIndex
+                  key={threadIds[index]}
+                  index={index}
+                  components={{ ThreadListItem }}
+                />
+              ))}
+            </Fragment>
+          ))}
+    </ThreadListSnippetContext.Provider>
+  );
 };
 
 export const ThreadListNew = forwardRef<
@@ -442,10 +504,13 @@ const ThreadListSkeleton: FC = () => {
   );
 };
 
-/** Session title in the sidebar. */
-const ThreadTitle: FC<{ fallback: string }> = ({ fallback }) => {
+/** Session title in the sidebar, with the active search query highlighted. */
+const ThreadTitle: FC<{ fallback: string; query?: string }> = ({
+  fallback,
+  query = "",
+}) => {
   const title = useAuiState((s) => s.threadListItem.title);
-  return <>{title || fallback}</>;
+  return <Highlight text={title || fallback} query={query} />;
 };
 
 export const ThreadListItem: FC = () => {
@@ -454,7 +519,8 @@ export const ThreadListItem: FC = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
   );
-  const match = useContext(ThreadListSnippetContext).get(sessionId ?? "");
+  const { searching, query, matches } = useContext(ThreadListSnippetContext);
+  const match = matches.get(sessionId ?? "");
   const snippet = match?.snippet;
   const messageId = match?.messageId;
   const commandRunning = useCommandRunActive(sessionId);
@@ -506,17 +572,22 @@ export const ThreadListItem: FC = () => {
               <span
                 data-slot="aui_thread-list-item-title"
                 className="flex min-w-0 flex-1 flex-col"
-                onDoubleClick={() => setIsRenaming(true)}
+                // While a query is active the list is a result set, not the
+                // browse view: double-clicking opens the session, never a
+                // rename. The more-menu and context menu still offer it.
+                onDoubleClick={
+                  searching ? undefined : () => setIsRenaming(true)
+                }
               >
                 <span className="truncate">
-                  <ThreadTitle fallback={t("session.new")} />
+                  <ThreadTitle fallback={t("session.new")} query={query} />
                 </span>
                 {snippet && (
                   <span
                     data-slot="aui_thread-list-item-snippet"
                     className="text-muted-foreground truncate text-xs"
                   >
-                    {snippet}
+                    <Highlight text={snippet} query={query} />
                   </span>
                 )}
               </span>
