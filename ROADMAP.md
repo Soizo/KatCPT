@@ -45,6 +45,25 @@ platform font), covering prose, chrome and every input field with native
 clipboard, IME and undo; an sbix bitmap strike keeps theme and selection
 repaints clean on WebKit.
 
+V1.6.2 shipped the search-and-media batch: the settings code fields are
+real CodeMirror 6 editors (regex through a project StreamLanguage tokenizer)
+with an Open in Editor action that applies external saves live; session
+search ranks id prefixes, titles and branch-aware message matches with
+snippet lines, and clicking a result reveals the exact message; a ⌘F find
+bar searches the open session with the same reveal. Compaction runs per
+session through a command-run registry — switching sessions no longer
+aborts it, the sidebar shows its working indicator, summaries disable
+reasoning, clip thoughts and reduce chunks in parallel, and auto-compact
+triggers at run completion for background sessions too. The composer uses
+the upstream queue default (the interrupt override is gone) and queues sends
+during compaction. The minimap caps at half the viewport with wheel-window
+scrolling and names command and checkpoint turns. The media tool returns as
+an image tool (view/fetch/svg_png/info/resize): the model collects web
+images into the workspace, sees them through vision-gated tool results and
+shows them in replies. Old attachments stop replaying after the newest two
+user turns unless pinned; pins live on the session sidecar and the media
+tool's view action is the re-view path.
+
 Remaining acceptance: the slices that need real trusted input or hover —
 normal user Edit (hover the bubble, cmd/ctrl+enter submits, Escape cancels),
 file paste into the composer (WebKit refuses paste from synthetic events),
@@ -62,20 +81,17 @@ the Luma elements, and persists through the same transcript path.
 
 ## Later
 
-The media tool returns reworked for V2: video frame extraction and SVG-to-PNG
-rendering were removed from the tool catalogue while the approach is
-redesigned; bring the tool back once the rework lands.
+The media tool's video frame extraction stays deferred: the image tool
+shipped in 1.6.2 without it, and a native (AVFoundation) path is the
+candidate when it returns.
 
 Custom MCP search gains arg-shape configurability: the tool name is already
 a preference, but the call hardcodes Exa's `{query, numResults}` arguments,
 so a server whose tool takes different parameter names cannot work today.
 
 Attachments grow richer: docx/xlsx and other formats, PDF, audio and video,
-gated by the catalog's input modalities. Old image/file parts stop replaying
-every turn (keep the recent turns, drop older ones from model history, UI still
-shows them). Collected images can be viewed and pasted into chat. Session
-search, theme color, a right-click interception layer, arrow-key history
-navigation, and mail/gmail connectors. Memory (per-session and cross-session),
-phone-browser connection (revisits the Tauri-only contract), and a reworked
-archive. Multiple profiles gain a picker and per-profile stores; backups grow
-an import path.
+gated by the catalog's input modalities. Theme color, a right-click
+interception layer, arrow-key history navigation, and mail/gmail connectors.
+Memory (per-session and cross-session), phone-browser connection (revisits
+the Tauri-only contract), and a reworked archive. Multiple profiles gain a
+picker and per-profile stores; backups grow an import path.
