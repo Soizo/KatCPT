@@ -35,12 +35,24 @@ its diffs after a registry install.
   with `useCommandRunActive(remoteId ?? id)` from `src/app/command-runs.ts`,
   so a compaction shows the spinner even though no chat run is active.
 - `ThreadListItemGroups` provides `ThreadListSnippetContext` keyed by session
-  id so `ThreadListItem` can render a search-match snippet under the title.
-  Ranking lives in `src/app/session-search.ts`: a lazily built text index
-  (chat text only, cached per `updatedAt`), id-prefix matches first, then
-  title, selected-branch and unselected-branch message matches; while the
-  index resolves the title-substring filter shows immediately, and results
-  render as a flat ranked list with one muted snippet line.
+  id with `{snippet?, messageId?}` so `ThreadListItem` can render a
+  search-match snippet under the title and, on click, request a reveal of
+  the matched message before the primitive switches sessions. Ranking lives
+  in `src/app/session-search.ts`: a lazily built text index (chat text only,
+  cached per `updatedAt`), id-prefix matches first, then title,
+  selected-branch and unselected-branch message matches; while the index
+  resolves the title-substring filter shows immediately, and results render
+  as a flat ranked list with one muted snippet line.
+- `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted in the chat
+  shell) settles one-shot reveal intents: it waits for the requested session
+  to load, switches branches when the message is off the active path
+  (`thread.message({id}).switchToBranch`), scrolls the viewport with the
+  minimap's offset math and flashes a `data-reveal-highlight` fade
+  (`overrides.css`, reduced-motion static fallback). The in-session find bar
+  (`src/app/session-find.tsx`, pure helpers in `session-find-match.ts`) rides
+  the same reveal: a header toggle or the rebindable `findInSession` shortcut
+  (default ⌘F) opens it above the thread; one match per message, wrap-around
+  prev/next, Enter/Shift+Enter/Escape with IME guards.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it: a
   non-passive wheel listener slides the tick window under the pointer (about
@@ -101,7 +113,9 @@ upgrade:
 
 - `ThreadListItem` opens the same session menu on right-click. Its `Dev >
 Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
-  or opening the three-dot menu throws when the submenu mounts.
+  or opening the three-dot menu throws when the submenu mounts. The item
+  also carries the search extensions: the `requestReveal` import, the
+  snippet context read and the trigger's `onClickCapture` reveal request.
 - The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
   `ui/dropdown-menu` look (ring surface, foreground-opacity highlight,
   fade-only 100ms motion, `›` on submenu triggers) because they ride raw
