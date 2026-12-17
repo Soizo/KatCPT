@@ -102,7 +102,6 @@ import {
   PlayIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
-  ListPlusIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -754,7 +753,7 @@ const ComposerBody: FC<{
           onSubmit={onSubmit}
           className="aui-composer-root relative flex w-full flex-col"
         >
-          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
+          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><div className="flex w-full items-end gap-2"><LexicalComposerInput
                         submitMode="enter"
                         placeholder={t("thread.placeholder")}
                         aria-label={t("thread.input")}
@@ -762,8 +761,8 @@ const ComposerBody: FC<{
                         formatter={null}
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
-                        className="aui-composer-input relative max-h-48 min-h-10 w-full"
-                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                        className="aui-composer-input relative max-h-48 min-h-10 min-w-0 flex-1"
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerSendStop /></div><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>
@@ -793,21 +792,7 @@ const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 
 const ComposerAction: FC = () => {
   const { t } = useTranslation();
-  const aui = useAui();
-  const commands = useComposerCommandController();
-  const compacting = commands?.compacting ?? false;
-  const hasCommand = commands?.hasCommand ?? false;
-  const sendLabel = commands?.hasCommand
-    ? t("action.runCommand")
-    : t("action.send");
   const { ComposerExtra, ComposerMenuExtra } = useContext(ThreadComponentsContext);
-  // The stop control only cancels the send while no run it could stop is going.
-  const isSending = useAuiState(
-    (s) =>
-      s.composer.submission !== undefined &&
-      !(s.thread.isRunning && s.thread.capabilities.cancel),
-  );
-
   return (
     <div
       data-slot="aui_composer-action"
@@ -834,93 +819,76 @@ const ComposerAction: FC = () => {
             <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={t("action.stopDictation")} side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-stop-dictation text-destructive size-7 rounded-full" aria-label={t("action.stopDictationAria")} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        {compacting && (
+      </div>
+    </div>
+  );
+};
+
+/** The primary composer control, native-style: one button at the input's right
+ *  edge — send when idle, stop while a run or compaction is going, resume on a
+ *  stale run. Queuing mid-run is implicit (Enter sends into the native queue),
+ *  so there is no separate queue button. */
+const ComposerSendStop: FC = () => {
+  const { t } = useTranslation();
+  const commands = useComposerCommandController();
+  const compacting = commands?.compacting ?? false;
+  const hasCommand = commands?.hasCommand ?? false;
+  const sendLabel = hasCommand ? t("action.runCommand") : t("action.send");
+  return (
+    <div className="aui-composer-send-stop flex shrink-0 items-center pb-0.5">
+      {compacting && (
+        <TooltipIconButton
+          tooltip={t("action.stop")}
+          side="bottom"
+          type="button"
+          variant="default"
+          size="icon"
+          className="aui-composer-send size-7 rounded-full"
+          aria-label={t("action.stop")}
+          onClick={() => commands?.stop()}
+        >
+          <SquareIcon className="aui-composer-send-icon size-3.5 fill-current" />
+        </TooltipIconButton>
+      )}
+      <AuiIf condition={shouldShowComposerResume}>
+        <ComposerPrimitive.Resume render={<TooltipIconButton tooltip={t("action.resume")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-resume size-7 rounded-full" aria-label={t("action.resume")} />}><PlayIcon className="aui-composer-resume-icon size-4" /></ComposerPrimitive.Resume>
+      </AuiIf>
+      <AuiIf
+        condition={(s) =>
+          !compacting &&
+          s.composer.canCancel &&
+          (s.thread.voice === undefined || s.composer.submission !== undefined)
+        }
+      >
+        <ComposerPrimitive.Cancel render={<Button type="button" variant="default" size="icon" className="aui-composer-cancel size-7 rounded-full" aria-label={t("action.stop")} />}><SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" /></ComposerPrimitive.Cancel>
+      </AuiIf>
+      <AuiIf
+        condition={(s) =>
+          !compacting &&
+          !shouldShowComposerResume(s) &&
+          (!s.composer.canCancel ||
+            (s.thread.voice !== undefined && s.composer.submission === undefined))
+        }
+      >
+        {hasCommand ? (
           <TooltipIconButton
-            tooltip={t("action.stop")}
+            tooltip={sendLabel}
             side="bottom"
             type="button"
             variant="default"
             size="icon"
             className="aui-composer-send size-7 rounded-full"
-            aria-label={t("action.stop")}
-            onClick={() => commands?.stop()}
+            aria-label={sendLabel}
+            onClick={() => commands?.submit()}
           >
-            <SquareIcon className="aui-composer-send-icon size-3.5 fill-current" />
+            <ArrowUpIcon className="aui-composer-send-icon size-4" />
           </TooltipIconButton>
+        ) : (
+          <ComposerPrimitive.Send
+            render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
+          ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
         )}
-        <AuiIf
-          condition={(s) =>
-            !compacting &&
-            (!s.composer.canCancel ||
-              (s.thread.voice !== undefined &&
-                s.composer.submission === undefined) ||
-              // A mid-run Send queues behind the reply, so it stays available
-              // beside Stop while there is something to send.
-              (!hasCommand &&
-                s.thread.isRunning &&
-                s.thread.capabilities.queue &&
-                !s.composer.isEmpty)) &&
-            !shouldShowComposerResume(s)
-          }
-        >
-          {commands?.hasCommand ? (
-            <TooltipIconButton
-              tooltip={sendLabel}
-              side="bottom"
-              type="button"
-              variant="default"
-              size="icon"
-              className="aui-composer-send size-7 rounded-full"
-              aria-label={sendLabel}
-              onClick={() => commands.submit()}
-            >
-              <ArrowUpIcon className="aui-composer-send-icon size-4" />
-            </TooltipIconButton>
-          ) : (
-            <ComposerPrimitive.Send
-              render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
-            ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
-          )}
-        </AuiIf>
-        {/* Queue-wait: the native steer:false send, deferring behind the run
-            instead of steering. No stock primitive sends with steer:false, so
-            this is the one small affordance the native design leaves open. */}
-        <AuiIf
-          condition={(s) =>
-            !compacting &&
-            !hasCommand &&
-            s.thread.isRunning &&
-            s.thread.capabilities.queue &&
-            !s.composer.isEmpty
-          }
-        >
-          <TooltipIconButton
-            tooltip={t("queue.send")}
-            side="bottom"
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="aui-composer-queue-send text-muted-foreground hover:text-foreground size-7 rounded-full"
-            aria-label={t("queue.send")}
-            onClick={() => aui.composer.send({ steer: false })}
-          >
-            <ListPlusIcon className="aui-composer-queue-send-icon size-4" />
-          </TooltipIconButton>
-        </AuiIf>
-        <AuiIf condition={shouldShowComposerResume}>
-          <ComposerPrimitive.Resume render={<TooltipIconButton tooltip={t("action.resume")} side="bottom" type="button" variant="default" size="icon" className="aui-composer-resume size-7 rounded-full" aria-label={t("action.resume")} />}><PlayIcon className="aui-composer-resume-icon size-4" /></ComposerPrimitive.Resume>
-        </AuiIf>
-        <AuiIf
-          condition={(s) =>
-            !compacting &&
-            s.composer.canCancel &&
-            (s.thread.voice === undefined ||
-              s.composer.submission !== undefined)
-          }
-        >
-          <ComposerPrimitive.Cancel render={<Button type="button" variant="default" size="icon" className="aui-composer-cancel size-7 rounded-full" aria-label={isSending ? "Cancel sending" : "Stop generating"} />}><SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" /></ComposerPrimitive.Cancel>
-        </AuiIf>
-      </div>
+      </AuiIf>
     </div>
   );
 };
