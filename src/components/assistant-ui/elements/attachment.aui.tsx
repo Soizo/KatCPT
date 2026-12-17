@@ -47,6 +47,7 @@ import {
   subscribeModelCapabilities,
 } from "@/app/model-capabilities";
 import { useAttachmentState } from "./attachment-state";
+import { Image } from "./image";
 import { cn } from "@/lib/utils";
 
 type AttachmentPreviewProps = {
@@ -157,6 +158,10 @@ export const AttachmentUI: FC<AttachmentUIProps> = ({
         ? t("attachment.preview", { name })
         : t("attachment.label", { type: typeLabel, name });
 
+  // An image tile opens the same full-screen zoom viewer the markdown images
+  // and the media tool use; the framed dialog stays for file previews.
+  const zoomSrc = !onReplace && isImage ? src : undefined;
+
   const tile = (
     <TooltipTrigger
       render={
@@ -223,11 +228,23 @@ export const AttachmentUI: FC<AttachmentUIProps> = ({
               "animate-in fade-in-0 zoom-in-95 duration-200 motion-reduce:animate-none",
             isImage &&
               !isComposer &&
-              "aui-attachment-root-message only:*:first:size-24",
+              "aui-attachment-root-message",
+            // The zoom trigger adds a layer between the root and the tile, so
+            // the single-image size reaches one level deeper there.
+            isImage &&
+              !isComposer &&
+              (zoomSrc ? "only:*:first:*:size-24" : "only:*:first:size-24"),
           )}
         >
           {onReplace ? (
             tile
+          ) : zoomSrc ? (
+            <Image.Zoom
+              src={zoomSrc}
+              alt={t("attachment.previewOf", { name })}
+            >
+              {tile}
+            </Image.Zoom>
           ) : (
             <AttachmentPreviewDialog src={src} name={name}>
               {tile}
