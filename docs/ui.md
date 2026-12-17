@@ -34,44 +34,53 @@ its diffs after a registry install.
 - `ThreadListItem`'s working indicator combines `threadListItem.isRunning`
   with `useCommandRunActive(remoteId ?? id)` from `src/app/command-runs.ts`,
   so a compaction shows the spinner even though no chat run is active.
-- `ThreadListItemGroups` provides `ThreadListSnippetContext` keyed by session
-  id with `{snippet?, messageId?}` so `ThreadListItem` can render a
-  search-match snippet under the title and, on click, request a reveal of
-  the matched message before the primitive switches sessions. Ranking lives
-  in `src/app/session-search.ts`: a lazily built text index (chat text only,
+- `ThreadListItemGroups` provides `ThreadListSnippetContext` with
+  `{searching, query, matches}` (matches keyed by session id, each
+  `{snippet?, messageId?}`) in both the searching and browse branches.
+  `ThreadListItem` renders a search-match snippet under the title, requests a
+  reveal of the matched message on click before the primitive switches
+  sessions, suppresses double-click rename while `searching`, and highlights
+  the active query in title and snippet through the exported `splitHighlight`
+  (pinned by `thread-list.aui.test.ts`). Ranking lives in
+  `src/app/session-search.ts`: a lazily built text index (chat text only,
   cached per `updatedAt`), id-prefix matches first, then title,
   selected-branch and unselected-branch message matches; while the index
   resolves the title-substring filter shows immediately, and results render
   as a flat ranked list with one muted snippet line.
-- `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted in the chat
-  shell) settles one-shot reveal intents: it waits for the requested session
-  to load, switches branches when the message is off the active path
-  (`thread.message({id}).switchToBranch`), scrolls the viewport with the
-  minimap's offset math and flashes a `data-reveal-highlight` fade
-  (`overrides.css`, reduced-motion static fallback). The in-session find bar
-  (`src/app/session-find.tsx`, pure helpers in `session-find-match.ts`) rides
-  the same reveal: a header toggle or the rebindable `findInSession` shortcut
-  (default ⌘F) opens it above the thread; one match per message, wrap-around
-  prev/next, Enter/Shift+Enter/Escape with IME guards.
+- `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted INSIDE
+  `ThreadPrimitive.Viewport` in `thread.aui.tsx` — it needs the viewport
+  context, which resolves null outside it) settles one-shot reveal intents:
+  it waits for the requested session to load, switches branches when the
+  message is off the active path (`thread.message({id}).switchToBranch`),
+  scrolls the viewport with the minimap's offset math and flashes a
+  `data-reveal-highlight` fade (`overrides.css`, reduced-motion static
+  fallback). The in-session find bar (`src/app/session-find.tsx`, pure helpers
+  in `session-find-match.ts`) rides the same reveal: a header toggle or the
+  rebindable `findInSession` shortcut (default ⌘F) opens it above the thread
+  (the thread fills the rest via a `flex-1 min-h-0` wrapper); one match per
+  message, wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards.
 - `ConversationMap` caps its rail at half the measured container height and
-  window-lists entries at the 14px tick pitch when the thread outgrows it: a
-  non-passive wheel listener slides the tick window under the pointer (about
-  three ticks per notch), the active turn auto-follows to the nearest window
-  edge, and Home/End/arrows jump the window; the wheel math lives in the
-  exported pure helpers (`windowCapacity` / `stepWindow` / `followWindow`),
-  pinned by `conversation-map.test.ts`. `ConversationMapAui`'s
-  `summarizeMessage` names command turns by their command line and
-  checkpoints via `conversationMap.checkpoint`, previewing the checkpoint's
-  stored summary.
+  window-lists entries at the 14px tick pitch when the thread outgrows it,
+  with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
+  target while a rAF loop eases a fractional displayed offset toward it
+  (`easeOffset`, reduced-motion jumps). Windowed ticks are absolutely
+  positioned in a band of `capacity × 14px` and taper at both ends
+  (`taperScale`: edge 2 ticks, floor 0.25, exponent 0.8, opacity
+  `0.35 + 0.65·scale`), shrinking around their own cell centre. The active
+  turn auto-follows to the nearest window edge; Home/End/arrows jump the
+  window. The pure helpers (`windowCapacity` / `stepWindow` / `followWindow` /
+  `taperScale` / `easeOffset`) are pinned by `conversation-map.test.ts`.
+  `ConversationMapAui`'s `summarizeMessage` names command turns by their
+  command line and checkpoints via `conversationMap.checkpoint`, previewing
+  the checkpoint's stored summary.
 - `ComposerAttachments` accepts a `renderAttachment` callback; the default is
   still the stock `AttachmentUI`, and the edit composer passes a tile with the
   replace action.
 - `AttachmentUI` accepts `onReplace` / `replaceLabel` for composer edits; the
-  default tile keeps its preview and remove behaviour. It also accepts
-  `onPin` / `pinned` for sent-message tiles: `UserMessageAttachments` reads
-  the session's `custom.pinnedAttachments` through `subscribeUserData` and
-  toggles via `writeSessionMeta` (`src/app/pinned-attachments.ts`); pinned
-  attachments skip the model-history diet. Composer tiles stay unpinned.
+  default tile keeps its preview and remove behaviour. Pinning is model-driven,
+  not a tile button: the media tool's `pin` / `unpin` actions write the
+  session's `custom.pinnedAttachments` (`src/app/pinned-attachments.ts`), and
+  pinned attachments skip the model-history diet.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -148,6 +157,13 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 - The user action bar follows the message body (`hasUserMessageBody` in
   `src/app/user-edit.ts`), not the text bubble's emptiness: image-only and
   attachment-only turns keep Copy/Edit/More while their bubble stays hidden.
+  It rides the LEFT of every user message (assistant actions sit below): a
+  sticky grid child in the left column spanning the message rows, bottom-
+  aligned with a small spacing so a one-line turn reads centered, clamped a
+  fixed space above the viewport bottom while a tall message spans the view.
+  Show/hide is the shared `UserActionBar` rule (`autohide="not-last"`): hidden
+  until hover, the last message always visible — identical for text and
+  attachment-only turns, pinned by `media-render-repro.test.tsx`.
 - A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
   the chat input (plain-text model), the message's attachment and image tiles
   with replace/remove, and at most one command chip with replace/remove. The

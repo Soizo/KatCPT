@@ -216,9 +216,15 @@ an http(s) URL (10 MB cap, declared and actual) into
 fetch overwrites instead of piling copies; `svg_png` rasterizes an SVG
 source to PNG under `.katcpt/media/`; `info` reports dimensions, format and
 bytes; `resize` scales to a maximum side (default 2048, capped 4096, never
-upscaling) and saves a PNG beside it. Sources are `attachment:<id>`
-(resolved against the session's stored attachments) or a workspace path;
-traversal is rejected before Rust sees it.
+upscaling) and saves a PNG beside it; `pin` / `unpin` mark an
+`attachment:<id>` as kept or dropped from the model-history diet. Sources are
+`attachment:<id>` (resolved against the session's stored attachments) or a
+workspace path; traversal is rejected before Rust sees it.
+
+Pinning is the model's decision, not a tile button: `pin` writes the
+attachment id into the session's `custom.pinnedAttachments`
+(`src/app/pinned-attachments.ts`) so it keeps replaying past the newest-two
+window; `unpin` removes it.
 
 Image parts in tool results ride only while the model reads images (the
 catalog's attachment capability plus image input); a text-only model gets
