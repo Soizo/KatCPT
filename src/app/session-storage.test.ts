@@ -6,7 +6,12 @@ import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { createSessionAdapter } from "./session-storage";
-import { initUserData, readSessionMeta, type SessionMeta } from "./user-data";
+import {
+  initUserData,
+  readSessionMeta,
+  readSessionMessages,
+  type SessionMeta,
+} from "./user-data";
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -74,5 +79,54 @@ describe("thread metadata reconciliation", () => {
     // The sidecar is the source of truth after a reload, so it must keep them.
     await initUserData();
     expect(readSessionMeta("s1")?.model?.value).toBe("demo/showcase");
+  });
+});
+
+describe("stored attachment normalization", () => {
+  it("fills a missing status so the tile cannot crash the render", async () => {
+    const stored: SessionMeta = {
+      id: "s1",
+      agentId: "kat",
+      title: "image turn",
+      createdAt: 1,
+    };
+    sessionIds = ["s1"];
+    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    // A hand-edited or older transcript: no status, and a stray File handle
+    // that JSON turned into {}.
+    const line = {
+      op: "append",
+      item: {
+        parentId: null,
+        message: {
+          id: "m1",
+          role: "user",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          content: [],
+          attachments: [
+            {
+              id: "a1",
+              type: "image",
+              name: "x.png",
+              contentType: "image/png",
+              file: {},
+              content: [{ type: "image", image: "data:image/png;base64,AA==" }],
+            },
+          ],
+          metadata: { custom: {} },
+        },
+      },
+    };
+    sessionFiles.set("kat/s1/messages.jsonl", `${JSON.stringify(line)}\n`);
+    await initUserData();
+
+    const repository = await readSessionMessages("s1");
+    const attachment = (
+      repository?.messages[0]?.message as {
+        attachments?: { status?: { type?: string }; file?: unknown }[];
+      }
+    ).attachments?.[0];
+    expect(attachment?.status).toEqual({ type: "complete" });
+    expect(attachment?.file).toBeUndefined();
   });
 });

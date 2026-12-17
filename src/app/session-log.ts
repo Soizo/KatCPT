@@ -35,18 +35,28 @@ type StoredMessage = SessionRepository["messages"][number];
 /** A File cannot round-trip through JSON: it lands as `{}`, which reads back
  * as a truthy non-Blob and makes the preview call createObjectURL on it. The
  * attachment's content already carries the data URL, so transcripts keep no
- * file reference, in either direction. */
-const withoutAttachmentFiles = (item: StoredMessage): StoredMessage => {
+ * file reference, in either direction. A missing status (hand-edited or older
+ * transcripts) is filled with `complete`: the attachment tile reads
+ * status.type unconditionally, and an absent one would crash the render. */
+const normalizeStoredAttachments = (item: StoredMessage): StoredMessage => {
   const attachments = (item.message as { attachments?: unknown }).attachments;
   if (!Array.isArray(attachments)) return item;
   let changed = false;
   const cleaned = attachments.map((attachment: unknown) => {
     if (typeof attachment !== "object" || attachment === null)
       return attachment;
-    if (!("file" in attachment)) return attachment;
-    changed = true;
-    const { file: _file, ...rest } = attachment as { file: unknown };
-    return rest;
+    let next = attachment as Record<string, unknown>;
+    if ("file" in next) {
+      const { file: _file, ...rest } = next;
+      next = rest;
+      changed = true;
+    }
+    const status = next["status"] as { type?: unknown } | undefined;
+    if (!status || typeof status.type !== "string") {
+      next = { ...next, status: { type: "complete" } };
+      changed = true;
+    }
+    return next;
   });
   if (!changed) return item;
   return { ...item, message: { ...item.message, attachments: cleaned } };
@@ -124,7 +134,7 @@ const replayMessageLog = (raw: string): SessionRepository => {
     const item = entry.item;
     const id = item?.message?.id;
     if (!item || typeof id !== "string" || deleted.has(id)) continue;
-    const stored = normalizeCheckpoint(withoutAttachmentFiles(item));
+    const stored = normalizeCheckpoint(normalizeStoredAttachments(item));
     const at = index.get(id);
     if (at === undefined) {
       index.set(id, messages.length);
@@ -196,14 +206,14 @@ const diffLog = (
   let settled = false;
   let lastAppend: string | undefined;
   for (const item of next.messages) {
-    const stored = withoutAttachmentFiles(item);
+    const stored = normalizeStoredAttachments(item);
     const old = before.get(stored.message.id);
     if (!old) {
       lines.push(JSON.stringify({ op: "append", item: stored }));
       settled = true;
       lastAppend = stored.message.id as string;
     } else if (
-      JSON.stringify(withoutAttachmentFiles(old)) !== JSON.stringify(stored)
+      JSON.stringify(normalizeStoredAttachments(old)) !== JSON.stringify(stored)
     )
       lines.push(JSON.stringify({ op: "update", item: stored }));
   }

@@ -22,6 +22,7 @@ import {
 } from "@/app/lexical-plugins";
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
+import { RevealMessageConsumer } from "@/app/reveal-message";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
 import {
@@ -304,6 +305,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
         {/* The rail lives in the gutter beside the 44rem message column;
             below 50rem of thread width there is no gutter, so hide it. */}
         <ConversationMapAui className="@max-[50rem]:hidden" />
+        <RevealMessageConsumer />
         <div
           data-slot="aui_thread-column"
           className={cn(
@@ -1208,12 +1210,20 @@ const UserMessage: FC = () => {
             />
           </div>
         )}
-        {showActions && (
-          <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 rtl:translate-x-full">
-            <UserActionBar />
-          </div>
-        )}
       </div>
+
+      {/* User actions ride the left of the message, aligned to its bottom.
+          Sticky keeps them on screen while a tall message spans the viewport:
+          they clamp to the bottom of the visible message range, a fixed space
+          above the viewport's bottom edge (the composer sits below it). */}
+      {showActions && (
+        <div
+          className="aui-user-action-bar-wrapper sticky bottom-4 col-start-1 mb-1.5 justify-self-end self-end pe-2"
+          style={{ gridRow: "1 / -1" }}
+        >
+          <UserActionBar />
+        </div>
+      )}
 
       <BranchPicker
         data-slot="aui_user-branch-picker"

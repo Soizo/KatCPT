@@ -43,7 +43,6 @@ import {
 } from "./commands";
 import { ComposerToolsMenu } from "./composer-tools-menu";
 import { ComposerModelSelector } from "./model-selector";
-import { RevealMessageConsumer } from "./reveal-message";
 import { chatModel, runtimeOptions } from "./runtime";
 import { SessionFindBar } from "./session-find";
 import { createSessionAdapter } from "./session-storage";
@@ -265,20 +264,21 @@ function ChatShell({
               onClose={() => setFindOpen(false)}
             />
           )}
-          <ComposerCommandProvider value={slash}>
-            <ChatAgentContext.Provider value={agentId}>
-              <Thread
-                components={{
-                  ComposerExtra: ComposerModelSelector,
-                  ComposerMenuExtra: ComposerToolsMenu,
-                  CommandProgress: ComposerCommandProgress,
-                  Indicator: ThreadIndicator,
-                }}
-              />
-            </ChatAgentContext.Provider>
-          </ComposerCommandProvider>
+          <div className="min-h-0 flex-1">
+            <ComposerCommandProvider value={slash}>
+              <ChatAgentContext.Provider value={agentId}>
+                <Thread
+                  components={{
+                    ComposerExtra: ComposerModelSelector,
+                    ComposerMenuExtra: ComposerToolsMenu,
+                    CommandProgress: ComposerCommandProgress,
+                    Indicator: ThreadIndicator,
+                  }}
+                />
+              </ChatAgentContext.Provider>
+            </ComposerCommandProvider>
+          </div>
         </div>
-        <RevealMessageConsumer />
       </SidebarInset>
     </SidebarProvider>
   );
