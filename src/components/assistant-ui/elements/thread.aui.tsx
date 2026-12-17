@@ -288,7 +288,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
 
   return (
     <ThreadPrimitive.Root
-      className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
+      className={cn(
+        "aui-root aui-thread-root bg-background @container flex h-full flex-col",
+        isEmpty && "justify-center",
+      )}
       style={{
         ["--thread-max-width" as string]: "44rem",
         ["--composer-bg" as string]:
@@ -300,7 +303,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
       <ThreadPrimitive.Viewport
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        className={cn(
+          "relative flex min-h-0 flex-col overflow-x-auto overflow-y-scroll scroll-smooth",
+          isEmpty ? "shrink" : "flex-1",
+        )}
       >
         {/* The rail lives in the gutter beside the 44rem message column;
             below 50rem of thread width there is no gutter, so hide it. */}
@@ -309,8 +315,8 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
         <div
           data-slot="aui_thread-column"
           className={cn(
-            "mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4",
-            isEmpty && "justify-center",
+            "mx-auto flex w-full max-w-(--thread-max-width) flex-col px-4 pt-4",
+            isEmpty ? "justify-center" : "flex-1",
           )}
         >
           <AuiIf condition={isNewChatView}>
@@ -333,32 +339,50 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             </RawEditContext.Provider>
             {CommandProgress ? <CommandProgress /> : null}
           </div>
-
-          <ThreadPrimitive.ViewportFooter
-            data-slot="aui_thread-viewport-footer"
-            className={cn(
-              "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
-              !isEmpty &&
-                "sticky bottom-0 mt-auto rounded-t-(--composer-radius)",
-            )}
+        </div>
+        {/* ScrollToBottom needs the viewport context; keep it inside the
+            scrolling element as an overlay anchored to the scrollport's
+            bottom edge (the top of the docked footer). */}
+        {!isEmpty && (
+          <div
+            data-slot="aui_thread-scroll-bottom-anchor"
+            className="sticky bottom-0 z-20 flex h-0 justify-center"
           >
             <ThreadScrollToBottom />
-            <ThreadFollowupSuggestions />
-            <Composer autoFocus={autoFocus} />
-            {/* Keep the suggestions slot mounted while typing (invisible, not
-                unmounted) so its flex gap stays and the centered column
-                does not jump between empty and non-empty composer. */}
-            <AuiIf condition={isNewChatView}>
-              <div
-                data-slot="aui_thread-suggestions-slot"
-                className={cn(!composerEmpty && "invisible")}
-              >
-                <ThreadSuggestions />
-              </div>
-            </AuiIf>
-          </ThreadPrimitive.ViewportFooter>
-        </div>
+          </div>
+        )}
       </ThreadPrimitive.Viewport>
+      {/* The composer footer lives outside the scroll viewport: its position is
+          the ThreadRoot flex layout, never the viewport's scrollTop/scrollHeight,
+          so content height changes (reasoning/reasoning-group collapse, tool
+          folds, streaming) cannot move it. Empty chats still center Welcome +
+          footer as one group through ThreadRoot justify-center. */}
+      <div
+        data-slot="aui_thread-footer-dock"
+        className="relative mx-auto flex w-full max-w-(--thread-max-width) shrink-0 flex-col px-4"
+      >
+        <div
+          data-slot="aui_thread-viewport-footer"
+          className={cn(
+            "aui-thread-viewport-footer bg-background relative flex w-full flex-col gap-4 overflow-visible pb-4 md:pb-6",
+            !isEmpty && "rounded-t-(--composer-radius)",
+          )}
+        >
+          <ThreadFollowupSuggestions />
+          <Composer autoFocus={autoFocus} />
+          {/* Keep the suggestions slot mounted while typing (invisible, not
+              unmounted) so its flex gap stays and the centered column
+              does not jump between empty and non-empty composer. */}
+          <AuiIf condition={isNewChatView}>
+            <div
+              data-slot="aui_thread-suggestions-slot"
+              className={cn(!composerEmpty && "invisible")}
+            >
+              <ThreadSuggestions />
+            </div>
+          </AuiIf>
+        </div>
+      </div>
     </ThreadPrimitive.Root>
   );
 };
