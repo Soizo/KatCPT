@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 
+import { useCommandRunActive } from "@/app/command-runs";
 import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -336,7 +337,12 @@ const ThreadTitle: FC<{ fallback: string }> = ({ fallback }) => {
 
 export const ThreadListItem: FC = () => {
   const { t } = useTranslation();
-  const isRunning = useAuiState((s) => s.threadListItem.isRunning);
+  const threadRunning = useAuiState((s) => s.threadListItem.isRunning);
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+  const commandRunning = useCommandRunActive(sessionId);
+  const isRunning = threadRunning || commandRunning;
   const [isRenaming, setIsRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);

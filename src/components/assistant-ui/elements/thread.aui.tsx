@@ -15,7 +15,6 @@ import {
 import { CommandChip } from "@/app/command-chip";
 import { ConnectionBanner } from "@/app/connection-banner";
 import { UserEditMessage } from "@/app/edit-user-message";
-import { interruptAndSend, isInterruptSend } from "@/app/interrupt-send";
 import {
   AttachmentPlugin,
   ClipboardPlugin,
@@ -773,8 +772,6 @@ const ComposerAction: FC = () => {
     ? t("action.runCommand")
     : t("action.send");
   const { ComposerExtra, ComposerMenuExtra } = useContext(ThreadComponentsContext);
-  // A plain mid-run send interrupts the reply; the button mirrors that path.
-  const midRunInterrupt = useAuiState(isInterruptSend);
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
@@ -828,7 +825,7 @@ const ComposerAction: FC = () => {
             (!s.composer.canCancel ||
               (s.thread.voice !== undefined &&
                 s.composer.submission === undefined) ||
-              // A mid-run Send interrupts the reply, so it stays available
+              // A mid-run Send queues behind the reply, so it stays available
               // beside Stop while there is something to send.
               (!hasCommand &&
                 s.thread.isRunning &&
@@ -847,19 +844,6 @@ const ComposerAction: FC = () => {
               className="aui-composer-send size-7 rounded-full"
               aria-label={sendLabel}
               onClick={() => commands.submit()}
-            >
-              <ArrowUpIcon className="aui-composer-send-icon size-4" />
-            </TooltipIconButton>
-          ) : midRunInterrupt ? (
-            <TooltipIconButton
-              tooltip={sendLabel}
-              side="bottom"
-              type="button"
-              variant="default"
-              size="icon"
-              className="aui-composer-send size-7 rounded-full"
-              aria-label={sendLabel}
-              onClick={() => interruptAndSend(aui)}
             >
               <ArrowUpIcon className="aui-composer-send-icon size-4" />
             </TooltipIconButton>

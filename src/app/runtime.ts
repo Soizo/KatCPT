@@ -15,18 +15,37 @@ import {
 import { createAiSdkFsTools } from "@better-fs-tools/ai-sdk";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 import { currentChatAgent } from "./chat-agents";
-import { checkpointSummary, isCompactionCheckpoint } from "./compact";
+import {
+  checkpointSummary,
+  compactConversation,
+  isCompactionCheckpoint,
+  isMainSession,
+  repositoryMessages,
+  shouldCompact,
+} from "./compact";
 import { isCommandMessage } from "./command-message";
+import {
+  beginCommandRun,
+  getCommandClient,
+  hasActiveCommandRun,
+} from "./command-runs";
 import i18n from "./i18n";
 import { attachmentsAdapter } from "./attachments";
 import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
 import { errorMessage } from "./error-message";
-import { modelName, type ModelCapabilities } from "./model-catalog";
+import {
+  modelContextWindow,
+  modelName,
+  type ModelCapabilities,
+} from "./model-catalog";
 import {
   modelFor,
+  noReasoningOptions,
   providerConnectionProbe,
+  providerOptionsKey,
   resolveModel,
   type ModelRunConfig,
+  type ProviderOptions,
 } from "./model-run";
 import { setActivity, waitForOnline } from "./connection";
 import { recallTool } from "./recall";
@@ -46,6 +65,7 @@ import {
   githubConnectRef,
   readAgents,
   readPrefs,
+  readSessionMessages,
   readSessionMeta,
   type Provider,
 } from "./user-data";
@@ -65,7 +85,12 @@ import {
   type PromptContext,
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
-import { rememberRunUsage } from "./run-usage";
+import { readRunUsage, rememberRunUsage } from "./run-usage";
+import {
+  compactBudget,
+  estimateModelTokens,
+  PROMPT_OVERHEAD_TOKENS,
+} from "./token-budget";
 import {
   contentFilterReason,
   isContentFilterError,
@@ -302,41 +327,6 @@ export const toModelMessages = (
 
 /** Effort rides in each dialect's own provider options; dialects without an
  * effort knob ignore the picker's choice. */
-type ProviderOptionValue = JSONValue;
-type ProviderOptions = Record<string, Record<string, ProviderOptionValue>>;
-
-/** AI SDK provider-options keys are the provider name in camelCase. */
-const providerOptionsKey = (id: string): string =>
-  id.replace(/[-_]([a-z])/g, (_, letter: string) => letter.toUpperCase());
-
-const isDeepSeek = (provider: Provider): boolean =>
-  provider.id === "deepseek" ||
-  (provider.baseUrl ?? "").includes("deepseek.com");
-
-/** "No reasoning" is an explicit switch, not an omitted effort. Each dialect
- * spells it differently; DeepSeek's official OpenAI-compatible API takes the
- * thinking toggle that OpenCode sends. */
-const noReasoningOptions = (provider: Provider): ProviderOptions => {
-  switch (provider.format) {
-    case "openai":
-      return { openai: { reasoningEffort: "none" } };
-    case "azure":
-      return { azure: { reasoningEffort: "none" } };
-    case "anthropic":
-      return { anthropic: { thinking: { type: "disabled" } } };
-    case "google":
-      return { google: { thinkingConfig: { thinkingBudget: 0 } } };
-    case "openai-compatible":
-      return {
-        [providerOptionsKey(provider.id)]: isDeepSeek(provider)
-          ? { thinking: { type: "disabled" } }
-          : { reasoningEffort: "none" },
-      };
-    default:
-      return {};
-  }
-};
-
 const effortOptions = (
   provider: Provider,
   effort: unknown,
@@ -428,6 +418,89 @@ export const MAX_TOOL_STEPS = 40;
 /** A mid-stream network drop resumes the run a bounded number of times; each
  * resume waits for the connection first, and an abort always ends the wait. */
 const MAX_TRANSIENT_RESUMES = 3;
+
+/** One auto-compaction attempt per last assistant message. */
+const autoCompactTried = new Map<string, string>();
+
+/** After a chat turn settles, compact that session when its prompt outgrew the
+ * working budget. The session need not be displayed: its transcript is read
+ * from storage then, and the run still lands through the command registry. */
+const maybeAutoCompact = async (
+  sessionId: string,
+  config: ModelRunConfig | undefined,
+): Promise<void> => {
+  if (!readPrefs().autoCompact) return;
+  const aui = getCommandClient();
+  if (!aui || hasActiveCommandRun(sessionId)) return;
+  const main = isMainSession(aui, sessionId);
+  let messages: readonly ThreadMessage[];
+  if (main) {
+    const state = aui.thread.getState();
+    if (state.isRunning) return;
+    messages = state.messages;
+  } else {
+    const repository = await readSessionMessages(sessionId);
+    if (!repository) return;
+    messages = repositoryMessages(repository);
+  }
+  const last = messages.at(-1);
+  if (!last || last.role !== "assistant") return;
+  if (last.status?.type !== "complete") return;
+  if (isCompactionCheckpoint(last)) return;
+  if (autoCompactTried.get(sessionId) === last.id) return;
+  if (!shouldCompact(messages, "")) return;
+
+  const providerId = config?.providerId;
+  const modelId = config?.modelId ?? config?.modelName;
+  const window =
+    providerId && modelId ? modelContextWindow(providerId, modelId) : undefined;
+  const usage = readRunUsage(sessionId);
+  const tokens =
+    usage?.inputTokens ??
+    estimateModelTokens(toModelMessages(messagesSinceCompaction(messages))) +
+      PROMPT_OVERHEAD_TOKENS;
+  if (tokens < compactBudget(window)) return;
+
+  autoCompactTried.set(sessionId, last.id);
+  const handle = beginCommandRun(sessionId, "compact");
+  if (!handle) return;
+  const { controller, settle } = handle;
+  const stopped = () =>
+    settle({
+      name: "compact",
+      phase: "notice",
+      message: i18n.t("commands.compact.stopped"),
+    });
+  void compactConversation(aui, sessionId, "", controller.signal)
+    .then((result) => {
+      if (controller.signal.aborted) {
+        stopped();
+        return;
+      }
+      settle(
+        result.ok
+          ? result.changed
+            ? null
+            : {
+                name: "compact",
+                phase: "notice",
+                message: i18n.t("commands.compact.nothing"),
+              }
+          : { name: "compact", phase: "error", message: result.message },
+      );
+    })
+    .catch((error) => {
+      if (controller.signal.aborted) {
+        stopped();
+        return;
+      }
+      settle({
+        name: "compact",
+        phase: "error",
+        message: errorMessage(error),
+      });
+    });
+};
 
 /** The run adapter: every provider, Demo included, streams through the AI
  * SDK; Demo is a normal provider that only exists while dev mode is on. */
@@ -551,6 +624,7 @@ export const chatModel: ChatModelAdapter = {
     const runKey = sessionId ? `${agent?.id ?? agentId}:${sessionId}` : "";
     let claimed = false;
     let partCount = 0;
+    let settledSuccessfully = false;
     try {
       if (runKey) {
         claimed = await invoke<boolean>("claim_session_run", { key: runKey });
@@ -858,6 +932,7 @@ export const chatModel: ChatModelAdapter = {
         });
         yield { content: snapshot() };
       }
+      settledSuccessfully = true;
     } catch (error) {
       trace("error", {
         message: errorMessage(error),
@@ -873,6 +948,20 @@ export const chatModel: ChatModelAdapter = {
       });
       if (claimed)
         await invoke("release_session_run", { key: runKey }).catch(() => {});
+    }
+    if (settledSuccessfully && !options.abortSignal.aborted && sessionId) {
+      const autoConfig: ModelRunConfig = {
+        providerId: provider.id,
+        modelId,
+        ...(config?.reasoningEffort
+          ? { reasoningEffort: config.reasoningEffort }
+          : {}),
+      };
+      setTimeout(() => {
+        void maybeAutoCompact(sessionId, autoConfig).catch((error) => {
+          console.error("auto compact failed", errorMessage(error));
+        });
+      }, 0);
     }
   },
 };

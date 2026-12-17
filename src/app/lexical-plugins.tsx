@@ -1,7 +1,7 @@
 /** The app's Lexical composer plugins: plain-text clipboard, attachment
  *  paste/drop, and the Enter interceptions the native textarea composer used
- *  to own (command submit, compaction stop, mid-run interrupt send). They ride
- *  as children of LexicalComposerInput, inside its editor context. */
+ *  to own (command submit and the queue-steer hotkey). They ride as children
+ *  of LexicalComposerInput, inside its editor context. */
 
 import { useEffect, type FC } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -124,11 +124,11 @@ export const AttachmentPlugin: FC = () => {
 };
 
 /** The main composer's Enter: the popover keeps priority (Enter selects the
- *  highlighted command), then the controller intercepts — a compaction stops,
- *  a command draft runs, a mid-run send interrupts — and a plain send goes
- *  through the runtime. Mirrors the native textarea semantics: Shift+Enter
- *  is a newline, Cmd/Ctrl+Shift+Enter steers the queue, and in enter mode
- *  Cmd/Ctrl+Enter sends like plain Enter. */
+ *  highlighted command), then the controller intercepts a command draft or a
+ *  send queued behind compaction, and a plain send goes through the runtime,
+ *  whose native queue holds it mid-run. Mirrors the native textarea semantics:
+ *  Shift+Enter is a newline, Cmd/Ctrl+Shift+Enter steers the queue, and in
+ *  enter mode Cmd/Ctrl+Enter sends like plain Enter. */
 export const ComposerSubmitPlugin: FC = () => {
   const [editor] = useLexicalComposerContext();
   const aui = useAui();

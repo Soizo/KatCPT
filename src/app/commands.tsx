@@ -1,9 +1,9 @@
 /** Slash commands as a composer draft, not text parsed out of the message:
  * the native trigger menu inserts an inline `/name` directive chip, and the
  * draft text keeps that token, so a leading known command runs instead of
- * sending a normal message. The run row, the execution and the auto-compact
- * trigger live beside this file; the hook here composes them into one
- * composer controller. */
+ * sending a normal message. The per-session run registry lives in
+ * command-runs.ts; the hook here composes execution, compaction, resend and
+ * the queued drafts into one composer controller. */
 
 import {
   createContext,
@@ -11,12 +11,16 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
   type FC,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useAui, useAuiState, type AppendMessage } from "@assistant-ui/react";
+import {
+  useAui,
+  useAuiState,
+  type AppendMessage,
+  type CreateAttachment,
+} from "@assistant-ui/react";
 import { commandDraftOf, type CommandRecord } from "./command-message";
 import { CommandRunRow, type CommandRun } from "./command-run";
 import {
@@ -24,9 +28,18 @@ import {
   isRunnableCommand,
   threadRunningGuard,
 } from "./command-execution";
+import {
+  cancelCommandRun,
+  clearCommandRun,
+  getCommandClient,
+  hasActiveCommandRun,
+  queueCommandDraft,
+  restoreCommandDraft,
+  setCommandClient,
+  takeNextCommandDraft,
+  useCommandRun,
+} from "./command-runs";
 import { COMMANDS } from "./command-list";
-import { interruptAndSend, isInterruptSend } from "./interrupt-send";
-import { useAutoCompact } from "./use-auto-compact";
 
 export { COMMANDS, CommandGlyph } from "./command-list";
 export type { CommandRun } from "./command-run";
@@ -42,8 +55,8 @@ export type ComposerCommandController = {
   stop: () => void;
   dismiss: () => void;
   progress: ReactNode;
-  /** The Enter/Send interception: a running compaction stops, a command
-   *  draft runs, a plain mid-run send interrupts. True when the caller must
+  /** The Enter/Send interception: a command draft runs, a plain draft sent
+   *  while compaction runs is queued for after it. True when the caller must
    *  not send normally; a normal send also clears the previous receipt. */
   interceptSend: () => boolean;
 };
@@ -62,52 +75,75 @@ export const ComposerCommandProgress: FC = () => {
   return commands?.progress ?? null;
 };
 
-export function useSlashCommands(
-  autoCompact = true,
-): ComposerCommandController {
+export function useSlashCommands(): ComposerCommandController {
   const { t } = useTranslation();
   const aui = useAui();
-  const threadId = useAuiState((state) => state.threadListItem?.id);
-  const isRunning = useAuiState((state) => state.thread.isRunning);
-  const messageCount = useAuiState((state) => state.thread.messages.length);
+  const sessionId = useAuiState(
+    (state) => state.threadListItem?.remoteId ?? state.threadListItem?.id,
+  );
   const text = useAuiState((state) => state.composer.text);
-  const runRef = useRef<AbortController | null>(null);
-  const [run, setRun] = useState<CommandRun | null>(null);
+  const entry = useCommandRun(sessionId);
+  const run = entry?.run ?? null;
   const compacting = run?.phase === "running";
   const hasCommand = commandDraftOf(text, NAMES) !== undefined;
 
-  // A run belongs to its session. Switching sessions must not leave the old
-  // command's progress or receipt behind in the new conversation.
-  const previousThread = useRef(threadId);
   useEffect(() => {
-    if (previousThread.current === threadId) return;
-    previousThread.current = threadId;
-    runRef.current?.abort();
-    runRef.current = null;
-    setRun(null);
-  }, [threadId]);
+    setCommandClient(aui);
+    return () => {
+      if (getCommandClient() === aui) setCommandClient(undefined);
+    };
+  }, [aui]);
+
+  const sessionRef = useRef(sessionId);
+  useEffect(() => {
+    sessionRef.current = sessionId;
+  }, [sessionId]);
 
   // Typing clears the previous command's receipt, the same as a normal send.
   // Deliberately keyed on the draft only: a receipt that lands without typing
   // stays until the next keystroke or send.
   useEffect(() => {
-    if (run && run.phase !== "running") setRun(null);
+    if (sessionId && !compacting && run && run.phase !== "running")
+      clearCommandRun(sessionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
-  useAutoCompact(
-    aui,
-    autoCompact,
-    threadId,
-    isRunning,
-    messageCount,
-    runRef,
-    setRun,
-  );
+  const flushing = useRef(false);
+  const flushPending = useCallback(async () => {
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      while (sessionRef.current && !hasActiveCommandRun(sessionRef.current)) {
+        const id = sessionRef.current;
+        const draft = takeNextCommandDraft(id);
+        if (draft === undefined) break;
+        if (sessionRef.current !== id) {
+          restoreCommandDraft(id, draft);
+          break;
+        }
+        aui.composer.setText(draft.text);
+        for (const attachment of draft.attachments)
+          await aui.composer.addAttachment(attachment);
+        aui.composer.send();
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }, [aui]);
+
+  // Drafts queued while compaction ran flush once the run settles or stops,
+  // but only while their session is the one displayed. If the user switched
+  // away, they stay queued until that session becomes main again.
+  const pendingCount = entry?.pending.length ?? 0;
+  useEffect(() => {
+    if (!sessionId || compacting || pendingCount === 0) return;
+    void flushPending();
+  }, [compacting, pendingCount, sessionId, flushPending]);
 
   const execute = useCallback(
     (record: CommandRecord, previousHead: string | undefined) =>
-      executeCommand(aui, t, runRef, setRun, record, previousHead),
-    [aui, t],
+      executeCommand(aui, t, sessionId, record, previousHead),
+    [aui, sessionId, t],
   );
 
   /** Send/Enter with a command draft clears the composer, appends the
@@ -115,9 +151,9 @@ export function useSlashCommands(
    * progress. */
   const submit = useCallback(() => {
     const chosen = commandDraftOf(aui.composer.getState().text, NAMES);
-    if (!chosen || runRef.current) return;
+    if (!chosen || !sessionId || hasActiveCommandRun(sessionId)) return;
     if (!isRunnableCommand(chosen.name)) return;
-    if (threadRunningGuard(aui, chosen.name, t, setRun)) return;
+    if (threadRunningGuard(aui, sessionId, chosen.name, t)) return;
 
     const previousHead = aui.thread.getState().messages.at(-1)?.id;
     aui.composer.setText("");
@@ -131,7 +167,7 @@ export function useSlashCommands(
       startRun: false,
     });
     execute(chosen, previousHead);
-  }, [aui, execute, t]);
+  }, [aui, execute, sessionId, t]);
 
   /** Edit-then-Update on a sent command: the caller appends the edited turn,
    * then reruns it with the same progress row as a fresh send. */
@@ -143,48 +179,47 @@ export function useSlashCommands(
   );
 
   const stop = useCallback(() => {
-    const controller = runRef.current;
-    if (!controller) return;
-    controller.abort();
-    runRef.current = null;
-    setRun((current) =>
-      current
-        ? {
-            ...current,
-            phase: "notice",
-            message: t("commands.compact.stopped"),
-          }
-        : current,
-    );
-  }, [t]);
+    if (!sessionId) return;
+    cancelCommandRun(sessionId, t("commands.compact.stopped"));
+  }, [sessionId, t]);
 
   const dismiss = useCallback(() => {
-    if (runRef.current) return;
-    setRun(null);
-  }, []);
+    if (!sessionId || hasActiveCommandRun(sessionId)) return;
+    clearCommandRun(sessionId);
+  }, [sessionId]);
 
   const interceptSend = useCallback((): boolean => {
-    if (runRef.current) {
-      stop();
-      return true;
-    }
-    if (commandDraftOf(aui.composer.getState().text, NAMES)) {
+    const composer = aui.composer.getState();
+    if (commandDraftOf(composer.text, NAMES)) {
       submit();
       return true;
     }
-    // A normal send clears the previous command's receipt.
-    setRun(null);
-    if (
-      isInterruptSend({
-        thread: aui.thread.getState(),
-        composer: aui.composer.getState(),
-      })
-    ) {
-      interruptAndSend(aui);
+    if (sessionId && hasActiveCommandRun(sessionId)) {
+      // Only settled attachments ride the queue; a still-preparing one takes
+      // the normal send path, which waits for it.
+      const attachments: CreateAttachment[] = [];
+      for (const attachment of composer.attachments) {
+        if (attachment.status.type !== "complete") return false;
+        attachments.push({
+          type: attachment.type,
+          name: attachment.name,
+          ...(attachment.contentType
+            ? { contentType: attachment.contentType }
+            : {}),
+          content: attachment.content ?? [],
+        });
+      }
+      if (composer.text.trim() || attachments.length) {
+        queueCommandDraft(sessionId, { text: composer.text, attachments });
+        aui.composer.setText("");
+        if (attachments.length) void aui.composer.clearAttachments();
+      }
       return true;
     }
+    // A normal send clears the previous command's receipt.
+    if (sessionId) clearCommandRun(sessionId);
     return false;
-  }, [aui, stop, submit]);
+  }, [aui, sessionId, submit]);
 
   const progress = run ? (
     <CommandRunRow run={run} onStop={stop} onDismiss={dismiss} />

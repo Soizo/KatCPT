@@ -20,6 +20,46 @@ import {
   type Provider,
 } from "./user-data";
 
+/** Effort and no-reasoning options ride in each provider dialect's own bag. */
+export type ProviderOptionValue = import("ai").JSONValue;
+export type ProviderOptions = Record<
+  string,
+  Record<string, ProviderOptionValue>
+>;
+
+/** AI SDK provider-options keys are the provider name in camelCase. */
+export const providerOptionsKey = (id: string): string =>
+  id.replace(/[-_]([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+const isDeepSeek = (provider: Provider): boolean =>
+  provider.id === "deepseek" ||
+  (provider.baseUrl ?? "").includes("deepseek.com");
+
+/** "No reasoning" is an explicit switch, not an omitted effort. Each dialect
+ * spells it differently; DeepSeek's official OpenAI-compatible API takes the
+ * thinking toggle that OpenCode sends. Background calls use this too so a
+ * summary never waits on a model's default reasoning. */
+export const noReasoningOptions = (provider: Provider): ProviderOptions => {
+  switch (provider.format) {
+    case "openai":
+      return { openai: { reasoningEffort: "none" } };
+    case "azure":
+      return { azure: { reasoningEffort: "none" } };
+    case "anthropic":
+      return { anthropic: { thinking: { type: "disabled" } } };
+    case "google":
+      return { google: { thinkingConfig: { thinkingBudget: 0 } } };
+    case "openai-compatible":
+      return {
+        [providerOptionsKey(provider.id)]: isDeepSeek(provider)
+          ? { thinking: { type: "disabled" } }
+          : { reasoningEffort: "none" },
+      };
+    default:
+      return {};
+  }
+};
+
 /** The picker's registered context, or the stored fallback when the caller
  * has no picker. `modelName` covers contexts that only name the model. */
 export type ModelRunConfig = {

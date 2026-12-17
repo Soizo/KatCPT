@@ -1,9 +1,33 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadMessage, ToolCallMessagePart } from "@assistant-ui/react";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return { ...actual, generateText: vi.fn() };
+});
+vi.mock("./user-data", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./user-data")>();
+  return {
+    ...actual,
+    readSessionMessages: vi.fn(),
+    writeSessionMessages: vi.fn(),
+    readSessionMeta: vi.fn(),
+  };
+});
+
+import { generateText } from "ai";
 import {
   compactCheckpoint,
+  compactConversation,
   compactSource,
+  isRepositoryAncestor,
   shouldCompact,
+  summarizeChunks,
+  summarizeText,
   transcriptForSummary,
 } from "./compact";
 import {
@@ -12,6 +36,44 @@ import {
   messagesSinceCompaction,
   toModelMessages,
 } from "./runtime";
+import {
+  initUserData,
+  readSessionMeta,
+  readSessionMessages,
+  writeProviders,
+  writeSessionMessages,
+  type SessionRepository,
+} from "./user-data";
+
+const mockGenerate = vi.mocked(generateText);
+const mockInvoke = vi.mocked(invoke);
+const mockReadRepository = vi.mocked(readSessionMessages);
+const mockWriteRepository = vi.mocked(writeSessionMessages);
+const mockReadMeta = vi.mocked(readSessionMeta);
+
+beforeEach(async () => {
+  mockGenerate.mockReset();
+  mockReadRepository.mockReset();
+  mockWriteRepository.mockReset();
+  mockReadMeta.mockReset();
+  mockReadMeta.mockReturnValue(undefined);
+  mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd === "load_user_data") return null;
+    if (cmd === "list_sessions") return [];
+    return null;
+  });
+  await initUserData();
+  writeProviders([
+    {
+      id: "local",
+      name: "Local",
+      format: "openai-compatible" as const,
+      baseUrl: "https://example.test/v1",
+      enabled: true,
+      models: [{ id: "m", enabled: true }],
+    },
+  ]);
+});
 
 const user = (id: string, text: string): ThreadMessage =>
   ({
@@ -269,5 +331,162 @@ describe("compact", () => {
         .filter((message) => message.metadata.custom?.command === undefined)
         .map((message) => message.id),
     ).toEqual(["c1"]);
+  });
+
+  it("clips reasoning in the summary transcript to a short gist", () => {
+    const transcript = transcriptForSummary([
+      assistant("a1", [
+        { type: "reasoning", text: "r".repeat(5000) },
+        { type: "text", text: "Answer." },
+      ]),
+    ]);
+
+    expect(transcript).toContain("[thinking] rrr");
+    expect(transcript).not.toContain("r".repeat(1001));
+    expect(transcript.length).toBeLessThan(1200);
+  });
+
+  it("checks ancestry by walking the repository parents", () => {
+    const repository: SessionRepository = {
+      headId: "c",
+      messages: [
+        { message: { id: "a", role: "user", content: [] }, parentId: null },
+        { message: { id: "b", role: "assistant", content: [] }, parentId: "a" },
+        { message: { id: "c", role: "user", content: [] }, parentId: "b" },
+        { message: { id: "x", role: "user", content: [] }, parentId: null },
+      ],
+    };
+
+    expect(isRepositoryAncestor(repository, "c", "c")).toBe(true);
+    expect(isRepositoryAncestor(repository, "a", "c")).toBe(true);
+    expect(isRepositoryAncestor(repository, "b", "c")).toBe(true);
+    expect(isRepositoryAncestor(repository, "x", "c")).toBe(false);
+    expect(isRepositoryAncestor(repository, "missing", "c")).toBe(false);
+    expect(isRepositoryAncestor(repository, "a", null)).toBe(false);
+  });
+
+  it("summarizes long transcripts in parallel but keeps chunk order", async () => {
+    let active = 0;
+    let maxActive = 0;
+    mockGenerate.mockImplementation((async (options: {
+      prompt: string;
+    }) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      const index = Number(/chunk-(\d+)/.exec(options.prompt)![1]);
+      await new Promise((resolve) => setTimeout(resolve, (4 - index) * 5));
+      active--;
+      return { text: `notes-${index}` };
+    }) as never);
+
+    const notes = await summarizeChunks(
+      ["chunk-0", "chunk-1", "chunk-2", "chunk-3"],
+      { providerId: "local", modelId: "m" },
+    );
+
+    expect(notes).toEqual(["notes-0", "notes-1", "notes-2", "notes-3"]);
+    expect(mockGenerate).toHaveBeenCalledTimes(4);
+    expect(maxActive).toBeGreaterThan(1);
+    expect(maxActive).toBeLessThanOrEqual(3);
+  });
+
+  it("disables reasoning and caps output for background summaries", async () => {
+    mockGenerate.mockResolvedValue({
+      text: "## Objective\n- done",
+    } as never);
+
+    await summarizeText("conversation", {
+      providerId: "local",
+      modelId: "m",
+    });
+
+    expect(mockGenerate).toHaveBeenCalledOnce();
+    const call = mockGenerate.mock.calls[0]![0] as unknown as {
+      providerOptions: unknown;
+      maxOutputTokens: number;
+    };
+    expect(call.providerOptions).toEqual({
+      local: { reasoningEffort: "none" },
+    });
+    expect(call.maxOutputTokens).toBe(8192);
+  });
+
+  it("appends a detached checkpoint at the repository head", async () => {
+    mockGenerate.mockResolvedValue({
+      text: "## Objective\n- done",
+    } as never);
+    const repository: SessionRepository = {
+      headId: "a1",
+      messages: [
+        {
+          message: { ...user("u1", "hello") },
+          parentId: null,
+        },
+        {
+          message: {
+            ...assistant("a1", [{ type: "text", text: "reply" }]),
+            createdAt: new Date(0),
+          },
+          parentId: "u1",
+        },
+      ],
+    };
+    mockReadRepository.mockResolvedValue(repository);
+    mockWriteRepository.mockResolvedValue(undefined);
+    const aui = {
+      threadListItem: { getState: () => ({ id: "other", remoteId: "other" }) },
+      modelContext: { getModelContext: () => ({ config: undefined }) },
+    } as never;
+
+    const result = await compactConversation(aui, "s1");
+
+    expect(result).toEqual({ ok: true, count: 2, changed: true });
+    expect(mockWriteRepository).toHaveBeenCalledOnce();
+    const written = mockWriteRepository.mock.calls[0]![1];
+    expect(written.messages).toHaveLength(3);
+    const appended = written.messages[2]!;
+    expect(appended.parentId).toBe("a1");
+    expect(written.headId).toBe(appended.message.id);
+    expect(
+      (appended.message.metadata as { custom: Record<string, unknown> }).custom,
+    ).toMatchObject({ compacted: true, summary: "## Objective\n- done" });
+  });
+
+  it("refuses a detached checkpoint when the captured head is off-branch", async () => {
+    mockGenerate.mockResolvedValue({
+      text: "## Objective\n- done",
+    } as never);
+    const initial: SessionRepository = {
+      headId: "a1",
+      messages: [
+        { message: { ...user("u1", "hello") }, parentId: null },
+        {
+          message: {
+            ...assistant("a1", [{ type: "text", text: "reply" }]),
+            createdAt: new Date(0),
+          },
+          parentId: "u1",
+        },
+      ],
+    };
+    const switched: SessionRepository = {
+      headId: "b1",
+      messages: [
+        { message: { ...user("u1", "hello") }, parentId: null },
+        { message: { ...user("b1", "fork") }, parentId: "u1" },
+      ],
+    };
+    mockReadRepository
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(switched);
+    const aui = {
+      threadListItem: { getState: () => ({ id: "other", remoteId: "other" }) },
+      modelContext: { getModelContext: () => ({ config: undefined }) },
+    } as never;
+
+    const result = await compactConversation(aui, "s1");
+
+    expect(result.ok).toBe(false);
+    expect(mockWriteRepository).not.toHaveBeenCalled();
   });
 });
