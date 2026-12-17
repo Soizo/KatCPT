@@ -316,7 +316,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           data-slot="aui_thread-column"
           className={cn(
             "mx-auto flex w-full max-w-(--thread-max-width) flex-col px-4 pt-4",
-            isEmpty ? "justify-center" : "flex-1",
+            // Short conversations sit at the bottom, just above the composer;
+            // the free space collects above them, not as a void below the last
+            // message. Tall conversations overflow and scroll normally.
+            isEmpty ? "justify-center" : "flex-1 justify-end",
           )}
         >
           <AuiIf condition={isNewChatView}>
