@@ -4,6 +4,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -45,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
 import { errorMessage } from "./error-message";
+import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { PreferencesSection } from "./preferences-section";
@@ -144,6 +146,47 @@ export function AgentEditSection({
       ...state,
       agents: state.agents.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     });
+  };
+
+  // External editing of the Variables script: one live session per field,
+  // stopped when the agent switches or the view unmounts. A failed open
+  // surfaces as an error line under the field.
+  const externalEdit = useRef<ExternalEditHandle | null>(null);
+  const [externalEditing, setExternalEditing] = useState(false);
+  const [externalStarting, setExternalStarting] = useState(false);
+  const [externalError, setExternalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      externalEdit.current?.stop();
+      externalEdit.current = null;
+      setExternalEditing(false);
+    };
+  }, [current.id]);
+
+  const toggleVariablesExternal = async () => {
+    if (externalEdit.current) {
+      externalEdit.current.stop();
+      externalEdit.current = null;
+      setExternalEditing(false);
+      return;
+    }
+    setExternalStarting(true);
+    setExternalError(null);
+    try {
+      const handle = await startExternalEdit({
+        name: "variables.ts",
+        value: current.variables ?? "",
+        onApply: (contents) =>
+          updateAgent(current.id, { variables: contents || undefined }),
+      });
+      externalEdit.current = handle;
+      setExternalEditing(true);
+    } catch (error: unknown) {
+      setExternalError(errorMessage(error));
+    } finally {
+      setExternalStarting(false);
+    }
   };
 
   // Live preview: any prompt-shaping edit re-resolves after a short quiet
@@ -352,18 +395,29 @@ export function AgentEditSection({
       <PreferencesSection
         title={t("preferences.section.variables")}
         action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              updateAgent(current.id, {
-                variables: DEFAULT_VARIABLES_SCRIPT,
-              })
-            }
-            data-slot="aui_agent-variables-reset"
-          >
-            {t("agent.reset")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                updateAgent(current.id, {
+                  variables: DEFAULT_VARIABLES_SCRIPT,
+                })
+              }
+              data-slot="aui_agent-variables-reset"
+            >
+              {t("agent.reset")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={externalStarting}
+              onClick={() => void toggleVariablesExternal()}
+              data-slot="aui_agent-variables-external"
+            >
+              {t(externalEditing ? "agent.doneEditing" : "agent.openInEditor")}
+            </Button>
+          </div>
         }
       >
         <FieldGroup className="gap-3">
@@ -453,6 +507,9 @@ export function AgentEditSection({
               data-slot="aui_agent-variables"
             />
           </Field>
+          {externalError && (
+            <p className="text-destructive text-sm">{externalError}</p>
+          )}
           {templateIssue && (
             <p className="text-destructive text-sm">{templateIssue}</p>
           )}

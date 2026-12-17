@@ -203,6 +203,88 @@ fn write_export(path: String, contents: String) -> Result<(), String> {
   fs::write(path, contents).map_err(|e| e.to_string())
 }
 
+/// Scratch folder for external editing: the web layer writes a field's text
+/// here, opens it in the OS default editor, and polls the file so saves come
+/// back live. Read and close are guarded to this folder.
+const EXTERNAL_EDIT_DIR: &str = "katcpt-external-edit";
+
+fn external_edit_dir() -> PathBuf {
+  std::env::temp_dir().join(EXTERNAL_EDIT_DIR)
+}
+
+/// Canonicalize a web-supplied path and refuse anything outside the scratch
+/// folder. Both sides go through `canonicalize`, so the macOS temp dir's
+/// `/var` symlink never makes our own file look like an escape, and a
+/// planted symlink resolves to its (rejected) target.
+fn external_edit_path(path: &str) -> Result<PathBuf, String> {
+  let dir = external_edit_dir();
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let dir = dir.canonicalize().map_err(|e| e.to_string())?;
+  let file = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+  if !file.starts_with(&dir) {
+    return Err(format!("path outside the external edit dir: {path}"));
+  }
+  Ok(file)
+}
+
+/// Write the current text to a scratch file and open it with the OS default
+/// editor; the returned canonical path is what the web layer polls and closes.
+#[tauri::command]
+fn external_edit_open(
+  app: tauri::AppHandle,
+  name: String,
+  contents: String,
+) -> Result<String, String> {
+  safe_name(&name)?;
+  let file = external_edit_dir().join(&name);
+  atomic_write(&file, contents.as_bytes())?;
+  let path = file
+    .canonicalize()
+    .map_err(|e| e.to_string())?
+    .to_string_lossy()
+    .into_owned();
+  app
+    .opener()
+    .open_path(&path, None::<&str>)
+    .map_err(|e| e.to_string())?;
+  Ok(path)
+}
+
+/// The scratch file's text and modification time in epoch millis, or None
+/// while it is missing: an editor save can replace the file, so a gap is a
+/// transient state, not an error.
+#[tauri::command]
+fn external_edit_read(path: String) -> Result<Option<(String, u64)>, String> {
+  if !Path::new(&path).exists() {
+    return Ok(None);
+  }
+  let file = external_edit_path(&path)?;
+  let Some(contents) = read_optional(&file)? else {
+    return Ok(None);
+  };
+  let modified = file
+    .metadata()
+    .and_then(|m| m.modified())
+    .map_err(|e| e.to_string())?
+    .duration_since(std::time::UNIX_EPOCH)
+    .map_err(|e| e.to_string())?;
+  Ok(Some((contents, modified.as_millis() as u64)))
+}
+
+/// Remove the scratch file when the session ends; a missing one is gone.
+#[tauri::command]
+fn external_edit_close(path: String) -> Result<(), String> {
+  if !Path::new(&path).exists() {
+    return Ok(());
+  }
+  let file = external_edit_path(&path)?;
+  match fs::remove_file(&file) {
+    Ok(()) => Ok(()),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 /// One agent folder's files: the small metadata document and the persona.
 #[tauri::command]
 fn load_agent_file(
@@ -628,6 +710,9 @@ pub fn run() {
       reveal_user_data,
       open_url,
       write_export,
+      external_edit_open,
+      external_edit_read,
+      external_edit_close,
       load_agent_file,
       save_agent_file,
       remove_agent_file,
@@ -725,6 +810,26 @@ mod tests {
     assert!(!is_app_url(&parse("https://example.com/")));
     assert!(!is_app_url(&parse("javascript:alert(1)")));
     assert!(!is_app_url(&parse("file:///etc/passwd")));
+  }
+
+  #[test]
+  fn the_external_edit_guard_stays_in_the_scratch_dir() {
+    let dir = external_edit_dir();
+    // The commands create the scratch folder; so does the test.
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("guard-test.txt");
+    fs::write(&file, "x").unwrap();
+    assert_eq!(
+      external_edit_path(&file.to_string_lossy()).unwrap(),
+      file.canonicalize().unwrap()
+    );
+    // A sibling in the temp dir and the scratch dir's parent are refused.
+    let outside = std::env::temp_dir().join("katcpt-guard-test-outside.txt");
+    fs::write(&outside, "x").unwrap();
+    assert!(external_edit_path(&outside.to_string_lossy()).is_err());
+    assert!(external_edit_path(&dir.parent().unwrap().to_string_lossy()).is_err());
+    fs::remove_file(&file).unwrap();
+    fs::remove_file(&outside).unwrap();
   }
 
   #[test]
