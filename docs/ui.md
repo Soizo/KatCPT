@@ -77,10 +77,14 @@ its diffs after a registry install.
   still the stock `AttachmentUI`, and the edit composer passes a tile with the
   replace action.
 - `AttachmentUI` accepts `onReplace` / `replaceLabel` for composer edits; the
-  default tile keeps its preview and remove behaviour. Pinning is model-driven,
-  not a tile button: the media tool's `pin` / `unpin` actions write the
-  session's `custom.pinnedAttachments` (`src/app/pinned-attachments.ts`), and
-  pinned attachments skip the model-history diet.
+  default tile keeps its preview and remove behaviour. Image tiles open the
+  shared full-screen `Image.Zoom` viewer from `image.tsx` (dimmed backdrop,
+  large centered image) instead of `AttachmentPreviewDialog`, which stays for
+  non-image attachments; the lone-image `size-24` selector reaches one level
+  deeper through the zoom trigger. Pinning is model-driven, not a tile button:
+  the media tool's `pin` / `unpin` actions write the session's
+  `custom.pinnedAttachments` (`src/app/pinned-attachments.ts`), and pinned
+  attachments skip the model-history diet.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -164,6 +168,16 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   Show/hide is the shared `UserActionBar` rule (`autohide="not-last"`): hidden
   until hover, the last message always visible — identical for text and
   attachment-only turns, pinned by `media-render-repro.test.tsx`.
+- The thread footer (composer, followup suggestions, suggestions slot) lives
+  in `aui_thread-footer-dock` OUTSIDE `ThreadPrimitive.Viewport`, not as a
+  sticky `ViewportFooter` inside it: a docked `shrink-0` sibling below a
+  `min-h-0 flex-1` scrolling viewport, so content-height changes (reasoning
+  collapse, tool folds, streaming) never move the composer and the viewport
+  contentInset stays zero. `ThreadScrollToBottom` rides a zero-height sticky
+  anchor inside the viewport; empty chats center Welcome + footer as one group
+  via `ThreadRoot justify-center`. `ToolCard` follows `defaultOpen` in
+  controlled `open`/`onOpenChange` state so a result arriving after mount opens
+  the fold (an uncontrolled `defaultOpen` warned and stayed shut).
 - A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
   the chat input (plain-text model), the message's attachment and image tiles
   with replace/remove, and at most one command chip with replace/remove. The
