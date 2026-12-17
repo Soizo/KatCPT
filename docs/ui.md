@@ -34,6 +34,13 @@ its diffs after a registry install.
 - `ThreadListItem`'s working indicator combines `threadListItem.isRunning`
   with `useCommandRunActive(remoteId ?? id)` from `src/app/command-runs.ts`,
   so a compaction shows the spinner even though no chat run is active.
+- `ThreadListItemGroups` provides `ThreadListSnippetContext` keyed by session
+  id so `ThreadListItem` can render a search-match snippet under the title.
+  Ranking lives in `src/app/session-search.ts`: a lazily built text index
+  (chat text only, cached per `updatedAt`), id-prefix matches first, then
+  title, selected-branch and unselected-branch message matches; while the
+  index resolves the title-substring filter shows immediately, and results
+  render as a flat ranked list with one muted snippet line.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it: a
   non-passive wheel listener slides the tick window under the pointer (about
@@ -68,10 +75,15 @@ its diffs after a registry install.
   `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
   pipeline and a registry upgrade keeps the lists.
 - `CodeInput` (`src/app/code-input.tsx`) renders the settings code fields
-  (Variables script as TypeScript, Pattern as regex): a native textarea/input
-  over a Shiki mirror that shares `defaultCodeTheme` with markdown code
-  blocks. IME composition paints opaquely with the mirror hidden. Prism-based
-  editor dependencies cannot share the Shiki themes, hence the thin overlay.
+  (Variables script as TypeScript, Pattern as regex) as CodeMirror 6 editors:
+  the editor owns the text, so IME composition, selection and undo are
+  native. javascript and typescript come from `@codemirror/lang-javascript`;
+  regex has no CodeMirror 6 package, so `src/app/code-regex.ts` is a project
+  `StreamLanguage` tokenizer, pinned by `code-regex.test.ts`. Token colors are
+  `HighlightStyle` entries reading the `--katcpt-code-*` variables in
+  `overrides.css`, so theme switching needs no restyle. The fields stay
+  quiet — no line numbers, no autocomplete. Opening them in an external
+  editor comes in a later batch.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.
