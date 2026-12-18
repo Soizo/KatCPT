@@ -244,8 +244,10 @@ describe("buildSnippet", () => {
     expect(snippet?.startsWith("…")).toBe(true);
     expect(snippet?.endsWith("…")).toBe(true);
     expect(snippet?.toLowerCase()).toContain("beta");
-    // 80 characters of text plus the two ellipses.
-    expect(snippet?.replaceAll("…", "").length).toBe(80);
+    // A short window (sidebar-sized) plus the two ellipses.
+    expect(snippet?.replaceAll("…", "").length).toBe(30);
+    // The match sits near the middle, so a narrow truncated line still shows it.
+    expect(snippet?.toLowerCase().indexOf("beta")).toBeLessThan(20);
   });
 
   it("omits ellipses on uncut sides and returns short text unchanged", () => {

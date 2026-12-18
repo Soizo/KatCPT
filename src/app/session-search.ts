@@ -41,7 +41,10 @@ export type SessionSearchResult = {
 
 export type MatchQuality = { position: number; coverage: number };
 
-const SNIPPET_LENGTH = 80;
+/** Short enough to fit the sidebar's single truncated line with the match
+ *  still visible: a window around the first case-insensitive match, ellipses
+ *  at either cut. */
+const SNIPPET_LENGTH = 30;
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
@@ -127,8 +130,8 @@ const bestIn = (
   return best;
 };
 
-/** ~80 characters around the first case-insensitive match, with ellipses at
- * either cut. */
+/** A short window around the first case-insensitive match, ellipses at either
+ * cut, sized so the sidebar's truncated line still shows the match. */
 export const buildSnippet = (
   text: string,
   query: string,
