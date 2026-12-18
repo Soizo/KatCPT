@@ -58,6 +58,7 @@ import { field, mono } from "./surfaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { isScrollToBottomVisible } from "@/app/scroll-to-bottom";
 import {
   ActionBarMorePrimitive,
   ActionBarPrimitive,
@@ -79,6 +80,8 @@ import {
   type ToolCallMessagePartComponent,
   useAui,
   useAuiState,
+  useThreadViewport,
+  useThreadViewportStore,
 } from "@assistant-ui/react";
 import {
   ArrowDownIcon,
@@ -618,8 +621,43 @@ const ThreadLoadEarlier: FC = () => {
 
 const ThreadScrollToBottom: FC = () => {
   const { t } = useTranslation();
+  const viewport = useThreadViewport((s) => s.element.viewport);
+  const store = useThreadViewportStore();
+  const [show, setShow] = useState(false);
+  // Show only once the person has scrolled more than a screenful away from the
+  // bottom — not on the framework's near-bottom threshold, which fires on the
+  // reserved breathing room below the last message. A short conversation that
+  // fits the viewport never shows it.
+  useEffect(() => {
+    if (!viewport) return undefined;
+    const update = () => {
+      setShow(
+        isScrollToBottomVisible({
+          scrollHeight: viewport.scrollHeight,
+          scrollTop: viewport.scrollTop,
+          clientHeight: viewport.clientHeight,
+        }),
+      );
+    };
+    update();
+    viewport.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(viewport);
+    return () => {
+      viewport.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [viewport]);
+  if (!show) return null;
   return (
-    <ThreadPrimitive.ScrollToBottom render={<TooltipIconButton tooltip={t("action.scrollBottom")} variant="outline" className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible" />}><ArrowDownIcon /></ThreadPrimitive.ScrollToBottom>
+    <TooltipIconButton
+      tooltip={t("action.scrollBottom")}
+      variant="outline"
+      className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4"
+      onClick={() => store.getState().scrollToBottom({ behavior: "smooth" })}
+    >
+      <ArrowDownIcon />
+    </TooltipIconButton>
   );
 };
 
