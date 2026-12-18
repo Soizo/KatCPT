@@ -147,11 +147,11 @@ upgrade:
 
 - `ThreadListItem` opens the same session menu on right-click. Its `Dev >
 No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
-subscribed through `subscribeUserData`) and `Dev > Copy Session ID` item
-share both menus; the three-dot submenu has to reuse the primitive's composed
-Radix scope, or opening it throws when the submenu mounts. The item also
-carries the search extensions: the `requestReveal` import, the snippet context
-read and the trigger's `onClickCapture` reveal request.
+  subscribed through `subscribeUserData`) and `Dev > Copy Session ID` item
+  share both menus; the three-dot submenu has to reuse the primitive's composed
+  Radix scope, or opening it throws when the submenu mounts. The item also
+  carries the search extensions: the `requestReveal` import, the snippet context
+  read and the trigger's `onClickCapture` reveal request.
 - The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
   `ui/dropdown-menu` look (ring surface, foreground-opacity highlight,
   fade-only 100ms motion, `›` on submenu triggers) because they ride raw
@@ -176,8 +176,10 @@ read and the trigger's `onClickCapture` reveal request.
   plugins relax the rules for CJK punctuation only; Latin intraword emphasis
   stays strict. `markdown-plugins.test.ts` pins both sides.
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
-  without reopening the composer, and its More menu carries Edit as raw XML
-  beside Delete. `AssistantActionBar` offers Edit too, so a reply can be
+  without reopening the composer, and its More menu carries Fork, Edit as raw
+  XML and Delete; `AssistantActionBar`'s More menu also carries Fork. Session
+  menus offer Duplicate Session beside Rename and Auto Rename.
+  `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never
   interrupt, while submitting an edit calls `cancelRun()` first because forking

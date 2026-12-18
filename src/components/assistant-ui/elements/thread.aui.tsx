@@ -24,6 +24,7 @@ import {
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
+import { forkSession } from "@/app/session-duplicate";
 import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
@@ -94,6 +95,7 @@ import {
   ChevronRightIcon,
   CodeXmlIcon,
   CopyIcon,
+  GitForkIcon,
   MicIcon,
   Minimize2Icon,
   MoreHorizontalIcon,
@@ -1031,6 +1033,33 @@ const DeleteMessageMenuItem: FC = () => {
   );
 };
 
+/** Copies the root-to-message chain into a new session and switches to it.
+ *  Every message type can fork, including command turns and checkpoints. */
+const ForkMessageMenuItem: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const messageId = useAuiState((s) => s.message.id);
+  const sessionId = useAuiState(
+    (s) => s.threadListItem?.remoteId ?? s.threadListItem?.id,
+  );
+
+  return (
+    <ActionBarMorePrimitive.Item
+      className={cn(
+        ACTION_BAR_MORE_ITEM_CLASS,
+        "data-disabled:pointer-events-none data-disabled:opacity-50",
+      )}
+      disabled={!sessionId}
+      onSelect={() => {
+        if (sessionId) void forkSession(aui, sessionId, messageId);
+      }}
+    >
+      <GitForkIcon className="size-4" />
+      {t("action.fork")}
+    </ActionBarMorePrimitive.Item>
+  );
+};
+
 /** Reruns the reply for this user message: `startRun({ parentId })` writes a
  *  new assistant branch under the message, so the BranchPicker can switch
  *  between replies exactly as after an edit. Command turns (they resend
@@ -1231,6 +1260,7 @@ const AssistantActionBar: FC = () => {
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
+          <ForkMessageMenuItem />
           <CopyMessageSourceMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
@@ -1352,6 +1382,7 @@ const UserActionBar: FC = () => {
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
+          <ForkMessageMenuItem />
           <RegenerateFromUserMenuItem />
           <EditRawXmlMenuItem />
           <DeleteMessageMenuItem />

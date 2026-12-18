@@ -11,12 +11,19 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 import { emit } from "@tauri-apps/api/event";
 import { createSessionAdapter } from "./session-storage";
+import {
+  copyRepository,
+  duplicateSession,
+  forkSession,
+  repositoryUpTo,
+} from "./session-duplicate";
 import { setSessionNoMemory } from "./session-memory";
 import {
   initUserData,
   readSessionMeta,
   readSessionMessages,
   type SessionMeta,
+  type SessionRepository,
 } from "./user-data";
 
 const mockInvoke = vi.mocked(invoke);
@@ -121,6 +128,141 @@ describe("thread metadata reconciliation", () => {
       "katcpt:session-meta-changed",
       expect.anything(),
     );
+  });
+});
+
+describe("session transcript copies", () => {
+  const repository = ({
+    headId = "a2",
+    messages,
+  }: {
+    headId?: string;
+    messages: [string, string | null][];
+  }): SessionRepository => ({
+    headId,
+    messages: messages.map(([id, parentId]) => ({
+      parentId,
+      message: { id, role: "user", content: [] },
+    })),
+  });
+  const branched = repository({
+    headId: "a3",
+    messages: [
+      ["m1", null],
+      ["u2", "m1"],
+      ["a2", "u2"],
+      ["u3", "m1"],
+      ["a3", "u3"],
+    ],
+  });
+
+  it("duplicate keeps every branch and the original head", () => {
+    const copy = copyRepository(branched);
+    expect(copy.headId).toBe("a3");
+    expect(copy.messages.map((item) => item.message.id)).toEqual([
+      "m1",
+      "u2",
+      "a2",
+      "u3",
+      "a3",
+    ]);
+  });
+
+  it("duplicate handles an empty session with no repository", () => {
+    expect(copyRepository(undefined)).toEqual({ messages: [] });
+    expect(copyRepository({ messages: [] })).toEqual({ messages: [] });
+  });
+
+  it("fork keeps only the parent chain through the target", () => {
+    const fork = repositoryUpTo(branched, "a2");
+    expect(fork?.headId).toBe("a2");
+    expect(fork?.messages.map((item) => item.message.id)).toEqual([
+      "m1",
+      "u2",
+      "a2",
+    ]);
+  });
+
+  it("forking a user message ends at that question", () => {
+    const fork = repositoryUpTo(branched, "u3");
+    expect(fork?.headId).toBe("u3");
+    expect(fork?.messages.map((item) => item.message.id)).toEqual(["m1", "u3"]);
+  });
+
+  it("fork fails when the target is not in the repository", () => {
+    expect(repositoryUpTo(branched, "missing")).toBeUndefined();
+    expect(repositoryUpTo(null, "m1")).toBeUndefined();
+  });
+
+  const fakeAui = () => {
+    let main = "old";
+    let count = 0;
+    let switched = 0;
+    let reloaded = 0;
+    return {
+      aui: {
+        threads: {
+          getState: () => ({ mainThreadId: main }),
+          switchToNewThread: () => {
+            switched++;
+            main = `new-${++count}`;
+            return Promise.resolve();
+          },
+          item: (_selector: "main") => ({
+            getState: () => ({ id: main, remoteId: main }),
+            initialize: async () => ({ remoteId: main }),
+          }),
+          reloadMainThread: async () => {
+            reloaded++;
+          },
+        },
+      },
+      state: () => ({ main, switched, reloaded }),
+    };
+  };
+
+  it("duplicates an empty session with inherited config and a copy title", async () => {
+    const stored: SessionMeta = {
+      id: "s1",
+      agentId: "kat",
+      title: "",
+      createdAt: 1,
+      model: { value: "demo/showcase", effort: "high" },
+      noMemory: true,
+    };
+    sessionIds = ["s1"];
+    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    await initUserData();
+    const fake = fakeAui();
+
+    await duplicateSession(fake.aui, "s1");
+
+    expect(fake.state()).toEqual({ main: "new-1", switched: 1, reloaded: 1 });
+    const copy = readSessionMeta("new-1");
+    expect(copy?.title).toBe("New Session (copy)");
+    expect(copy?.model).toEqual({ value: "demo/showcase", effort: "high" });
+    expect(copy?.noMemory).toBe(true);
+    expect(await readSessionMessages("new-1")).toEqual({ messages: [] });
+  });
+
+  it("does not switch when the fork target is missing", async () => {
+    const stored: SessionMeta = {
+      id: "s1",
+      agentId: "kat",
+      title: "Source",
+      createdAt: 1,
+    };
+    sessionIds = ["s1"];
+    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    await initUserData();
+    const fake = fakeAui();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await forkSession(fake.aui, "s1", "missing");
+
+    expect(fake.state().switched).toBe(0);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });
 

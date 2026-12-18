@@ -52,7 +52,9 @@ It is created on the first Python, git or file-tool call, so sessions that
 never use the sandbox stay small. Session delete is immediate, with no
 confirmation dialog, and removes the workspace with it; only agent delete
 asks for confirmation. The single-file export carries the transcript, not
-the workspace bytes; the folder is the durable copy.
+the workspace bytes; the folder is the durable copy. Duplicating a session or
+forking from a message copies only the transcript; the new session references
+the original session's workspace files (the workspace is not copied).
 
 The sidebar orders sessions by last activity (`updatedAt`, falling back to
 `createdAt`). Because assistant-ui keeps the order it loaded, the chat

@@ -13,6 +13,7 @@ import {
   type SessionSearchResult,
 } from "@/app/session-search";
 import { setSessionNoMemory } from "@/app/session-memory";
+import { duplicateSession } from "@/app/session-duplicate";
 import { autoRenameSession } from "@/app/session-title";
 import {
   readSessionMeta,
@@ -831,6 +832,11 @@ const useSessionMenuActions = () => {
     }
   };
 
+  const duplicate = async () => {
+    if (!sessionId) return;
+    await duplicateSession(aui, sessionId);
+  };
+
   const setNoMemory = async (enabled: boolean) => {
     if (!sessionId) return;
     try {
@@ -844,12 +850,19 @@ const useSessionMenuActions = () => {
     }
   };
 
-  return { sessionId, autoRename, copySessionId, noMemory, setNoMemory };
+  return {
+    sessionId,
+    autoRename,
+    duplicate,
+    copySessionId,
+    noMemory,
+    setNoMemory,
+  };
 };
 
 const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, copySessionId, noMemory, setNoMemory } =
+  const { sessionId, autoRename, duplicate, copySessionId, noMemory, setNoMemory } =
     useSessionMenuActions();
   const scope = useThreadMenuScope(undefined);
   const threadScope = scope.__scopeDropdownMenu;
@@ -886,6 +899,16 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
         >
           <SparklesIcon className="size-4" />
           {t("session.autoRename")}
+        </ThreadListItemMorePrimitive.Item>
+        <ThreadListItemMorePrimitive.Item
+          {...threadScopeProps}
+          data-slot="aui_thread-list-item-more-item"
+          className={THREAD_MENU_ITEM_CLASS}
+          disabled={!sessionId}
+          onSelect={() => void duplicate()}
+        >
+          <CopyIcon className="size-4" />
+          {t("session.duplicate")}
         </ThreadListItemMorePrimitive.Item>
         <DropdownMenuPrimitive.Sub {...scope}>
           <DropdownMenuPrimitive.SubTrigger
@@ -938,7 +961,7 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
   onRename,
 }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, copySessionId, noMemory, setNoMemory } =
+  const { sessionId, autoRename, duplicate, copySessionId, noMemory, setNoMemory } =
     useSessionMenuActions();
 
   return (
@@ -960,6 +983,14 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
         >
           <SparklesIcon className="size-4" />
           {t("session.autoRename")}
+        </ContextMenuPrimitive.Item>
+        <ContextMenuPrimitive.Item
+          className={THREAD_MENU_ITEM_CLASS}
+          disabled={!sessionId}
+          onSelect={() => void duplicate()}
+        >
+          <CopyIcon className="size-4" />
+          {t("session.duplicate")}
         </ContextMenuPrimitive.Item>
         <ContextMenuPrimitive.Sub>
           <ContextMenuPrimitive.SubTrigger
