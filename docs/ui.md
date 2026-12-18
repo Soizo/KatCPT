@@ -222,7 +222,9 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   `LexicalComposerInput` (plain-text extension), wrapped by the project's
   `ComposerBody` in `thread.aui.tsx`. The app's plugins ride as its children
   (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop and the
-  Enter interceptions. Slash commands use the native trigger system —
+  Enter interceptions. `SessionFocusPlugin` refocuses the composer on session
+  switch/new and restores the per-session caret (a UI-only offset map in
+  `src/app/composer-caret.ts`, restored after the runtime draft sync, IME-safe). Slash commands use the native trigger system —
   `ComposerPrimitive.TriggerPopover` with the `/` matcher and
   `ComposerPrimitive.TriggerPopoverDirective` chip (`src/app/slash-menu.tsx`,
   `src/app/command-directive.ts`); the chip serializes to `/name`, and a
