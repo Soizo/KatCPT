@@ -40,7 +40,7 @@ import {
   sessionTitleTranscript,
   toModelMessages,
 } from "./runtime";
-import { setCommandClient } from "./command-runs";
+import { getCommandRunEntry, setCommandClient } from "./command-runs";
 import { registerSessionRun } from "./run-control";
 import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
@@ -1545,6 +1545,171 @@ describe("transient mid-stream resume", () => {
       }
       expect(updates.at(-1)?.content).toEqual([{ type: "text", text: "ok" }]);
     } finally {
+      await restoreStreamText();
+    }
+  });
+});
+
+describe("no memory mode", () => {
+  const sessionMeta = (id: string, noMemory: boolean) => ({
+    id,
+    agentId: "kat",
+    title: "",
+    createdAt: 1,
+    noMemory,
+  });
+
+  it("feeds only the current user turn and drops history, recall and pinned media", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Be brief. Tools: {{tools}}.",
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    await writeSessionMeta({
+      ...sessionMeta("no-memory-session", true),
+      custom: { pinnedAttachments: ["att-old"] },
+    });
+    const oldImage = [
+      {
+        id: "att-old",
+        type: "image",
+        name: "old.png",
+        contentType: "image/png",
+        status: { type: "complete" },
+        content: [
+          { type: "image", image: "data:image/png;base64,T0xE" },
+        ],
+      },
+    ];
+    const summary = {
+      ...message("user", [{ type: "text", text: "old summary" }], [], "c1"),
+      metadata: { custom: { compacted: true, summary: "OLD-SUMMARY" } },
+    } as ThreadMessage;
+    const messages: ThreadMessage[] = [
+      message("user", [{ type: "text", text: "OLD-TURN" }], oldImage, "u1"),
+      message("assistant", [{ type: "text", text: "OLD-REPLY" }], [], "a1"),
+      summary,
+      message(
+        "user",
+        [{ type: "text", text: "CURRENT-TURN" }],
+        imageAttachment("data:image/png;base64,Q1VS"),
+        "u2",
+      ),
+    ];
+
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "no-memory-session", messages },
+      ).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string; image?: string }[];
+    }[];
+    const text = JSON.stringify(sent);
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.role).toBe("user");
+    expect(text).toContain("CURRENT-TURN");
+    expect(text).toContain("data:image/png;base64,Q1VS");
+    expect(text).not.toContain("OLD-TURN");
+    expect(text).not.toContain("OLD-REPLY");
+    expect(text).not.toContain("OLD-SUMMARY");
+    expect(text).not.toContain("data:image/png;base64,T0xE");
+    expect(toolNames(prompt)).not.toContain("recall");
+    expect(toolNames(prompt)).toContain("media");
+    expect(prompt.instructions).toContain("Be brief.");
+    expect(prompt.instructions).not.toContain("recall");
+    expect(text).toContain("You are Kat. Follow the system instructions.");
+  });
+
+  it("restores full history replay after no memory mode is turned off", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const sessionId = "no-memory-toggle";
+    const messages = [
+      message("user", [{ type: "text", text: "FIRST-TURN" }], [], "u1"),
+      message("assistant", [{ type: "text", text: "FIRST-REPLY" }], [], "a1"),
+      message("user", [{ type: "text", text: "SECOND-TURN" }], [], "u2"),
+    ];
+
+    await writeSessionMeta({ ...sessionMeta(sessionId, true) });
+    const [limited] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { threadId: sessionId, messages },
+      ).next(),
+    );
+    expect(JSON.stringify(limited.messages)).not.toContain("FIRST-TURN");
+    expect(toolNames(limited)).not.toContain("recall");
+
+    await writeSessionMeta({ ...sessionMeta(sessionId, false) });
+    const [full] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { threadId: sessionId, messages },
+      ).next(),
+    );
+    const text = JSON.stringify(full.messages);
+    expect(text).toContain("FIRST-TURN");
+    expect(text).toContain("FIRST-REPLY");
+    expect(text).toContain("SECOND-TURN");
+    expect(toolNames(full)).toContain("recall");
+  });
+
+  it("skips auto-compact in no memory mode", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const sessionId = "no-memory-auto";
+    await writeSessionMeta({ ...sessionMeta(sessionId, true) });
+    // Let any auto-compact timer from an earlier test settle before installing
+    // the spies this test watches.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const itemState = vi.fn(() => ({ remoteId: sessionId, id: sessionId }));
+    const threadState = vi.fn(() => ({ isRunning: false, messages: [] }));
+    setCommandClient({
+      threadListItem: { getState: itemState },
+      thread: { getState: threadState },
+      modelContext: { getModelContext: () => ({ config: {} }) },
+    } as never);
+    mockStreamText.mockImplementation((() => ({
+      fullStream: (async function* () {
+        yield { type: "text-delta", text: "done" };
+        yield {
+          type: "finish-step",
+          usage: { inputTokens: 500_000, outputTokens: 1 },
+        };
+      })(),
+    })) as never);
+    try {
+      for await (const _ of run(
+        { providerId: "local", modelId: "m" },
+        {
+          threadId: sessionId,
+          messages: [message("user", [{ type: "text", text: "hi" }], [], "u1")],
+        },
+      )) {
+        void _;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(itemState).not.toHaveBeenCalled();
+      expect(threadState).not.toHaveBeenCalled();
+      expect(getCommandRunEntry(sessionId)).toBeUndefined();
+    } finally {
+      setCommandClient(undefined);
       await restoreStreamText();
     }
   });

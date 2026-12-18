@@ -124,6 +124,8 @@ export type SessionMeta = {
   formats?: string[];
   /** The model this session last ran; the picker reopens on it. */
   model?: ModelSelection;
+  /** One-shot runs: the model sees only the current user turn. */
+  noMemory?: boolean;
 };
 
 /** A picker choice: `providerId/modelId` plus the effort level, if any. */

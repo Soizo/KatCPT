@@ -26,6 +26,7 @@ import { CommandRunRow, type CommandRun } from "./command-run";
 import {
   executeCommand,
   isRunnableCommand,
+  noMemoryGuard,
   threadRunningGuard,
 } from "./command-execution";
 import {
@@ -153,6 +154,7 @@ export function useSlashCommands(): ComposerCommandController {
     const chosen = commandDraftOf(aui.composer.getState().text, NAMES);
     if (!chosen || !sessionId || hasActiveCommandRun(sessionId)) return;
     if (!isRunnableCommand(chosen.name)) return;
+    if (noMemoryGuard(sessionId, chosen.name, t)) return;
     if (threadRunningGuard(aui, sessionId, chosen.name, t)) return;
 
     const previousHead = aui.thread.getState().messages.at(-1)?.id;

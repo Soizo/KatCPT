@@ -18,7 +18,8 @@ The store lives under the app data directory: `user-data.yaml` (profiles,
 prefs, agent order, provider entries) plus one folder per agent,
 `agents/<id>/`, holding its `agent.yaml` metadata, its `system.txt` persona,
 its `reminders.txt` standing reminder, its optional `variables.ts` script,
-and its sessions under `sessions/<id>/` with a `session.json` sidecar and an
+and its sessions under `sessions/<id>/` with a `session.json` sidecar (which
+keeps the title, the last model and the per-session `noMemory` flag) and an
 append-only `messages.jsonl` transcript — settled messages append, a deleted
 message adds a `delete` line and its children relink to the nearest surviving
 parent, a crash-torn tail line is skipped on read, and bloated logs compact
@@ -193,8 +194,8 @@ Duplicating a window opens the same session as a second view. A Rust
 per-session run lock lets only one window send at a time; the second send
 shows a visible error. Message flushes broadcast the session id and the idle
 copy reloads the main thread, so the two views stay together. Session
-sidecars broadcast structural changes (new session, rename, model) and other
-windows rescan the session index. The thread-list adapter only deletes
+sidecars broadcast structural changes (new session, rename, model, no-memory
+mode) and other windows rescan the session index. The thread-list adapter only deletes
 sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.
 

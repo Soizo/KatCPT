@@ -70,6 +70,7 @@ import {
   type Provider,
 } from "./user-data";
 import { readSessionToolOverrides } from "./session-tools";
+import { readSessionNoMemory } from "./session-memory";
 import { readPinnedAttachmentIds } from "./pinned-attachments";
 import { fullMediaMessageIds } from "./history-diet";
 import { createMediaTool } from "./media-tool";
@@ -449,6 +450,21 @@ export const messagesSinceCompaction = (
   return messages;
 };
 
+/** The only history a no-memory run sends: the current real user turn. Command
+ * turns are UI only and checkpoints are never memory in this mode, so a
+ * checkpoint as the newest user turn sends nothing. */
+export const currentUserTurn = (
+  messages: readonly ThreadMessage[],
+): readonly ThreadMessage[] => {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role !== "user" || isCommandMessage(message)) continue;
+    if (isCompactionCheckpoint(message)) return [];
+    return [message];
+  }
+  return [];
+};
+
 /** A safety ceiling, not a search budget: a model that keeps calling tools
  * stops here instead of running forever, and the run says so rather than
  * ending silently. */
@@ -468,6 +484,7 @@ const maybeAutoCompact = async (
   sessionId: string,
   config: ModelRunConfig | undefined,
 ): Promise<void> => {
+  if (readSessionNoMemory(sessionId)) return;
   if (!readPrefs().autoCompact) return;
   const aui = getCommandClient();
   if (!aui || hasActiveCommandRun(sessionId)) return;
@@ -556,6 +573,7 @@ export const chatModel: ChatModelAdapter = {
     const agentState = readAgents();
     const sessionId = options.unstable_threadId;
     const sessionMeta = sessionId ? readSessionMeta(sessionId) : undefined;
+    const noMemory = sessionMeta?.noMemory === true;
     const agentId =
       sessionMeta?.agentId ?? currentChatAgent() ?? agentState.activeAgentId;
     const agent = agentState.agents.find((a) => a.id === agentId);
@@ -564,10 +582,11 @@ export const chatModel: ChatModelAdapter = {
     const now = new Date();
     // The tool and connector lists feed {{tools}}/{{connects}} and the model
     // feeds {{model}}, so they are settled before the prompts resolve.
-    const tools = effectiveTools(
-      agent?.tools,
-      readSessionToolOverrides(sessionId),
-    );
+    // Recall only points at hidden history, so no-memory runs never offer it.
+    const tools = {
+      ...effectiveTools(agent?.tools, readSessionToolOverrides(sessionId)),
+      ...(noMemory ? { recall: false } : {}),
+    };
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const connects = enabledConnectors(connectors, readPrefs().connect);
     const githubEnabled = connects.includes("github");
@@ -643,10 +662,16 @@ export const chatModel: ChatModelAdapter = {
       : undefined;
     const vision =
       capabilities.attachment && capabilities.inputs.includes("image");
-    const pinnedAttachments = new Set(readPinnedAttachmentIds(sessionId));
+    // Pinned attachments skip the normal history diet; in no-memory mode no
+    // attachment outlives its own turn, so the pinned set is empty.
+    const pinnedAttachments = new Set(
+      noMemory ? [] : readPinnedAttachmentIds(sessionId),
+    );
     const messages = await rasterizeSvgModelMessages(
       toModelMessages(
-        messagesSinceCompaction(options.messages),
+        noMemory
+          ? currentUserTurn(options.messages)
+          : messagesSinceCompaction(options.messages),
         resolvedReminder ? resolvedReminder : undefined,
         pinnedAttachments,
       ),

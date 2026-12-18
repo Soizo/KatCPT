@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  emit: vi.fn(async () => {}),
+  listen: vi.fn(async () => () => {}),
+}));
+import { emit } from "@tauri-apps/api/event";
 import { createSessionAdapter } from "./session-storage";
+import { setSessionNoMemory } from "./session-memory";
 import {
   initUserData,
   readSessionMeta,
@@ -14,6 +20,7 @@ import {
 } from "./user-data";
 
 const mockInvoke = vi.mocked(invoke);
+const mockEmit = vi.mocked(emit);
 
 let yamlDoc: string | null;
 let sessionIds: string[];
@@ -23,6 +30,7 @@ beforeEach(async () => {
   yamlDoc = null;
   sessionIds = [];
   sessionFiles.clear();
+  mockEmit.mockClear();
   mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Record<string, unknown>;
     const key = `${a.agent}/${a.session}/${a.name}`;
@@ -79,6 +87,40 @@ describe("thread metadata reconciliation", () => {
     // The sidecar is the source of truth after a reload, so it must keep them.
     await initUserData();
     expect(readSessionMeta("s1")?.model?.value).toBe("demo/showcase");
+  });
+
+  it("persists no memory mode and broadcasts its toggle to other windows", async () => {
+    const stored: SessionMeta = {
+      id: "s1",
+      agentId: "kat",
+      title: "First question",
+      createdAt: 1,
+    };
+    sessionIds = ["s1"];
+    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    await initUserData();
+
+    await setSessionNoMemory("s1", true);
+    expect(readSessionMeta("s1")?.noMemory).toBe(true);
+    expect(mockEmit).toHaveBeenCalledWith(
+      "katcpt:session-meta-changed",
+      expect.anything(),
+    );
+
+    // A thread-list metadata write must keep the runtime flag, and a reload
+    // reads it back from the sidecar.
+    await createSessionAdapter("kat").rename("s1", "Renamed");
+    expect(readSessionMeta("s1")?.noMemory).toBe(true);
+    await initUserData();
+    expect(readSessionMeta("s1")?.noMemory).toBe(true);
+
+    mockEmit.mockClear();
+    await setSessionNoMemory("s1", false);
+    expect(readSessionMeta("s1")?.noMemory).toBe(false);
+    expect(mockEmit).toHaveBeenCalledWith(
+      "katcpt:session-meta-changed",
+      expect.anything(),
+    );
   });
 });
 

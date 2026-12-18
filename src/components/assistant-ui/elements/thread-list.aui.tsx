@@ -12,7 +12,12 @@ import {
   type SessionSearchIndexEntry,
   type SessionSearchResult,
 } from "@/app/session-search";
+import { setSessionNoMemory } from "@/app/session-memory";
 import { autoRenameSession } from "@/app/session-title";
+import {
+  readSessionMeta,
+  subscribeUserData,
+} from "@/app/user-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +32,7 @@ import {
 } from "@assistant-ui/react";
 import {
   BugIcon,
+  CheckIcon,
   ChevronRightIcon,
   CopyIcon,
   Loader2Icon,
@@ -798,6 +804,11 @@ const useSessionMenuActions = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
   );
+  const noMemory = useSyncExternalStore(
+    subscribeUserData,
+    () =>
+      sessionId ? readSessionMeta(sessionId)?.noMemory === true : false,
+  );
 
   /** Ask the Namer for a title even when automatic naming is off. */
   const autoRename = async () => {
@@ -820,12 +831,26 @@ const useSessionMenuActions = () => {
     }
   };
 
-  return { sessionId, autoRename, copySessionId };
+  const setNoMemory = async (enabled: boolean) => {
+    if (!sessionId) return;
+    try {
+      // A brand-new session has no sidecar until it is materialized.
+      if (!readSessionMeta(sessionId))
+        await aui.threadListItem.initialize();
+      const id = aui.threadListItem.getState().remoteId ?? sessionId;
+      await setSessionNoMemory(id, enabled);
+    } catch (error) {
+      console.error("set no memory mode failed", error);
+    }
+  };
+
+  return { sessionId, autoRename, copySessionId, noMemory, setNoMemory };
 };
 
 const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, copySessionId } = useSessionMenuActions();
+  const { sessionId, autoRename, copySessionId, noMemory, setNoMemory } =
+    useSessionMenuActions();
   const scope = useThreadMenuScope(undefined);
   const threadScope = scope.__scopeDropdownMenu;
   // The scope prop is part of the composed primitive, not its public types.
@@ -876,6 +901,20 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
               {...scope}
               className={THREAD_MENU_SUBCONTENT_CLASS}
             >
+              <DropdownMenuPrimitive.CheckboxItem
+                {...scope}
+                className={THREAD_MENU_ITEM_CLASS}
+                checked={noMemory}
+                disabled={!sessionId}
+                onCheckedChange={(checked) =>
+                  void setNoMemory(checked === true)
+                }
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {noMemory && <CheckIcon className="size-4" />}
+                </span>
+                {t("session.noMemory")}
+              </DropdownMenuPrimitive.CheckboxItem>
               <DropdownMenuPrimitive.Item
                 {...scope}
                 className={THREAD_MENU_ITEM_CLASS}
@@ -899,7 +938,8 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
   onRename,
 }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, copySessionId } = useSessionMenuActions();
+  const { sessionId, autoRename, copySessionId, noMemory, setNoMemory } =
+    useSessionMenuActions();
 
   return (
     <ContextMenuPrimitive.Portal>
@@ -933,6 +973,19 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
             <ContextMenuPrimitive.SubContent
               className={THREAD_MENU_SUBCONTENT_CLASS}
             >
+              <ContextMenuPrimitive.CheckboxItem
+                className={THREAD_MENU_ITEM_CLASS}
+                checked={noMemory}
+                disabled={!sessionId}
+                onCheckedChange={(checked) =>
+                  void setNoMemory(checked === true)
+                }
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {noMemory && <CheckIcon className="size-4" />}
+                </span>
+                {t("session.noMemory")}
+              </ContextMenuPrimitive.CheckboxItem>
               <ContextMenuPrimitive.Item
                 className={THREAD_MENU_ITEM_CLASS}
                 disabled={!sessionId}

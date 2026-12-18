@@ -66,6 +66,7 @@ const metaKey = (m: SessionMeta) =>
     m.externalId ?? null,
     m.custom ?? null,
     m.formats ?? null,
+    m.noMemory ?? false,
   ]);
 
 const parseFormattedKey = (key: string): [string, string] | null => {
@@ -138,6 +139,7 @@ const createSessionStorage = (agentId: string): AsyncStorageLike => {
             ...(meta.formats?.length ? { formats: meta.formats } : {}),
             // Runtime flags: a rename or auto-title must not drop them.
             ...(old?.model ? { model: old.model } : {}),
+            ...(old?.noMemory ? { noMemory: old.noMemory } : {}),
           };
           // One rename touches one sidecar, not every session's.
           if (old && metaKey(old) === metaKey(next)) continue;

@@ -12,6 +12,7 @@ import {
 } from "./command-runs";
 import { compactConversation } from "./compact";
 import { errorMessage } from "./error-message";
+import { readSessionNoMemory } from "./session-memory";
 import { waitForHeadChange } from "./thread-wait";
 
 type Aui = ReturnType<typeof useAui>;
@@ -19,6 +20,23 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 
 /** Only /compact executes today; any other command name stays inert. */
 export const isRunnableCommand = (name: string) => name === "compact";
+
+/** `/compact` is refused in a no-memory session: there is no history to
+ * summarize, and the receipt explains why instead of running. */
+export const noMemoryGuard = (
+  sessionId: string | undefined,
+  name: string,
+  t: Translate,
+): boolean => {
+  if (!sessionId || name !== "compact" || !readSessionNoMemory(sessionId))
+    return false;
+  setCommandRunReceipt(sessionId, {
+    name,
+    phase: "notice",
+    message: t("commands.compact.noMemory"),
+  });
+  return true;
+};
 
 /** A command sent while a thread or another command is running leaves an
  * error receipt instead of running; true when the caller must stop. */
@@ -51,6 +69,7 @@ export const executeCommand = (
 ) => {
   if (!isRunnableCommand(record.name)) return;
   if (!sessionId) return;
+  if (noMemoryGuard(sessionId, record.name, t)) return;
   if (threadRunningGuard(aui, sessionId, record.name, t)) return;
 
   const handle = beginCommandRun(sessionId, record.name);

@@ -68,6 +68,9 @@ most 50 per call. `read` takes one of those ids and pages through the stored
 entry, 4,000 characters per page by default and at most 8,000, returning
 `nextOffset` until the entry is exhausted. The per-agent switch defaults on;
 turning it off drops the whole tool block when every other switch is off too.
+A session in No Memory Mode never offers `recall` (even with the agent switch
+on) and leaves it out of the `{{tools}}` prompt variable; `/compact` and
+auto-compaction are likewise off in that mode.
 
 ## Page reading
 
@@ -226,7 +229,9 @@ workspace path; traversal is rejected before Rust sees it.
 Pinning is the model's decision, not a tile button: `pin` writes the
 attachment id into the session's `custom.pinnedAttachments`
 (`src/app/pinned-attachments.ts`) so it keeps replaying past the newest-two
-window; `unpin` removes it.
+window; `unpin` removes it. A No memory session ignores the pinned set for
+prompt assembly, so pinned media never crosses turns even though the media
+tool and its stored pins still exist for a later mode switch.
 
 Image parts in tool results ride only while the model reads images (the
 catalog's attachment capability plus image input); a text-only model gets

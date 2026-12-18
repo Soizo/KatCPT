@@ -150,6 +150,17 @@ checkpoint is wrapped in
 `<conversation-checkpoint><summary>…</summary></conversation-checkpoint>`
 only at the model boundary; the full transcript stays visible.
 
+A session can be one-shot through **No Memory Mode** (the sidebar ⋯ → Dev
+toggle writes `noMemory` on `session.json`). Each run then sends only the
+current real user turn with all its attachments as model history; earlier
+turns and compaction checkpoints never enter the prompt, pinned attachments
+are ignored so nothing media-wise crosses turns, and `recall` is not offered
+(and omits from `{{tools}}`). The persona, reminder and other tools apply
+normally. Messages keep storing and rendering as usual, so turning the mode
+off restores full history replay on the next run. Manual `/compact` is
+refused with a visible notice and auto-compaction is skipped; the media tool
+stays available, though any pin it writes is ignored while the mode is on.
+
 User text is escaped at that boundary: `user-text.ts` turns `&`, `<` and `>`
 into entities and replaces control characters XML cannot carry. A typed
 `</system-reminder>` or checkpoint tag therefore stays literal and cannot
@@ -231,7 +242,9 @@ providers that do not report usage, fall back to a CJK-aware estimate
 `runtime.ts` for any session, displayed or background (the live thread when
 main, the stored transcript otherwise), deduped per last assistant message
 id. Preferences → General has the "Auto Compact" switch; the manual
-command's indicator, Stop control and failure receipt are reused.
+command's indicator, Stop control and failure receipt are reused. No memory
+mode sessions skip auto-compaction entirely, and `/compact` leaves the
+visible refusal notice instead of running.
 
 A transcript longer than 40,000 characters is reduced in order before the
 template pass: chunks are summarized in parallel (concurrency 3) with their
@@ -255,7 +268,9 @@ model turn uses the same stop control.
 
 ## Recall
 
-The `recall` tool recovers only content the model can no longer see: messages
+The `recall` tool is not offered in a No Memory Mode session, because hidden
+history is never in the prompt and compaction is disabled. It recovers only
+content the model can no longer see: messages
 before the newest compaction checkpoint (represented only by the summary), and
 expired attachments/images that the history diet replaced with placeholders on
 post-checkpoint user turns outside the newest-two window. Pinned attachments

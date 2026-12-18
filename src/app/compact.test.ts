@@ -36,6 +36,9 @@ import {
   messagesSinceCompaction,
   toModelMessages,
 } from "./runtime";
+import { executeCommand } from "./command-execution";
+import { getCommandRunEntry, resetCommandRuns } from "./command-runs";
+import i18n from "./i18n";
 import {
   initUserData,
   readSessionMeta,
@@ -450,6 +453,41 @@ describe("compact", () => {
     expect(
       (appended.message.metadata as { custom: Record<string, unknown> }).custom,
     ).toMatchObject({ compacted: true, summary: "## Objective\n- done" });
+  });
+
+  it("refuses /compact in no memory mode with a visible notice", async () => {
+    resetCommandRuns();
+    mockReadMeta.mockReturnValue({
+      id: "s1",
+      agentId: "kat",
+      title: "",
+      createdAt: 1,
+      noMemory: true,
+    });
+    const aui = {
+      threadListItem: { getState: () => ({ id: "s1", remoteId: "s1" }) },
+      thread: {
+        getState: () => ({ isRunning: false, messages: [user("u1", "hi")] }),
+      },
+      modelContext: { getModelContext: () => ({ config: undefined }) },
+      subscribe: () => () => {},
+    } as never;
+
+    const result = await compactConversation(aui, "s1");
+
+    expect(result).toEqual({
+      ok: false,
+      message: i18n.t("commands.compact.noMemory"),
+    });
+    const t = ((key: string) => i18n.t(key)) as never;
+    executeCommand(aui, t, "s1", { name: "compact", args: "" }, "u1");
+    expect(getCommandRunEntry("s1")?.run).toEqual({
+      name: "compact",
+      phase: "notice",
+      message: i18n.t("commands.compact.noMemory"),
+    });
+    expect(mockGenerate).not.toHaveBeenCalled();
+    resetCommandRuns();
   });
 
   it("refuses a detached checkpoint when the captured head is off-branch", async () => {

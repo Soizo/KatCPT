@@ -116,6 +116,7 @@ export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
     previous.externalId !== meta.externalId ||
     previous.model?.value !== meta.model?.value ||
     previous.model?.effort !== meta.model?.effort ||
+    previous.noMemory !== meta.noMemory ||
     JSON.stringify(previous.custom ?? null) !==
       JSON.stringify(meta.custom ?? null) ||
     (previous.formats ?? []).join("|") !== (meta.formats ?? []).join("|");
