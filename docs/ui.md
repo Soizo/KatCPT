@@ -46,7 +46,15 @@ its diffs after a registry install.
   cached per `updatedAt`), id-prefix matches first, then title,
   selected-branch and unselected-branch message matches; while the index
   resolves the title-substring filter shows immediately, and results render
-  as a flat ranked list with one muted snippet line.
+  as a flat ranked list with one muted snippet line. Matching is
+  punctuation-aware and tiered (best first): raw exact substring,
+  punctuation-normalized (NFKC full/half-width + typographic→ASCII quotes),
+  markdown-stripped, then punctuation-stripped (`matchTier`); results carry a
+  `tier` and rank by it within each category, and loose-tier snippets map the
+  transformed match back to a raw-text window. The scan ranks partial indexes
+  and reveals same-tier batches on successive ticks, so high-priority matches
+  appear immediately and lower ones stream in rather than waiting for the full
+  index.
 - `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted INSIDE
   `ThreadPrimitive.Viewport` in `thread.aui.tsx` — it needs the viewport
   context, which resolves null outside it) settles one-shot reveal intents:
