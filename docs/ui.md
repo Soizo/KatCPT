@@ -54,7 +54,9 @@ its diffs after a registry install.
   message is off the active path (`thread.message({id}).switchToBranch`),
   scrolls the viewport with the minimap's offset math and flashes a
   `data-reveal-highlight` fade (`overrides.css`, reduced-motion static
-  fallback). The in-session find bar (`src/app/session-find.tsx`, pure helpers
+  fallback). A reveal may carry a query (sidebar search click): once the
+  message is located it also applies the find-highlight marks, so the sidebar
+  search highlights the query just like the find bar. The in-session find bar (`src/app/session-find.tsx`, pure helpers
   in `session-find-match.ts`) rides the same reveal: a header toggle or the
   rebindable `findInSession` shortcut (default ⌘F) opens it above the thread
   (the thread fills the rest via a `flex-1 min-h-0` wrapper); one match per
