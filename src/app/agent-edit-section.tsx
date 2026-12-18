@@ -98,8 +98,10 @@ const monoField = `${mono} font-mono!`;
 
 export function AgentEditSection({
   activeAgentId,
+  onSelect,
 }: {
   activeAgentId: string | null;
+  onSelect: (agentId: string) => void;
 }) {
   const { t } = useTranslation();
   // Select stable slices: readAgents builds a fresh object each call, which
@@ -308,6 +310,9 @@ export function AgentEditSection({
     }
     setError(null);
     await renameAgentId(oldId, newId);
+    // Keep editing the renamed agent: the old id no longer resolves and the
+    // section would otherwise fall back to the first agent.
+    onSelect(newId);
   };
 
   return (

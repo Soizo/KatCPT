@@ -279,7 +279,10 @@ export function PreferencesPage({
             <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
           )}
           {section === "agent-edit" && (
-            <AgentEditSection activeAgentId={agentEditId} />
+            <AgentEditSection
+              activeAgentId={agentEditId}
+              onSelect={setAgentEditId}
+            />
           )}
           {section === "agents" && (
             <AgentsSection
