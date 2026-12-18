@@ -321,9 +321,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             "mx-auto flex w-full max-w-(--thread-max-width) flex-col px-4 pt-4",
             // Short conversations sit at the bottom, just above the composer;
             // the free space collects above them, not as a void below the last
-            // message. min-h-full (not flex-1) reliably fills the scroll
-            // viewport so the seating is consistent; tall content scrolls.
-            isEmpty ? "justify-center" : "min-h-full justify-end",
+            // message. min-h-full fills the scroll viewport and shrink-0 keeps
+            // flex-shrink from collapsing the column (which would hide the
+            // overflow and break scrolling); tall content grows and scrolls.
+            isEmpty ? "justify-center" : "min-h-full shrink-0 justify-end",
           )}
         >
           <AuiIf condition={isNewChatView}>
@@ -794,7 +795,7 @@ const ComposerBody: FC<{
           onSubmit={onSubmit}
           className="aui-composer-root relative flex w-full flex-col"
         >
-          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><div className="flex w-full items-end gap-2"><LexicalComposerInput
+          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
                         submitMode="enter"
                         placeholder={t("thread.placeholder")}
                         aria-label={t("thread.input")}
@@ -802,8 +803,8 @@ const ComposerBody: FC<{
                         formatter={null}
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
-                        className="aui-composer-input relative max-h-48 min-h-8 min-w-0 flex-1"
-                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerSendStop /></div><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                        className="aui-composer-input relative max-h-48 min-h-10 w-full"
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>
@@ -860,15 +861,16 @@ const ComposerAction: FC = () => {
             <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={t("action.stopDictation")} side="bottom" type="button" variant="ghost" size="icon" className="aui-composer-stop-dictation text-destructive size-7 rounded-full" aria-label={t("action.stopDictationAria")} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
+        <ComposerSendStop />
       </div>
     </div>
   );
 };
 
-/** The primary composer control, native-style: one button at the input's right
- *  edge — send when idle, stop while a run or compaction is going, resume on a
- *  stale run. Queuing mid-run is implicit (Enter sends into the native queue),
- *  so there is no separate queue button. */
+/** The primary composer control, upstream-style: one button in the bottom
+ *  action row (right) — send when idle, stop while a run or compaction is going,
+ *  resume on a stale run. Queuing mid-run is implicit (Enter sends into the
+ *  native queue), so there is no separate queue button. */
 const ComposerSendStop: FC = () => {
   const { t } = useTranslation();
   const commands = useComposerCommandController();
@@ -876,7 +878,7 @@ const ComposerSendStop: FC = () => {
   const hasCommand = commands?.hasCommand ?? false;
   const sendLabel = hasCommand ? t("action.runCommand") : t("action.send");
   return (
-    <div className="aui-composer-send-stop flex shrink-0 items-center pb-0.5">
+    <div className="aui-composer-send-stop flex items-center">
       {compacting && (
         <TooltipIconButton
           tooltip={t("action.stop")}
