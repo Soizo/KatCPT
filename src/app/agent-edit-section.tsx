@@ -515,6 +515,7 @@ export function AgentEditSection({
               language="typescript"
               multiline
               spellCheck={false}
+              readOnly={externalEditing}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",

@@ -127,8 +127,9 @@ its diffs after a registry install.
   paints tokens (hidden during IME composition). The Variables field's action
   opens the script in the OS default editor as a temp file under
   `katcpt-external-edit` and applies the result when the editor is closed
-  (terminal-style: the open command waits for the editor to exit, then reads
-  the file back); Done cancels and removes the temp file.
+  (terminal-style: `open -W -n` opens a new editor instance and waits for it to
+  exit, then reads the file back); while it is open the in-app field is
+  read-only, and Done cancels and removes the temp file.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.

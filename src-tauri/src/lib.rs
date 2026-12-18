@@ -241,6 +241,7 @@ async fn external_edit_open(name: String, contents: String) -> Result<String, St
     let path = file.canonicalize().map_err(|e| e.to_string())?;
     let status = std::process::Command::new("open")
       .arg("-W")
+      .arg("-n")
       .arg(&path)
       .status()
       .map_err(|e| e.to_string())?;

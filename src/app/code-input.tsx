@@ -53,6 +53,8 @@ export type CodeInputProps = {
   "aria-label"?: string;
   placeholder?: string;
   spellCheck?: boolean;
+  /** Locks the field (e.g. while an external editor owns the text). */
+  readOnly?: boolean;
   "data-slot"?: string;
 };
 
@@ -66,6 +68,7 @@ export const CodeInput: FC<CodeInputProps> = ({
   "aria-label": ariaLabel,
   placeholder,
   spellCheck = false,
+  readOnly = false,
   "data-slot": dataSlot,
 }) => {
   const mirrorRef = useRef<HTMLDivElement>(null);
@@ -139,6 +142,7 @@ export const CodeInput: FC<CodeInputProps> = ({
           aria-label={ariaLabel}
           placeholder={placeholder}
           spellCheck={spellCheck}
+          readOnly={readOnly}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onScroll={syncScroll}
@@ -160,6 +164,7 @@ export const CodeInput: FC<CodeInputProps> = ({
         aria-label={ariaLabel}
         placeholder={placeholder}
         spellCheck={spellCheck}
+        readOnly={readOnly}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onScroll={syncScroll}
