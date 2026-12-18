@@ -176,8 +176,15 @@ const SessionTitle = () => {
   return (
     <span
       data-slot="aui_app-toolbar-title"
-      data-tauri-drag-region="false"
+      data-tauri-drag-region
       className="min-w-0 flex-1 truncate text-sm font-medium"
+      // The title drags the window like the rest of the toolbar, but a
+      // double-click renames instead of maximizing: Tauri toggles maximize on
+      // the second mouseup inside a drag region, so stop that event before it
+      // reaches the document listener; the dblclick itself still fires.
+      onMouseUp={(event) => {
+        if (event.detail === 2) event.stopPropagation();
+      }}
       onDoubleClick={() => setIsRenaming(true)}
     >
       {title || t("session.new")}
