@@ -59,6 +59,10 @@ its diffs after a registry install.
   rebindable `findInSession` shortcut (default ⌘F) opens it above the thread
   (the thread fills the rest via a `flex-1 min-h-0` wrapper); one match per
   message, wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards.
+  Query occurrences are marked through the CSS Custom Highlight API
+  (`src/app/find-highlight.ts`, `::highlight(katcpt-find)` soft amber): no DOM
+  mutation, the navigated message gets a quiet full-width `data-find-active`
+  band (no radius/border), and marks clear when the bar closes.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
