@@ -802,7 +802,7 @@ const ComposerBody: FC<{
                         formatter={null}
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
-                        className="aui-composer-input relative max-h-48 min-h-10 min-w-0 flex-1"
+                        className="aui-composer-input relative max-h-48 min-h-8 min-w-0 flex-1"
                       ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerSendStop /></div><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
