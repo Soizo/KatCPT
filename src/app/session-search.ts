@@ -37,9 +37,13 @@ export type SessionSearchResult = {
   createdAt?: number;
   snippet?: string;
   messageId?: string;
+  /** Match tier: 0 exact, 1 punctuation-normalized, 2 markdown-stripped,
+   *  3 punctuation-stripped. Prefix and title matches report 0. */
+  tier: MatchTier;
 };
 
 export type MatchQuality = { position: number; coverage: number };
+export type MatchTier = 0 | 1 | 2 | 3;
 
 /** Short enough to fit the sidebar's single truncated line with the match
  *  still visible: a window around the first case-insensitive match, ellipses
@@ -47,6 +51,116 @@ export type MatchQuality = { position: number; coverage: number };
 const SNIPPET_LENGTH = 30;
 
 const normalize = (value: string) => value.trim().toLowerCase();
+
+const QUOTE_REPLACEMENTS: Record<string, string> = {
+  "\u2018": "'",
+  "\u2019": "'",
+  "\u201A": "'",
+  "\u201B": "'",
+  "\u201C": '"',
+  "\u201D": '"',
+  "\u201E": '"',
+  "\u201F": '"',
+  "\u2032": "'",
+  "\u2033": '"',
+};
+
+const TYPOGRAPHIC_QUOTES =
+  /[\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F\u2032\u2033]/g;
+
+/** NFKC-fold full-width forms and map curly/typographic quotes to ASCII.
+ *  Callers lowercase when matching. */
+export const normalizePunctuation = (text: string): string =>
+  text
+    .replace(TYPOGRAPHIC_QUOTES, (char) => QUOTE_REPLACEMENTS[char] ?? char)
+    .normalize("NFKC");
+
+/** Remove Unicode punctuation and symbol characters, keeping letters, digits
+ *  and whitespace. */
+export const stripPunctuation = (text: string): string =>
+  text.replace(/[\p{P}\p{S}]/gu, "");
+
+/** Lightweight markdown stripper: drops formatting markers and link targets
+ *  while preserving prose words and punctuation. */
+export const stripMarkdown = (text: string): string =>
+  text
+    .replace(/^[ \t]*(?:```|~~~)[^\n]*$/gm, "")
+    .replace(
+      /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/gm,
+      "",
+    )
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/`/g, "")
+    .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/gm, "")
+    .replace(/[*_]/g, "");
+
+type QueryMatcher = {
+  raw: string;
+  normalized: string;
+  markdown: string;
+  bare: string;
+};
+
+const createQueryMatcher = (query: string): QueryMatcher => {
+  const trimmed = query.trim();
+  return {
+    raw: trimmed.toLowerCase(),
+    normalized: normalizePunctuation(trimmed).trim().toLowerCase(),
+    markdown: stripMarkdown(trimmed).trim().toLowerCase(),
+    bare: stripPunctuation(trimmed).trim().toLowerCase(),
+  };
+};
+
+const findQuality = (haystack: string, needle: string): MatchQuality | null => {
+  if (!needle) return null;
+  const position = haystack.indexOf(needle);
+  if (position < 0) return null;
+  return {
+    position,
+    coverage: needle.length / Math.max(1, haystack.length),
+  };
+};
+
+const matchText = (
+  text: string,
+  matcher: QueryMatcher,
+): { tier: MatchTier; quality: MatchQuality } | null => {
+  if (!matcher.raw) return null;
+  const rawQuality = findQuality(text.toLowerCase(), matcher.raw);
+  if (rawQuality) return { tier: 0, quality: rawQuality };
+
+  if (matcher.normalized) {
+    const quality = findQuality(
+      normalizePunctuation(text).toLowerCase(),
+      matcher.normalized,
+    );
+    if (quality) return { tier: 1, quality };
+  }
+  if (matcher.markdown) {
+    const quality = findQuality(
+      stripMarkdown(text).toLowerCase(),
+      matcher.markdown,
+    );
+    if (quality) return { tier: 2, quality };
+  }
+  if (matcher.bare) {
+    const quality = findQuality(
+      stripPunctuation(text).toLowerCase(),
+      matcher.bare,
+    );
+    if (quality) return { tier: 3, quality };
+  }
+  return null;
+};
+
+/** Best (lowest) matching tier: raw substring, punctuation-normalized,
+ *  markdown-stripped, or punctuation-stripped. */
+export const matchTier = (text: string, query: string): MatchTier | null =>
+  matchText(text, createQueryMatcher(query))?.tier ?? null;
 
 const messageText = (message: unknown): string => {
   const raw = message as {
@@ -98,13 +212,7 @@ export const matchQuality = (
 ): MatchQuality | null => {
   const needle = normalize(query);
   if (!needle) return null;
-  const haystack = text.toLowerCase();
-  const position = haystack.indexOf(needle);
-  if (position < 0) return null;
-  return {
-    position,
-    coverage: needle.length / Math.max(1, haystack.length),
-  };
+  return findQuality(text.toLowerCase(), needle);
 };
 
 const compareQuality = (a: MatchQuality, b: MatchQuality): number => {
@@ -113,36 +221,77 @@ const compareQuality = (a: MatchQuality, b: MatchQuality): number => {
   return 0;
 };
 
+type BestMatch = {
+  entry: SessionSearchText;
+  tier: MatchTier;
+  quality: MatchQuality;
+};
+
 const bestIn = (
   texts: readonly SessionSearchText[],
-  query: string,
-): SessionSearchText | undefined => {
-  let best: SessionSearchText | undefined;
-  let bestQuality: MatchQuality | null = null;
+  matcher: QueryMatcher,
+): BestMatch | undefined => {
+  let best: BestMatch | undefined;
   for (const entry of texts) {
-    const quality = matchQuality(entry.text, query);
-    if (!quality) continue;
-    if (!best || (bestQuality && compareQuality(quality, bestQuality) < 0)) {
-      best = entry;
-      bestQuality = quality;
+    const match = matchText(entry.text, matcher);
+    if (!match) continue;
+    if (
+      !best ||
+      match.tier < best.tier ||
+      (match.tier === best.tier &&
+        compareQuality(match.quality, best.quality) < 0)
+    ) {
+      best = { entry, ...match };
     }
   }
   return best;
 };
 
-/** A short window around the first case-insensitive match, ellipses at either
- * cut, sized so the sidebar's truncated line still shows the match. */
-export const buildSnippet = (
+type MappedText = { value: string; offsets: number[] };
+
+const mapCharacters = (
   text: string,
-  query: string,
-  maxLength = SNIPPET_LENGTH,
-): string | undefined => {
-  const needle = normalize(query);
-  if (!needle) return undefined;
-  const position = text.toLowerCase().indexOf(needle);
-  if (position < 0) return undefined;
+  transform: (char: string) => string,
+): MappedText => {
+  let value = "";
+  const offsets: number[] = [];
+  let rawOffset = 0;
+  for (const char of text) {
+    const mapped = transform(char);
+    value += mapped;
+    for (let index = 0; index < mapped.length; index++) {
+      offsets.push(rawOffset);
+    }
+    rawOffset += char.length;
+  }
+  return { value, offsets };
+};
+
+/** Map each character of a deletion-only transformation back to its source
+ *  offset in the raw text. */
+const mapSubsequenceOffsets = (raw: string, transformed: string): number[] => {
+  const offsets: number[] = [];
+  let rawIndex = 0;
+  for (let index = 0; index < transformed.length; index++) {
+    const wanted = transformed[index];
+    while (rawIndex < raw.length && raw[rawIndex] !== wanted) rawIndex++;
+    offsets.push(Math.min(rawIndex, Math.max(0, raw.length - 1)));
+    if (rawIndex < raw.length) rawIndex++;
+  }
+  return offsets;
+};
+
+const sliceSnippet = (
+  text: string,
+  position: number,
+  matchLength: number,
+  maxLength: number,
+): string => {
   if (text.length <= maxLength) return text;
-  const half = Math.max(0, Math.floor((maxLength - needle.length) / 2));
+  const half = Math.max(
+    0,
+    Math.floor((maxLength - Math.min(matchLength, maxLength)) / 2),
+  );
   let start = Math.max(0, position - half);
   let end = Math.min(text.length, start + maxLength);
   if (end - start < maxLength) start = Math.max(0, end - maxLength);
@@ -150,6 +299,72 @@ export const buildSnippet = (
   return `${start > 0 ? "…" : ""}${text.slice(start, end)}${
     end < text.length ? "…" : ""
   }`;
+};
+
+/** A short window around the first match, ellipses at either cut, sized so
+ * the sidebar's truncated line still shows the match. Exact matches keep the
+ * raw window; loose tiers map the transformed match back to raw text. */
+export const buildSnippet = (
+  text: string,
+  query: string,
+  maxLength = SNIPPET_LENGTH,
+): string | undefined => {
+  const matcher = createQueryMatcher(query);
+  if (!matcher.raw) return undefined;
+  const exactPosition = text.toLowerCase().indexOf(matcher.raw);
+  if (exactPosition >= 0) {
+    return sliceSnippet(text, exactPosition, matcher.raw.length, maxLength);
+  }
+
+  const match = matchText(text, matcher);
+  if (!match) return undefined;
+
+  let mapped: MappedText | undefined;
+  let transformedNeedle = "";
+  if (match.tier === 1) {
+    mapped = mapCharacters(text, normalizePunctuation);
+    transformedNeedle = matcher.normalized;
+  } else if (match.tier === 2) {
+    const stripped = stripMarkdown(text);
+    mapped = {
+      value: stripped,
+      offsets: mapSubsequenceOffsets(text, stripped),
+    };
+    transformedNeedle = matcher.markdown;
+  } else if (match.tier === 3) {
+    const stripped = stripPunctuation(text);
+    mapped = {
+      value: stripped,
+      offsets: mapSubsequenceOffsets(text, stripped),
+    };
+    transformedNeedle = matcher.bare;
+  }
+
+  if (mapped && transformedNeedle) {
+    const transformedPosition = mapped.value
+      .toLowerCase()
+      .indexOf(transformedNeedle);
+    if (transformedPosition >= 0) {
+      const rawPosition = mapped.offsets[transformedPosition];
+      if (rawPosition !== undefined) {
+        return sliceSnippet(
+          text,
+          rawPosition,
+          transformedNeedle.length,
+          maxLength,
+        );
+      }
+    }
+  }
+
+  const run = query.trim().match(/[\p{L}\p{N}]+/u)?.[0];
+  if (run) {
+    const runPosition = text.toLowerCase().indexOf(run.toLowerCase());
+    if (runPosition >= 0) {
+      return sliceSnippet(text, runPosition, run.length, maxLength);
+    }
+  }
+  return undefined;
 };
 
 const recency = (doc: {
@@ -171,67 +386,62 @@ const compareRecency = (
   return 0;
 };
 
-/** Rank sessions for a non-empty query. Tier 0 (exposed id prefix) comes
+/** Rank sessions for a non-empty query. Exposed id-prefix matches come
  * first, then title matches, selected-branch matches and unselected-branch
- * matches; quality breaks ties inside a category, then recency. */
+ * matches; inside a category match tier, quality, recency and id break ties. */
 export const rankSessionSearch = (
   query: string,
   documents: readonly SessionSearchDocument[],
 ): SessionSearchResult[] => {
-  const needle = normalize(query);
+  const matcher = createQueryMatcher(query);
+  const needle = matcher.raw;
   if (!needle) return [];
 
   const scored = documents
     .map((doc) => {
       const exposed = (doc.exposedId ?? doc.id).toLowerCase();
-      const tier = exposed.startsWith(needle) ? 0 : 1;
+      const prefixTier = exposed.startsWith(needle) ? 0 : 1;
       const titleQuality = matchQuality(doc.title, needle);
-      const selectedText = bestIn(
+      const selectedMatch = bestIn(
         doc.texts.filter((text) => text.selected),
-        needle,
+        matcher,
       );
-      const unselectedText = bestIn(
+      const unselectedMatch = bestIn(
         doc.texts.filter((text) => !text.selected),
-        needle,
+        matcher,
       );
-      const selectedQuality = selectedText
-        ? matchQuality(selectedText.text, needle)
-        : null;
-      const unselectedQuality = unselectedText
-        ? matchQuality(unselectedText.text, needle)
-        : null;
-      const messageTextEntry = selectedText ?? unselectedText;
       const category =
-        titleQuality !== null
-          ? 0
-          : selectedQuality !== null
-            ? 1
-            : unselectedQuality !== null
-              ? 2
-              : 3;
+        titleQuality !== null ? 0 : selectedMatch ? 1 : unselectedMatch ? 2 : 3;
+      const messageMatch = selectedMatch ?? unselectedMatch;
       const quality =
         category === 0
           ? titleQuality
           : category === 1
-            ? selectedQuality
+            ? (selectedMatch?.quality ?? null)
             : category === 2
-              ? unselectedQuality
+              ? (unselectedMatch?.quality ?? null)
               : null;
-      const matches = tier === 0 || category !== 3;
+      const tier: MatchTier =
+        prefixTier === 0 || category === 0 || category === 3
+          ? 0
+          : (messageMatch?.tier ?? 0);
+      const matches = prefixTier === 0 || category !== 3;
       return {
         doc,
-        tier,
+        prefixTier,
         category,
+        tier,
         quality,
         matches,
-        messageTextEntry,
+        messageTextEntry: messageMatch?.entry,
       };
     })
     .filter((entry) => entry.matches);
 
   scored.sort((a, b) => {
-    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.prefixTier !== b.prefixTier) return a.prefixTier - b.prefixTier;
     if (a.category !== b.category) return a.category - b.category;
+    if (a.tier !== b.tier) return a.tier - b.tier;
     if (a.quality && b.quality) {
       const quality = compareQuality(a.quality, b.quality);
       if (quality !== 0) return quality;
@@ -241,10 +451,11 @@ export const rankSessionSearch = (
     return a.doc.id.localeCompare(b.doc.id);
   });
 
-  return scored.map(({ doc, messageTextEntry }) => {
+  return scored.map(({ doc, tier, messageTextEntry }) => {
     const result: SessionSearchResult = {
       id: doc.id,
       title: doc.title,
+      tier,
     };
     if (doc.updatedAt !== undefined) result.updatedAt = doc.updatedAt;
     if (doc.createdAt !== undefined) result.createdAt = doc.createdAt;
@@ -268,11 +479,17 @@ const yieldToMain = () =>
     setTimeout(resolve, 0);
   });
 
+export type SessionSearchIndexProgress = (
+  index: ReadonlyMap<string, SessionSearchIndexEntry>,
+) => void;
+
 /** Build or refresh the cached index for the given stored session ids. Yields
- * between sessions so a large history never blocks typing. */
+ * between sessions so a large history never blocks typing; `onProgress` sees
+ * the cache after each session so callers can rank partial results. */
 export const buildSessionSearchIndex = async (
   sessionIds: readonly string[],
   signal?: AbortSignal,
+  onProgress?: SessionSearchIndexProgress,
 ): Promise<Map<string, SessionSearchIndexEntry>> => {
   for (const id of sessionIds) {
     if (signal?.aborted) break;
@@ -281,6 +498,7 @@ export const buildSessionSearchIndex = async (
     const title = meta?.title ?? "";
     const cached = index.get(id);
     if (cached && cached.updatedAt === updatedAt && cached.title === title) {
+      onProgress?.(index);
       await yieldToMain();
       continue;
     }
@@ -289,6 +507,7 @@ export const buildSessionSearchIndex = async (
     const entry: SessionSearchIndexEntry = { updatedAt, title, texts };
     if (meta?.createdAt !== undefined) entry.createdAt = meta.createdAt;
     index.set(id, entry);
+    onProgress?.(index);
     await yieldToMain();
   }
   return index;

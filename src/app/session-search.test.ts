@@ -11,7 +11,11 @@ vi.mock("./user-data", () => ({
 import {
   buildSnippet,
   extractSessionTexts,
+  matchTier,
+  normalizePunctuation,
   rankSessionSearch,
+  stripMarkdown,
+  stripPunctuation,
   type SessionSearchDocument,
 } from "./session-search";
 
@@ -116,6 +120,67 @@ describe("extractSessionTexts", () => {
       { id: "a2", text: "final", selected: true },
       { id: "b1", text: "abandoned question", selected: false },
     ]);
+  });
+});
+
+describe("search normalization helpers", () => {
+  it("folds full-width characters and normalizes typographic quotes", () => {
+    expect(normalizePunctuation("ＡＢＣ　１２３")).toBe("ABC 123");
+    expect(normalizePunctuation("‘hello’ “world” ‚x‛ „y‟ ′a″")).toBe(
+      "'hello' \"world\" 'x' \"y\" 'a\"",
+    );
+  });
+
+  it("strips Unicode punctuation and symbols while keeping letters and spaces", () => {
+    expect(stripPunctuation("Hello, world! (cost: 5€)")).toBe(
+      "Hello world cost 5",
+    );
+    expect(stripPunctuation("a-b/c.d_snake")).toBe("abcdsnake");
+  });
+
+  it("strips markdown formatting while keeping prose words and punctuation", () => {
+    const markdown = [
+      "# Heading **bold**, _calm_ sentence.",
+      "",
+      "> quoted with `code` and [link text](https://example.com)",
+      "",
+      "- item one",
+      "1. numbered two",
+      "",
+      "```ts",
+      "const answer = 42;",
+      "```",
+      "",
+      "![alt text](image.png)",
+      "---",
+    ].join("\n");
+    const stripped = stripMarkdown(markdown);
+    expect(stripped).toContain("Heading bold, calm sentence.");
+    expect(stripped).toContain("quoted with code and link text");
+    expect(stripped).toContain("item one");
+    expect(stripped).toContain("numbered two");
+    expect(stripped).toContain("const answer = 42;");
+    expect(stripped).toContain("alt text");
+    expect(stripped).not.toContain("```");
+    expect(stripped).not.toContain("**");
+    expect(stripped).not.toContain("https://example.com");
+  });
+});
+
+describe("matchTier", () => {
+  it("reports each tier in order and null for misses or empty queries", () => {
+    expect(matchTier("Alpha beta", "BETA")).toBe(0);
+    expect(matchTier("don’t stop", "don't stop")).toBe(1);
+    expect(matchTier("**hello** world", "hello world")).toBe(2);
+    expect(matchTier("hello, world!", "hello world")).toBe(3);
+    expect(matchTier("hello", "missing")).toBeNull();
+    expect(matchTier("hello", "   ")).toBeNull();
+    expect(matchTier("hello", "...")).toBeNull();
+  });
+
+  it("returns the best matching tier when several would match", () => {
+    expect(matchTier("don’t **stop**", "don't **stop**")).toBe(1);
+    expect(matchTier("**hello** world, again", "hello world, again")).toBe(2);
   });
 });
 
@@ -234,6 +299,77 @@ describe("rankSessionSearch", () => {
     expect(result?.snippet).toContain("needle");
     expect(result?.messageId).toBe("branch-m0");
   });
+
+  it("orders matches within a category by tier before quality and recency", () => {
+    const results = rankSessionSearch("hello world", [
+      doc({
+        id: "tier3",
+        title: "Other",
+        texts: [{ text: "hello, world!", selected: true }],
+        updatedAt: 500,
+      }),
+      doc({
+        id: "tier2",
+        title: "Other",
+        texts: [{ text: "**hello** world", selected: true }],
+        updatedAt: 400,
+      }),
+      doc({
+        id: "tier1",
+        title: "Other",
+        texts: [{ text: "ｈｅｌｌｏ world", selected: true }],
+        updatedAt: 300,
+      }),
+      doc({
+        id: "tier0",
+        title: "Other",
+        texts: [{ text: "hello world", selected: true }],
+        updatedAt: 200,
+      }),
+    ]);
+    expect(results.map((result) => result.id)).toEqual([
+      "tier0",
+      "tier1",
+      "tier2",
+      "tier3",
+    ]);
+    expect(results.map((result) => result.tier)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("keeps title matches at tier 0 and ranks categories ahead of lower tiers", () => {
+    const results = rankSessionSearch("hello world", [
+      doc({
+        id: "selected-loose",
+        title: "Other",
+        texts: [{ text: "hello, world!", selected: true }],
+      }),
+      doc({
+        id: "unselected-exact",
+        title: "Other",
+        texts: [{ text: "hello world", selected: false }],
+      }),
+      doc({ id: "title-exact", title: "Hello world plans" }),
+    ]);
+    expect(results.map((result) => result.id)).toEqual([
+      "title-exact",
+      "selected-loose",
+      "unselected-exact",
+    ]);
+    expect(results.find((result) => result.id === "title-exact")?.tier).toBe(0);
+  });
+
+  it("returns loose-tier message matches with snippets", () => {
+    const [result] = rankSessionSearch("hello world", [
+      doc({
+        id: "loose",
+        title: "Other",
+        texts: [{ text: "**hello** world", selected: true }],
+      }),
+    ]);
+    expect(result?.tier).toBe(2);
+    expect(result?.snippet).toContain("hello");
+    expect(result?.snippet).toContain("world");
+  });
 });
 
 describe("buildSnippet", () => {
@@ -261,4 +397,34 @@ describe("buildSnippet", () => {
     expect(atEnd?.endsWith("needle")).toBe(true);
     expect(buildSnippet("no match here", "needle")).toBeUndefined();
   });
+
+  it.each([
+    {
+      label: "punctuation-normalized",
+      text: `${"x".repeat(100)} don’t stop ${"y".repeat(100)}`,
+      query: "don't",
+      context: "don’t stop",
+    },
+    {
+      label: "markdown-stripped",
+      text: `${"x".repeat(100)} **hello** world ${"y".repeat(100)}`,
+      query: "hello world",
+      context: "**hello** world",
+    },
+    {
+      label: "punctuation-stripped",
+      text: `${"x".repeat(100)} hello, world! ${"y".repeat(100)}`,
+      query: "hello world",
+      context: "hello, world!",
+    },
+  ])(
+    "centers a raw-text window for $label matches",
+    ({ text, query, context }) => {
+      const snippet = buildSnippet(text, query);
+      expect(snippet?.startsWith("…")).toBe(true);
+      expect(snippet?.endsWith("…")).toBe(true);
+      expect(snippet).toContain(context);
+      expect(snippet?.replaceAll("…", "").length).toBe(30);
+    },
+  );
 });

@@ -9,6 +9,8 @@ import {
   buildSessionSearchIndex,
   rankSessionSearch,
   type SessionSearchDocument,
+  type SessionSearchIndexEntry,
+  type SessionSearchResult,
 } from "@/app/session-search";
 import { autoRenameSession } from "@/app/session-title";
 import { Button } from "@/components/ui/button";
@@ -333,51 +335,135 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
       return;
     }
     let cancelled = false;
+    let revealTimer: number | undefined;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
-      const itemsById = new Map(
-        threadItems.map((item) => [item.id, item as ThreadListSearchItem]),
-      );
-      const sessionIds = threadIds.map((id) => {
+    const itemsById = new Map(
+      threadItems.map((item) => [item.id, item as ThreadListSearchItem]),
+    );
+    const sessionIds = threadIds.map((id) => {
+      const item = itemsById.get(id);
+      return item?.remoteId ?? id;
+    });
+    const indicesBySession = new Map<string, number>();
+    threadIds.forEach((id, itemIndex) => {
+      const item = itemsById.get(id);
+      const sessionId = item?.remoteId ?? id;
+      if (!indicesBySession.has(sessionId)) {
+        indicesBySession.set(sessionId, itemIndex);
+      }
+    });
+
+    const rankDocuments = (
+      index: ReadonlyMap<string, SessionSearchIndexEntry>,
+    ) => {
+      const documents: SessionSearchDocument[] = threadIds.map((id) => {
         const item = itemsById.get(id);
-        return item?.remoteId ?? id;
+        const sessionId = item?.remoteId ?? id;
+        const entry = index.get(sessionId);
+        return {
+          id: sessionId,
+          exposedId: sessionId,
+          title: entry?.title || item?.title || t("session.new"),
+          updatedAt: entry?.updatedAt ?? item?.lastMessageAt?.getTime(),
+          createdAt: entry?.createdAt,
+          texts: entry?.texts ?? [],
+        };
       });
-      void buildSessionSearchIndex(sessionIds, controller.signal)
+      return rankSessionSearch(query, documents);
+    };
+
+    let latestResults: SessionSearchResult[] = [];
+    const revealed = new Set<string>();
+
+    const buildRanked = (results: SessionSearchResult[]) => {
+      const indices: number[] = [];
+      const matches = new Map<string, ThreadListSearchMatch>();
+      for (const result of results) {
+        const itemIndex = indicesBySession.get(result.id);
+        if (itemIndex === undefined) continue;
+        indices.push(itemIndex);
+        const match: ThreadListSearchMatch = {};
+        if (result.snippet) match.snippet = result.snippet;
+        if (result.messageId) match.messageId = result.messageId;
+        if (match.snippet || match.messageId) matches.set(result.id, match);
+      }
+      return { query, indices, matches };
+    };
+
+    const publish = () => {
+      setRanked(
+        buildRanked(latestResults.filter((result) => revealed.has(result.id))),
+      );
+    };
+
+    function clearRevealTimer() {
+      if (revealTimer === undefined) return;
+      window.clearTimeout(revealTimer);
+      revealTimer = undefined;
+    }
+
+    function scheduleReveal() {
+      if (cancelled || revealTimer !== undefined) return;
+      if (!latestResults.some((result) => !revealed.has(result.id))) return;
+      revealTimer = window.setTimeout(revealNextBatch, 0);
+    }
+
+    function revealNextBatch() {
+      revealTimer = undefined;
+      if (cancelled) return;
+      clearRevealTimer();
+      const start = latestResults.findIndex(
+        (result) => !revealed.has(result.id),
+      );
+      if (start === -1) return;
+      const tier = latestResults[start].tier;
+      for (
+        let index = start;
+        index < latestResults.length && latestResults[index].tier === tier;
+        index++
+      ) {
+        revealed.add(latestResults[index].id);
+      }
+      publish();
+      scheduleReveal();
+    }
+
+    const handleResults = (results: SessionSearchResult[]) => {
+      if (cancelled) return;
+      latestResults = results;
+      const firstUnrevealed = results.findIndex(
+        (result) => !revealed.has(result.id),
+      );
+      if (firstUnrevealed === -1) {
+        clearRevealTimer();
+        return;
+      }
+      let lastRevealed = -1;
+      for (let index = results.length - 1; index >= 0; index--) {
+        if (revealed.has(results[index].id)) {
+          lastRevealed = index;
+          break;
+        }
+      }
+      if (lastRevealed === -1 || firstUnrevealed < lastRevealed) {
+        revealNextBatch();
+      } else {
+        scheduleReveal();
+      }
+    };
+
+    const timeout = window.setTimeout(() => {
+      void buildSessionSearchIndex(
+        sessionIds,
+        controller.signal,
+        (index) => {
+          if (cancelled) return;
+          handleResults(rankDocuments(index));
+        },
+      )
         .then((index) => {
           if (cancelled) return;
-          const indicesBySession = new Map<string, number>();
-          const documents: SessionSearchDocument[] = threadIds.map(
-            (id, itemIndex) => {
-              const item = itemsById.get(id);
-              const sessionId = item?.remoteId ?? id;
-              if (!indicesBySession.has(sessionId)) {
-                indicesBySession.set(sessionId, itemIndex);
-              }
-              const entry = index.get(sessionId);
-              return {
-                id: sessionId,
-                exposedId: sessionId,
-                title: entry?.title || item?.title || t("session.new"),
-                updatedAt:
-                  entry?.updatedAt ?? item?.lastMessageAt?.getTime(),
-                createdAt: entry?.createdAt,
-                texts: entry?.texts ?? [],
-              };
-            },
-          );
-          const results = rankSessionSearch(query, documents);
-          const indices: number[] = [];
-          const matches = new Map<string, ThreadListSearchMatch>();
-          for (const result of results) {
-            const itemIndex = indicesBySession.get(result.id);
-            if (itemIndex === undefined) continue;
-            indices.push(itemIndex);
-            const match: ThreadListSearchMatch = {};
-            if (result.snippet) match.snippet = result.snippet;
-            if (result.messageId) match.messageId = result.messageId;
-            if (match.snippet || match.messageId) matches.set(result.id, match);
-          }
-          setRanked({ query, indices, matches });
+          handleResults(rankDocuments(index));
         })
         .catch((error) => {
           if (!cancelled) console.error("session search failed", error);
@@ -387,6 +473,7 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
       cancelled = true;
       controller.abort();
       window.clearTimeout(timeout);
+      clearRevealTimer();
     };
   }, [query, threadIds, threadItems, t]);
 
