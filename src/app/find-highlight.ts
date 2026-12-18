@@ -3,22 +3,14 @@
  *  matching messages get a quiet mark; the navigated message gets a stronger
  *  one. Falls back to nothing where the API is unavailable. */
 
+import { matchRawRanges } from "./session-search";
+
 const FIND_HIGHLIGHT = "katcpt-find";
 const ACTIVE_ATTR = "data-find-active";
 
 /** Case-insensitive, non-overlapping match offsets of `needle` in `text`. */
-export const matchOffsets = (text: string, needle: string): number[] => {
-  const n = needle.toLowerCase();
-  if (!n) return [];
-  const haystack = text.toLowerCase();
-  const offsets: number[] = [];
-  let start = haystack.indexOf(n);
-  while (start !== -1) {
-    offsets.push(start);
-    start = haystack.indexOf(n, start + n.length);
-  }
-  return offsets;
-};
+export const matchOffsets = (text: string, needle: string): number[] =>
+  matchRawRanges(text, needle).map(({ start }) => start);
 
 const rangesForQuery = (root: HTMLElement, needle: string): Range[] => {
   const ranges: Range[] = [];
@@ -26,10 +18,10 @@ const rangesForQuery = (root: HTMLElement, needle: string): Range[] => {
   let node: Node | null = walker.nextNode();
   while (node) {
     const text = node.textContent ?? "";
-    for (const offset of matchOffsets(text, needle)) {
+    for (const { start, end } of matchRawRanges(text, needle)) {
       const range = new Range();
-      range.setStart(node, offset);
-      range.setEnd(node, offset + needle.length);
+      range.setStart(node, start);
+      range.setEnd(node, Math.min(end, text.length));
       ranges.push(range);
     }
     node = walker.nextNode();

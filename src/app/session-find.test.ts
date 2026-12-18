@@ -33,6 +33,18 @@ describe("findSessionMatches", () => {
     ]);
   });
 
+  it("finds markdown-formatted messages through the tiered matcher", () => {
+    const messages = [
+      message("user", "user", [{ type: "text", text: "**哈富婆**是" }]),
+      message("assistant", "assistant", [{ type: "text", text: "哈富婆是" }]),
+    ];
+
+    expect(findSessionMatches(messages, "哈富婆是")).toEqual([
+      "user",
+      "assistant",
+    ]);
+  });
+
   it("skips command turns and non-matching or empty queries", () => {
     const messages = [
       message(

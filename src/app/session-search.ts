@@ -75,28 +75,142 @@ export const normalizePunctuation = (text: string): string =>
     .replace(TYPOGRAPHIC_QUOTES, (char) => QUOTE_REPLACEMENTS[char] ?? char)
     .normalize("NFKC");
 
+type MappedText = {
+  value: string;
+  /** Raw source offset of each character in `value`. */
+  offsets: number[];
+  /** Raw source end offset (exclusive) of each character in `value`. */
+  ends: number[];
+};
+
+const mapCharacters = (
+  text: string,
+  transform: (char: string) => string,
+): MappedText => {
+  let value = "";
+  const offsets: number[] = [];
+  const ends: number[] = [];
+  let rawOffset = 0;
+  for (const char of text) {
+    const mapped = transform(char);
+    const rawEnd = rawOffset + char.length;
+    value += mapped;
+    for (let index = 0; index < mapped.length; index++) {
+      offsets.push(rawOffset);
+      ends.push(rawEnd);
+    }
+    rawOffset = rawEnd;
+  }
+  return { value, offsets, ends };
+};
+
+const identityMapped = (text: string): MappedText => {
+  const offsets: number[] = [];
+  const ends: number[] = [];
+  for (let index = 0; index < text.length; index++) {
+    offsets.push(index);
+    ends.push(index + 1);
+  }
+  return { value: text, offsets, ends };
+};
+
+/** Normalize punctuation with a raw index map. Length-preserving transforms
+ *  map one-to-one; length-changing ones fall back to a per-character map. */
+const normalizeMapped = (text: string): MappedText => {
+  const value = normalizePunctuation(text);
+  if (value.length === text.length) {
+    const { offsets, ends } = identityMapped(text);
+    return { value, offsets, ends };
+  }
+  return mapCharacters(text, normalizePunctuation);
+};
+
+const PUNCTUATION_RE = /^[\p{P}\p{S}]$/u;
+
+const stripMappedPunctuation = (text: string): MappedText => {
+  let value = "";
+  const offsets: number[] = [];
+  const ends: number[] = [];
+  let rawOffset = 0;
+  for (const char of text) {
+    const rawEnd = rawOffset + char.length;
+    if (!PUNCTUATION_RE.test(char)) {
+      value += char;
+      offsets.push(rawOffset);
+      ends.push(rawEnd);
+    }
+    rawOffset = rawEnd;
+  }
+  return { value, offsets, ends };
+};
+
+type IndexedMatch = RegExpMatchArray & {
+  indices?: Array<[number, number] | undefined>;
+};
+
+/** Apply one deletion/group-keep regex pass while keeping source offsets. */
+const replaceMapped = (
+  input: MappedText,
+  pattern: RegExp,
+  keptGroup: number | null = null,
+): MappedText => {
+  const flags = pattern.flags.includes("d")
+    ? pattern.flags
+    : `${pattern.flags}d`;
+  const matcher = new RegExp(pattern.source, flags);
+  let value = "";
+  const offsets: number[] = [];
+  const ends: number[] = [];
+  let lastIndex = 0;
+  const append = (start: number, end: number) => {
+    for (let index = start; index < end; index++) {
+      const offset = input.offsets[index];
+      const endOffset = input.ends[index];
+      if (offset === undefined || endOffset === undefined) continue;
+      value += input.value[index];
+      offsets.push(offset);
+      ends.push(endOffset);
+    }
+  };
+  for (const match of input.value.matchAll(matcher)) {
+    const start = match.index ?? 0;
+    append(lastIndex, start);
+    if (keptGroup !== null) {
+      const span = (match as IndexedMatch).indices?.[keptGroup];
+      if (span) append(span[0], span[1]);
+    }
+    lastIndex = start + match[0].length;
+  }
+  append(lastIndex, input.value.length);
+  return { value, offsets, ends };
+};
+
+const stripMappedMarkdown = (text: string): MappedText => {
+  let mapped = identityMapped(text);
+  mapped = replaceMapped(mapped, /^[ \t]*(?:```|~~~)[^\n]*$/gm);
+  mapped = replaceMapped(
+    mapped,
+    /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/gm,
+  );
+  mapped = replaceMapped(mapped, /!\[([^\]]*)\]\([^)]*\)/g, 1);
+  mapped = replaceMapped(mapped, /\[([^\]]*)\]\([^)]*\)/g, 1);
+  mapped = replaceMapped(mapped, /`([^`]*)`/g, 1);
+  mapped = replaceMapped(mapped, /`/g);
+  mapped = replaceMapped(mapped, /^[ \t]*(?:>[ \t]*)+/gm);
+  mapped = replaceMapped(mapped, /^[ \t]*#{1,6}[ \t]+/gm);
+  mapped = replaceMapped(mapped, /^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/gm);
+  return replaceMapped(mapped, /[*_]/g);
+};
+
 /** Remove Unicode punctuation and symbol characters, keeping letters, digits
  *  and whitespace. */
 export const stripPunctuation = (text: string): string =>
-  text.replace(/[\p{P}\p{S}]/gu, "");
+  stripMappedPunctuation(text).value;
 
 /** Lightweight markdown stripper: drops formatting markers and link targets
  *  while preserving prose words and punctuation. */
 export const stripMarkdown = (text: string): string =>
-  text
-    .replace(/^[ \t]*(?:```|~~~)[^\n]*$/gm, "")
-    .replace(
-      /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/gm,
-      "",
-    )
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/`/g, "")
-    .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
-    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-    .replace(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/gm, "")
-    .replace(/[*_]/g, "");
+  stripMappedMarkdown(text).value;
 
 type QueryMatcher = {
   raw: string;
@@ -161,6 +275,56 @@ const matchText = (
  *  markdown-stripped, or punctuation-stripped. */
 export const matchTier = (text: string, query: string): MatchTier | null =>
   matchText(text, createQueryMatcher(query))?.tier ?? null;
+
+export type RawMatchRange = { start: number; end: number };
+
+const mappedRanges = (mapped: MappedText, needle: string): RawMatchRange[] => {
+  if (!needle) return [];
+  const haystack = mapped.value.toLowerCase();
+  const ranges: RawMatchRange[] = [];
+  let start = haystack.indexOf(needle);
+  while (start !== -1) {
+    const end = start + needle.length;
+    const rawStart = mapped.offsets[start];
+    const rawEnd = mapped.ends[end - 1];
+    if (rawStart !== undefined && rawEnd !== undefined) {
+      ranges.push({ start: rawStart, end: rawEnd });
+    }
+    start = haystack.indexOf(needle, end);
+  }
+  return ranges;
+};
+
+/** Raw-text offset ranges for every non-overlapping occurrence of the query's
+ *  best matching tier. Loose tiers map transformed matches back to the raw
+ *  span from the first to the last matched source character. */
+export const matchRawRanges = (
+  text: string,
+  query: string,
+): RawMatchRange[] => {
+  const matcher = createQueryMatcher(query);
+  if (!matcher.raw) return [];
+  const match = matchText(text, matcher);
+  if (!match) return [];
+  if (match.tier === 0) {
+    const haystack = text.toLowerCase();
+    const ranges: RawMatchRange[] = [];
+    let start = haystack.indexOf(matcher.raw);
+    while (start !== -1) {
+      const end = start + matcher.raw.length;
+      ranges.push({ start, end });
+      start = haystack.indexOf(matcher.raw, end);
+    }
+    return ranges;
+  }
+  if (match.tier === 1) {
+    return mappedRanges(normalizeMapped(text), matcher.normalized);
+  }
+  if (match.tier === 2) {
+    return mappedRanges(stripMappedMarkdown(text), matcher.markdown);
+  }
+  return mappedRanges(stripMappedPunctuation(text), matcher.bare);
+};
 
 const messageText = (message: unknown): string => {
   const raw = message as {
@@ -247,40 +411,6 @@ const bestIn = (
   return best;
 };
 
-type MappedText = { value: string; offsets: number[] };
-
-const mapCharacters = (
-  text: string,
-  transform: (char: string) => string,
-): MappedText => {
-  let value = "";
-  const offsets: number[] = [];
-  let rawOffset = 0;
-  for (const char of text) {
-    const mapped = transform(char);
-    value += mapped;
-    for (let index = 0; index < mapped.length; index++) {
-      offsets.push(rawOffset);
-    }
-    rawOffset += char.length;
-  }
-  return { value, offsets };
-};
-
-/** Map each character of a deletion-only transformation back to its source
- *  offset in the raw text. */
-const mapSubsequenceOffsets = (raw: string, transformed: string): number[] => {
-  const offsets: number[] = [];
-  let rawIndex = 0;
-  for (let index = 0; index < transformed.length; index++) {
-    const wanted = transformed[index];
-    while (rawIndex < raw.length && raw[rawIndex] !== wanted) rawIndex++;
-    offsets.push(Math.min(rawIndex, Math.max(0, raw.length - 1)));
-    if (rawIndex < raw.length) rawIndex++;
-  }
-  return offsets;
-};
-
 const sliceSnippet = (
   text: string,
   position: number,
@@ -322,21 +452,13 @@ export const buildSnippet = (
   let mapped: MappedText | undefined;
   let transformedNeedle = "";
   if (match.tier === 1) {
-    mapped = mapCharacters(text, normalizePunctuation);
+    mapped = normalizeMapped(text);
     transformedNeedle = matcher.normalized;
   } else if (match.tier === 2) {
-    const stripped = stripMarkdown(text);
-    mapped = {
-      value: stripped,
-      offsets: mapSubsequenceOffsets(text, stripped),
-    };
+    mapped = stripMappedMarkdown(text);
     transformedNeedle = matcher.markdown;
   } else if (match.tier === 3) {
-    const stripped = stripPunctuation(text);
-    mapped = {
-      value: stripped,
-      offsets: mapSubsequenceOffsets(text, stripped),
-    };
+    mapped = stripMappedPunctuation(text);
     transformedNeedle = matcher.bare;
   }
 

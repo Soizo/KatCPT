@@ -2,12 +2,13 @@
  * message whose text parts contain the query, and wrap-around navigation. */
 
 import { isCommandMessage } from "./command-message";
+import { matchTier } from "./session-search";
 
 export const findSessionMatches = (
   messages: readonly unknown[],
   query: string,
 ): string[] => {
-  const needle = query.trim().toLowerCase();
+  const needle = query.trim();
   if (!needle) return [];
   const matches: string[] = [];
   const seen = new Set<string>();
@@ -34,7 +35,7 @@ export const findSessionMatches = (
           : [],
       )
       .join("\n");
-    if (!text.toLowerCase().includes(needle)) continue;
+    if (matchTier(text, needle) === null) continue;
     const id = String(message.id);
     if (seen.has(id)) continue;
     seen.add(id);

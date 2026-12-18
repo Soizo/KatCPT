@@ -11,6 +11,7 @@ vi.mock("./user-data", () => ({
 import {
   buildSnippet,
   extractSessionTexts,
+  matchRawRanges,
   matchTier,
   normalizePunctuation,
   rankSessionSearch,
@@ -181,6 +182,45 @@ describe("matchTier", () => {
   it("returns the best matching tier when several would match", () => {
     expect(matchTier("don’t **stop**", "don't **stop**")).toBe(1);
     expect(matchTier("**hello** world, again", "hello world, again")).toBe(2);
+  });
+});
+
+describe("matchRawRanges", () => {
+  it("returns raw case-insensitive, non-overlapping tier-0 ranges", () => {
+    expect(matchRawRanges("the cat sat on the mat", "the")).toEqual([
+      { start: 0, end: 3 },
+      { start: 15, end: 18 },
+    ]);
+    expect(matchRawRanges("Alpha alpha ALPHA", "alpha")).toEqual([
+      { start: 0, end: 5 },
+      { start: 6, end: 11 },
+      { start: 12, end: 17 },
+    ]);
+    expect(matchRawRanges("aaa", "aa")).toEqual([{ start: 0, end: 2 }]);
+    expect(matchRawRanges("anything", "")).toEqual([]);
+    expect(matchRawRanges("anything", "zzz")).toEqual([]);
+  });
+
+  it("maps a cross-markdown match to the raw span covering the matched words", () => {
+    const text = "**哈富婆**是";
+    const ranges = matchRawRanges(text, "哈富婆是");
+    expect(ranges).toEqual([{ start: 2, end: 8 }]);
+    expect(ranges.map((range) => text.slice(range.start, range.end))).toEqual([
+      "哈富婆**是",
+    ]);
+  });
+
+  it("maps loose-tier spans back to raw text", () => {
+    expect(matchRawRanges("don’t stop", "don't stop")).toEqual([
+      { start: 0, end: 10 },
+    ]);
+    expect(matchRawRanges("ｈｅｌｌｏ world", "hello world")).toEqual([
+      { start: 0, end: 11 },
+    ]);
+    expect(matchRawRanges("½ cup", "1⁄2")).toEqual([{ start: 0, end: 1 }]);
+    expect(matchRawRanges("hello, world!", "hello world")).toEqual([
+      { start: 0, end: 12 },
+    ]);
   });
 });
 
