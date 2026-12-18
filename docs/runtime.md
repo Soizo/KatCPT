@@ -143,7 +143,10 @@ N chars]` placeholders. An attachment pinned through its tile
 replaying; the media tool's `view` action is the re-view path for everything
 else. Tool results can carry multimodal content: image parts become file
 parts in the SDK's tool-result output so a vision model sees the image
-inside the tool loop. A compaction checkpoint is wrapped in
+inside the tool loop; the media tool uses that same shape live and on
+replay, and openai-compatible providers receive it as a multipart content
+array (`image_url`) rather than JSON-stringified base64. A compaction
+checkpoint is wrapped in
 `<conversation-checkpoint><summary>…</summary></conversation-checkpoint>`
 only at the model boundary; the full transcript stays visible.
 
@@ -252,12 +255,16 @@ model turn uses the same stop control.
 
 ## Recall
 
-The `recall` tool is the counterpart to the wire diet: it reads the stored
-content of the open conversation, never the collapsed card, so a long
-reasoning block or tool page is recoverable even after the model boundary
-has reduced it. It stays local — no network, no workspace access — and its
-per-agent switch defaults on. The search/read mechanics and paging limits
-live in [tools.md](tools.md).
+The `recall` tool recovers only content the model can no longer see: messages
+before the newest compaction checkpoint (represented only by the summary), and
+expired attachments/images that the history diet replaced with placeholders on
+post-checkpoint user turns outside the newest-two window. Pinned attachments
+stay in context and stay out of recall; on an expired-attachment turn recall
+returns the omitted attachment contents, never the turn's in-context text.
+Content still in the model context — including post-checkpoint text, reasoning
+and tool results — is neither searchable nor readable. Recall stays local — no
+network, no workspace access — and its per-agent switch defaults on. The
+search/read mechanics and paging limits live in [tools.md](tools.md).
 
 ## Model capabilities and attachments
 

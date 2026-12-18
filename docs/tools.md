@@ -56,16 +56,18 @@ per session, remembered the way the model selection is.
 
 ## Conversation recall
 
-`recall` is local to the open conversation, not a network tool. `search`
-scans the stored text, reasoning, tool arguments and tool results and
-returns message ids with a short snippet and character count; it returns 6
-matches by default and at most 50 per call. `read` takes one of those ids
-and pages through the full stored text, 4,000 characters per page by
-default and at most 8,000, returning `nextOffset` until the message is
-exhausted. Recall reads the stored content, not the collapsed preview, so
-long reasoning blocks and tool cards stay recoverable. The per-agent switch
-defaults on; turning it off drops the whole tool block when every other
-switch is off too.
+`recall` is local to the open conversation, not a network tool. It only
+covers content the model can no longer see: messages before the newest
+compaction checkpoint, and expired attachments/images replaced by
+placeholders on older post-checkpoint user turns (pinned attachments stay in
+context and are excluded; an expired turn recalls only its omitted
+attachment contents, not its in-context text). Content still in the model
+context is neither searchable nor readable. `search` returns message ids with
+a short snippet and character count; it returns 6 matches by default and at
+most 50 per call. `read` takes one of those ids and pages through the stored
+entry, 4,000 characters per page by default and at most 8,000, returning
+`nextOffset` until the entry is exhausted. The per-agent switch defaults on;
+turning it off drops the whole tool block when every other switch is off too.
 
 ## Page reading
 

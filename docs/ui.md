@@ -93,6 +93,12 @@ its diffs after a registry install.
 - `ComposerAttachments` accepts a `renderAttachment` callback; the default is
   still the stock `AttachmentUI`, and the edit composer passes a tile with the
   replace action.
+- `ComposerQueue`'s "Run now" button moves the item to the steer lane head and
+  calls `interruptSessionRun` (`src/app/run-control.ts`) so the active run
+  aborts with an AbortError and the native queue dispatches the item next.
+  Upstream `QueueItemPrimitive.Steer` only moves the lane, which has no visible
+  effect while the LocalRuntime queue driver has no cancel; keep this override
+  after a registry upgrade.
 - `AttachmentUI` accepts `onReplace` / `replaceLabel` for composer edits; the
   default tile keeps its preview and remove behaviour. Image tiles open the
   shared full-screen `Image.Zoom` viewer from `image.tsx` (dimmed backdrop,
@@ -152,7 +158,8 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
 - `WebSearch` reserves its result height only while searching and results are
   still landing (`searching && results.length > 0`), keys result rows by index
   because real providers repeat domains, and shows each source's real favicon
-  from Yandex with an initial fallback.
+  from Yandex with an initial fallback. The query pill's `SearchIcon` carries
+  `shrink-0` so a long query never squishes it off `size-3`.
 - `ModelSelectorEffort` makes the Thinking label a two-state button. On shows
   the level radios, with no radio selected meaning the model default; off
   writes the real `none` level, hides the radios and labels the button
@@ -251,9 +258,12 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   mid-run is held in `composer.queue` instead of being blocked — the
   upstream default; the project's old interrupt-send override is gone.
   `ComposerQueue` renders the native `ComposerPrimitive.Queue` above the
-  input — each item shows `QueueItemPrimitive.Text`, a "Run now" steer and a
-  remove. Enter and Send queue; cmd/ctrl+shift+enter steers (interrupts and
-  sends now); Enter no longer stops a compaction. While a compaction runs
+  input — each item shows `QueueItemPrimitive.Text`, a "Run now" button and a
+  remove. "Run now" moves the item to the steer lane head and aborts the
+  session's active run through `src/app/run-control.ts`, keeping the native
+  queue intact so it dispatches that message next; cmd/ctrl+shift+enter keeps
+  the upstream steer semantics. Enter and Send queue; Enter no longer stops a
+  compaction. While a compaction runs
   for the current session the thread is not running, so `interceptSend`
   queues the draft in the command-run registry instead (text plus settled
   attachments; a still-preparing attachment takes the normal send path).
