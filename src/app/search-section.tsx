@@ -22,17 +22,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  Droplets,
-  Flame,
-  Globe,
-  GripVertical,
-  Pencil,
-  Plug,
-  Search,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { GripVertical, Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,6 +53,7 @@ import { Switch } from "@/components/ui/switch";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { SearchProviderIcon } from "./search-provider-icon";
 import { sourceLabel } from "./search-provider";
 import {
   readSearchSources,
@@ -83,15 +74,6 @@ const KEYED: readonly SearchProviderId[] = [
   "http",
 ];
 
-const KIND_ICONS: Record<SearchProviderId, typeof Search> = {
-  exa: Sparkles,
-  firecrawl: Flame,
-  tavily: Droplets,
-  searxng: Search,
-  http: Globe,
-  mcp: Plug,
-};
-
 /** One chain row: the stock sortable pattern, handle on the grip. */
 function SortableSourceRow({
   source,
@@ -111,7 +93,6 @@ function SortableSourceRow({
     transition,
     isDragging,
   } = useSortable({ id: source.id });
-  const Icon = KIND_ICONS[source.kind];
   return (
     <Item
       ref={setNodeRef}
@@ -135,7 +116,7 @@ function SortableSourceRow({
         </Button>
       </ItemMedia>
       <ItemMedia variant="icon" className="text-muted-foreground">
-        <Icon className="size-8" />
+        <SearchProviderIcon kind={source.kind} className="size-8" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>
@@ -257,15 +238,15 @@ export function SearchSection({
               />
               <CommandList className="max-h-56">
                 <CommandGroup>
-                  {SEARCH_PROVIDERS.map((kind) => {
-                    const Icon = KIND_ICONS[kind];
-                    return (
-                      <CommandItem key={kind} onSelect={() => add(kind)}>
-                        <Icon className="text-muted-foreground" />
-                        {t(`search.provider.${kind}`)}
-                      </CommandItem>
-                    );
-                  })}
+                  {SEARCH_PROVIDERS.map((kind) => (
+                    <CommandItem key={kind} onSelect={() => add(kind)}>
+                      <SearchProviderIcon
+                        kind={kind}
+                        className="text-muted-foreground"
+                      />
+                      {t(`search.provider.${kind}`)}
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               </CommandList>
             </Command>
