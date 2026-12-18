@@ -121,17 +121,14 @@ its diffs after a registry install.
   `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
   pipeline and a registry upgrade keeps the lists.
 - `CodeInput` (`src/app/code-input.tsx`) renders the settings code fields
-  (Variables script as TypeScript, Pattern as regex) as CodeMirror 6 editors:
-  the editor owns the text, so IME composition, selection and undo are
-  native. javascript and typescript come from `@codemirror/lang-javascript`;
-  regex has no CodeMirror 6 package, so `src/app/code-regex.ts` is a project
-  `StreamLanguage` tokenizer, pinned by `code-regex.test.ts`. Token colors are
-  `HighlightStyle` entries reading the `--katcpt-code-*` variables in
-  `overrides.css`, so theme switching needs no restyle. The fields stay
-  quiet — no line numbers, no autocomplete. The Variables field's action
-  opens the script in the OS default editor through the opener plugin, as a
-  temp file under `katcpt-external-edit`; a 500 ms mtime poll applies saves
-  back live, and Done stops the poll and removes the temp file.
+  (Variables script as TypeScript, Pattern as regex): a native textarea/input
+  over a Shiki mirror that shares `defaultCodeTheme` with markdown code
+  blocks. The native control owns selection, IME and undo; the mirror only
+  paints tokens (hidden during IME composition). The Variables field's action
+  opens the script in the OS default editor as a temp file under
+  `katcpt-external-edit` and applies the result when the editor is closed
+  (terminal-style: the open command waits for the editor to exit, then reads
+  the file back); Done cancels and removes the temp file.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.

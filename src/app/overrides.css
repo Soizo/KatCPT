@@ -59,29 +59,6 @@ textarea {
   font-family: var(--font-sans);
 }
 
-/* ---- Settings code fields ---- */
-
-/* Token hues for the CodeMirror fields in Preferences. The highlighter maps
-   CodeMirror's tags to these variables, so a theme switch is CSS alone.
-   Values stay restrained — these are settings fields, not an IDE. */
-:root {
-  --katcpt-code-keyword: #8250df;
-  --katcpt-code-string: #0a3069;
-  --katcpt-code-number: #0550ae;
-  --katcpt-code-comment: #6e7781;
-  --katcpt-code-punctuation: #424a53;
-  --katcpt-code-tag: #116329;
-}
-
-.dark {
-  --katcpt-code-keyword: #d2a8ff;
-  --katcpt-code-string: #a5d6ff;
-  --katcpt-code-number: #79c0ff;
-  --katcpt-code-comment: #8b949e;
-  --katcpt-code-punctuation: #adbac7;
-  --katcpt-code-tag: #7ee787;
-}
-
 /* ---- Math (KaTeX) ---- */
 
 .katex {
