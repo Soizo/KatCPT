@@ -5,10 +5,13 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAui, useAuiState, useThreadViewport } from "@assistant-ui/react";
+import { applyFindHighlights } from "./find-highlight";
 
 export type RevealIntent = {
   sessionId: string;
   messageId: string;
+  /** When set (sidebar search), mark the query in the revealed message too. */
+  query?: string;
 };
 
 const REVEAL_TIMEOUT_MS = 3000;
@@ -31,8 +34,12 @@ const subscribe = (listener: () => void) => {
 const getSnapshot = () => pending;
 const getServerSnapshot = () => null;
 
-export const requestReveal = (sessionId: string, messageId: string) => {
-  pending = { sessionId, messageId };
+export const requestReveal = (
+  sessionId: string,
+  messageId: string,
+  query?: string,
+) => {
+  pending = { sessionId, messageId, ...(query ? { query } : {}) };
   emit();
 };
 
@@ -84,6 +91,7 @@ const startReveal = (
   aui: ReturnType<typeof useAui>,
   viewport: HTMLElement,
   messageId: string,
+  query: string | undefined,
   onSettled: () => void,
 ): (() => void) => {
   let frame = 0;
@@ -112,6 +120,7 @@ const startReveal = (
       stop();
       scrollToElement(viewport, element);
       highlight(element);
+      if (query) applyFindHighlights([messageId], query, messageId);
       onSettled();
       return;
     }
@@ -167,6 +176,7 @@ export const RevealMessageConsumer = () => {
   const [job, setJob] = useState<{
     sessionId: string;
     messageId: string;
+    query?: string;
     sequence: number;
   } | null>(null);
 
@@ -184,7 +194,7 @@ export const RevealMessageConsumer = () => {
   useEffect(() => {
     if (!job || !viewport || job.sessionId !== sessionId || isLoading) return;
     let active = true;
-    const stop = startReveal(aui, viewport, job.messageId, () => {
+    const stop = startReveal(aui, viewport, job.messageId, job.query, () => {
       if (!active) return;
       setJob((current) =>
         current?.sequence === job.sequence ? null : current,

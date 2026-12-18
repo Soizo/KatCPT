@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useCommandRunActive } from "@/app/command-runs";
 import { requestReveal } from "@/app/reveal-message";
+import { clearFindHighlights } from "@/app/find-highlight";
 import {
   buildSessionSearchIndex,
   rankSessionSearch,
@@ -55,6 +56,12 @@ import {
 export const ThreadList: FC = () => {
   const [search, setSearch] = useState("");
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
+
+  // A new query (or clearing the search) drops the previous click's marks;
+  // they reappear when a result is clicked again.
+  useEffect(() => {
+    clearFindHighlights();
+  }, [search]);
 
   return (
     <ThreadListRoot>
@@ -559,7 +566,7 @@ export const ThreadListItem: FC = () => {
               className="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"
               onClickCapture={() => {
                 if (sessionId && messageId)
-                  requestReveal(sessionId, messageId);
+                  requestReveal(sessionId, messageId, query || undefined);
               }}
             >
               {isRunning && (
