@@ -40,4 +40,16 @@ describe("preferences navigation", () => {
     nav = selectNavItem(nav, "agents");
     expect(nav.section).toBe("agents");
   });
+
+  it("keeps each section's remembered subpage independent", () => {
+    let nav = visitSection(initialPreferencesNav, "agents");
+    nav = visitSection(nav, "agent-edit");
+    nav = visitSection(nav, "models");
+    nav = visitSection(nav, "model-edit");
+    nav = selectNavItem(nav, "general");
+    nav = selectNavItem(nav, "agents");
+    expect(nav.section).toBe("agent-edit");
+    nav = selectNavItem(nav, "models");
+    expect(nav.section).toBe("model-edit");
+  });
 });
