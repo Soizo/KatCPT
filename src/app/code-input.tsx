@@ -133,7 +133,10 @@ export const CodeInput: FC<CodeInputProps> = ({
   if (multiline) {
     return (
       <div
-        className="relative w-full rounded-2xl border border-transparent bg-input/50 transition-[color,box-shadow,background-color] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
+        className={cn(
+          "relative w-full rounded-2xl border border-transparent bg-input/50 transition-[color,box-shadow,background-color] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
+          readOnly && "pointer-events-none opacity-60 grayscale",
+        )}
         data-slot={dataSlot}
       >
         {mirror}
@@ -143,6 +146,7 @@ export const CodeInput: FC<CodeInputProps> = ({
           placeholder={placeholder}
           spellCheck={spellCheck}
           readOnly={readOnly}
+          disabled={readOnly}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onScroll={syncScroll}
@@ -155,7 +159,13 @@ export const CodeInput: FC<CodeInputProps> = ({
   }
 
   return (
-    <div className="relative min-w-0 flex-1 self-stretch" data-slot={dataSlot}>
+    <div
+      className={cn(
+        "relative min-w-0 flex-1 self-stretch",
+        readOnly && "pointer-events-none opacity-60 grayscale",
+      )}
+      data-slot={dataSlot}
+    >
       {mirror}
       {/* The group's focus ring keys off this slot, like InputGroupInput. */}
       <input
@@ -165,6 +175,7 @@ export const CodeInput: FC<CodeInputProps> = ({
         placeholder={placeholder}
         spellCheck={spellCheck}
         readOnly={readOnly}
+        disabled={readOnly}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onScroll={syncScroll}
