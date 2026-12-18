@@ -648,12 +648,13 @@ const ThreadScrollToBottom: FC = () => {
       observer.disconnect();
     };
   }, [viewport]);
-  if (!show) return null;
+  if (!viewport) return null;
   return (
     <TooltipIconButton
       tooltip={t("action.scrollBottom")}
       variant="outline"
-      className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4"
+      disabled={!show}
+      className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] disabled:pointer-events-none disabled:scale-90 disabled:opacity-0 motion-reduce:transition-none"
       onClick={() => store.getState().scrollToBottom({ behavior: "smooth" })}
     >
       <ArrowDownIcon />
