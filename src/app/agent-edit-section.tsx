@@ -58,7 +58,9 @@ import {
   localDate,
   localDateTime,
   normalizeTemplate,
+  resolvePromptSegments,
   templateError,
+  type PromptSegment,
 } from "./prompt-template";
 import { resolveAgentPrompts } from "./prompt-worker-client";
 import {
@@ -118,6 +120,8 @@ export function AgentEditSection({
     agentId: string;
     system: string;
     reminder: string;
+    systemSegments: PromptSegment[];
+    reminderSegments: PromptSegment[];
     vars: Record<string, string>;
     unknown: string[];
   } | null>(null);
@@ -245,7 +249,19 @@ export function AgentEditSection({
       })
         .then((result) => {
           if (!active) return;
-          setPreview({ agentId: current.id, ...result });
+          setPreview({
+            agentId: current.id,
+            ...result,
+            systemSegments: resolvePromptSegments(
+              current.systemPrompt ?? "",
+              result.vars,
+              template,
+            ),
+            reminderSegments:
+              reminder !== undefined
+                ? resolvePromptSegments(reminder, result.vars, template, true)
+                : [],
+          });
           setPreviewError(null);
         })
         .catch((error: unknown) => {
@@ -560,10 +576,18 @@ export function AgentEditSection({
                 ))}
               </div>
               <PreviewCollapsible label={t("agent.previewSystem")}>
-                {preview.system || "—"}
+                {preview.systemSegments.length ? (
+                  <PromptSegments segments={preview.systemSegments} />
+                ) : (
+                  "—"
+                )}
               </PreviewCollapsible>
               <PreviewCollapsible label={t("agent.previewReminder")}>
-                {preview.reminder || "—"}
+                {preview.reminderSegments.length ? (
+                  <PromptSegments segments={preview.reminderSegments} />
+                ) : (
+                  "—"
+                )}
               </PreviewCollapsible>
             </>
           )}
@@ -647,6 +671,25 @@ export function AgentEditSection({
 
 /** A resolved preview folds under its label so the variable table stays the
  *  open summary; the motion mirrors the registry collapsible elsewhere. */
+/** Resolved prompt text with the variable-substituted runs underlined, so the
+ *  preview shows exactly what each placeholder replaced. */
+const PromptSegments: FC<{ segments: PromptSegment[] }> = ({ segments }) => (
+  <>
+    {segments.map((segment, index) => (
+      <span
+        key={index}
+        className={
+          segment.substituted
+            ? "underline decoration-foreground/40 underline-offset-2"
+            : undefined
+        }
+      >
+        {segment.text}
+      </span>
+    ))}
+  </>
+);
+
 const PreviewCollapsible: FC<{ label: string; children: ReactNode }> = ({
   label,
   children,

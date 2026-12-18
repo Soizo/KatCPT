@@ -8,6 +8,7 @@ import {
   localDateTime,
   normalizeTemplate,
   resolvePrompt,
+  resolvePromptSegments,
   templateError,
 } from "./prompt-template";
 
@@ -126,5 +127,41 @@ describe("prompt template", () => {
       true,
     ).text;
     expect(text).toContain("&lt;/system-reminder&gt;");
+  });
+});
+
+describe("resolvePromptSegments", () => {
+  it("marks substituted runs and keeps plain text and unknown names unmarked", () => {
+    const segments = resolvePromptSegments(
+      "Hi {{name}}, today is {{today}}. {{missing}} stays.",
+      { name: "Kat", today: "2026-12-18" },
+      DEFAULT_TEMPLATE,
+    );
+    expect(segments).toEqual([
+      { text: "Hi ", substituted: false },
+      { text: "Kat", substituted: true },
+      { text: ", today is ", substituted: false },
+      { text: "2026-12-18", substituted: true },
+      { text: ". ", substituted: false },
+      { text: "{{missing}}", substituted: false },
+      { text: " stays.", substituted: false },
+    ]);
+    expect(segments.map((s) => s.text).join("")).toBe(
+      resolvePrompt(
+        "Hi {{name}}, today is {{today}}. {{missing}} stays.",
+        { name: "Kat", today: "2026-12-18" },
+        DEFAULT_TEMPLATE,
+      ).text,
+    );
+  });
+
+  it("escapes substituted values when asked", () => {
+    const segments = resolvePromptSegments(
+      "{{name}}",
+      { name: "<b>" },
+      DEFAULT_TEMPLATE,
+      true,
+    );
+    expect(segments).toEqual([{ text: "&lt;b&gt;", substituted: true }]);
   });
 });

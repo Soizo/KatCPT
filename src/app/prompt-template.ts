@@ -155,6 +155,43 @@ export const resolvePrompt = (
   return { text: resolved, unknown: [...unknown] };
 };
 
+export type PromptSegment = { text: string; substituted: boolean };
+
+/** Like resolvePrompt, but keeps the substituted runs separate so a preview
+ *  can mark exactly the text a variable replaced. Unknown names stay literal
+ *  (unmarked); the segments join back to resolvePrompt's text. */
+export const resolvePromptSegments = (
+  text: string,
+  vars: Readonly<Record<string, string>>,
+  template: PromptTemplate,
+  escapeValues = false,
+): PromptSegment[] => {
+  const regex = compileTemplate(template);
+  const segments: PromptSegment[] = [];
+  let last = 0;
+  for (const match of text.matchAll(regex)) {
+    const index = match.index ?? 0;
+    const name = match[1];
+    if (index > last)
+      segments.push({ text: text.slice(last, index), substituted: false });
+    const value = Object.prototype.hasOwnProperty.call(vars, name)
+      ? vars[name]
+      : undefined;
+    if (value === undefined) {
+      segments.push({ text: match[0], substituted: false });
+    } else {
+      segments.push({
+        text: escapeValues ? escapeUserText(value) : value,
+        substituted: true,
+      });
+    }
+    last = index + match[0].length;
+  }
+  if (last < text.length)
+    segments.push({ text: text.slice(last), substituted: false });
+  return segments;
+};
+
 /** Values available to every template before any user script runs. */
 export const buildVariables = (
   context: PromptContext,
