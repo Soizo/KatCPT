@@ -56,21 +56,60 @@ per session, remembered the way the model selection is.
 
 ## Conversation recall
 
-`recall` is local to the open conversation, not a network tool. It only
-covers content the model can no longer see: messages before the newest
-compaction checkpoint, and expired attachments/images replaced by
-placeholders on older post-checkpoint user turns (pinned attachments stay in
-context and are excluded; an expired turn recalls only its omitted
-attachment contents, not its in-context text). Content still in the model
-context is neither searchable nor readable. `search` returns message ids with
-a short snippet and character count; it returns 6 matches by default and at
-most 50 per call. `read` takes one of those ids and pages through the stored
-entry, 4,000 characters per page by default and at most 8,000, returning
-`nextOffset` until the entry is exhausted. The per-agent switch defaults on;
-turning it off drops the whole tool block when every other switch is off too.
-A session in No Memory Mode never offers `recall` (even with the agent switch
-on) and leaves it out of the `{{tools}}` prompt variable; `/compact` and
-auto-compaction are likewise off in that mode.
+`recall` is local to the open conversation's current branch, not a network
+tool. It only covers content the model can no longer see: messages before the
+newest compaction checkpoint, and attachments on older post-checkpoint user
+turns that the history diet replaced with placeholders. The last two user
+turns after the checkpoint keep their media in full, so their attachments are
+not recallable; pinned attachments stay in context and are excluded too. An
+expired turn recalls only its omitted attachment contents, never its
+in-context text, and command turns and checkpoints themselves stay out.
+Content still in the model context is neither searchable nor readable: a
+`read` by an in-context message id returns the `recall.inContext` error
+naming it, while an unknown id is reported as missing.
+
+The index is a diet rather than a dump. Reasoning never rides, tool calls
+appear only as the tool name, a whitespace-normalized args summary clipped to
+120 characters and the result's kind (`result` or `error`) with its character
+count — never the result payload — and recall's own earlier calls are dropped
+so a result can never nest another result. Text, attachment text,
+`[attachment name]` labels and image/file/data placeholders make up the rest.
+
+Work in three steps, index first and full text last. `action=search` takes
+`query` words and/or a local date range (`dateStart`/`dateEnd`), optional
+`role`, `orderBy` (`relevance`, `date_desc` or `date_asc`, default
+`relevance`), `limit` and 0-based `page`; every query term must appear,
+whole-word matches are preferred per term with substring fallback (CJK
+always substrings, case-insensitive), and the all-terms pool wins over partial
+matches. Relevance ranks distinct term coverage first, then length-normalized
+hit density, then recency. Rows carry `id`, `role`, `createdAt`, `localTime`,
+`chars`, a short `snippet` and, when a query is present, `matchOffset` — the
+first match in the entry. `search` returns 6 rows by default and at most 50,
+with `total` counting all matching rows before pagination (the full filtered
+count for a date-only search); a date-only search with no query returns every
+filtered row in order. `action=timeline` browses without words and is always
+chronological (it ignores `orderBy`): pick `position=first` or `last`, or
+`anchor` as a message id or local time (the first entry not earlier than a
+time is centered) with `depthBefore`/`depthAfter` (default 3, max 20), or a
+date range with `page`/`limit` (default 10, max 50); `role` and
+`dateStart`/`dateEnd` filter it too, one selector is required and `total` is
+the filtered count. `action=read` takes a row's `id` and optional character
+`offset` (default 0) plus `limit` (default 2,000, minimum 200, maximum
+4,000); it returns `offset`, `chars`, the `content` chunk and `nextOffset`
+while more remains, clamping the offset to the text. Pass `matchOffset` as
+`offset` to jump straight to a search hit, and follow `nextOffset` only when
+the whole entry matters.
+
+Date bounds are the user's local wall clock: `YYYY-MM-DD` spans that whole
+local day inclusively, while `YYYY-MM-DDTHH:mm` is an exact minute bound
+(start of that minute for `dateStart`, end for `dateEnd`). Malformed bounds
+return an error instead of being ignored. Snippets read 80 characters before
+and 120 after the anchor, or from the start of the entry for date-only and
+timeline rows. The per-agent switch defaults on; turning it off drops the
+whole tool block when every other switch is off too. A session in No Memory
+Mode never offers `recall` (even with the agent switch on) and leaves it out
+of the `{{tools}}` prompt variable; `/compact` and auto-compaction are
+likewise off in that mode.
 
 ## Page reading
 

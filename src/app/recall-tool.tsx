@@ -21,7 +21,12 @@ function RecallToolUI({
   if (status.type === "incomplete") return null;
 
   const reading = args.action === "read";
-  const matches = result && "matches" in result ? result.matches : [];
+  const matches =
+    result && "matches" in result
+      ? result.matches
+      : result && "entries" in result
+        ? result.entries
+        : [];
   const content = result && "content" in result ? result.content : "";
   const error = isError
     ? t("recall.failed")
@@ -38,7 +43,11 @@ function RecallToolUI({
       <CollapsibleTrigger className="flex w-full items-center gap-2 text-left">
         <HistoryIcon className="text-muted-foreground size-3.5 shrink-0" />
         <span className="text-foreground text-xs font-medium">
-          {reading ? t("recall.read") : t("recall.search")}
+          {reading
+            ? t("recall.read")
+            : args.action === "timeline"
+              ? t("recall.timeline")
+              : t("recall.search")}
         </span>
         <span className={cn(mono, "text-muted-foreground min-w-0 truncate")}>
           {reading ? (args.id ?? "") : (args.query ?? "")}

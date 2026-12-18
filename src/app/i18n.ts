@@ -427,8 +427,9 @@ const en = {
   "agent.tool.recall": "Recall",
   "agent.tool.media": "Media",
   "recall.toolDescription":
-    "Recall content the model can no longer see in its current context: messages compacted into an earlier checkpoint, and expired attachments or images that the history diet replaced with placeholders on older turns. Content still present in the context is excluded. action=search finds matching entries and returns their ids, roles, dates and snippets; action=read returns one entry's stored text (or its omitted attachment contents) in chunks: pass its id, then repeat with nextOffset until nextOffset is absent when the whole entry matters.",
+    "Recall content the model can no longer see in its current context: messages compacted into an earlier checkpoint, and expired attachments or images that the history diet replaced with placeholders on older turns. Content still present in the context is excluded; reasoning is never recalled, and tool calls appear only as name, args summary and result size. Work in three steps: (1) action=search with query words and/or dateStart/dateEnd (local time, inclusive; YYYY-MM-DD spans the whole day, YYYY-MM-DDTHH:mm is exact), optional role, orderBy (relevance|date_desc|date_asc), page and limit — rows carry id, localTime, chars, a snippet and matchOffset; (2) action=timeline browses chronologically without words: position=first|last, an anchor (a message id or local time) with depthBefore/depthAfter, or a date range with page/limit; (3) action=read takes a row's id and offset=matchOffset to jump straight to the match, following nextOffset only when the whole entry matters. Keep limits small; prefer targeted calls over large reads.",
   "recall.search": "Conversation recall",
+  "recall.timeline": "Conversation timeline",
   "recall.read": "Read earlier message",
   "recall.matches_one": "{{count}} match",
   "recall.matches_other": "{{count}} matches",
