@@ -8,6 +8,7 @@ import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-ic
 import { Input } from "@/components/ui/input";
 import { requestReveal } from "./reveal-message";
 import { findSessionMatches, stepMatchIndex } from "./session-find-match";
+import { applyFindHighlights, clearFindHighlights } from "./find-highlight";
 
 const FIND_DEBOUNCE_MS = 150;
 
@@ -74,6 +75,16 @@ export function SessionFindBar({
     matches.length === 0
       ? -1
       : Math.min(Math.max(current, 0), matches.length - 1);
+  const activeMessageId = activeIndex >= 0 ? matches[activeIndex] : undefined;
+
+  // Mark the query in the matching messages (the navigated one stronger); the
+  // CSS Highlight API mutates no DOM, so React renders stay untouched.
+  useEffect(() => {
+    applyFindHighlights(matches, settledQuery, activeMessageId);
+  }, [matches, settledQuery, activeMessageId]);
+
+  // Closing the bar removes every mark.
+  useEffect(() => clearFindHighlights, []);
 
   const go = (delta: number) => {
     if (matches.length === 0) return;

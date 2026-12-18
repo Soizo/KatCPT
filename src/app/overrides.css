@@ -344,12 +344,9 @@ textarea {
 @keyframes katcpt-reveal-highlight {
   0% {
     background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--foreground) 22%, transparent);
   }
   100% {
     background-color: transparent;
-    box-shadow: inset 0 0 0 1px transparent;
   }
 }
 
@@ -357,9 +354,33 @@ textarea {
   [data-reveal-highlight] {
     animation: none;
     background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--foreground) 22%, transparent);
   }
+}
+
+/* ---- In-session find highlights ---- */
+
+/* CSS Custom Highlight API marks (find-highlight.ts): a soft amber query mark
+   across matching messages, and a very quiet full-width band on the navigated
+   message (data-find-active) — no radius, no border. No DOM mutation. */
+:root {
+  --katcpt-find-mark: rgba(255, 213, 79, 0.5);
+  --katcpt-find-band: rgba(255, 213, 79, 0.1);
+}
+
+.dark {
+  --katcpt-find-mark: rgba(255, 213, 79, 0.26);
+  --katcpt-find-band: rgba(255, 213, 79, 0.07);
+}
+
+::highlight(katcpt-find) {
+  background-color: var(--katcpt-find-mark);
+  color: inherit;
+}
+
+[data-find-active] {
+  background-color: var(--katcpt-find-band);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* ---- Session rename (ghost text) ---- */
