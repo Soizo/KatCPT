@@ -17,12 +17,14 @@ import type { PluggableList } from "unified";
 import { rehypeCopySource } from "./rehype-copy-source";
 import { rehypeImageParagraphs } from "./rehype-image-paragraphs";
 import { remarkDisplayMath } from "./remark-display-math";
+import { remarkInlineMath } from "./remark-inline-math";
 
 export const markdownRemarkPlugins: PluggableList = [
   remarkGfm,
   remarkCjkFriendly,
   remarkCjkFriendlyGfmStrikethrough,
   remarkMath,
+  remarkInlineMath,
   remarkBreaks,
   remarkDisplayMath,
 ];

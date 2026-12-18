@@ -3,17 +3,15 @@ import type { Element, Root as HastRoot } from "hast";
 import type { Root } from "mdast";
 import { unified } from "unified";
 import { VFile } from "vfile";
-import rehypeKatex from "rehype-katex";
-import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { remarkDisplayMath } from "./remark-display-math";
+import {
+  markdownRehypePlugins,
+  markdownRemarkPlugins,
+} from "./markdown-plugins";
 
 const parse = (text: string): Root => {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkMath)
-    .use(remarkDisplayMath);
+  const processor = unified().use(remarkParse).use(markdownRemarkPlugins);
   const file = new VFile(text);
   const tree = processor.parse(file);
   processor.runSync(tree, file);
@@ -23,8 +21,7 @@ const parse = (text: string): Root => {
 const toHast = (text: string): HastRoot => {
   const processor = unified()
     .use(remarkParse)
-    .use(remarkMath)
-    .use(remarkDisplayMath)
+    .use(markdownRemarkPlugins)
     .use(remarkRehype);
   const file = new VFile(text);
   const tree = processor.parse(file);
@@ -34,10 +31,9 @@ const toHast = (text: string): HastRoot => {
 const render = (text: string): HastRoot => {
   const processor = unified()
     .use(remarkParse)
-    .use(remarkMath)
-    .use(remarkDisplayMath)
+    .use(markdownRemarkPlugins)
     .use(remarkRehype)
-    .use(rehypeKatex);
+    .use(markdownRehypePlugins);
   const file = new VFile(text);
   const tree = processor.parse(file);
   return processor.runSync(tree, file) as HastRoot;
@@ -46,6 +42,13 @@ const render = (text: string): HastRoot => {
 const isDisplayKatex = (node: Element): boolean =>
   Array.isArray(node.properties.className) &&
   node.properties.className.includes("katex-display");
+
+const hasDisplayKatex = (node: HastRoot | Element): boolean => {
+  if (node.type === "element" && isDisplayKatex(node)) return true;
+  return node.children.some(
+    (child) => child.type === "element" && hasDisplayKatex(child),
+  );
+};
 
 describe("display math", () => {
   it("turns a single-line $$…$$ paragraph into display math", () => {
@@ -111,9 +114,116 @@ describe("display math", () => {
 
   it("renders KaTeX in display mode", () => {
     const hast = render("before $$x$$ after");
-    const display = hast.children
-      .filter((child) => child.type === "element")
-      .find(isDisplayKatex);
-    expect(display).toBeDefined();
+    expect(hasDisplayKatex(hast)).toBe(true);
+  });
+});
+
+type AnyNode = { type: string; value?: string; children?: AnyNode[] };
+
+const findAll = (node: unknown, type: string): AnyNode[] => {
+  const found: AnyNode[] = [];
+  const walk = (current: AnyNode) => {
+    if (current.type === type) found.push(current);
+    for (const child of current.children ?? []) walk(child);
+  };
+  walk(node as AnyNode);
+  return found;
+};
+
+const textOf = (node: AnyNode): string =>
+  node.value ?? (node.children ?? []).map(textOf).join("");
+
+const shape = (nodes: readonly AnyNode[]) =>
+  nodes.map((node) => ({ type: node.type, value: node.value }));
+
+const paragraphChildren = (text: string): AnyNode[] => {
+  const tree = parse(text);
+  expect(tree.children).toHaveLength(1);
+  expect(tree.children[0]!.type).toBe("paragraph");
+  return (tree.children[0] as unknown as AnyNode).children ?? [];
+};
+
+describe("single-dollar inline math", () => {
+  it("keeps padded dollars literal", () => {
+    expect(shape(paragraphChildren("$ sd $"))).toEqual([
+      { type: "text", value: "$ sd $" },
+    ]);
+    expect(findAll(parse("$ sd $"), "inlineMath")).toEqual([]);
+  });
+
+  it("does not parse currency ranges or currency words as math", () => {
+    expect(shape(paragraphChildren("$5-$10"))).toEqual([
+      { type: "text", value: "$5-$10" },
+    ]);
+    expect(shape(paragraphChildren("US$5 vs EU$3"))).toEqual([
+      { type: "text", value: "US$5 vs EU$3" },
+    ]);
+  });
+
+  it("keeps valid single-dollar math with internal spaces", () => {
+    expect(shape(paragraphChildren("$a + b$"))).toEqual([
+      { type: "inlineMath", value: "a + b" },
+    ]);
+  });
+
+  it("keeps unpaired and escaped dollars literal", () => {
+    expect(shape(paragraphChildren("x$"))).toEqual([
+      { type: "text", value: "x$" },
+    ]);
+    expect(shape(paragraphChildren("$x and $y"))).toEqual([
+      { type: "text", value: "$x and $y" },
+    ]);
+    expect(shape(paragraphChildren("\\$x\\$"))).toEqual([
+      { type: "text", value: "$x$" },
+    ]);
+  });
+
+  it("recovers valid math hidden by greedy pairing", () => {
+    expect(shape(paragraphChildren("$ sd $x$"))).toEqual([
+      { type: "text", value: "$ sd " },
+      { type: "inlineMath", value: "x" },
+    ]);
+    expect(shape(paragraphChildren("$ sd $x$ and $y$"))).toEqual([
+      { type: "text", value: "$ sd " },
+      { type: "inlineMath", value: "x" },
+      { type: "text", value: " and " },
+      { type: "inlineMath", value: "y" },
+    ]);
+  });
+
+  it("does not turn an escaped dollar next to rejected math into math", () => {
+    const tree = parse("$ sd $ \\$x$");
+    expect(findAll(tree, "inlineMath")).toEqual([]);
+    expect(textOf(tree as unknown as AnyNode)).toBe("$ sd $ $x$");
+  });
+
+  it("keeps table cells independent for currency and valid math", () => {
+    const table = [
+      "| A | B |",
+      "| --- | --- |",
+      "| US$5 vs EU$3 | $x$ |",
+      "| $ sd $ | $a + b$ |",
+      "| $5 | 10$ |",
+    ].join("\n");
+    const tree = parse(table);
+    const tableNode = findAll(tree, "table")[0]!;
+    const rows = findAll(tableNode, "tableRow");
+    expect(
+      rows.map((row) =>
+        (row.children ?? []).map((cell) => shape(cell.children ?? [])),
+      ),
+    ).toEqual([
+      [[{ type: "text", value: "A" }], [{ type: "text", value: "B" }]],
+      [
+        [{ type: "text", value: "US$5 vs EU$3" }],
+        [{ type: "inlineMath", value: "x" }],
+      ],
+      [
+        [{ type: "text", value: "$ sd $" }],
+        [{ type: "inlineMath", value: "a + b" }],
+      ],
+      [[{ type: "text", value: "$5" }], [{ type: "text", value: "10$" }]],
+    ]);
+    expect(JSON.stringify(render(table))).toContain("katex");
   });
 });

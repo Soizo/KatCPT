@@ -351,9 +351,14 @@ sync between `fonts.ts` and `overrides.css`.
 ## Math
 
 The Markdown renderer is `rehype-katex`; its KaTeX must be the same version as
-the `katex` stylesheet imported by `markdown-text.tsx`. `remarkDisplayMath`
-splits single-line `$$…$$` out of its paragraph so it always reaches KaTeX as
-display math, never inline. `package.json` overrides `katex` to the direct
+the `katex` stylesheet imported by `markdown-text.tsx`. `remarkInlineMath`
+(`src/app/remark-inline-math.ts`) validates single-`$` spans against the
+source with pandoc-style rules — the opener is followed by a non-space, the
+closer preceded by a non-space and not followed by a digit — and restores
+invalid spans to literal text, rescanning the restored run so a valid `$x$`
+hidden by greedy pairing survives; currency like `$5-$10` and `$ sd $` stay
+plain text. `remarkDisplayMath` splits single-line `$$…$$` out of its
+paragraph so it always reaches KaTeX as display math, never inline. `package.json` overrides `katex` to the direct
 dependency, so `rehype-katex`, `remark-math` and the CSS all resolve to one
 copy. A nested KaTeX would emit the old `sizing` classes while the newer CSS
 expects `katex-sizing`, leaving scripts and fraction numerators at full size.
