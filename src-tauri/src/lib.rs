@@ -206,8 +206,8 @@ fn write_export(path: String, contents: String) -> Result<(), String> {
 }
 
 /// Scratch folder for external editing: the web layer writes a field's text
-/// here, opens it in the OS default editor, and polls the file so saves come
-/// back live. Read and close are guarded to this folder.
+/// here, opens it in the OS default editor, and waits for the editor to exit
+/// so closing it applies the result. Close is guarded to this folder.
 const EXTERNAL_EDIT_DIR: &str = "katcpt-external-edit";
 
 fn external_edit_dir() -> PathBuf {
@@ -229,57 +229,43 @@ fn external_edit_path(path: &str) -> Result<PathBuf, String> {
   Ok(file)
 }
 
-/// Write the current text to a scratch file and open it with the OS default
-/// editor; the returned canonical path is what the web layer polls and closes.
+/// Write the current text to a scratch file, open it with `open -W`, and
+/// block off the main thread until the editor exits. The scratch file's final
+/// contents come back on close; if it was removed, the original text returns.
 #[tauri::command]
-fn external_edit_open(
-  app: tauri::AppHandle,
-  name: String,
-  contents: String,
-) -> Result<String, String> {
-  safe_name(&name)?;
-  let file = external_edit_dir().join(&name);
-  atomic_write(&file, contents.as_bytes())?;
-  let path = file
-    .canonicalize()
-    .map_err(|e| e.to_string())?
-    .to_string_lossy()
-    .into_owned();
-  app
-    .opener()
-    .open_path(&path, None::<&str>)
-    .map_err(|e| e.to_string())?;
-  Ok(path)
-}
-
-/// The scratch file's text and modification time in epoch millis, or None
-/// while it is missing: an editor save can replace the file, so a gap is a
-/// transient state, not an error.
-#[tauri::command]
-fn external_edit_read(path: String) -> Result<Option<(String, u64)>, String> {
-  if !Path::new(&path).exists() {
-    return Ok(None);
-  }
-  let file = external_edit_path(&path)?;
-  let Some(contents) = read_optional(&file)? else {
-    return Ok(None);
-  };
-  let modified = file
-    .metadata()
-    .and_then(|m| m.modified())
-    .map_err(|e| e.to_string())?
-    .duration_since(std::time::UNIX_EPOCH)
-    .map_err(|e| e.to_string())?;
-  Ok(Some((contents, modified.as_millis() as u64)))
+async fn external_edit_open(name: String, contents: String) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    safe_name(&name)?;
+    let file = external_edit_dir().join(&name);
+    atomic_write(&file, contents.as_bytes())?;
+    let path = file.canonicalize().map_err(|e| e.to_string())?;
+    let status = std::process::Command::new("open")
+      .arg("-W")
+      .arg(&path)
+      .status()
+      .map_err(|e| e.to_string())?;
+    if !status.success() {
+      return Err(format!("external editor failed: {status}"));
+    }
+    match fs::read_to_string(&path) {
+      Ok(updated) => Ok(updated),
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(contents),
+      Err(e) => Err(e.to_string()),
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 /// Remove the scratch file when the session ends; a missing one is gone.
 #[tauri::command]
-fn external_edit_close(path: String) -> Result<(), String> {
-  if !Path::new(&path).exists() {
+fn external_edit_close(name: String) -> Result<(), String> {
+  safe_name(&name)?;
+  let file = external_edit_dir().join(&name);
+  if !file.exists() {
     return Ok(());
   }
-  let file = external_edit_path(&path)?;
+  let file = external_edit_path(&file.to_string_lossy())?;
   match fs::remove_file(&file) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -713,7 +699,6 @@ pub fn run() {
       open_url,
       write_export,
       external_edit_open,
-      external_edit_read,
       external_edit_close,
       load_agent_file,
       save_agent_file,

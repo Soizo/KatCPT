@@ -129,7 +129,7 @@ models.dev catalog cache, setup and the app builder) plus five modules:
 `git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
 encrypted secrets file, including the macOS Security-framework FFI), `gh.rs`
 (the GitHub CLI runner) and `chat_agents.rs`
-(the window/agent registry and per-session run locks). All 50 commands are
+(the window/agent registry and per-session run locks). All 52 commands are
 registered in `lib.rs`.
 
 The larger frontend files are facades over focused modules. `runtime.ts` is

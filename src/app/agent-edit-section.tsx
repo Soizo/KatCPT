@@ -148,9 +148,9 @@ export function AgentEditSection({
     });
   };
 
-  // External editing of the Variables script: one live session per field,
-  // stopped when the agent switches or the view unmounts. A failed open
-  // surfaces as an error line under the field.
+  // External editing of the Variables script: one session per field, stopped
+  // when the agent switches or the view unmounts. Closing the editor applies
+  // the result; a failed open surfaces as an error line under the field.
   const externalEdit = useRef<ExternalEditHandle | null>(null);
   const [externalEditing, setExternalEditing] = useState(false);
   const [externalStarting, setExternalStarting] = useState(false);
@@ -171,21 +171,36 @@ export function AgentEditSection({
       setExternalEditing(false);
       return;
     }
+    if (externalStarting) return;
     setExternalStarting(true);
     setExternalError(null);
+    let handle: ExternalEditHandle;
     try {
-      const handle = await startExternalEdit({
+      handle = startExternalEdit({
         name: "variables.ts",
         value: current.variables ?? "",
         onApply: (contents) =>
           updateAgent(current.id, { variables: contents || undefined }),
       });
-      externalEdit.current = handle;
-      setExternalEditing(true);
     } catch (error: unknown) {
       setExternalError(errorMessage(error));
-    } finally {
       setExternalStarting(false);
+      return;
+    }
+    externalEdit.current = handle;
+    setExternalEditing(true);
+    setExternalStarting(false);
+    try {
+      await handle.done;
+    } catch (error: unknown) {
+      if (externalEdit.current === handle) {
+        setExternalError(errorMessage(error));
+      }
+    } finally {
+      if (externalEdit.current === handle) {
+        externalEdit.current = null;
+        setExternalEditing(false);
+      }
     }
   };
 

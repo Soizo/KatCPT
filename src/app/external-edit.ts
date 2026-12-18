@@ -1,59 +1,42 @@
-/** Open a settings field's text in the OS default editor and apply saves back
- * live: the Rust commands write a scratch temp file, open it, and hand back a
- * path to poll. A failed open rejects for the caller to surface; a failed
- * poll is transient (an editor save replaces the file) and the next tick
- * simply retries. */
+/** Open a settings field's text in the OS default editor and apply the result
+ * when the editor closes: the Rust command writes a scratch temp file, runs
+ * `open -W`, waits for the editor to exit, and hands back the final contents.
+ * `stop()` cancels a pending apply and removes the scratch file. A failed open
+ * rejects `done` for the caller to surface. */
 
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "./error-message";
 
-/** How often the scratch file is checked for a newer save. */
-const POLL_MS = 500;
-
 export type ExternalEditHandle = {
-  /** Stop polling and remove the scratch file (best effort). */
+  /** Cancel a pending apply and remove the scratch file (best effort). */
   stop: () => void;
+  /** Resolves after the editor closes and the text has been applied; rejects
+   * if the scratch file could not be opened. */
+  done: Promise<void>;
 };
 
-export const startExternalEdit = async (options: {
+export const startExternalEdit = (options: {
   /** Path-safe file name, e.g. "variables.ts". */
   name: string;
   /** The field's current text, seeded into the scratch file. */
   value: string;
-  /** Called for every save whose contents differ from the last applied text. */
+  /** Called once with the scratch file's contents when the editor closes. */
   onApply: (contents: string) => void;
-}): Promise<ExternalEditHandle> => {
+}): ExternalEditHandle => {
   const { name, value, onApply } = options;
-  const path = await invoke<string>("external_edit_open", {
+  let stopped = false;
+  const done = invoke<string>("external_edit_open", {
     name,
     contents: value,
+  }).then((contents) => {
+    if (!stopped) onApply(contents);
   });
-  let lastApplied = value;
-  let busy = false;
-  const timer = setInterval(() => {
-    // Skip a tick while the previous read is still in flight.
-    if (busy) return;
-    busy = true;
-    void invoke<[string, number] | null>("external_edit_read", { path })
-      .then((result) => {
-        if (result === null) return;
-        const [contents] = result;
-        if (contents !== lastApplied) {
-          lastApplied = contents;
-          onApply(contents);
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("external_edit_read failed", errorMessage(error));
-      })
-      .finally(() => {
-        busy = false;
-      });
-  }, POLL_MS);
   return {
+    done,
     stop: () => {
-      clearInterval(timer);
-      void invoke("external_edit_close", { path }).catch((error: unknown) => {
+      if (stopped) return;
+      stopped = true;
+      void invoke("external_edit_close", { name }).catch((error: unknown) => {
         console.error("external_edit_close failed", errorMessage(error));
       });
     },
