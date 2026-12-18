@@ -19,6 +19,7 @@ import {
   AttachmentPlugin,
   ClipboardPlugin,
   ComposerSubmitPlugin,
+  SessionFocusPlugin,
 } from "@/app/lexical-plugins";
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
@@ -802,7 +803,7 @@ const ComposerBody: FC<{
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
                         className="aui-composer-input relative max-h-48 min-h-10 min-w-0 flex-1"
-                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /></LexicalComposerInput><ComposerSendStop /></div><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerSendStop /></div><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>

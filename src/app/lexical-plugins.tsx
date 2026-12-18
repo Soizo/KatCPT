@@ -3,23 +3,29 @@
  *  to own (command submit and the queue-steer hotkey). They ride as children
  *  of LexicalComposerInput, inside its editor context. */
 
-import { useEffect, type FC } from "react";
+import { useEffect, useRef, type FC } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
+  $getRoot,
   $getSelection,
+  $isElementNode,
   $isNodeSelection,
   $isRangeSelection,
+  $isTextNode,
   COMMAND_PRIORITY_CRITICAL,
   COPY_COMMAND,
   CUT_COMMAND,
   DROP_COMMAND,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
+  type EditorState,
 } from "lexical";
 import { mergeRegister } from "@lexical/utils";
-import { INTERNAL, useAui } from "@assistant-ui/react";
+import { INTERNAL, useAui, useAuiState } from "@assistant-ui/react";
+import { $isDirectiveNode } from "@assistant-ui/react-lexical";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import { useComposerCommandController } from "./commands";
+import { resolveCaretOffset } from "./composer-caret";
 
 /** The selected content as plain text, or null for an empty selection.
  *  Node selections (a clicked chip) copy their directive text too. */
@@ -120,6 +126,201 @@ export const AttachmentPlugin: FC = () => {
       ),
     [editor, aui],
   );
+  return null;
+};
+
+const SYNC_TAG = "aui-sync";
+const RESTORE_TAG = "katcpt-session-focus";
+const caretOffsets = new Map<string, number>();
+
+/** The draft text the editor currently holds, joined the same way the runtime
+ *  offset counts it: paragraphs separated by newlines, directive chips by
+ *  their serialized token text. */
+const editorDraftText = (editorState: EditorState): string =>
+  editorState.read(() => {
+    let text = "";
+    let lineIndex = 0;
+    for (const paragraph of $getRoot().getChildren()) {
+      if (!$isElementNode(paragraph)) continue;
+      if (lineIndex > 0) text += "\n";
+      lineIndex++;
+      for (const child of paragraph.getChildren())
+        text += child.getTextContent();
+    }
+    return text;
+  });
+
+/** The collapsed caret as a character offset in the serialized draft. The
+ *  package's runtimeOffset helper exists but its exports map does not expose
+ *  that subpath, so keep the same mapping locally. */
+const $collapsedRuntimeOffset = (): number | undefined => {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+  const anchor = selection.anchor;
+  let offset = 0;
+  const paragraphs = $getRoot().getChildren();
+  for (let i = 0; i < paragraphs.length; i++) {
+    const paragraph = paragraphs[i];
+    if (!$isElementNode(paragraph)) continue;
+    if (anchor.type === "element" && anchor.key === paragraph.getKey()) {
+      const children = paragraph.getChildren();
+      const childIndex = Math.min(anchor.offset, children.length);
+      for (let c = 0; c < childIndex; c++)
+        offset += children[c].getTextContent().length;
+      return offset;
+    }
+    for (const child of paragraph.getChildren()) {
+      if (anchor.key === child.getKey())
+        return offset + (anchor.type === "text" ? anchor.offset : 0);
+      offset += child.getTextContent().length;
+    }
+    if (i < paragraphs.length - 1) offset += 1;
+  }
+};
+
+/** Inverse of `$collapsedRuntimeOffset`: place a collapsed caret at a character
+ *  offset in the serialized draft. */
+const $selectRuntimeOffset = (offset: number) => {
+  let remaining = offset;
+  const paragraphs = $getRoot().getChildren();
+  for (let i = 0; i < paragraphs.length; i++) {
+    const paragraph = paragraphs[i];
+    if (!$isElementNode(paragraph)) continue;
+    const children = paragraph.getChildren();
+    if (children.length === 0 && remaining === 0) {
+      paragraph.select(0, 0);
+      return;
+    }
+    for (const child of children) {
+      const length = child.getTextContent().length;
+      if ($isDirectiveNode(child)) {
+        if (remaining === 0) {
+          const index = child.getIndexWithinParent();
+          paragraph.select(index, index);
+          return;
+        }
+        if (remaining < length) {
+          const index = child.getIndexWithinParent();
+          const side = remaining * 2 <= length ? index : index + 1;
+          paragraph.select(side, side);
+          return;
+        }
+        remaining -= length;
+        continue;
+      }
+      if ($isTextNode(child)) {
+        if (remaining <= length) {
+          child.select(remaining, remaining);
+          return;
+        }
+        remaining -= length;
+        continue;
+      }
+      if (remaining < length) {
+        const index = child.getIndexWithinParent();
+        paragraph.select(index, index);
+        return;
+      }
+      remaining -= length;
+    }
+    if (i < paragraphs.length - 1) {
+      if (remaining === 0) {
+        paragraph.selectEnd();
+        return;
+      }
+      remaining -= 1;
+    } else if (remaining === 0) {
+      paragraph.selectEnd();
+      return;
+    }
+  }
+  $getRoot().selectEnd();
+};
+
+/** Focus the composer and restore its caret when the displayed session changes.
+ *  The caret is remembered per session as the user edits; a session never
+ *  edited lands at the end of its draft. Restore waits for the runtime's
+ *  content sync to land the new draft in the editor first. */
+export const SessionFocusPlugin: FC = () => {
+  const [editor] = useLexicalComposerContext();
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+  const draftText = useAuiState((s) => s.composer.text);
+  const sessionIdRef = useRef(sessionId);
+  const draftTextRef = useRef(draftText);
+  const lastSessionRef = useRef(sessionId);
+  const pendingRef = useRef<{
+    sessionId: string;
+    saved: number | undefined;
+  } | null>(null);
+  const restoringRef = useRef(false);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    draftTextRef.current = draftText;
+    if (lastSessionRef.current === sessionId) return;
+    lastSessionRef.current = sessionId;
+    pendingRef.current = {
+      sessionId,
+      saved: caretOffsets.get(sessionId),
+    };
+  }, [sessionId, draftText]);
+
+  useEffect(() => {
+    const applyPending = () => {
+      const pending = pendingRef.current;
+      if (!pending || pending.sessionId !== sessionIdRef.current) return;
+      if (editor.isComposing()) return;
+      if (editorDraftText(editor.getEditorState()) !== draftTextRef.current)
+        return;
+      pendingRef.current = null;
+      const saved = pending.saved;
+      restoringRef.current = true;
+      editor.focus();
+      editor.update(
+        () => {
+          $selectRuntimeOffset(
+            resolveCaretOffset(saved, draftTextRef.current.length),
+          );
+        },
+        {
+          tag: RESTORE_TAG,
+          onUpdate: () => {
+            restoringRef.current = false;
+          },
+        },
+      );
+    };
+
+    const root = editor.getRootElement();
+    const onCompositionEnd = () => {
+      if (pendingRef.current) queueMicrotask(applyPending);
+    };
+    root?.addEventListener("compositionend", onCompositionEnd);
+
+    return mergeRegister(
+      () => root?.removeEventListener("compositionend", onCompositionEnd),
+      editor.registerUpdateListener(({ editorState, tags }) => {
+        if (tags.has(SYNC_TAG)) {
+          const pending = pendingRef.current;
+          if (
+            pending &&
+            pending.sessionId === sessionIdRef.current &&
+            !editor.isComposing() &&
+            editorDraftText(editorState) === draftTextRef.current
+          )
+            queueMicrotask(applyPending);
+          return;
+        }
+        if (tags.has(RESTORE_TAG) || restoringRef.current) return;
+        const offset = editorState.read(() => $collapsedRuntimeOffset());
+        if (offset !== undefined)
+          caretOffsets.set(sessionIdRef.current, offset);
+      }),
+    );
+  }, [editor]);
+
   return null;
 };
 
