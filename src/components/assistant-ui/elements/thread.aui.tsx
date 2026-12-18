@@ -1031,6 +1031,49 @@ const DeleteMessageMenuItem: FC = () => {
   );
 };
 
+/** Reruns the reply for this user message: `startRun({ parentId })` writes a
+ *  new assistant branch under the message, so the BranchPicker can switch
+ *  between replies exactly as after an edit. Command turns (they resend
+ *  through the command controller) and compaction checkpoints (not a user
+ *  turn) hide the item; a run in flight or a disabled thread disables it,
+ *  mirroring the library's reload predicate. */
+const RegenerateFromUserMenuItem: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const messageId = useAuiState((s) => s.message.id);
+  const isCommand = useAuiState((s) => commandOf(s.message) !== undefined);
+  const isCheckpoint = useAuiState(
+    (s) => s.message.metadata.custom?.compacted === true,
+  );
+  const disabled = useAuiState(
+    (s) => s.thread.isRunning || s.thread.isDisabled,
+  );
+
+  if (isCommand || isCheckpoint) return null;
+
+  const regenerate = () => {
+    // The API types startRun as void; the local core hands back a promise
+    // whose rejections must not surface unhandled, as in the edit submit.
+    void Promise.resolve(aui.thread.startRun({ parentId: messageId })).catch(
+      (cause) => console.error("[regenerate] start run failed", cause),
+    );
+  };
+
+  return (
+    <ActionBarMorePrimitive.Item
+      className={cn(
+        ACTION_BAR_MORE_ITEM_CLASS,
+        "data-disabled:pointer-events-none data-disabled:opacity-50",
+      )}
+      disabled={disabled}
+      onSelect={regenerate}
+    >
+      <RefreshCwIcon className="size-4" />
+      {t("action.regenerate")}
+    </ActionBarMorePrimitive.Item>
+  );
+};
+
 const EditRawXmlMenuItem: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
@@ -1309,6 +1352,7 @@ const UserActionBar: FC = () => {
           sideOffset={6}
           className={ACTION_BAR_MORE_CONTENT_CLASS}
         >
+          <RegenerateFromUserMenuItem />
           <EditRawXmlMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
