@@ -174,10 +174,14 @@ Copy Session ID` submenu has to reuse the primitive's composed Radix scope,
   `min-h-0 flex-1` scrolling viewport, so content-height changes (reasoning
   collapse, tool folds, streaming) never move the composer and the viewport
   contentInset stays zero. `ThreadScrollToBottom` rides a zero-height sticky
-  anchor inside the viewport; empty chats center Welcome + footer as one group
-  via `ThreadRoot justify-center`. `ToolCard` follows `defaultOpen` in
-  controlled `open`/`onOpenChange` state so a result arriving after mount opens
-  the fold (an uncontrolled `defaultOpen` warned and stayed shut).
+  anchor inside the viewport and shows only once more than a screenful of
+  content sits below the scroll position (`isScrollToBottomVisible` in
+  `src/app/scroll-to-bottom.ts`), not on the framework's near-bottom threshold
+  (which fired on the reserved breathing room); empty chats center Welcome +
+  footer as one group via `ThreadRoot justify-center`. `ToolCard` follows
+  `defaultOpen` in controlled `open`/`onOpenChange` state so a result arriving
+  after mount opens the fold (an uncontrolled `defaultOpen` warned and stayed
+  shut).
 - A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
   the chat input (plain-text model), the message's attachment and image tiles
   with replace/remove, and at most one command chip with replace/remove. The
