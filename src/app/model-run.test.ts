@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { readConnectionStatus, waitForOnline } from "./connection";
-import { resilientFetch } from "./model-run";
+import { modelFor, resilientFetch } from "./model-run";
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 const mockFetch = vi.mocked(tauriFetch);
@@ -15,6 +15,69 @@ const setNavigatorOnline = (value: boolean) => {
   Object.defineProperty(navigator, "onLine", { value, configurable: true });
   window.dispatchEvent(new Event(value ? "online" : "offline"));
 };
+
+describe("openai-compatible model requests", () => {
+  it("sends tool-result images as multipart image_url parts", async () => {
+    const model = modelFor(
+      {
+        id: "alibaba-token-plan-cn",
+        name: "Alibaba Token Plan CN",
+        format: "openai-compatible",
+        baseUrl: "https://token-plan.example.test/compatible-mode/v1",
+        enabled: true,
+        models: [{ id: "qwen3.8-flash", enabled: true }],
+      },
+      "qwen3.8-flash",
+      "key",
+    ) as unknown as {
+      prepareRequest: (options: unknown) => Promise<{
+        body: { messages: { role: string; content?: unknown }[] };
+      }>;
+    };
+    const { body } = await model.prepareRequest({
+      prompt: [
+        { role: "user", content: [{ type: "text", text: "look" }] },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "call-1",
+              toolName: "media",
+              input: "{}",
+            },
+          ],
+        },
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: "call-1",
+              toolName: "media",
+              output: {
+                type: "content",
+                value: [
+                  { type: "text", text: "Saved" },
+                  {
+                    type: "file",
+                    mediaType: "image/png",
+                    data: { type: "data", data: "AQID" },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const tool = body.messages.find((entry) => entry.role === "tool");
+    expect(tool?.content).toEqual([
+      { type: "text", text: "Saved" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AQID" } },
+    ]);
+  });
+});
 
 describe("resilientFetch", () => {
   beforeEach(() => {

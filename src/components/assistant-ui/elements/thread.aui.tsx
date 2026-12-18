@@ -24,6 +24,7 @@ import {
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
+import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
 import {
@@ -705,6 +706,36 @@ const ThreadSuggestionItem: FC = () => {
   );
 };
 
+/** "Run now": move the item to the head of the steer lane, then interrupt the
+ * session's active run so the queue dispatches this item next. The upstream
+ * Steer primitive only moves the lane; the LocalRuntime queue driver has no
+ * cancel, so without the app-level interrupt nothing visible happens until
+ * the current run settles on its own. */
+const QueueRunNow: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const sessionId = useAuiState(
+    (s) => s.threadListItem?.remoteId ?? s.threadListItem?.id,
+  );
+  return (
+    <TooltipIconButton
+      tooltip={t("queue.runNow")}
+      side="top"
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="aui-composer-queue-steer size-6 shrink-0"
+      aria-label={t("queue.runNow")}
+      onClick={() => {
+        aui.queueItem.move({ lane: "steer", insertAfter: null });
+        interruptSessionRun(sessionId);
+      }}
+    >
+      <ArrowUpIcon className="size-3.5" />
+    </TooltipIconButton>
+  );
+};
+
 /** The native message queue: a send made mid-run waits here until the run
  * settles. "Run now" steers an item to run next; Remove drops it. */
 const ComposerQueue: FC = () => {
@@ -734,21 +765,7 @@ const ComposerQueue: FC = () => {
                 data-slot="aui_composer-queue-item-text"
                 className="min-w-0 flex-1 truncate text-sm"
               />
-              <QueueItemPrimitive.Steer
-                render={
-                  <TooltipIconButton
-                    tooltip={t("queue.runNow")}
-                    side="top"
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="aui-composer-queue-steer size-6 shrink-0"
-                    aria-label={t("queue.runNow")}
-                  />
-                }
-              >
-                <ArrowUpIcon className="size-3.5" />
-              </QueueItemPrimitive.Steer>
+              <QueueRunNow />
               <QueueItemPrimitive.Remove
                 render={
                   <TooltipIconButton

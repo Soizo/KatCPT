@@ -26,6 +26,7 @@ import {
 import { resilientFetch } from "./model-run";
 import { setPinnedAttachment } from "./pinned-attachments";
 import { rasterizeSvgToPngResult } from "./svg-image";
+import { toolResultValue } from "./tool-output";
 import { readSessionMessages } from "./user-data";
 import {
   decodeBase64,
@@ -370,6 +371,10 @@ export const createMediaTool = ({
   tool({
     description: MEDIA_DESCRIPTION,
     inputSchema: MEDIA_SCHEMA,
+    // Without this, the AI SDK JSON-stringifies the raw result — base64 image
+    // data URLs and all — into a tool message, blowing past provider input
+    // limits. Send the content parts instead so vision models get file parts.
+    toModelOutput: ({ output }) => toolResultValue(output),
     execute: async ({ action, source, url, width }) => {
       try {
         if (action === "fetch") {

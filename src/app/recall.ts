@@ -1,13 +1,16 @@
 /** Model-facing recall over the open conversation. Compaction keeps a
- * summary on the wire and the tool drops older tool results, so the model
- * needs a deliberate way back to the full stored text. Search finds message
- * ids; read returns one message in chunks until `nextOffset` is absent. The
- * UI may collapse long reasoning or tool cards, but this reads the stored
- * content, never the collapsed preview. */
+ * summary on the wire and the attachment diet replaces older media with
+ * placeholders, so the model needs a deliberate way back to content it can no
+ * longer see. Content still in the current context stays out of recall: the
+ * model already has it. Search finds entries; read returns one entry in
+ * chunks until `nextOffset` is absent. */
 
 import type { ThreadMessage } from "@assistant-ui/react";
 import { jsonSchema, tool } from "ai";
 import { isCommandMessage } from "./command-message";
+import { isCompactionCheckpoint } from "./compact";
+import { fullMediaMessageIds } from "./history-diet";
+import i18n from "./i18n";
 
 export type RecallMatch = {
   id: string;
@@ -62,6 +65,16 @@ const iso = (value: Date): string => {
   }
 };
 
+type Attachment = NonNullable<ThreadMessage["attachments"]>[number];
+
+const attachmentText = (attachment: Attachment): string => {
+  const text = attachment.content
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
+  const name = attachment.name ?? "file";
+  return text ? `[attachment ${name}]\n${text}` : `[attachment ${name}]`;
+};
+
 /** One message as the model can read it, including reasoning, tool calls and
  * results, and text attachments. Images and other binaries stay as labels. */
 export const recallText = (message: ThreadMessage): string => {
@@ -84,29 +97,86 @@ export const recallText = (message: ThreadMessage): string => {
     else if (part.type === "data") blocks.push(`[data ${part.name}]`);
     else blocks.push(`[${part.type}]`);
   }
-  for (const attachment of message.attachments ?? []) {
-    const text = attachment.content
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n");
-    blocks.push(
-      text
-        ? `[attachment ${attachment.name ?? "file"}]\n${text}`
-        : `[attachment ${attachment.name ?? "file"}]`,
-    );
-  }
+  for (const attachment of message.attachments ?? [])
+    blocks.push(attachmentText(attachment));
   return blocks.join("\n\n");
 };
 
-const isCheckpoint = (message: ThreadMessage): boolean =>
-  message.role === "user" && message.metadata?.custom?.compacted === true;
+const attachmentsText = (attachments: readonly Attachment[]): string =>
+  attachments.map(attachmentText).join("\n\n");
 
-const searchable = (messages: readonly ThreadMessage[]) =>
-  messages.flatMap((message) => {
-    if (message.role !== "user" && message.role !== "assistant") return [];
-    if (isCommandMessage(message) || isCheckpoint(message)) return [];
-    const text = recallText(message);
-    return [{ message, text, lower: text.toLowerCase() }];
+type RecallScope = "compacted" | "expired-attachments";
+
+type RecallEntry = {
+  message: ThreadMessage;
+  text: string;
+  lower: string;
+  scope: RecallScope;
+};
+
+type RecallIndex = {
+  entries: RecallEntry[];
+  byId: Map<string, RecallEntry>;
+};
+
+const newestCheckpointIndex = (messages: readonly ThreadMessage[]): number => {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (isCompactionCheckpoint(messages[index])) return index;
+  }
+  return -1;
+};
+
+/** Only two kinds of content are recallable:
+ * 1. messages before the newest compaction checkpoint (dropped from the model
+ *    history and represented only by the summary);
+ * 2. on post-checkpoint user turns outside the full-media window, attachments
+ *    the diet replaced with placeholders and that are not pinned.
+ * Everything else is still in the model's context and stays out. */
+const searchable = (
+  messages: readonly ThreadMessage[],
+  pinned?: ReadonlySet<string>,
+): RecallIndex => {
+  const checkpoint = newestCheckpointIndex(messages);
+  const sinceCheckpoint = messages.slice(checkpoint >= 0 ? checkpoint : 0);
+  const fullMediaIds = fullMediaMessageIds(sinceCheckpoint);
+  const entries: RecallEntry[] = [];
+  messages.forEach((message, index) => {
+    if (message.role !== "user" && message.role !== "assistant") return;
+    if (isCommandMessage(message) || isCompactionCheckpoint(message)) return;
+    if (checkpoint >= 0 && index < checkpoint) {
+      const text = recallText(message);
+      entries.push({
+        message,
+        text,
+        lower: text.toLowerCase(),
+        scope: "compacted",
+      });
+      return;
+    }
+    if (message.role !== "user" || fullMediaIds.has(message.id)) return;
+    const expired = (message.attachments ?? []).filter((attachment) => {
+      const id = typeof attachment.id === "string" ? attachment.id : "";
+      if (id !== "" && pinned?.has(id)) return false;
+      return (attachment.content ?? []).some(
+        (part) =>
+          part.type === "image" || part.type === "file" || part.type === "text",
+      );
+    });
+    if (expired.length === 0) return;
+    const text = attachmentsText(expired);
+    if (!text) return;
+    entries.push({
+      message,
+      text,
+      lower: text.toLowerCase(),
+      scope: "expired-attachments",
+    });
   });
+  return {
+    entries,
+    byId: new Map(entries.map((entry) => [entry.message.id, entry])),
+  };
+};
 
 const snippetAround = (text: string, terms: readonly string[]): string => {
   const lower = text.toLowerCase();
@@ -122,20 +192,22 @@ const snippetAround = (text: string, terms: readonly string[]): string => {
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
 };
 
-export const recallTool = (messages: readonly ThreadMessage[]) => {
-  let index: ReturnType<typeof searchable> | undefined;
-  const entries = () => (index ??= searchable(messages));
+export const recallTool = (
+  messages: readonly ThreadMessage[],
+  pinned?: ReadonlySet<string>,
+) => {
+  let index: RecallIndex | undefined;
+  const entries = () => (index ??= searchable(messages, pinned));
 
   return tool({
-    description:
-      "Recall an earlier part of this conversation when a detail is missing, especially after compaction. action=search finds matching messages and returns their ids, roles, dates and snippets; search covers the stored text, reasoning and tool results. action=read returns one message's full text in chunks: pass its id, then repeat with nextOffset until nextOffset is absent when the whole message matters. The visible conversation may collapse long parts; this tool reads the stored text.",
+    description: i18n.t("recall.toolDescription"),
     inputSchema: jsonSchema<RecallArgs>({
       type: "object",
       properties: {
         action: {
           type: "string",
           enum: ["search", "read"],
-          description: "Find messages, or read one message by id.",
+          description: "Find entries, or read one entry by message id.",
         },
         query: {
           type: "string",
@@ -164,9 +236,14 @@ export const recallTool = (messages: readonly ThreadMessage[]) => {
       if (action === "read") {
         const wanted = id?.trim();
         if (!wanted) return { error: "action=read needs a message id." };
-        const message = messages.find((entry) => entry.id === wanted);
-        if (!message) return { error: `No message with id ${wanted}.` };
-        const text = recallText(message);
+        const entry = entries().byId.get(wanted);
+        if (!entry) {
+          if (messages.some((message) => message.id === wanted))
+            return { error: i18n.t("recall.inContext", { id: wanted }) };
+          return { error: `No message with id ${wanted}.` };
+        }
+        const message = entry.message;
+        const text = entry.text;
         const start = Math.max(
           0,
           Math.min(
@@ -200,7 +277,7 @@ export const recallTool = (messages: readonly ThreadMessage[]) => {
         .filter((term) => term.length > 0);
       if (terms.length === 0) return { error: "action=search needs a query." };
 
-      const scored = entries().flatMap((entry) => {
+      const scored = entries().entries.flatMap((entry) => {
         let score = 0;
         let distinct = 0;
         for (const term of terms) {

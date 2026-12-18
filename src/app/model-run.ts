@@ -262,6 +262,11 @@ export const modelFor = (
         baseURL,
         apiKey: key,
         fetch,
+        // Compatible providers that accept image tool results (DashScope's
+        // compatible mode among them) take a content array with image_url.
+        // Without this, the SDK JSON-stringifies the content parts, which
+        // turns a base64 image into millions of text tokens.
+        supportsMultiPartToolContent: true,
       })(modelId);
   }
 };

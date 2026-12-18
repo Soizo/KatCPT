@@ -420,6 +420,8 @@ const en = {
   "agent.tool.files": "Files",
   "agent.tool.recall": "Recall",
   "agent.tool.media": "Media",
+  "recall.toolDescription":
+    "Recall content the model can no longer see in its current context: messages compacted into an earlier checkpoint, and expired attachments or images that the history diet replaced with placeholders on older turns. Content still present in the context is excluded. action=search finds matching entries and returns their ids, roles, dates and snippets; action=read returns one entry's stored text (or its omitted attachment contents) in chunks: pass its id, then repeat with nextOffset until nextOffset is absent when the whole entry matters.",
   "recall.search": "Conversation recall",
   "recall.read": "Read earlier message",
   "recall.matches_one": "{{count}} match",
@@ -427,6 +429,8 @@ const en = {
   "recall.searching": "Searching earlier messages…",
   "recall.empty": "No matching messages",
   "recall.failed": "Recall failed",
+  "recall.inContext":
+    "Message {{id}} is still in the model's context; recall only covers compacted content and omitted attachments.",
   "agent.connector.github": "GitHub",
   "agent.prompt": "System Prompt",
   "agent.pattern": "Pattern",

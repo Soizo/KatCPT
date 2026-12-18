@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 import {
   MediaToolUI,
+  createMediaTool,
   type MediaArgs,
   type MediaToolResult,
 } from "./media-tool";
@@ -81,6 +82,34 @@ const mount = async (element: React.ReactElement) => {
   }
   return { host, root, error };
 };
+
+describe("media tool model output", () => {
+  it("maps an image result to content parts instead of JSON-stringifying base64", () => {
+    const mediaTool = createMediaTool({
+      agent: "kat",
+      session: "s",
+      vision: true,
+    }) as unknown as {
+      toModelOutput: (args: { output: MediaToolResult }) => unknown;
+    };
+    const output = mediaTool.toModelOutput({ output: completeResult });
+    expect(output).toEqual({
+      type: "content",
+      value: [
+        {
+          type: "text",
+          text: "attachment:x — 10x10, image/png, 68 bytes.",
+        },
+        {
+          type: "file",
+          mediaType: "image/png",
+          data: { type: "data", data: "iVBORw0KGgo=" },
+        },
+      ],
+    });
+    expect(JSON.stringify(output)).not.toContain("data:image/png;base64");
+  });
+});
 
 describe("MediaToolUI", () => {
   it("renders running then complete states without crashing", async () => {

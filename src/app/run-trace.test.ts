@@ -8,6 +8,9 @@ describe("run trace", () => {
     expect(abortKind(new DOMException("aborted", "AbortError"))).toBe(
       "superseded",
     );
+    expect(abortKind({ name: "AbortError", interrupt: "run-now" })).toBe(
+      "interrupt",
+    );
     expect(abortKind(undefined)).toBe("unknown");
   });
 });

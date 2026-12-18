@@ -6,18 +6,30 @@
 import { invoke } from "@tauri-apps/api/core";
 import { DEV_BUILD } from "./defaults";
 
-export type RunAbortKind = "detach" | "cancel" | "superseded" | "unknown";
+export type RunAbortKind =
+  | "detach"
+  | "cancel"
+  | "superseded"
+  | "interrupt"
+  | "unknown";
 
-/** The three aborts assistant-ui can raise, plus anything else. A detached
- * runtime is a window closing or a thread runtime being replaced; a cancel is
- * the Stop control or a scope reset; a bare AbortError is the roundtrip
- * starting a newer run on the same controller. */
+/** The aborts assistant-ui can raise, the queue's Run now interrupt, plus
+ * anything else. A detached runtime is a window closing or a thread runtime
+ * being replaced; a cancel is the Stop control or a scope reset; a bare
+ * AbortError is the roundtrip starting a newer run on the same controller. */
 export const abortKind = (reason: unknown): RunAbortKind => {
   if (typeof reason === "object" && reason !== null && "detach" in reason) {
     return (reason as { detach?: unknown }).detach === true
       ? "detach"
       : "cancel";
   }
+  if (
+    typeof reason === "object" &&
+    reason !== null &&
+    "interrupt" in reason &&
+    (reason as { interrupt?: unknown }).interrupt === "run-now"
+  )
+    return "interrupt";
   if (reason instanceof Error && reason.name === "AbortError")
     return "superseded";
   if (

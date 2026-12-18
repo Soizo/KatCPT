@@ -35,10 +35,13 @@ import { searchWeb } from "./exa-search";
 import {
   chatModel,
   cleanSessionTitle,
+  interruptSessionRun,
   MAX_TOOL_STEPS,
   sessionTitleTranscript,
   toModelMessages,
 } from "./runtime";
+import { setCommandClient } from "./command-runs";
+import { registerSessionRun } from "./run-control";
 import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
 import { readConnectionStatus } from "./connection";
@@ -1541,6 +1544,207 @@ describe("transient mid-stream resume", () => {
         );
       }
       expect(updates.at(-1)?.content).toEqual([{ type: "text", text: "ok" }]);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+});
+
+describe("session run interrupt", () => {
+  it("aborts the active run with an AbortError and skips auto-compact", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const itemState = vi.fn(() => ({
+      remoteId: "interrupt-session",
+      id: "interrupt-session",
+    }));
+    const threadState = vi.fn(() => ({ isRunning: false, messages: [] }));
+    setCommandClient({
+      threadListItem: { getState: itemState },
+      thread: { getState: threadState },
+      modelContext: { getModelContext: () => ({ config: {} }) },
+    } as never);
+    let promptSignal: AbortSignal | undefined;
+    mockStreamText.mockImplementation(((prompt: Record<string, unknown>) => {
+      promptSignal = prompt.abortSignal as AbortSignal;
+      return {
+        fullStream: (async function* () {
+          yield { type: "text-delta", text: "working" };
+          yield {
+            type: "finish-step",
+            usage: { inputTokens: 500_000, outputTokens: 1 },
+          };
+          await new Promise<never>((_, reject) => {
+            const signal = prompt.abortSignal as AbortSignal;
+            const fail = () =>
+              reject(signal.reason ?? new DOMException("aborted", "AbortError"));
+            if (signal.aborted) fail();
+            else signal.addEventListener("abort", fail, { once: true });
+          });
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run(
+        { providerId: "local", modelId: "m" },
+        {
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+          threadId: "interrupt-session",
+        },
+      );
+      await gen.next();
+      await gen.next();
+      const pending = gen.next();
+      await vi.waitFor(() => expect(promptSignal).toBeDefined());
+      expect(promptSignal?.aborted).toBe(false);
+      expect(interruptSessionRun("interrupt-session")).toBe(true);
+      expect(promptSignal?.aborted).toBe(true);
+      expect(promptSignal?.reason).toMatchObject({
+        name: "AbortError",
+        interrupt: "run-now",
+      });
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      // The interrupted run is not a successful settle, so the auto-compact
+      // trigger must never inspect the thread.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(itemState).not.toHaveBeenCalled();
+      expect(threadState).not.toHaveBeenCalled();
+      expect(interruptSessionRun("interrupt-session")).toBe(false);
+    } finally {
+      setCommandClient(undefined);
+      await restoreStreamText();
+    }
+  });
+
+  it("ends a connection wait with an AbortError without retrying", async () => {
+    writeProviders([localProvider()]);
+    mockFetch.mockRejectedValue(new Error("network down"));
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "start" };
+          throw new Error("error sending request for url (x)");
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "interrupt-wait" },
+      );
+      const pending = gen.next();
+      await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
+      expect(interruptSessionRun("interrupt-wait")).toBe(true);
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(calls).toBe(1);
+      expect(readConnectionStatus().activity).toBe("idle");
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("is a no-op when no run is active for the session", () => {
+    expect(interruptSessionRun(undefined)).toBe(false);
+    expect(interruptSessionRun("never-started")).toBe(false);
+  });
+
+  it("is a no-op before registration and unregisters idempotently", () => {
+    expect(interruptSessionRun("not-yet")).toBe(false);
+    const first = new AbortController();
+    const offFirst = registerSessionRun("not-yet", first);
+    expect(first.signal.aborted).toBe(false);
+    expect(interruptSessionRun("not-yet")).toBe(true);
+    expect(first.signal.aborted).toBe(true);
+    expect(interruptSessionRun("not-yet")).toBe(false);
+    offFirst();
+    offFirst();
+    expect(interruptSessionRun("not-yet")).toBe(false);
+  });
+
+  it("interrupts every controller registered for a session", () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const offFirst = registerSessionRun("multi", first);
+    const offSecond = registerSessionRun("multi", second);
+    expect(interruptSessionRun("multi")).toBe(true);
+    expect(first.signal.aborted).toBe(true);
+    expect(second.signal.aborted).toBe(true);
+    offFirst();
+    offSecond();
+    expect(interruptSessionRun("multi")).toBe(false);
+  });
+
+  it("releases the run lock before the next queued run claims it", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const calls: string[] = [];
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      const key = (args as { key?: unknown } | undefined)?.key;
+      if (cmd === "load_user_data") return null;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "claim_session_run") {
+        calls.push(`claim:${String(key)}`);
+        return true;
+      }
+      if (cmd === "release_session_run") {
+        calls.push(`release:${String(key)}`);
+        return null;
+      }
+      return null;
+    });
+    let streamCalls = 0;
+    mockStreamText.mockImplementation(((prompt: Record<string, unknown>) => {
+      const call = ++streamCalls;
+      return {
+        fullStream: (async function* () {
+          if (call === 1) {
+            const signal = prompt.abortSignal as AbortSignal;
+            await new Promise<never>((_, reject) => {
+              const fail = () =>
+                reject(
+                  signal.reason ?? new DOMException("aborted", "AbortError"),
+                );
+              if (signal.aborted) fail();
+              else signal.addEventListener("abort", fail, { once: true });
+            });
+            return;
+          }
+          yield { type: "start" };
+        })(),
+      };
+    }) as never);
+    try {
+      const first = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "lock-session" },
+      );
+      const pending = first.next();
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      expect(interruptSessionRun("lock-session")).toBe(true);
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(calls).toEqual([
+        "claim:kat:lock-session",
+        "release:kat:lock-session",
+      ]);
+      const second = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "lock-session" },
+      );
+      await expect(second.next()).resolves.toMatchObject({ done: true });
+      expect(calls).toEqual([
+        "claim:kat:lock-session",
+        "release:kat:lock-session",
+        "claim:kat:lock-session",
+        "release:kat:lock-session",
+      ]);
     } finally {
       await restoreStreamText();
     }
