@@ -41,6 +41,21 @@ directly instead of asking.
 - Duplicate logic or styling that already exists.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.
+- README.md is for the person and users, never for AI; write no AI
+  instructions there and route AI to it for no rules.
+
+## Commands
+
+| Command                                            | Does                                         |
+| -------------------------------------------------- | -------------------------------------------- |
+| `npm run tauri dev`                                | run the desktop app                          |
+| `npm run tauri build`                              | type-check, build and bundle the app         |
+| `npm run build`                                    | type-check and build the frontend to `dist/` |
+| `npm test`                                         | vitest                                       |
+| `npm run lint`                                     | oxlint                                       |
+| `npm run format`                                   | prettier on project files                    |
+| `npm run format:check`                             | prettier check                               |
+| `cargo check --manifest-path src-tauri/Cargo.toml` | Rust changes                                 |
 
 ## Tests
 
@@ -49,17 +64,31 @@ or non-obvious logic with several branches. Extend an existing test file before
 adding another. Do not test trivial wiring, constants, type shapes or duplicate
 coverage.
 
+## Docs
+
+Every doc except README.md is written for AI: imperative, dense, scannable,
+English; tables for enumerations. Each fact lives in one doc; others
+cross-reference. Update a doc in the same commit as the feature it describes.
+Write current rules, landmines and mechanics only — no changelog narrative
+(history lives in git and releases) and no volatile census (hardcoded counts
+or line numbers that drift). A doc's opening line names every topic it covers;
+the Read-when table is the only routing source. Do not create new .md files
+without the person's approval; new topics join the existing five. Topic docs
+aim for ~250 lines; trim fat before splitting.
+
 ## Read when
 
-| Touching                                    | Read                                         |
-| ------------------------------------------- | -------------------------------------------- |
-| Anything visible                            | [DESIGN.md](DESIGN.md) (always)              |
-| Storage, windows, keychain                  | [docs/architecture.md](docs/architecture.md) |
-| Providers, caching, compaction, attachments | [docs/runtime.md](docs/runtime.md)           |
-| Search, Python, git, GitHub                 | [docs/tools.md](docs/tools.md)               |
-| Registry copies, i18n, emoji, KaTeX, fonts  | [docs/ui.md](docs/ui.md)                     |
-| Version, release, CI                        | [docs/release.md](docs/release.md)           |
+| Touching                                                                    | Read                                         |
+| --------------------------------------------------------------------------- | -------------------------------------------- |
+| Anything visible                                                            | [DESIGN.md](DESIGN.md) (always)              |
+| Storage, windows, keychain                                                  | [docs/architecture.md](docs/architecture.md) |
+| Providers, caching, compaction, attachments, slash commands, message source | [docs/runtime.md](docs/runtime.md)           |
+| Search, Python, git, GitHub                                                 | [docs/tools.md](docs/tools.md)               |
+| Registry copies, i18n, emoji, KaTeX, fonts                                  | [docs/ui.md](docs/ui.md)                     |
+| Version, release, CI                                                        | [docs/release.md](docs/release.md)           |
 
 ## Finish
 
-Run the checks above, commit, and report what changed and what you verified.
+- Run the checks above, commit, and report what changed and what you verified.
+- Docs: the feature's doc landed in the same commit, no new volatile counts,
+  no new .md files.

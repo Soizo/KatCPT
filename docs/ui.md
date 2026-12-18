@@ -36,46 +36,37 @@ its diffs after a registry install.
   so a compaction shows the spinner even though no chat run is active.
 - `ThreadListItemGroups` provides `ThreadListSnippetContext` with
   `{searching, query, matches}` (matches keyed by session id, each
-  `{snippet?, messageId?}`) in both the searching and browse branches.
-  `ThreadListItem` renders a search-match snippet under the title, requests a
-  reveal of the matched message on click before the primitive switches
+  `{snippet?, messageId?}`) in both branches. `ThreadListItem` renders a match
+  snippet under the title, requests a reveal on click before switching
   sessions, suppresses double-click rename while `searching`, and highlights
-  the active query in title and snippet through the exported `splitHighlight`
-  (pinned by `thread-list.aui.test.ts`). Ranking lives in
-  `src/app/session-search.ts`: a lazily built text index (chat text only,
-  cached per `updatedAt`), id-prefix matches first, then title,
-  selected-branch and unselected-branch message matches; while the index
-  resolves the title-substring filter shows immediately, and results render
-  as a flat ranked list with one muted snippet line. Matching is
-  punctuation-aware and tiered (best first): raw exact substring,
-  punctuation-normalized (NFKC full/half-width + typographic→ASCII quotes),
-  markdown-stripped, then punctuation-stripped (`matchTier`); results carry a
-  `tier` and rank by it within each category, and loose-tier snippets map the
-  transformed match back to a raw-text window. The scan ranks partial indexes
-  and reveals same-tier batches on successive ticks, so high-priority matches
-  appear immediately and lower ones stream in rather than waiting for the full
-  index.
+  the query via the exported `splitHighlight` (pinned by
+  `thread-list.aui.test.ts`). Ranking lives in `src/app/session-search.ts`: a
+  lazy chat-text index cached per `updatedAt`; id-prefix first, then title,
+  then selected- and unselected-branch message matches. The title-substring
+  filter shows immediately while the index resolves; results are a flat ranked
+  list with one muted snippet. Matching is tiered (`matchTier`, best first):
+  raw substring, punctuation-normalized (NFKC + typographic→ASCII quotes),
+  markdown-stripped, punctuation-stripped; loose-tier snippets map back to a
+  raw-text window. Partial indexes rank and reveal same-tier batches on
+  successive ticks, so high-priority matches appear first.
 - `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted INSIDE
-  `ThreadPrimitive.Viewport` in `thread.aui.tsx` — it needs the viewport
-  context, which resolves null outside it) settles one-shot reveal intents:
-  it waits for the requested session to load, switches branches when the
-  message is off the active path (`thread.message({id}).switchToBranch`),
-  scrolls the viewport with the minimap's offset math and flashes a
-  `data-reveal-highlight` fade (`overrides.css`, reduced-motion static
-  fallback). A reveal may carry a query (sidebar search click): once the
-  message is located it also applies the find-highlight marks, so the sidebar
-  search highlights the query just like the find bar. The in-session find bar (`src/app/session-find.tsx`, pure helpers
-  in `session-find-match.ts`) rides the same reveal: a header toggle or the
-  rebindable `findInSession` shortcut (default ⌘F) opens it above the thread
-  (the thread fills the rest via a `flex-1 min-h-0` wrapper); one match per
-  message, wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards.
-  Query occurrences are marked through the CSS Custom Highlight API
-  (`src/app/find-highlight.ts`, `::highlight(katcpt-find)` soft amber): no DOM
-  mutation, the navigated message gets a quiet full-width `data-find-active`
-  band (no radius/border), and marks clear when the bar closes. Matching uses
-  the same tiers as the sidebar (`matchTier`), and `matchRawRanges` maps a
-  loose-tier (cross-markdown/punctuation) match back to raw-text ranges, so a
-  user-sent markdown message is found and its matched region highlighted.
+  `ThreadPrimitive.Viewport` — it needs the viewport context, null outside)
+  settles one-shot reveal intents: waits for the session to load, switches
+  branches when the message is off the active path
+  (`thread.message({id}).switchToBranch`), scrolls with the minimap's offset
+  math and flashes a `data-reveal-highlight` fade (`overrides.css`,
+  reduced-motion static). A reveal may carry a query (sidebar click) and then
+  also applies the find marks. The in-session find bar
+  (`src/app/session-find.tsx`, helpers in `session-find-match.ts`) rides the
+  same reveal: header toggle or rebindable `findInSession` (default ⌘F) opens
+  it above the thread (`flex-1 min-h-0` wrapper); one match per message,
+  wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards. Marks use
+  the CSS Custom Highlight API (`src/app/find-highlight.ts`,
+  `::highlight(katcpt-find)` soft amber): no DOM mutation, the navigated
+  message gets a full-width `data-find-active` band (no radius/border), marks
+  clear on close. Matching uses the sidebar tiers (`matchTier`);
+  `matchRawRanges` maps a loose-tier match back to raw-text ranges so a
+  user-sent markdown message is found and highlighted.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
@@ -104,10 +95,8 @@ its diffs after a registry install.
   shared full-screen `Image.Zoom` viewer from `image.tsx` (dimmed backdrop,
   large centered image) instead of `AttachmentPreviewDialog`, which stays for
   non-image attachments; the lone-image `size-24` selector reaches one level
-  deeper through the zoom trigger. Pinning is model-driven, not a tile button:
-  the media tool's `pin` / `unpin` actions write the session's
-  `custom.pinnedAttachments` (`src/app/pinned-attachments.ts`), and pinned
-  attachments skip the model-history diet.
+  deeper through the zoom trigger. Pinning is model-driven (media tool
+  `pin`/`unpin`, see [tools.md](tools.md)); pinned attachments skip the diet.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -178,7 +167,7 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer, and its More menu carries Fork, Edit as raw
   XML and Delete; `AssistantActionBar`'s More menu also carries Fork. Session
-  menus offer Duplicate Session beside Rename and Auto Rename.
+  menus offer Duplicate Session beside Rename and Regenerate Title.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never
@@ -202,12 +191,11 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   contentInset stays zero. `ThreadScrollToBottom` rides a zero-height sticky
   anchor inside the viewport and shows only once more than a screenful of
   content sits below the scroll position (`isScrollToBottomVisible` in
-  `src/app/scroll-to-bottom.ts`), not on the framework's near-bottom threshold
-  (which fired on the reserved breathing room); empty chats center Welcome +
-  footer as one group via `ThreadRoot justify-center`. `ToolCard` follows
-  `defaultOpen` in controlled `open`/`onOpenChange` state so a result arriving
-  after mount opens the fold (an uncontrolled `defaultOpen` warned and stayed
-  shut).
+  `src/app/scroll-to-bottom.ts`), not on the framework's near-bottom
+  threshold; empty chats center Welcome + footer as one group via
+  `ThreadRoot justify-center`. `ToolCard` follows `defaultOpen` in
+  controlled `open`/`onOpenChange` state so a result arriving after mount
+  opens the fold.
 - A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
   the chat input (plain-text model), the message's attachment and image tiles
   with replace/remove, and at most one command chip with replace/remove. The
@@ -217,14 +205,8 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   checkpoint); it stays a native textarea and carries markdown plus one
   `<katcpt:type>` element per non-text part and `<katcpt:attachment>`
   references.
-- Both user editors bypass the upstream send path because it can only carry a
-  single text part. Save forks and re-appends the old reply and everything after
-  it with `startRun: false`; Update, which only user messages get, starts a run.
-  An assistant edit has no reply to regenerate, so its composer offers Cancel
-  and Save only; a compaction checkpoint also gets Save only, and its Edit
-  action lives on the card. A command turn treats Update as resend: it forks to
-  before the command and runs it again, so the old command and its checkpoint
-  leave the branch.
+- Both user editors bypass the upstream send path (it carries only one text
+  part); Save/Update fork semantics live in [runtime.md](runtime.md).
 - A compaction checkpoint's `custom.summary` is rewritten from the edited text,
   so the card and the model boundary stay in sync.
 - The chat composer is the official `@assistant-ui/react-lexical`
@@ -245,14 +227,11 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   lives at chat-run completion in `runtime.ts`.
   Enter mirrors the old textarea: any non-shift Enter sends (cmd/ctrl+enter
   included), cmd/ctrl+shift+enter steers, and the popover keeps first refusal
-  so Enter selects the highlighted command. A sent command becomes a user
-  turn; its running row, stop and receipt render after the messages through
-  the `CommandProgress` slot, so the conversation carries the working state.
-  The sent turn renders as an attachment-style command chip above the message
-  body it came with, and its Edit action opens the normal user editor with the
-  command chip: Save keeps the turn, Update forks to before it and reruns the
-  command. `ThreadMessage` renders a message whose `custom.compacted` is set
-  as the checkpoint card.
+  so Enter selects the highlighted command. A sent command renders as a chip
+  above its message body; its Edit opens the normal user editor (Save keeps
+  the turn, Update reruns it — semantics in [runtime.md](runtime.md)).
+  `ThreadMessage` renders a message whose `custom.compacted` is set as the
+  checkpoint card.
 - The chat composer carries a connection banner above the input
   (`ConnectionBanner`, `src/app/connection-banner.tsx`): offline/waiting and
   retrying states come from `src/app/connection.ts`, which `resilientFetch`
@@ -260,20 +239,13 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
 - The chat composer enables assistant-ui's native message queue
   (`unstable_enableMessageQueue: true` in `runtimeOptions`), so a send made
   mid-run is held in `composer.queue` instead of being blocked — the
-  upstream default; the project's old interrupt-send override is gone.
-  `ComposerQueue` renders the native `ComposerPrimitive.Queue` above the
-  input — each item shows `QueueItemPrimitive.Text`, a "Run now" button and a
-  remove. "Run now" moves the item to the steer lane head and aborts the
-  session's active run through `src/app/run-control.ts`, keeping the native
-  queue intact so it dispatches that message next; cmd/ctrl+shift+enter keeps
-  the upstream steer semantics. Enter and Send queue; Enter no longer stops a
-  compaction. While a compaction runs
-  for the current session the thread is not running, so `interceptSend`
-  queues the draft in the command-run registry instead (text plus settled
-  attachments; a still-preparing attachment takes the normal send path).
-  Queued drafts flush after the run settles or is stopped, or when their
-  session becomes the displayed one again. Like Stop, the steer drops
-  pending queue items.
+  upstream default. `ComposerQueue` renders the native
+  `ComposerPrimitive.Queue` above the input — each item shows
+  `QueueItemPrimitive.Text`, a "Run now" button and a remove. Run now
+  interrupts via the extension point above; cmd/ctrl+shift+enter keeps the
+  upstream steer semantics. Enter and Send queue; Enter no longer stops a
+  compaction. Compaction drafts and queue-flush semantics live in
+  [runtime.md](runtime.md); like Stop, the steer drops pending queue items.
 - The primary composer control is a single upstream-style button in the bottom
   action row, right (`ComposerSendStop`): send when idle, stop during a run or
   compaction, resume on a stale run. There is no separate queue button —

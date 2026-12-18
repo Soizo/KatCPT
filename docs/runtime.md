@@ -1,7 +1,7 @@
 # Runtime
 
 Read when touching providers, the AI SDK adapter, prompt assembly, caching,
-compaction, capabilities or attachments.
+compaction, capabilities or attachments, slash commands or message source.
 
 ## Providers and requests
 
@@ -268,18 +268,10 @@ model turn uses the same stop control.
 
 ## Recall
 
-The `recall` tool is not offered in a No Memory Mode session, because hidden
-history is never in the prompt and compaction is disabled. It recovers only
-content the model can no longer see: messages
-before the newest compaction checkpoint (represented only by the summary), and
-expired attachments/images that the history diet replaced with placeholders on
-post-checkpoint user turns outside the newest-two window. Pinned attachments
-stay in context and stay out of recall; on an expired-attachment turn recall
-returns the omitted attachment contents, never the turn's in-context text.
-Content still in the model context — including post-checkpoint text, reasoning
-and tool results — is neither searchable nor readable. Recall stays local — no
-network, no workspace access — and its per-agent switch defaults on. The
-search/read mechanics and paging limits live in [tools.md](tools.md).
+The `recall` tool recovers only content the model can no longer see; its scope,
+actions, matching and limits live in [tools.md](tools.md). A No Memory Mode
+session never offers it, and `/compact` and auto-compaction are off in that
+mode.
 
 ## Model capabilities and attachments
 
@@ -345,7 +337,10 @@ card and the model boundary never disagree. Compaction cards get the same
 Edit action as other messages; their composer offers Save only, because an
 Update would try to send the summary as a new user turn. Both editors keep
 the upstream textarea but bypass its send path, because that path can only
-carry a single text part.
+carry a single text part. Save forks and re-appends the old reply and
+everything after it with `startRun: false`; Update (user messages only)
+starts a run. An assistant edit has no reply to regenerate, so its composer
+offers Cancel and Save only.
 
 ## Slash commands
 
@@ -384,8 +379,8 @@ filters.
 ## Background helpers
 
 The Namer (`session-title.ts`) writes session titles from the transcript;
-automatic naming and the sidebar's Auto Rename share it, and the first user
-message is the fallback. Auto Rename works on demand, including on a
+automatic naming and the sidebar's Regenerate Title share it, and the first
+user message is the fallback. Regenerate Title works on demand, including on a
 session that is not open, and still works while automatic naming is off.
 Background calls run with no tools and no persona: the caller owns the
 prompt and the output. Compaction (`summarizeText` in `compact.ts`) uses the

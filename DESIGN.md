@@ -1,8 +1,7 @@
 # Design
 
 Read before any task; governs anything the person sees and wins on visual
-decisions. Workflow lives in [CONTRIBUTING.md](CONTRIBUTING.md), binding rules
-in [AGENTS.md](AGENTS.md).
+decisions. Binding rules and commands live in [AGENTS.md](AGENTS.md).
 
 ## Style source
 
@@ -145,8 +144,7 @@ turn's normal Edit is plain text + attachment tiles + at most one command chip;
 raw source lives in More → Edit as raw XML. Text attachments ride as text on
 every chat model; images follow vision capability; SVG previews as an image and
 is rasterized only for the request. Session delete is immediate. Storage
-mechanics in [docs/architecture.md](docs/architecture.md); sequencing in
-[ROADMAP.md](ROADMAP.md).
+mechanics in [docs/architecture.md](docs/architecture.md).
 
 ## Landmines (rule + reason)
 

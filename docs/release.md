@@ -22,6 +22,12 @@ git commit -m "Release <version>"
 npm run tauri build
 ```
 
+## Doc scan
+
+Before tagging, scan the docs for stale feature names, volatile counts, routing
+gaps and dead links; fix them in the release commit. ROADMAP.md and
+CONTRIBUTING.md no longer exist — do not reference them.
+
 Then create the annotated `v<version>` tag, push it, and attach
 `src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub release, e.g.
 `gh release create v<version> --title "KatCPT <version>" --notes "<notes>" <dmg>`.

@@ -156,7 +156,7 @@ export const mcpSearch = async (
   const limit = clampLimit(requested);
   const name = tool?.trim() || DEFAULT_MCP_TOOL;
   const call = async (client: Client): Promise<string> => {
-    // Exa's arg shape is hardcoded; a custom MCP tool with other parameter names cannot work until args are configurable (ROADMAP).
+    // Exa's arg shape is hardcoded; a custom MCP tool with other parameter names cannot work until args are configurable.
     const result = (await client.callTool(
       { name, arguments: { query: text, numResults: limit } },
       undefined,

@@ -73,7 +73,7 @@
 
 /* Plain sRGB tokens on purpose: WKWebView mis-converts oklch() in some text
    paint paths (a 16px prose run rendered #0a0a0a as a dark olive). Re-apply
-   this conversion if the registry regenerates the file; see CONTRIBUTING. */
+   this conversion if the registry regenerates the file; see docs/ui.md. */
 :root {
     color-scheme: light;
     --background: #ffffff;

@@ -1,6 +1,6 @@
 /** Session titles: the Namer service names a conversation from its first
  * exchange. The adapter asks this module when a run finishes; the sidebar's
- * Auto Rename calls it directly, so a background session can be renamed
+ * Regenerate Title calls it directly, so a background session can be renamed
  * without opening it. */
 
 import { generateText } from "ai";
