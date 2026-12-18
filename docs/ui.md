@@ -72,7 +72,10 @@ its diffs after a registry install.
   Query occurrences are marked through the CSS Custom Highlight API
   (`src/app/find-highlight.ts`, `::highlight(katcpt-find)` soft amber): no DOM
   mutation, the navigated message gets a quiet full-width `data-find-active`
-  band (no radius/border), and marks clear when the bar closes.
+  band (no radius/border), and marks clear when the bar closes. Matching uses
+  the same tiers as the sidebar (`matchTier`), and `matchRawRanges` maps a
+  loose-tier (cross-markdown/punctuation) match back to raw-text ranges, so a
+  user-sent markdown message is found and its matched region highlighted.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
