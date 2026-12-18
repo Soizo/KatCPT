@@ -40,6 +40,12 @@ import { SearchSection } from "./search-section";
 import { ServiceAgentsSection } from "./service-agents-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { PreferencesSection } from "./preferences-section";
+import {
+  initialPreferencesNav,
+  parentSection,
+  selectNavItem,
+  visitSection,
+} from "./preferences-nav";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
@@ -75,7 +81,12 @@ export function PreferencesPage({
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<SectionId>("general");
+  const [nav, setNav] = useState(initialPreferencesNav);
+  const section = nav.section;
+  const visit = (id: SectionId) =>
+    setNav((current) => visitSection(current, id));
+  const select = (id: SectionId) =>
+    setNav((current) => selectNavItem(current, id));
   const [agentEditId, setAgentEditId] = useState<string | null>(null);
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [searchEditId, setSearchEditId] = useState<string | null>(null);
@@ -130,7 +141,7 @@ export function PreferencesPage({
 
   return (
     <SidebarProvider data-slot="aui_preferences-page" className="h-dvh min-h-0">
-      <PreferencesSidebar section={section} onSelect={setSection} />
+      <PreferencesSidebar section={parentSection(section)} onSelect={select} />
       <SidebarInset
         data-slot="aui_preferences-detail"
         className="overflow-y-auto"
@@ -170,7 +181,7 @@ export function PreferencesPage({
                     aria-current={current ? "page" : undefined}
                     data-slot="aui_preferences-page-path"
                     className="h-7 max-w-64 px-2 font-normal disabled:opacity-100"
-                    onClick={current ? undefined : () => setSection(item)}
+                    onClick={current ? undefined : () => visit(item)}
                   >
                     <span className="truncate">{label}</span>
                   </Button>
@@ -274,7 +285,7 @@ export function PreferencesPage({
             <AgentsSection
               onEdit={(agentId) => {
                 setAgentEditId(agentId);
-                setSection("agent-edit");
+                visit("agent-edit");
               }}
             />
           )}
@@ -288,7 +299,7 @@ export function PreferencesPage({
             <ModelsSection
               onEdit={(providerId) => {
                 setModelEditId(providerId);
-                setSection("model-edit");
+                visit("model-edit");
               }}
             />
           )}
@@ -302,7 +313,7 @@ export function PreferencesPage({
             <SearchSection
               onEdit={(sourceId) => {
                 setSearchEditId(sourceId);
-                setSection("search-edit");
+                visit("search-edit");
               }}
             />
           )}
