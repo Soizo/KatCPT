@@ -177,7 +177,7 @@ const SessionTitle = () => {
     <span
       data-slot="aui_app-toolbar-title"
       data-tauri-drag-region="false"
-      className="min-w-0 truncate text-sm font-medium"
+      className="min-w-0 flex-1 truncate text-sm font-medium"
       onDoubleClick={() => setIsRenaming(true)}
     >
       {title || t("session.new")}
@@ -241,8 +241,8 @@ function ChatShell({
           <SidebarTrigger className="text-muted-foreground shrink-0" />
           <SessionTitle />
           <TooltipIconButton
-            tooltip={t("find.placeholder")}
-            aria-label={t("find.placeholder")}
+            tooltip={t("find.title")}
+            aria-label={t("find.title")}
             data-slot="aui_app-find-toggle"
             aria-expanded={findOpen}
             className="text-muted-foreground shrink-0"

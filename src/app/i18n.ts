@@ -104,6 +104,7 @@ const en = {
     "Couldn't write the backup; check disk space and permissions.",
   "session.search": "Search sessions",
   "find.placeholder": "Find in session",
+  "find.title": "Find in Session",
   "find.count": "{{current}}/{{total}}",
   "find.noMatches": "No matches",
   "find.next": "Next match",
