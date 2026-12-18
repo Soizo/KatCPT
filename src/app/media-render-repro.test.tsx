@@ -253,3 +253,71 @@ describe("user action bar consistency", () => {
     host.remove();
   });
 });
+
+let driveMixed: (() => void) | undefined;
+
+const tileAttachment = (id: string) => ({
+  id,
+  type: "image" as const,
+  name: "x.png",
+  contentType: "image/png",
+  status: { type: "complete" as const },
+  content: [{ type: "image" as const, image: IMAGE }],
+});
+
+const MixedUserMessages = () => {
+  const runtime = useLocalRuntime(stubWithMedia);
+  driveMixed = () => {
+    runtime.thread.append({
+      role: "user",
+      content: [{ type: "text", text: "text only" }],
+      startRun: false,
+    });
+    runtime.thread.append({
+      role: "user",
+      content: [{ type: "text", text: "tiles and text" }],
+      attachments: [tileAttachment("a1")],
+      startRun: false,
+    });
+    runtime.thread.append({
+      role: "user",
+      content: [],
+      attachments: [tileAttachment("a2")],
+      startRun: false,
+    });
+  };
+  return (
+    <AssistantRuntimeProvider
+      runtime={runtime}
+      config={AuiConfig({ tools: Tools({ toolkit: appToolkit }) })}
+    >
+      <Thread />
+    </AssistantRuntimeProvider>
+  );
+};
+
+describe("user action bar row placement", () => {
+  it("rides the text bubble's row when tiles share the turn", async () => {
+    const { host, root, error } = await mount(<MixedUserMessages />);
+    expect(error).toBeUndefined();
+    await act(async () => {
+      driveMixed?.();
+    });
+    expect(error).toBeUndefined();
+
+    const roots = host.querySelectorAll("[data-slot='aui_user-message-root']");
+    expect(roots.length).toBe(3);
+    const rowOf = (message: Element) =>
+      (message.querySelector(".aui-user-action-bar-wrapper") as HTMLElement)
+        ?.style.gridRow;
+
+    // The tiles render first (row 1); the bar must sit on the bubble's row,
+    // not collapse onto the tiles. Attachment-only turns keep the tiles' row.
+    expect(rowOf(roots[0]!)).toBe("1");
+    expect(rowOf(roots[1]!)).toBe("2");
+    expect(rowOf(roots[2]!)).toBe("1");
+
+    await act(async () => root?.unmount());
+    host.remove();
+  });
+});

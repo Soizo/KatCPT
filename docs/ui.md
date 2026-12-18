@@ -177,12 +177,16 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   `src/app/user-edit.ts`), not the text bubble's emptiness: image-only and
   attachment-only turns keep Copy/Edit/More while their bubble stays hidden.
   It rides the LEFT of every user message (assistant actions sit below): a
-  sticky grid child in the left column spanning the message rows, bottom-
-  aligned with a small spacing so a one-line turn reads centered, clamped a
-  fixed space above the viewport bottom while a tall message spans the view.
-  Show/hide is the shared `UserActionBar` rule (`autohide="not-last"`): hidden
-  until hover, the last message always visible — identical for text and
-  attachment-only turns, pinned by `media-render-repro.test.tsx`.
+  sticky grid child in the left column on the text bubble's row — the tiles
+  render first, so a turn with tiles and text places the bar on row 2; a turn
+  with no renderable content keeps the tiles' row. The row is named explicitly
+  because an implicit grid's `-1` cannot reach the last row (`1 / -1` collapses
+  onto the tiles). Bottom-aligned with a small spacing so a one-line turn reads
+  centered, clamped a fixed space above the viewport bottom while that row
+  spans the view. Show/hide is the shared `UserActionBar` rule
+  (`autohide="not-last"`): hidden until hover, the last message always visible
+  — identical for text and attachment-only turns. Row placement and show/hide
+  are pinned by `media-render-repro.test.tsx`.
 - The thread footer (composer, followup suggestions, suggestions slot) lives
   in `aui_thread-footer-dock` OUTSIDE `ThreadPrimitive.Viewport`, not as a
   sticky `ViewportFooter` inside it: a docked `shrink-0` sibling below a

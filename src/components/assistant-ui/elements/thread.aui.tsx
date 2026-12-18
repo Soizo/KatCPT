@@ -1307,6 +1307,20 @@ const UserMessage: FC = () => {
   // Image-only and attachment-only turns render no text bubble; their action
   // bar follows the message body, not the bubble's emptiness.
   const showActions = useAuiState((s) => hasUserMessageBody(s.message));
+  const hasAttachments = useAuiState(
+    (s) => (s.message.attachments?.length ?? 0) > 0,
+  );
+  const hasContentParts = useAuiState((s) =>
+    s.message.content.some(
+      (part) => part.type !== "text" || part.text.trim().length > 0,
+    ),
+  );
+  // The bar rides the text bubble's row, not the whole message: the tiles
+  // render first (row 1), the bubble after them. A turn with no renderable
+  // content keeps the bar on the tiles' row. An implicit grid's `-1` cannot
+  // reach the last row, so the row is named explicitly.
+  const barRow =
+    (commandName !== undefined || hasContentParts) && hasAttachments ? 2 : 1;
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
@@ -1340,14 +1354,15 @@ const UserMessage: FC = () => {
         )}
       </div>
 
-      {/* User actions ride the left of the message, aligned to its bottom.
-          Sticky keeps them on screen while a tall message spans the viewport:
-          they clamp to the bottom of the visible message range, a fixed space
-          above the viewport's bottom edge (the composer sits below it). */}
+      {/* User actions ride the left of the text bubble's row, aligned to its
+          bottom (attachment-only turns: the tiles' row). Sticky keeps them on
+          screen while that row spans the viewport: they clamp to the bottom of
+          the visible row, a fixed space above the viewport's bottom edge (the
+          composer sits below it). */}
       {showActions && (
         <div
           className="aui-user-action-bar-wrapper sticky bottom-4 col-start-1 mb-1.5 justify-self-end self-end pe-2"
-          style={{ gridRow: "1 / -1" }}
+          style={{ gridRow: barRow }}
         >
           <UserActionBar />
         </div>
