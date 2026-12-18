@@ -99,6 +99,13 @@ export function SessionFindBar({
     if (sessionId && messageId) requestReveal(sessionId, messageId);
   };
 
+  // Ending the search restores the message background and the query marks
+  // immediately (the unmount cleanup is a backstop).
+  const close = () => {
+    clearFindHighlights();
+    onClose();
+  };
+
   const showCount = settledQuery.length > 0 && matches.length > 0;
   const showNoMatches = settledQuery.length > 0 && matches.length === 0;
 
@@ -124,7 +131,7 @@ export function SessionFindBar({
             go(event.shiftKey ? -1 : 1);
           } else if (event.key === "Escape") {
             event.preventDefault();
-            onClose();
+            close();
           }
         }}
         aria-label={t("find.placeholder")}
@@ -172,7 +179,7 @@ export function SessionFindBar({
         tooltip={t("find.close")}
         aria-label={t("find.close")}
         data-slot="aui_app-find-close"
-        onClick={onClose}
+        onClick={close}
       >
         <XIcon className="size-4" />
       </TooltipIconButton>
