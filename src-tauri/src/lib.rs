@@ -173,6 +173,18 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
   app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Toggle the webview inspector for the calling window. The `devtools` Cargo
+/// feature makes this available in release builds too; the frontend gates the
+/// shortcut behind Dev mode so it stays a deliberate diagnostic tool.
+#[tauri::command]
+fn toggle_devtools(window: tauri::WebviewWindow) {
+  if window.is_devtools_open() {
+    window.close_devtools();
+  } else {
+    window.open_devtools();
+  }
+}
+
 /// The webview shows only the app's own pages. It can reach the user's files
 /// over IPC, so a remote document must never load in it. The page handler
 /// opens links in the system browser; this guard cancels any navigation that
@@ -698,6 +710,7 @@ pub fn run() {
       user_data_path,
       reveal_user_data,
       open_url,
+      toggle_devtools,
       write_export,
       external_edit_open,
       external_edit_close,

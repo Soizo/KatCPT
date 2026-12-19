@@ -7,8 +7,9 @@ import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
 import type { AgentConnectors, Prefs, Provider, UserData } from "./user-data";
 
-/** A release build has no Demo and no Dev mode switch; the stored value is
- * ignored there, so a profile carried over from a dev build stays clean. */
+/** Dev builds seed Dev mode on; release starts off but the user can turn it on
+ * for the inspector and detailed error logging. The Demo provider stays
+ * dev-build-only regardless (see readProviders). */
 export const DEV_BUILD = import.meta.env.DEV;
 
 export const DEFAULT_PREFS: Prefs = {

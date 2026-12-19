@@ -443,11 +443,12 @@ export const normalize = (data: UserData): UserData => {
       prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
     if (typeof prefs.autoCompact !== "boolean")
       prefs.autoCompact = DEFAULT_PREFS.autoCompact;
-    // Release builds never show the Demo, whatever a dev profile stored.
+    // Dev mode is a diagnostic switch in every build: release users can turn
+    // it on to reach the inspector and detailed error logging. The Demo
+    // provider stays dev-build-only (see readProviders), so a carried-over
+    // profile never surfaces the mock in release.
     prefs.devMode =
-      DEV_BUILD && typeof prefs.devMode === "boolean"
-        ? prefs.devMode
-        : DEV_BUILD;
+      typeof prefs.devMode === "boolean" ? prefs.devMode : DEV_BUILD;
     prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
     prefs.services = normalizeServices(prefs.services);
     prefs.connect = normalizeConnect(prefs.connect);

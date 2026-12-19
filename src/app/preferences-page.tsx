@@ -29,7 +29,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
-import { DEV_BUILD } from "./defaults";
+import { openExternal } from "./external-link";
 import { LOCALES } from "./i18n";
 import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
@@ -65,6 +65,9 @@ const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   "model-edit": "preferences.item.modelEdit",
   "search-edit": "preferences.item.searchEdit",
 };
+
+/** The project's public repository, linked from About. */
+const KATCPT_REPO_URL = "https://github.com/Soizo/KatCPT";
 
 const sectionKey = (id: SectionId) =>
   NAV.flatMap((group) => group.items).find((item) => item.id === id)
@@ -410,30 +413,41 @@ export function PreferencesPage({
                       </span>
                     </ItemActions>
                   </Item>
+                  <Item variant="outline" size="sm">
+                    <ItemContent>
+                      <ItemTitle>{t("preferences.about.github")}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openExternal(KATCPT_REPO_URL)}
+                        data-slot="aui_preferences-github"
+                      >
+                        {t("preferences.about.githubOpen")}
+                      </Button>
+                    </ItemActions>
+                  </Item>
                 </ItemGroup>
               </PreferencesSection>
-              {DEV_BUILD && (
-                <FieldSet className="gap-3">
-                  <FieldLegend>
-                    {t("preferences.section.developer")}
-                  </FieldLegend>
-                  <FieldGroup className="gap-3">
-                    <Field orientation="horizontal" className="justify-between">
-                      <FieldLabel htmlFor="aui-preferences-dev-mode">
-                        {t("preferences.devMode")}
-                      </FieldLabel>
-                      <Switch
-                        id="aui-preferences-dev-mode"
-                        checked={prefs.devMode}
-                        onCheckedChange={(value) =>
-                          onPrefsChange({ ...prefs, devMode: value })
-                        }
-                        data-slot="aui_preferences-dev-mode"
-                      />
-                    </Field>
-                  </FieldGroup>
-                </FieldSet>
-              )}
+              <FieldSet className="gap-3">
+                <FieldLegend>{t("preferences.section.developer")}</FieldLegend>
+                <FieldGroup className="gap-3">
+                  <Field orientation="horizontal" className="justify-between">
+                    <FieldLabel htmlFor="aui-preferences-dev-mode">
+                      {t("preferences.devMode")}
+                    </FieldLabel>
+                    <Switch
+                      id="aui-preferences-dev-mode"
+                      checked={prefs.devMode}
+                      onCheckedChange={(value) =>
+                        onPrefsChange({ ...prefs, devMode: value })
+                      }
+                      data-slot="aui_preferences-dev-mode"
+                    />
+                  </Field>
+                </FieldGroup>
+              </FieldSet>
             </>
           )}
         </div>

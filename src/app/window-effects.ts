@@ -9,6 +9,7 @@ import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
 import { loadCatalog, readCatalog, refreshCatalog } from "./model-catalog";
 import { actionForCombo, comboFromEvent } from "./shortcuts";
+import { useDevtoolsShortcut } from "./devtools";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
@@ -37,6 +38,8 @@ export const useWindowEffects = (prefs: Prefs) => {
   useEffect(() => {
     applyDocumentPrefs(prefs);
   }, [prefs]);
+
+  useDevtoolsShortcut(prefs.devMode);
 
   // Restore the cached provider catalog, then refresh the full models.dev list
   // in the background when it is missing or stale, so the picker offers every

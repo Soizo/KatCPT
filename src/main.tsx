@@ -4,6 +4,7 @@ import "./index.css";
 import "./app/overrides.css";
 import App from "./app/App.tsx";
 import { ErrorBoundary, ErrorFallback } from "./app/error-boundary";
+import { installErrorLog } from "./app/error-log";
 import i18n from "./app/i18n";
 import { initUserData, readPrefs } from "./app/user-data";
 import { WindowReady } from "./app/window-ready";
@@ -17,6 +18,7 @@ import {
 /** Load the user's file before the first render so theme and language are
  * right on the first paint; the index.html script only covers the gap. */
 async function bootstrap() {
+  installErrorLog();
   await initUserData();
   applyDocumentPrefs(readPrefs());
   syncWindowBackground();

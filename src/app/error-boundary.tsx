@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import i18n from "./i18n";
+import { logDetailedError } from "./error-log";
 
 /** Last-resort fallback: a crash shows a message and a way out instead of
  * a blank window. Shared by the render boundary and the bootstrap catch. */
@@ -30,8 +31,12 @@ export class ErrorBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidCatch(error: unknown) {
-    console.error("render crashed", error);
+  componentDidCatch(error: unknown, info: { componentStack?: string | null }) {
+    // The component stack names the crashing/looping component even in a
+    // production build, where the error message itself may be minified.
+    logDetailedError("render crashed", error, {
+      componentStack: info.componentStack ?? undefined,
+    });
   }
 
   render() {

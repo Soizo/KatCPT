@@ -13,7 +13,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
-import { DEMO_PROVIDER, seed } from "./defaults";
+import { DEMO_PROVIDER, DEV_BUILD, seed } from "./defaults";
 import { notifySessionMetaChanged, notifyUserDataChanged } from "./window-sync";
 import {
   isValid,
@@ -396,29 +396,31 @@ export const renameAgentId = async (
   );
 };
 
-/** The active profile's providers, plus the Demo while dev mode is on. Demo
- * is ephemeral: it never enters the document and is never editable. The view
- * stays referentially stable because store subscribers use it as a snapshot. */
+/** The active profile's providers, plus the Demo while dev mode is on in a dev
+ * build. Demo is ephemeral: it never enters the document and is never editable,
+ * and release builds never surface it whatever Dev mode stores. The view stays
+ * referentially stable because store subscribers use it as a snapshot. */
 let providersView:
   | {
       profile: Profile;
-      devMode: boolean;
+      demo: boolean;
       value: Provider[];
     }
   | undefined;
 
 export const readProviders = (): Provider[] => {
   const profile = activeProfile(readUserData());
+  const demo = DEV_BUILD && profile.prefs.devMode;
   if (
     providersView &&
     providersView.profile === profile &&
-    providersView.devMode === profile.prefs.devMode
+    providersView.demo === demo
   )
     return providersView.value;
-  const value = profile.prefs.devMode
+  const value = demo
     ? [DEMO_PROVIDER, ...profile.providers]
     : profile.providers;
-  providersView = { profile, devMode: profile.prefs.devMode, value };
+  providersView = { profile, demo, value };
   return value;
 };
 

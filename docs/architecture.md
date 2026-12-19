@@ -154,12 +154,18 @@ exports the shared `errorMessage(cause)` helper used at every catch site.
 ## App state and Demo
 
 The models.dev catalog and its cache are app state, not user data, like the
-pending-deletions bookkeeping. The Demo is a normal provider shown only
-while Preferences → About → Dev mode is on. That switch and the setting
-itself exist only in dev builds: a release bakes `DEV_BUILD` to false, hides
-the row and forces the stored value back to false, so a profile carried over
-from a dev build cannot surface the Demo. Its canned replies live in
-`demo-provider.ts`, with no runtime branch.
+pending-deletions bookkeeping. The Demo is a normal provider shown only while
+Preferences → About → Dev mode is on **in a dev build**; `readProviders` gates it
+on `DEV_BUILD && devMode`, so release never surfaces the mock whatever the stored
+flag. Its canned replies live in `demo-provider.ts`, with no runtime branch.
+
+Dev mode itself is a diagnostic switch in every build: release starts off but
+the user can turn it on. While on (or in any dev build), Cmd/Ctrl+Shift+I or F12
+toggles the native inspector via the `toggle_devtools` command (the `devtools`
+Cargo feature makes it available in release), and `error-log.ts` logs every
+uncaught error and rejection with its full stack, cause chain and page context;
+the render boundary adds the component stack, which names the crashing component
+even in a production build.
 
 ## Windows
 
