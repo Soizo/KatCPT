@@ -89,6 +89,10 @@ export const MirrorSync = () => {
   const lastSeq = useRef(new Map<string, number>());
   const scrollRef = useRef(0);
   const publishTimer = useRef(0);
+  const suppressTimer = useRef(0);
+  // The last snapshot published or applied; identical state is never
+  // re-published, so an imported snapshot cannot echo back and start a loop.
+  const lastSnapshot = useRef("");
 
   useEffect(() => {
     mirrorEnabled = true;
@@ -106,13 +110,14 @@ export const MirrorSync = () => {
     publishTimer.current = window.setTimeout(() => {
       if (applying.current) return;
       try {
-        publish(
-          sessionId,
-          JSON.stringify(aui.thread.export()),
-          aui.thread.getState().isRunning,
-          aui.composer.getState().text,
-          scrollRef.current,
-        );
+        const repo = JSON.stringify(aui.thread.export());
+        const running = aui.thread.getState().isRunning;
+        const draft = aui.composer.getState().text;
+        const scroll = scrollRef.current;
+        const signature = `${repo}|${draft}|${scroll}`;
+        if (signature === lastSnapshot.current) return;
+        lastSnapshot.current = signature;
+        publish(sessionId, repo, running, draft, scroll);
       } catch {
         // export can throw mid-teardown; skip this tick.
       }
@@ -156,6 +161,9 @@ export const MirrorSync = () => {
         return;
       }
       applying.current = true;
+      // Mark this state as already known so the local publisher does not echo
+      // the imported snapshot back to its source.
+      lastSnapshot.current = `${snap.repo}|${snap.draft}|${snap.scroll}`;
       try {
         aui.thread.import(repo);
         if (aui.composer.getState().text !== snap.draft)
@@ -177,7 +185,10 @@ export const MirrorSync = () => {
         };
         scrollFrame = requestAnimationFrame(applyScroll);
       }
-      window.setTimeout(() => {
+      // One suppression timer; a newer apply resets it so rapid snapshots never
+      // leave a stale timer clearing the flag mid-apply.
+      window.clearTimeout(suppressTimer.current);
+      suppressTimer.current = window.setTimeout(() => {
         applying.current = false;
       }, SUPPRESS_MS);
     })

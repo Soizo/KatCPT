@@ -62,6 +62,7 @@ void listen<{
 /** Whether the open thread has a question tool-call still awaiting an answer.
  * Derived from messages so a mirror window sees it too. */
 export const threadWaitingForAnswer = (messages: readonly unknown[]): boolean =>
+  Array.isArray(messages) &&
   messages.some((message) => {
     const content = (message as { content?: unknown }).content;
     if (!Array.isArray(content)) return false;
