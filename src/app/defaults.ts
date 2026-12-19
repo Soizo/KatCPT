@@ -31,6 +31,9 @@ export const DEFAULT_PREFS: Prefs = {
       baseUrl: "https://api.openai.com/v1",
       model: "tts-1",
       voice: "alloy",
+      // wav is the common denominator: OpenAI offers it and Groq Orpheus only
+      // accepts it.
+      format: "wav",
     },
   },
   // CLI connectors stay off until the user connects one; the GitHub tool is

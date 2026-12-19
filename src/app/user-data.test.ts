@@ -786,6 +786,7 @@ describe("service prefs", () => {
       baseUrl: "http://localhost:8880/v1",
       model: "kokoro",
       voice: "af_sky",
+      format: "wav",
     });
   });
 });

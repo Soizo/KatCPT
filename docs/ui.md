@@ -187,7 +187,12 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   endpoint (`prefs.services.tts`, configured in Service Agents; key in the
   keychain) and becomes Stop while playing; one shared player means a new
   message stops the previous one. The item is hidden until read-aloud is enabled
-  and pointed at a base URL.
+  and pointed at a base URL. The requested `response_format` is configurable
+  (`tts.format`, default `wav` — the common denominator of OpenAI and Groq
+  Orpheus, which accepts only wav); the blob takes the response's content-type,
+  and a failed call surfaces the provider's reason. Service Agents offers a Test
+  Voice button (`runSpeechTest`) that plays a short sample and reports success or
+  the error inline.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

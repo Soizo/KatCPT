@@ -4,6 +4,7 @@
  * from the OS keychain; nothing secret enters the document or a transcript. */
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { errorMessage } from "./error-message";
 import { getProviderKey, readPrefs, type Prefs } from "./user-data";
 
 type TtsConfig = Prefs["services"]["tts"];
@@ -27,12 +28,20 @@ const synthesize = async (text: string, config: TtsConfig): Promise<Blob> => {
       model: config.model,
       input: text,
       voice: config.voice,
-      response_format: "mp3",
+      response_format: config.format || "wav",
     }),
   });
-  if (!response.ok) throw new Error(`Speech API returned ${response.status}`);
+  if (!response.ok) {
+    // Surface the provider's own reason (format, voice, key, length) so a
+    // failed call is diagnosable instead of silent.
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Speech API ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`,
+    );
+  }
   const buffer = await response.arrayBuffer();
-  return new Blob([buffer], { type: "audio/mpeg" });
+  const type = response.headers.get("content-type") || "audio/wav";
+  return new Blob([buffer], { type });
 };
 
 let audio: HTMLAudioElement | null = null;
@@ -97,5 +106,20 @@ export const playSpeech = async (
   } catch (error) {
     if (playingId === messageId) stopSpeech();
     throw error;
+  }
+};
+
+/** Synthesize and play a short sample through the configured endpoint. Returns
+ * null on success or a readable error message, so the settings row can report
+ * whether the connection and voice actually work. */
+export const runSpeechTest = async (): Promise<string | null> => {
+  const config = readPrefs().services.tts;
+  if (!config.enabled || !config.baseUrl.trim())
+    return "Enable read-aloud and set a base URL first.";
+  try {
+    await playSpeech("__speech_test__", "Hello! This is a read-aloud test.");
+    return null;
+  } catch (error) {
+    return errorMessage(error);
   }
 };

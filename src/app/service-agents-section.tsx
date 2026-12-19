@@ -31,6 +31,9 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { ChoicePicker } from "./choice-picker";
+import { runSpeechTest } from "./speech";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import { errorMessage } from "./error-message";
@@ -136,6 +139,17 @@ function ReadAloudSettings() {
   const [keyHint, setKeyHint] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [test, setTest] = useState<
+    | { status: "idle" | "testing" }
+    | { status: "ok" }
+    | { status: "error"; message: string }
+  >({ status: "idle" });
+
+  const runTest = async () => {
+    setTest({ status: "testing" });
+    const message = await runSpeechTest();
+    setTest(message ? { status: "error", message } : { status: "ok" });
+  };
 
   useEffect(() => {
     let active = true;
@@ -240,6 +254,21 @@ function ReadAloudSettings() {
           />
         </Field>
         <Field orientation="horizontal">
+          <FieldTitle>{t("preferences.service.tts.format")}</FieldTitle>
+          <ChoicePicker
+            value={tts.format}
+            items={["wav", "mp3", "flac", "ogg", "aac", "opus"].map(
+              (format) => ({
+                value: format,
+                label: format,
+              }),
+            )}
+            onValueChange={(format) => updateTts({ format })}
+            label={t("preferences.service.tts.format")}
+            dataSlot="aui_service-tts-format"
+          />
+        </Field>
+        <Field orientation="horizontal">
           <FieldLabel htmlFor="aui-service-tts-key">
             {t("preferences.service.tts.key")}
           </FieldLabel>
@@ -276,6 +305,32 @@ function ReadAloudSettings() {
             </InputGroupAddon>
           </InputGroup>
           {error && <p className="text-destructive text-sm">{error}</p>}
+        </Field>
+        <Field orientation="horizontal">
+          <FieldTitle>{t("preferences.service.tts.test")}</FieldTitle>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void runTest()}
+              disabled={test.status === "testing"}
+              data-slot="aui_service-tts-test"
+            >
+              {test.status === "testing"
+                ? t("preferences.service.tts.testing")
+                : t("preferences.service.tts.testButton")}
+            </Button>
+            {test.status === "ok" && (
+              <span className="text-muted-foreground text-xs">
+                {t("preferences.service.tts.testOk")}
+              </span>
+            )}
+            {test.status === "error" && (
+              <span className="text-destructive max-w-md truncate text-xs">
+                {test.message}
+              </span>
+            )}
+          </div>
         </Field>
       </FieldGroup>
       <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>

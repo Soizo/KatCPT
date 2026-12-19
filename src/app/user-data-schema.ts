@@ -87,6 +87,8 @@ export type Prefs = {
       keyRef?: string;
       model: string;
       voice: string;
+      /** Audio format requested; wav works for OpenAI and Groq Orpheus alike. */
+      format: string;
     };
   };
   /** CLI connectors. The token itself lives in the OS keychain; the document
@@ -324,6 +326,10 @@ const normalizeServices = (value: unknown): Prefs["services"] => {
       typeof rawTts.baseUrl === "string" ? rawTts.baseUrl : seedTts.baseUrl,
     model: typeof rawTts.model === "string" ? rawTts.model : seedTts.model,
     voice: typeof rawTts.voice === "string" ? rawTts.voice : seedTts.voice,
+    format:
+      typeof rawTts.format === "string" && rawTts.format
+        ? rawTts.format
+        : seedTts.format,
   };
   if (typeof rawTts.keyRef === "string" && rawTts.keyRef)
     tts.keyRef = rawTts.keyRef;
