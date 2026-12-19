@@ -110,6 +110,7 @@ function QuestionForm({
                       size="sm"
                       variant={pressed ? "default" : "outline"}
                       className={cn(
+                        "rounded-xl",
                         pressable,
                         described &&
                           "h-auto flex-col items-start gap-0.5 py-2 text-start whitespace-normal",
