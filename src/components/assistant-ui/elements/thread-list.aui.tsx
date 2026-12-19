@@ -64,6 +64,7 @@ import {
 
 export const ThreadList: FC = () => {
   const [search, setSearch] = useState("");
+  const [indexing, setIndexing] = useState(false);
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
 
   // A new query (or clearing the search) drops the previous click's marks;
@@ -75,10 +76,17 @@ export const ThreadList: FC = () => {
   return (
     <ThreadListRoot>
       {hasThreads && (
-        <ThreadListSearch value={search} onValueChange={setSearch} />
+        <ThreadListSearch
+          value={search}
+          onValueChange={setSearch}
+          indexing={indexing}
+        />
       )}
       <ThreadListNew />
-      <ThreadListItems searchQuery={hasThreads ? search : ""} />
+      <ThreadListItems
+        searchQuery={hasThreads ? search : ""}
+        onIndexingChange={setIndexing}
+      />
     </ThreadListRoot>
   );
 };
@@ -88,11 +96,17 @@ export const ThreadListSearch = forwardRef<
   Omit<ComponentPropsWithoutRef<typeof Input>, "value" | "onChange"> & {
     value: string;
     onValueChange: (value: string) => void;
+    /** The text index is still building: a spinner rides the input's right. */
+    indexing?: boolean;
   }
->(({ className, value, onValueChange, ...props }, ref) => {
+>(({ className, value, onValueChange, indexing, ...props }, ref) => {
   const { t } = useTranslation();
   return (
-    <div data-slot="aui_thread-list-search" className="relative px-0.5 py-1">
+    <div
+      data-slot="aui_thread-list-search"
+      data-indexing={indexing ? "" : undefined}
+      className="relative px-0.5 py-1"
+    >
       <SearchIcon
         data-slot="aui_thread-list-search-icon"
         className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
@@ -104,9 +118,16 @@ export const ThreadListSearch = forwardRef<
         onChange={(event) => onValueChange(event.target.value)}
         aria-label={t("session.search")}
         placeholder={t("session.search")}
-        className={cn("h-8 ps-8 text-sm", className)}
+        className={cn("h-8 ps-8 text-sm", indexing && "pe-8", className)}
         {...props}
       />
+      {indexing && (
+        <Loader2Icon
+          data-slot="aui_thread-list-search-loading"
+          aria-label={t("session.searching")}
+          className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 animate-spin motion-reduce:animate-none"
+        />
+      )}
     </div>
   );
 });
@@ -127,8 +148,11 @@ export const ThreadListRoot: FC<
 };
 
 export const ThreadListItems: FC<
-  ComponentPropsWithoutRef<"div"> & { searchQuery?: string }
-> = ({ className, searchQuery = "", ...props }) => {
+  ComponentPropsWithoutRef<"div"> & {
+    searchQuery?: string;
+    onIndexingChange?: (indexing: boolean) => void;
+  }
+> = ({ className, searchQuery = "", onIndexingChange, ...props }) => {
   return (
     <div
       data-slot="aui_thread-list-items"
@@ -139,7 +163,10 @@ export const ThreadListItems: FC<
         <ThreadListSkeleton />
       </AuiIf>
       <AuiIf condition={(s) => !s.threads.isLoading}>
-        <ThreadListItemGroups searchQuery={searchQuery} />
+        <ThreadListItemGroups
+          searchQuery={searchQuery}
+          onIndexingChange={onIndexingChange}
+        />
       </AuiIf>
     </div>
   );
@@ -322,9 +349,10 @@ type ThreadListSearchItem = {
   lastMessageAt?: Date;
 };
 
-const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
-  searchQuery = "",
-}) => {
+const ThreadListItemGroups: FC<{
+  searchQuery?: string;
+  onIndexingChange?: (indexing: boolean) => void;
+}> = ({ searchQuery = "", onIndexingChange }) => {
   const { t } = useTranslation();
   const { threadIds, filteredIndices, groups } =
     useThreadListGroups(searchQuery);
@@ -335,9 +363,13 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
     indices: number[];
     matches: Map<string, ThreadListSearchMatch>;
   } | null>(null);
-  // True while the text index is still building, so the list can say it is
-  // searching rather than looking finished with partial results.
+  // True while the text index is still building; the search input shows the
+  // spinner, and the empty state waits for it so partial results never look
+  // like "no matches".
   const [indexing, setIndexing] = useState(false);
+  useEffect(() => {
+    onIndexingChange?.(indexing);
+  }, [indexing, onIndexingChange]);
 
   useEffect(() => {
     if (!query) {
@@ -518,16 +550,6 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
           matches: rankedResults?.matches ?? EMPTY_MATCHES,
         }}
       >
-        {indexing && (
-          <div
-            data-slot="aui_thread-list-searching"
-            role="status"
-            className="text-muted-foreground flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
-          >
-            <Loader2Icon className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
-            {t("session.searching")}
-          </div>
-        )}
         {displayedIndices.map((index) => (
           <ThreadListPrimitive.ItemByIndex
             key={threadIds[index]}

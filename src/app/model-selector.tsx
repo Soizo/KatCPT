@@ -82,24 +82,17 @@ export const buildModelGroups = (
     .filter((g) => g.models.length > 0);
 
 /** The stock picker panel, controlled or uncontrolled. Children ride inside
- * the root so context consumers work in both hosts (composer, preferences).
- * `leading` is an extra option rendered above the provider groups and joined to
- * the model list, so the trigger can resolve it (e.g. a "Last used" choice). */
+ * the root so context consumers work in both hosts (composer, preferences). */
 export function ModelPicker({
   groups,
-  leading,
   children,
   ...stateProps
 }: {
   groups: ModelGroup[];
-  leading?: ModelOption;
   children?: ReactNode;
 } & Omit<ModelSelectorRootProps, "models" | "children">) {
   const { t } = useTranslation();
-  const models = [
-    ...(leading ? [leading] : []),
-    ...groups.flatMap((g) => g.models),
-  ];
+  const models = groups.flatMap((g) => g.models);
   return (
     <ModelSelectorRoot models={models} {...stateProps}>
       {children}
@@ -108,7 +101,6 @@ export function ModelPicker({
         <ModelSelectorSearch />
         <ModelSelectorList>
           <ModelSelectorEmpty />
-          {leading && <ModelSelectorItem model={leading} />}
           {groups.map((group) => (
             <ModelSelectorGroup key={group.heading} heading={group.heading}>
               {group.models.map((model) => (

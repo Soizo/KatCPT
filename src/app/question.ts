@@ -46,6 +46,10 @@ export const subscribeQuestions = (listener: () => void) => {
 export const isQuestionPending = (toolCallId: string): boolean =>
   pending.has(toolCallId);
 
+/** Whether any question is awaiting an answer; the thread indicator swaps to a
+ * breathing question mark while true. A stable primitive snapshot. */
+export const hasPendingQuestion = (): boolean => pending.size > 0;
+
 /** The renderer submits the person's answers here; the paused execute resumes. */
 export const answerQuestion = (toolCallId: string, answers: string[][]) => {
   const entry = pending.get(toolCallId);

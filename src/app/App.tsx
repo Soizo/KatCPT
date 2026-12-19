@@ -27,7 +27,9 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useTranslation } from "react-i18next";
-import { SearchIcon } from "lucide-react";
+import { HelpCircleIcon, SearchIcon } from "lucide-react";
+import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
+import { hasPendingQuestion, subscribeQuestions } from "./question";
 import { AgentSelector } from "./agent-selector";
 import { ChatAgentContext } from "./chat-agent-context";
 import {
@@ -65,9 +67,33 @@ import {
 
 /** A run can spend a while thinking before the first token; without this the
  * screen is empty and the only cue is the Stop control. Once text or
- * reasoning arrives the streaming caret takes over. */
+ * reasoning arrives the streaming caret takes over. While a question awaits an
+ * answer, the cue becomes a breathing question mark instead. */
 const ThreadIndicator = () => {
   const { t } = useTranslation();
+  const questionPending = useSyncExternalStore(
+    subscribeQuestions,
+    hasPendingQuestion,
+  );
+  if (questionPending) {
+    return (
+      <div
+        data-slot="thinking-indicator"
+        className="text-muted-foreground flex items-center gap-2 py-1 text-xs"
+      >
+        <HelpCircleIcon
+          aria-hidden
+          className="size-4 shrink-0 animate-pulse motion-reduce:animate-none"
+        />
+        <ShimmerLabel
+          key="question"
+          className="fade-in slide-in-from-bottom-1 animate-in relative inline-block min-w-0 truncate leading-tight duration-300"
+        >
+          {t("thread.questionPending")}
+        </ShimmerLabel>
+      </div>
+    );
+  }
   return (
     <ThinkingIndicator
       label={t("thread.thinking")}
@@ -177,17 +203,22 @@ const SessionTitle = () => {
     <span
       data-slot="aui_app-toolbar-title"
       data-tauri-drag-region
-      className="min-w-0 flex-1 truncate text-sm font-medium"
-      // The title drags the window like the rest of the toolbar, but a
-      // double-click renames instead of maximizing: Tauri toggles maximize on
-      // the second mouseup inside a drag region, so stop that event before it
-      // reaches the document listener; the dblclick itself still fires.
+      className="min-w-0 flex-1 text-sm font-medium"
+      // The title drags the window like the rest of the toolbar. Tauri toggles
+      // maximize on the second mouseup inside a drag region, so stop that event
+      // before it reaches the document listener.
       onMouseUp={(event) => {
         if (event.detail === 2) event.stopPropagation();
       }}
-      onDoubleClick={() => setIsRenaming(true)}
     >
-      {title || t("session.new")}
+      {/* Only the text itself renames on double-click; the empty flex space
+          beside a short title is drag region, not a rename target. */}
+      <span
+        className="inline-block max-w-full truncate"
+        onDoubleClick={() => setIsRenaming(true)}
+      >
+        {title || t("session.new")}
+      </span>
     </span>
   );
 };

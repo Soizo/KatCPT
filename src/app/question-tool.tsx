@@ -1,12 +1,12 @@
 /* oxlint-disable react/only-export-components -- The renderer ships beside its tool entry. */
 import { useState, useSyncExternalStore } from "react";
 import type { ToolCallMessagePartProps, Toolkit } from "@assistant-ui/react";
-import { CheckIcon, MessageCircleQuestionIcon, XIcon } from "lucide-react";
+import { MessageCircleQuestionIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { mono, paper } from "@/components/assistant-ui/elements/surfaces";
+import { paper, pressable } from "@/components/assistant-ui/elements/surfaces";
 import {
   answerQuestion,
   dismissQuestion,
@@ -17,8 +17,9 @@ import {
   type QuestionResult,
 } from "./question";
 
-/** The interactive form: one block per question, options as selectable rows,
- * a free-form answer always available, then Submit / Dismiss. */
+/** The interactive form, in the registry's approval-question style: stock
+ * Button options (filled when chosen), a free-form textarea always available,
+ * then Send / Dismiss. */
 function QuestionForm({
   toolCallId,
   questions,
@@ -27,47 +28,38 @@ function QuestionForm({
   questions: readonly QuestionPrompt[];
 }) {
   const { t } = useTranslation();
-  const [selections, setSelections] = useState<string[][]>(() =>
+  const [selected, setSelected] = useState<string[][]>(() =>
     questions.map(() => []),
   );
-  const [custom, setCustom] = useState<string[]>(() => questions.map(() => ""));
-  const [customOn, setCustomOn] = useState<boolean[]>(() =>
-    questions.map(() => false),
-  );
+  const [typed, setTyped] = useState<string[]>(() => questions.map(() => ""));
 
-  const answersFor = (index: number): string[] => {
-    const picked = selections[index] ?? [];
-    const own = customOn[index] ? (custom[index] ?? "").trim() : "";
-    return own ? [...picked, own] : [...picked];
-  };
-  const ready = questions.every((_, index) => answersFor(index).length > 0);
-
-  const toggle = (index: number, label: string, multiple: boolean) => {
-    setSelections((current) => {
+  const toggle = (index: number, label: string, multiple: boolean) =>
+    setSelected((current) => {
       const next = current.map((list) => [...list]);
-      const list = next[index] ?? [];
+      const chosen = next[index] ?? [];
       if (multiple) {
-        const at = list.indexOf(label);
-        if (at >= 0) list.splice(at, 1);
-        else list.push(label);
+        const at = chosen.indexOf(label);
+        if (at >= 0) chosen.splice(at, 1);
+        else chosen.push(label);
       } else {
-        next[index] = list.includes(label) ? [] : [label];
+        next[index] = chosen.includes(label) ? [] : [label];
       }
       return next;
     });
-    // Picking an option leaves the free-form field; typing your own answer is
-    // a separate, additive choice for multi-select.
-    if (!multiple)
-      setCustomOn((current) =>
-        current.map((v, i) => (i === index ? false : v)),
-      );
-  };
 
-  const submit = () => {
-    if (!ready) return;
+  const answerFor = (index: number): string[] => {
+    const own = typed[index]?.trim();
+    const picked = selected[index] ?? [];
+    return own ? [...picked, own] : [...picked];
+  };
+  const complete =
+    questions.length > 0 &&
+    questions.every((_, index) => answerFor(index).length > 0);
+  const send = () => {
+    if (!complete) return;
     answerQuestion(
       toolCallId,
-      questions.map((_, index) => answersFor(index)),
+      questions.map((_, index) => answerFor(index)),
     );
   };
 
@@ -83,105 +75,95 @@ function QuestionForm({
         </span>
       </div>
       {questions.map((question, index) => {
-        const multiple = question.multiple === true;
-        const picked = selections[index] ?? [];
+        const chosen = selected[index] ?? [];
+        const described =
+          question.options?.some((option) => option.description) ?? false;
         return (
-          <div key={index} className="flex flex-col gap-1.5">
-            <p className="text-foreground text-sm">{question.question}</p>
-            <div className="flex flex-col gap-1">
-              {(question.options ?? []).map((option) => {
-                const selected = picked.includes(option.label);
-                return (
-                  <Button
-                    key={option.label}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={selected}
-                    onClick={() => toggle(index, option.label, multiple)}
-                    className={cn(
-                      "h-auto justify-start gap-2 rounded-lg px-2.5 py-1.5 text-left",
-                      selected && "border-foreground/40 bg-foreground/[0.06]",
-                    )}
-                    data-slot="aui_question-option"
-                  >
-                    <span
+          <div
+            key={index}
+            role="group"
+            aria-label={question.question}
+            className="flex flex-col gap-2"
+          >
+            <p className="text-foreground whitespace-pre-line text-sm">
+              {question.header ? (
+                <span className="text-muted-foreground me-1.5 text-xs font-medium uppercase">
+                  {question.header}
+                </span>
+              ) : null}
+              {question.question}
+            </p>
+            {question.options && question.options.length > 0 ? (
+              <div
+                className={cn(
+                  "flex gap-2",
+                  described
+                    ? "flex-col items-stretch"
+                    : "flex-wrap items-center",
+                )}
+              >
+                {question.options.map((option) => {
+                  const pressed = chosen.includes(option.label);
+                  return (
+                    <Button
+                      key={option.label}
+                      size="sm"
+                      variant={pressed ? "default" : "outline"}
                       className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        selected
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-muted-foreground/40",
+                        pressable,
+                        described &&
+                          "h-auto flex-col items-start gap-0.5 py-2 text-start whitespace-normal",
                       )}
+                      aria-pressed={pressed}
+                      onClick={() =>
+                        toggle(index, option.label, question.multiple === true)
+                      }
+                      data-slot="aui_question-option"
                     >
-                      {selected && <CheckIcon className="size-3" />}
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="text-foreground text-xs font-medium">
-                        {option.label}
-                      </span>
-                      {option.description && (
-                        <span className="text-muted-foreground text-xs">
+                      <span>{option.label}</span>
+                      {option.description ? (
+                        <span className="text-xs font-normal opacity-80">
                           {option.description}
                         </span>
-                      )}
-                    </span>
-                  </Button>
-                );
-              })}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={customOn[index]}
-                onClick={() =>
-                  setCustomOn((current) =>
-                    current.map((v, i) => (i === index ? !v : v)),
-                  )
-                }
-                className="h-auto justify-start gap-2 rounded-lg px-2.5 py-1.5 text-left"
-                data-slot="aui_question-custom-toggle"
-              >
-                <span className="text-muted-foreground text-xs">
-                  {t("question.custom")}
-                </span>
-              </Button>
-              {customOn[index] && (
-                <Textarea
-                  value={custom[index] ?? ""}
-                  onChange={(event) =>
-                    setCustom((current) =>
-                      current.map((v, i) =>
-                        i === index ? event.target.value : v,
-                      ),
-                    )
-                  }
-                  placeholder={t("question.customPlaceholder")}
-                  className="min-h-16 text-sm"
-                  data-slot="aui_question-custom-input"
-                />
-              )}
-            </div>
+                      ) : null}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <Textarea
+              value={typed[index] ?? ""}
+              onChange={(event) =>
+                setTyped((current) =>
+                  current.map((value, i) =>
+                    i === index ? event.target.value : value,
+                  ),
+                )
+              }
+              aria-label={question.question}
+              placeholder={t("question.customPlaceholder")}
+              data-slot="aui_question-custom-input"
+            />
           </div>
         );
       })}
       <div className="flex items-center gap-2">
         <Button
-          type="button"
           size="sm"
-          disabled={!ready}
-          onClick={submit}
+          className={pressable}
+          onClick={send}
+          disabled={!complete}
           data-slot="aui_question-submit"
         >
           {t("question.submit")}
         </Button>
         <Button
-          type="button"
-          variant="ghost"
           size="sm"
+          variant="outline"
+          className={pressable}
           onClick={() => dismissQuestion(toolCallId)}
           data-slot="aui_question-dismiss"
         >
-          <XIcon className="size-3.5" />
           {t("question.dismiss")}
         </Button>
       </div>
@@ -210,14 +192,15 @@ function QuestionAnswered({
         </span>
       </div>
       {questions.map((question, index) => (
-        <div key={index} className="text-xs">
-          <p className="text-foreground">{question.question}</p>
-          <p className={cn(mono, "text-muted-foreground mt-0.5")}>
-            {answers[index]?.length
-              ? answers[index].join(", ")
-              : t("question.unanswered")}
-          </p>
-        </div>
+        <p key={index} className="text-foreground whitespace-pre-line text-xs">
+          <span className="text-muted-foreground">
+            {question.header ?? question.question}
+          </span>{" "}
+          ·{" "}
+          {answers[index]?.length
+            ? answers[index].join(", ")
+            : t("question.unanswered")}
+        </p>
       ))}
     </div>
   );

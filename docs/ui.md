@@ -43,16 +43,20 @@ its diffs after a registry install.
   `thread-list.aui.test.ts`). Ranking lives in `src/app/session-search.ts`: a
   lazy chat-text index cached per `updatedAt`, read in time-boxed batches
   (`INDEX_BATCH_MS`) so a large history never blocks typing; unchanged sessions
-  are reused without a yield. Id-prefix matches come first, then match grade —
-  whole-word case-exact, whole-word case-folded, substring — then the match
-  tier, then title / selected- / unselected-branch category, then position and
-  coverage; equal quality falls back to recency. So `SEAB` ranks the whole word
-  `SEAB` above `seab` above `parseable`. Matching is tiered (`matchTier`, best
+  are reused without a yield. Id-prefix matches come first, then category —
+  title matches lead over selected-branch and unselected-branch message matches
+  — then within a category the match grade (whole-word case-exact, whole-word
+  case-folded, substring), the match tier, position and coverage; equal quality
+  falls back to recency. So a title opening with the query leads, and within
+  message matches `SEAB` ranks the whole word `SEAB` above `seab` above
+  `parseable`. Matching is tiered (`matchTier`, best
   first): raw substring, punctuation-normalized (NFKC + typographic→ASCII
   quotes), markdown-stripped, punctuation-stripped; loose-tier snippets map back
   to a raw-text window. Partial indexes rank and reveal same-tier batches on
-  successive ticks. While the index builds, the list shows a `session.searching`
-  status row (`indexing` state) instead of looking finished or empty.
+  successive ticks. While the index builds, a spinning `Loader2Icon` rides the
+  search input's right edge (`indexing` lifted to `ThreadList`, passed to
+  `ThreadListSearch`); the empty state waits for it so partial results never look
+  like "no matches".
 - `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted INSIDE
   `ThreadPrimitive.Viewport` — it needs the viewport context, null outside)
   settles one-shot reveal intents: waits for the session to load, switches
@@ -182,8 +186,8 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   the message's text through the user's OpenAI-compatible `/audio/speech`
   endpoint (`prefs.services.tts`, configured in Service Agents; key in the
   keychain) and becomes Stop while playing; one shared player means a new
-  message stops the previous one. The item is hidden until read-aloud is enabled
-  and pointed at a base URL.
+  message stops the previous one. The item is always visible; while read-aloud
+  is unconfigured, clicking it opens Preferences (Service Agents) to set it up.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never
@@ -284,6 +288,18 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   `overrides.css` gives each row `content-visibility: auto` to skip off-screen
   layout/paint while the sidebar width animates. Toggling the sidebar writes no
   prefs and reloads no threads: the cost is per-frame reflow, not a data load.
+- The toolbar title (`aui_app-toolbar-title`) keeps `flex-1` for layout and the
+  drag region, but only an inner content-sized span carries `onDoubleClick`, so
+  double-clicking the empty space beside a short title does not start a rename.
+- The `question` tool form mirrors the registry's approval-question style: stock
+  `Button` options (filled when chosen, `pressable`), a free-form `Textarea`
+  always available, then Send / Dismiss. While a question awaits an answer the
+  thread indicator (`App.tsx`) swaps the thinking dot for a breathing
+  (`animate-pulse`) `HelpCircleIcon` with the `thread.questionPending` label.
+- An agent's "Use Last Used Model" is a `Switch` outside the model picker
+  (`agent-edit-section.tsx`): on clears `defaultModel` (new sessions reopen on
+  `lastModel`), off shows the stock picker to choose a fixed default. The picker
+  itself stays unmodified.
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.

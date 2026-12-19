@@ -82,10 +82,6 @@ import {
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** Sentinel picker value for "no default model": a new session then reopens on
- * the model the agent last ran. Selecting it clears `defaultModel`. */
-const LAST_USED_MODEL = "__last_used__";
-
 /** The flags the template accepts, in the order they are written. Global
  * replacement is required, so `g` is always on. */
 const FLAG_OPTIONS = [
@@ -351,43 +347,56 @@ export function AgentEditSection({
               data-slot="aui_agent-id"
             />
           </Field>
-          <Field orientation="horizontal">
-            <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
-            <ModelPicker
-              groups={groups}
-              leading={{
-                id: LAST_USED_MODEL,
-                name: t("agent.defaultModel.lastUsed"),
-                keywords: [],
-              }}
-              value={current.defaultModel?.value ?? LAST_USED_MODEL}
-              effort={current.defaultModel?.effort ?? ""}
-              onValueChange={(value) =>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-use-last-used">
+              {t("agent.defaultModel.useLastUsed")}
+            </FieldLabel>
+            <Switch
+              id="aui-agent-use-last-used"
+              checked={!current.defaultModel}
+              onCheckedChange={(useLast) =>
                 updateAgent(current.id, {
-                  defaultModel:
-                    value === LAST_USED_MODEL
-                      ? undefined
-                      : {
-                          value,
-                          ...(current.defaultModel?.effort
-                            ? { effort: current.defaultModel.effort }
-                            : {}),
-                        },
+                  defaultModel: useLast
+                    ? undefined
+                    : (current.lastModel ?? {
+                        value: groups.flatMap((g) => g.models)[0]?.id ?? "",
+                      }),
                 })
               }
-              onEffortChange={(effort) =>
-                updateAgent(current.id, {
-                  defaultModel: {
-                    value:
-                      current.defaultModel?.value ??
-                      groups.flatMap((g) => g.models)[0]?.id ??
-                      "",
-                    ...(effort ? { effort } : {}),
-                  },
-                })
-              }
+              data-slot="aui_agent-use-last-used"
             />
           </Field>
+          {current.defaultModel && (
+            <Field orientation="horizontal">
+              <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
+              <ModelPicker
+                groups={groups}
+                value={current.defaultModel.value}
+                effort={current.defaultModel.effort ?? ""}
+                onValueChange={(value) =>
+                  updateAgent(current.id, {
+                    defaultModel: {
+                      value,
+                      ...(current.defaultModel?.effort
+                        ? { effort: current.defaultModel.effort }
+                        : {}),
+                    },
+                  })
+                }
+                onEffortChange={(effort) =>
+                  updateAgent(current.id, {
+                    defaultModel: {
+                      value:
+                        current.defaultModel?.value ??
+                        groups.flatMap((g) => g.models)[0]?.id ??
+                        "",
+                      ...(effort ? { effort } : {}),
+                    },
+                  })
+                }
+              />
+            </Field>
+          )}
           {error && <p className="text-destructive text-sm">{error}</p>}
         </FieldGroup>
       </FieldSet>

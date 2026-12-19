@@ -435,6 +435,15 @@ textarea {
   contain-intrinsic-size: auto 2rem;
 }
 
+/* While the index builds, a spinner rides the search input's right edge; hide
+   the native search clear button so the two do not overlap. */
+[data-slot="aui_thread-list-search"][data-indexing]
+  input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 /* ---- Emoji ---- */
 
 /* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every

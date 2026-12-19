@@ -33,6 +33,7 @@ import {
   subscribeSpeech,
 } from "@/app/speech";
 import { subscribeUserData } from "@/app/user-data";
+import { openPreferencesWindow } from "@/app/windows";
 import { forkSession } from "@/app/session-duplicate";
 import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
@@ -1136,17 +1137,20 @@ const EditRawXmlMenuItem: FC = () => {
 };
 
 /** Read the message aloud through the configured speech endpoint; while it
- * plays (or loads) the same item becomes Stop. Hidden until read-aloud is set
- * up. Shared by the user and assistant More menus. */
+ * plays (or loads) the same item becomes Stop. Opens Preferences when
+ * read-aloud is not set up. Shared by the user and assistant More menus. */
 const ReadAloudMenuItem: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
   const messageId = useAuiState((s) => s.message.id);
   const configured = useSyncExternalStore(subscribeUserData, isSpeechConfigured);
   const playing = useSyncExternalStore(subscribeSpeech, getPlayingSpeech);
-  if (!configured) return null;
-  const isPlaying = playing === messageId;
+  const isPlaying = configured && playing === messageId;
   const toggle = () => {
+    if (!configured) {
+      openPreferencesWindow();
+      return;
+    }
     if (isPlaying) {
       stopSpeech();
       return;

@@ -376,7 +376,7 @@ describe("rankSessionSearch", () => {
     expect(results.map((result) => result.tier)).toEqual([0, 1, 2, 3]);
   });
 
-  it("ranks whole-word case-exact hits above case-folded and substring hits", () => {
+  it("leads with title matches, then grades whole-word hits within a category", () => {
     const results = rankSessionSearch("hello world", [
       doc({
         id: "selected-loose",
@@ -390,13 +390,12 @@ describe("rankSessionSearch", () => {
       }),
       doc({ id: "title-exact", title: "Hello world plans" }),
     ]);
-    // Match grade leads: the exact-case whole word wins even on an unselected
-    // branch, the case-folded whole-word title comes next, the loose substring
-    // last. Category only breaks ties between equal grades.
+    // Category leads: the title match comes first even though its case differs,
+    // then the selected-branch match, then the unselected-branch one.
     expect(results.map((result) => result.id)).toEqual([
-      "unselected-exact",
       "title-exact",
       "selected-loose",
+      "unselected-exact",
     ]);
     expect(results.find((result) => result.id === "title-exact")?.tier).toBe(0);
   });
@@ -405,12 +404,12 @@ describe("rankSessionSearch", () => {
     const results = rankSessionSearch("SEAB", [
       doc({
         id: "substring",
-        title: "parseable",
+        title: "Other",
         texts: [{ text: "parseable", selected: true }],
       }),
       doc({
         id: "folded-word",
-        title: "seab",
+        title: "Other",
         texts: [{ text: "the seab exam", selected: true }],
       }),
       doc({
@@ -423,6 +422,23 @@ describe("rankSessionSearch", () => {
       "exact-word",
       "folded-word",
       "substring",
+    ]);
+  });
+
+  it("ranks a title match above a whole-word message match (东方)", () => {
+    const results = rankSessionSearch("东方", [
+      doc({
+        id: "body-word",
+        title: "三角洲鼠鼠梗解析",
+        texts: [{ text: "你是想聊「东方」相关", selected: true }],
+      }),
+      doc({ id: "title-match", title: "东方奥赛" }),
+    ]);
+    // The title opens with the query; it leads even though the body hit is a
+    // bracket-bounded whole word (CJK has no spaces, so 「东方」 grades higher).
+    expect(results.map((result) => result.id)).toEqual([
+      "title-match",
+      "body-word",
     ]);
   });
 

@@ -561,8 +561,9 @@ const compareRecency = (
 };
 
 /** Rank sessions for a non-empty query. Exposed id-prefix matches come first;
- * then whole-word, case-exact hits lead over substrings (match grade), then the
- * match tier, then title / selected-branch / unselected-branch category, then
+ * then title matches lead over selected-branch and unselected-branch message
+ * matches (category). Within a category, whole-word case-exact hits lead over
+ * case-folded words and substrings (match grade), then the match tier, then
  * position and coverage. Equal match quality falls back to recency, then id. */
 export const rankSessionSearch = (
   query: string,
@@ -625,9 +626,9 @@ export const rankSessionSearch = (
 
   scored.sort((a, b) => {
     if (a.prefixTier !== b.prefixTier) return a.prefixTier - b.prefixTier;
+    if (a.category !== b.category) return a.category - b.category;
     if (a.wordGrade !== b.wordGrade) return a.wordGrade - b.wordGrade;
     if (a.tier !== b.tier) return a.tier - b.tier;
-    if (a.category !== b.category) return a.category - b.category;
     if (a.quality && b.quality) {
       const quality = compareQuality(a.quality, b.quality);
       if (quality !== 0) return quality;
