@@ -11,6 +11,7 @@ import { WindowReady } from "./app/window-ready";
 import { applyDocumentPrefs } from "./app/window-effects";
 import {
   closePreferencesWithLastChat,
+  scheduleChatWarmup,
   schedulePreferencesWarmup,
   syncWindowBackground,
 } from "./app/windows";
@@ -41,6 +42,8 @@ async function bootstrap() {
   // Warm the settings webview off the critical path; its first open then
   // only has to show an already-rendered window.
   schedulePreferencesWarmup();
+  // Keep a spare chat window warm so opening the next one is instant.
+  scheduleChatWarmup();
 }
 
 void bootstrap().catch((error) => {

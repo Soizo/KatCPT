@@ -220,6 +220,14 @@ avoid an echo loop; while the mirror is mounted the disk-reload sync
 (`SessionMessagesSync`) and the per-session scroll restore stand down so they do
 not remount the runtime or fight the mirrored scroll.
 
+Opening a chat window is instant once a spare is warm: the launch window keeps
+one hidden chat webview loaded (`scheduleChatWarmup`, the bundle already parsed).
+`openChatWindow` adopts a ready spare — an `katcpt:adopt-window` event switches it
+to the target agent/session without a reload, then it is shown and a new spare is
+warmed. The spare announces readiness on mount (`isChatWarmup`), does not count
+toward the live-window close logic, and is destroyed when the last real chat
+closes. With no ready spare, a window loads fresh as before.
+
 Chat windows start hidden so their blank first web frame never shows, and
 the native background follows the light/dark slot. `main` is revealed from
 Rust's setup only if the frontend has not revealed it after three seconds;

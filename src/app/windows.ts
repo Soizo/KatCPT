@@ -2,6 +2,7 @@
  * second window that is warmed in the background, so showing it is instant. */
 
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import {
   getAllWebviewWindows,
   getCurrentWebviewWindow,
@@ -87,12 +88,99 @@ const chatLabel = () => {
   return `${CHAT_WINDOW_PREFIX}${id}`;
 };
 
+export const CHAT_ADOPT_EVENT = "katcpt:adopt-window";
+export const CHAT_READY_EVENT = "katcpt:chat-warm-ready";
+
+/** A chat window loaded in the background so opening the next one is instant:
+ * the bundle is already parsed. It stays hidden until adopted, then an event
+ * switches it to the target agent/session without a reload. */
+export const isChatWarmup = () =>
+  new URLSearchParams(window.location.search).get(WARM_PARAM) === "1";
+
+type SpareChat = { label: string; window: WebviewWindow; ready: boolean };
+let spareChat: SpareChat | null = null;
+
+const destroySpareChat = () => {
+  const spare = spareChat;
+  spareChat = null;
+  if (spare) void spare.window.destroy().catch(() => {});
+};
+
+const createSpareChat = () => {
+  if (spareChat || mainClosing) return;
+  const label = chatLabel();
+  const win = new WebviewWindow(label, {
+    url: `/index.html?new=1&${WARM_PARAM}=1`,
+    title: "KatCPT",
+    width: 1100,
+    height: 750,
+    minWidth: 720,
+    minHeight: 520,
+    center: true,
+    resizable: true,
+    focus: false,
+    visible: false,
+    backgroundColor: windowBackground(),
+    titleBarStyle: "overlay",
+    hiddenTitle: true,
+    trafficLightPosition: new LogicalPosition(16, 28),
+    dragDropEnabled: false,
+  });
+  spareChat = { label, window: win, ready: false };
+  void win.once("tauri://error", () => {
+    if (spareChat?.label === label) spareChat = null;
+  });
+  void win.once("tauri://destroyed", () => {
+    if (spareChat?.label === label) spareChat = null;
+  });
+};
+
+/** The launch window keeps one spare chat warm; extra windows do not. */
+export const prewarmChatWindow = () => {
+  if (isMainWindow()) createSpareChat();
+};
+
+export const scheduleChatWarmup = () => {
+  if (!isMainWindow()) return;
+  const idle = (
+    window as Window & {
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number },
+      ) => number;
+    }
+  ).requestIdleCallback;
+  if (idle) idle(prewarmChatWindow, { timeout: 3000 });
+  else setTimeout(prewarmChatWindow, 1500);
+};
+
+void listen<{ label: string }>(CHAT_READY_EVENT, (event) => {
+  if (spareChat && event.payload?.label === spareChat.label)
+    spareChat.ready = true;
+}).catch(() => {});
+
 /** Open another chat window. `sessionId` duplicates an existing conversation;
- * otherwise the window starts on a fresh session. Every chat window is the
- * same document, so it owns its own runtime and session selection. */
+ * otherwise the window starts on a fresh session. A ready prewarmed spare is
+ * adopted (instant); otherwise a new window loads the bundle. */
 export const openChatWindow = (
   options: { agentId?: string; sessionId?: string; fresh?: boolean } = {},
 ) => {
+  if (spareChat?.ready) {
+    const spare = spareChat;
+    spareChat = null;
+    void emitTo(spare.label, CHAT_ADOPT_EVENT, {
+      label: spare.label,
+      agentId: options.agentId,
+      sessionId: options.sessionId,
+      fresh: !options.sessionId,
+    }).catch(() => {});
+    void spare.window
+      .show()
+      .then(() => spare.window.setFocus())
+      .catch(() => {});
+    scheduleChatWarmup();
+    return spare.window;
+  }
   const params = new URLSearchParams();
   if (options.agentId) params.set("agent", options.agentId);
   if (options.sessionId) params.set("session", options.sessionId);
@@ -220,7 +308,9 @@ const noOtherChatWindow = async (currentLabel: string) => {
   );
   return !windows.some(
     (window) =>
-      isChatWindowLabel(window.label) && window.label !== currentLabel,
+      isChatWindowLabel(window.label) &&
+      window.label !== currentLabel &&
+      window.label !== spareChat?.label,
   );
 };
 
@@ -255,6 +345,7 @@ export const closePreferencesWithLastChat = () => {
       .onCloseRequested(async () => {
         if (!(await noOtherChatWindow(current.label))) return;
         mainClosing = true;
+        destroySpareChat();
         try {
           const preferences = await WebviewWindow.getByLabel(
             PREFERENCES_WINDOW_LABEL,

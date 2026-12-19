@@ -50,7 +50,15 @@ import { SessionFindBar } from "./session-find";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import { isMainWindow, openChatWindow, openPreferencesWindow } from "./windows";
+import {
+  CHAT_ADOPT_EVENT,
+  CHAT_READY_EVENT,
+  isChatWarmup,
+  isMainWindow,
+  openChatWindow,
+  openPreferencesWindow,
+} from "./windows";
+import { emit, listen } from "@tauri-apps/api/event";
 import { onOtherWindowSessionMessagesChange } from "./window-sync";
 import { isMirrorEnabled } from "./window-mirror";
 import { useWindowEffects } from "./window-effects";
@@ -445,6 +453,38 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
       unlisten();
     };
   }, [agents, switchAgent]);
+
+  // A prewarmed spare announces itself ready, then waits to be adopted: the
+  // opener sends the target agent/session and shows the window, so it opens
+  // instantly without re-parsing the bundle.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten = () => {};
+    const label = getCurrentWebviewWindow().label;
+    if (isChatWarmup()) void emit(CHAT_READY_EVENT, { label }).catch(() => {});
+    void listen<{
+      label: string;
+      agentId?: string;
+      sessionId?: string;
+    }>(CHAT_ADOPT_EVENT, (event) => {
+      const payload = event.payload;
+      if (disposed || payload?.label !== label) return;
+      const state = readAgents();
+      const target =
+        payload.agentId && state.agents.some((a) => a.id === payload.agentId)
+          ? payload.agentId
+          : state.activeAgentId;
+      setAgentId(target);
+      setActive({ agentId: target, sessionId: payload.sessionId });
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten();
+    };
+  }, []);
 
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,
