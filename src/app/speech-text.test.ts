@@ -47,6 +47,15 @@ describe("prepareSpeechText", () => {
     expect(out).toContain("x squared");
   });
 
+  it("speaks Korean math via SRE (a supported locale)", async () => {
+    const out = await prepareSpeechText(
+      "이것은 수학 공식에 대한 한국어 대화입니다. $x^2$ 값을 여기에서 계산합니다.",
+    );
+    expect(out).toContain("한국어");
+    expect(out).not.toContain("$");
+    expect(out).not.toContain("x^2");
+  });
+
   it("returns empty for empty input", async () => {
     expect(await prepareSpeechText("   ")).toBe("");
   });

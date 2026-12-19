@@ -1,8 +1,9 @@
 /** Prepare a message's text for read-aloud. Markdown is stripped to speakable
  * prose locally (any language, free); math becomes natural language — the
- * Speech Rule Engine for languages it speaks, a helper model for Chinese /
- * Japanese / Korean. Fenced code, images, raw HTML and emoji are dropped;
- * punctuation is left to the TTS engine. */
+ * Speech Rule Engine for the languages it actually speaks (checked at runtime,
+ * so a new SRE locale is picked up automatically), a helper model for the rest
+ * in the conversation's own language. Fenced code, images, raw HTML and emoji
+ * are dropped; punctuation is left to the TTS engine. */
 
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -10,6 +11,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import katex from "katex";
 import { generateText } from "ai";
+import { franc } from "franc";
 import { remarkInlineMath } from "./remark-inline-math";
 import { modelFor, resolveModel } from "./model-run";
 import { readPrefs, type ModelSelection } from "./user-data";
@@ -86,37 +88,61 @@ const walk = (node: Node, segments: Segment[]) => {
   }
 };
 
-/** The conversation's script: CJK goes to the helper model, everything else to
- * SRE (English math for now; finer locale detection can come later). */
-const detectLang = (text: string): "en" | "zh" | "ja" | "ko" => {
-  if (/[\u3040-\u30ff]/.test(text)) return "ja";
-  if (/[\uac00-\ud7af]/.test(text)) return "ko";
-  if (/[\u4e00-\u9fff]/.test(text)) return "zh";
-  return "en";
+/** franc reports ISO 639-3; SRE locales are ISO 639-1. This only translates the
+ * code — whether SRE actually speaks the locale is checked at runtime, so an
+ * unmapped or unsupported language goes to the helper model instead. */
+const SRE_LOCALE: Record<string, string> = {
+  eng: "en",
+  afr: "af",
+  cat: "ca",
+  dan: "da",
+  deu: "de",
+  ger: "de",
+  spa: "es",
+  fra: "fr",
+  fre: "fr",
+  hin: "hi",
+  ita: "it",
+  kor: "ko",
+  nob: "nb",
+  nno: "nn",
+  swe: "sv",
+  cmn: "zh",
+  zho: "zh",
+  jpn: "ja",
 };
 
-const LANG_NAME: Record<string, string> = {
-  zh: "Chinese",
-  ja: "Japanese",
-  ko: "Korean",
+type Sre = {
+  setupEngine: (f: Record<string, string>) => Promise<unknown>;
+  engineReady: () => Promise<unknown>;
+  engineSetup: () => { locale: string };
+  toSpeech: (expr: string) => string;
 };
 
-let srePromise: Promise<{ toSpeech: (expr: string) => string }> | null = null;
-const loadSre = () => {
+let srePromise: Promise<Sre> | null = null;
+const loadSre = (): Promise<Sre> => {
   srePromise ??= (async () => {
     const mod = await import("speech-rule-engine");
-    const sre = mod.default ?? mod;
-    await sre.setupEngine({ domain: "clearspeak", locale: "en" });
+    const sre = (mod.default ?? mod) as unknown as Sre;
     await sre.engineReady();
     return sre;
   })();
   return srePromise;
 };
 
-/** KaTeX (already bundled) turns LaTeX into MathML; SRE speaks the MathML. */
-const mathViaSre = async (spans: readonly MathSpan[]): Promise<string[]> => {
+/** KaTeX (already bundled) turns LaTeX into MathML; SRE speaks the MathML.
+ * `supported` is false when SRE has no rules for the locale (it falls back to
+ * English), so the caller can route to the helper model instead. */
+const mathViaSre = async (
+  spans: readonly MathSpan[],
+  locale: string,
+): Promise<{ supported: boolean; speech: string[] }> => {
   const sre = await loadSre();
-  return spans.map((span) => {
+  await sre.setupEngine({ domain: "clearspeak", locale });
+  await sre.engineReady();
+  if (sre.engineSetup().locale !== locale)
+    return { supported: false, speech: [] };
+  const speech = spans.map((span) => {
     try {
       const html = katex.renderToString(span.latex, {
         output: "mathml",
@@ -129,13 +155,15 @@ const mathViaSre = async (spans: readonly MathSpan[]): Promise<string[]> => {
       return span.latex;
     }
   });
+  return { supported: true, speech };
 };
 
 /** For languages SRE cannot speak, one batched model call converts every formula
- * to natural spoken language. */
+ * to natural spoken language. A prose sample lets the model match the
+ * conversation's language without a code-to-name table. */
 const mathViaModel = async (
   spans: readonly MathSpan[],
-  lang: string,
+  proseSample: string,
   selection: ModelSelection,
   signal?: AbortSignal,
 ): Promise<string[]> => {
@@ -147,10 +175,11 @@ const mathViaModel = async (
   });
   const { text } = await generateText({
     model: modelFor(provider, modelId, key),
-    system: `You convert LaTeX math formulas into natural spoken ${
-      LANG_NAME[lang] ?? lang
-    }. Reply with ONLY a JSON array of strings, one per formula, in the same order. No markdown, no explanation.`,
-    prompt: JSON.stringify(spans.map((span) => span.latex)),
+    system:
+      "You convert LaTeX math formulas into natural spoken language, matching the language of the given text sample. Reply with ONLY a JSON array of strings, one per formula, in the same order. No markdown, no explanation.",
+    prompt: `Text language sample:\n${proseSample}\n\nFormulas:\n${JSON.stringify(
+      spans.map((span) => span.latex),
+    )}`,
     ...(signal ? { abortSignal: signal } : {}),
   });
   const parsed: unknown = JSON.parse(
@@ -179,17 +208,27 @@ export const prepareSpeechText = async (
   if (mathSpans.length) {
     const prose = segments
       .map((s) => (s.kind === "text" ? s.value : ""))
-      .join("");
-    const lang = detectLang(prose);
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+    const locale = SRE_LOCALE[franc(prose)];
     const selection = readPrefs().services.speech.model;
-    if (lang === "en" || !selection) {
-      mathSpeech = await mathViaSre(mathSpans);
-    } else {
+    const sre = locale ? await mathViaSre(mathSpans, locale) : null;
+    if (sre?.supported) {
+      mathSpeech = sre.speech;
+    } else if (selection) {
       try {
-        mathSpeech = await mathViaModel(mathSpans, lang, selection, signal);
+        mathSpeech = await mathViaModel(
+          mathSpans,
+          prose.slice(0, 200),
+          selection,
+          signal,
+        );
       } catch {
-        mathSpeech = await mathViaSre(mathSpans);
+        mathSpeech = (await mathViaSre(mathSpans, "en")).speech;
       }
+    } else {
+      mathSpeech = (await mathViaSre(mathSpans, "en")).speech;
     }
   }
 

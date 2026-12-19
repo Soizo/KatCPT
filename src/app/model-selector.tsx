@@ -82,19 +82,33 @@ export const buildModelGroups = (
     .filter((g) => g.models.length > 0);
 
 /** The stock picker panel, controlled or uncontrolled. Children ride inside
- * the root so context consumers work in both hosts (composer, preferences). */
+ * the root so context consumers work in both hosts (composer, preferences).
+ * `allowDeselect` lets a second click on the selected model clear the choice,
+ * for helper pickers where "no model" is a valid fallback. */
 export function ModelPicker({
   groups,
   children,
+  allowDeselect,
+  value,
+  onValueChange,
   ...stateProps
 }: {
   groups: ModelGroup[];
   children?: ReactNode;
+  allowDeselect?: boolean;
 } & Omit<ModelSelectorRootProps, "models" | "children">) {
   const { t } = useTranslation();
   const models = groups.flatMap((g) => g.models);
   return (
-    <ModelSelectorRoot models={models} {...stateProps}>
+    <ModelSelectorRoot
+      models={models}
+      value={value}
+      onValueChange={(next) => {
+        if (allowDeselect && next === value) onValueChange?.("");
+        else onValueChange?.(next);
+      }}
+      {...stateProps}
+    >
       {children}
       <ModelSelectorTrigger variant="ghost" size="sm" />
       <ModelSelectorContent searchable>

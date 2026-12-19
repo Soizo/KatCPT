@@ -197,10 +197,15 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   `src/app/speech-text.ts` prepares the text: a remark walk strips markdown to
   prose (link labels and inline code kept; fenced code, images, raw HTML and
   emoji dropped; tables read as comma-separated rows), and math becomes natural
-  language — `speech-rule-engine` (ClearSpeak, lazy-loaded) via KaTeX→MathML for
-  English, a helper model (`prefs.services.speech.model`, the Speech Text picker
-  in Service Agents) for Chinese/Japanese/Korean, falling back to SRE when no
-  model is set. Punctuation is left to the TTS engine.
+  language. `franc` detects the conversation language; the Speech Rule Engine
+  (ClearSpeak, lazy-loaded) speaks it via KaTeX→MathML whenever SRE supports that
+  locale — checked at runtime through SRE's own locale fallback, so a newly
+  supported language (Korean included) is picked up without a hardcoded list.
+  Languages SRE cannot speak go to a helper model (`prefs.services.speech.model`,
+  the Speech Text picker in Service Agents), which matches the conversation
+  language from a prose sample; with no model set it falls back to SRE English.
+  Punctuation is left to the TTS engine. The Namer and Speech Text model pickers
+  set `allowDeselect`: a second click on the selected model clears the choice.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

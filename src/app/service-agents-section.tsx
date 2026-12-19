@@ -92,6 +92,7 @@ export function ServiceAgentsSection() {
             <FieldTitle>{t("preferences.service.model")}</FieldTitle>
             <ModelPicker
               groups={groups}
+              allowDeselect
               value={namer.model?.value}
               // No default pick: until the Namer has a model, titles come
               // from the first user message and the trigger says so.
@@ -141,6 +142,7 @@ export function ServiceAgentsSection() {
             <FieldTitle>{t("preferences.service.model")}</FieldTitle>
             <ModelPicker
               groups={groups}
+              allowDeselect
               value={prefs.services.speech.model?.value}
               defaultValue=""
               effort={prefs.services.speech.model?.effort ?? ""}
