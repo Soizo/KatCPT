@@ -24,6 +24,7 @@ import {
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
+import { ScrollMemoryConsumer } from "@/app/scroll-memory";
 import { forkSession } from "@/app/session-duplicate";
 import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
@@ -318,6 +319,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
             below 50rem of thread width there is no gutter, so hide it. */}
         <ConversationMapAui className="@max-[50rem]:hidden" />
         <RevealMessageConsumer />
+        <ScrollMemoryConsumer />
         <div
           data-slot="aui_thread-column"
           className={cn(
