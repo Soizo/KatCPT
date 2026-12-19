@@ -78,6 +78,16 @@ export type Prefs = {
       /** Model used for titles; unset leaves the simple first-message title. */
       model?: ModelSelection;
     };
+    /** Read-aloud through an OpenAI-compatible /audio/speech endpoint the user
+     * connects (local or online). The key lives in the OS keychain. */
+    tts: {
+      enabled: boolean;
+      /** Base URL of the speech API; `/audio/speech` is appended. */
+      baseUrl: string;
+      keyRef?: string;
+      model: string;
+      voice: string;
+    };
   };
   /** CLI connectors. The token itself lives in the OS keychain; the document
    * only remembers whether the connector is on. */
@@ -305,7 +315,19 @@ const normalizeServices = (value: unknown): Prefs["services"] => {
   };
   const model = cleanSelection(raw.model);
   if (model) namer.model = model;
-  return { namer };
+  const rawTts = (services.tts ?? {}) as Partial<Prefs["services"]["tts"]>;
+  const seedTts = DEFAULT_PREFS.services.tts;
+  const tts: Prefs["services"]["tts"] = {
+    enabled:
+      typeof rawTts.enabled === "boolean" ? rawTts.enabled : seedTts.enabled,
+    baseUrl:
+      typeof rawTts.baseUrl === "string" ? rawTts.baseUrl : seedTts.baseUrl,
+    model: typeof rawTts.model === "string" ? rawTts.model : seedTts.model,
+    voice: typeof rawTts.voice === "string" ? rawTts.voice : seedTts.voice,
+  };
+  if (typeof rawTts.keyRef === "string" && rawTts.keyRef)
+    tts.keyRef = rawTts.keyRef;
+  return { namer, tts };
 };
 
 /** A hand-edited connector flag falls back to off; the keychain remains the

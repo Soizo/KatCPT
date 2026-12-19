@@ -1,9 +1,20 @@
 /** Preferences → Service Agents: helpers that run for the profile instead of
- * inside a chat. The Namer names sessions; its model and automatic switch
- * live here. Form rows use Field, the same shape as Agent Edit. */
+ * inside a chat. The Namer names sessions; Read Aloud speaks messages through
+ * a user-connected speech endpoint. Form rows use Field, the same shape as
+ * Agent Edit. */
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Field,
   FieldGroup,
@@ -12,13 +23,25 @@ import {
   FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
+import { errorMessage } from "./error-message";
 import {
+  providerKeyHint,
   readPrefs,
   readProviders,
+  removeProviderKey,
+  setProviderKey,
   subscribeUserData,
+  ttsKeyRef,
   writePrefs,
   type Prefs,
 } from "./user-data";
@@ -96,6 +119,189 @@ export function ServiceAgentsSection() {
           </Field>
         </FieldGroup>
       </FieldSet>
+      <ReadAloudSettings />
     </div>
+  );
+}
+
+/** Read Aloud: an OpenAI-compatible /audio/speech endpoint the user connects
+ * (local or online). The key rides the keychain behind a masked hint, like the
+ * search and provider credentials. */
+function ReadAloudSettings() {
+  const { t } = useTranslation();
+  const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
+  const tts = prefs.services.tts;
+  const keyRef = ttsKeyRef();
+  const [keyInput, setKeyInput] = useState("");
+  const [keyHint, setKeyHint] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void providerKeyHint(keyRef)
+      .then((hint) => {
+        if (active) setKeyHint(hint);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [keyRef]);
+
+  const updateTts = (patch: Partial<Prefs["services"]["tts"]>) => {
+    const current = readPrefs();
+    writePrefs({
+      ...current,
+      services: {
+        ...current.services,
+        tts: { ...current.services.tts, ...patch },
+      },
+    });
+  };
+
+  const saveKey = async () => {
+    const secret = keyInput.trim();
+    if (!secret) return;
+    try {
+      await setProviderKey(keyRef, secret);
+      updateTts({ keyRef });
+      setKeyInput("");
+      setKeyHint(await providerKeyHint(keyRef).catch(() => null));
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  const removeKey = async () => {
+    try {
+      await removeProviderKey(keyRef);
+      updateTts({ keyRef: undefined });
+      setKeyHint(null);
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  return (
+    <FieldSet className="gap-3">
+      <FieldLegend>{t("preferences.service.tts")}</FieldLegend>
+      <FieldGroup className="gap-3">
+        <Field orientation="horizontal" className="justify-between">
+          <FieldLabel htmlFor="aui-service-tts-enabled">
+            {t("preferences.service.tts.enabled")}
+          </FieldLabel>
+          <Switch
+            id="aui-service-tts-enabled"
+            checked={tts.enabled}
+            onCheckedChange={(enabled) => updateTts({ enabled })}
+            data-slot="aui_service-tts-enabled"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-url">
+            {t("preferences.service.tts.baseUrl")}
+          </FieldLabel>
+          <Input
+            id="aui-service-tts-url"
+            value={tts.baseUrl}
+            placeholder="https://api.openai.com/v1"
+            onChange={(event) => updateTts({ baseUrl: event.target.value })}
+            className="w-full max-w-md"
+            data-slot="aui_service-tts-url"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-model">
+            {t("preferences.service.tts.model")}
+          </FieldLabel>
+          <Input
+            id="aui-service-tts-model"
+            value={tts.model}
+            placeholder="tts-1"
+            onChange={(event) => updateTts({ model: event.target.value })}
+            className="w-full max-w-md"
+            data-slot="aui_service-tts-model"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-voice">
+            {t("preferences.service.tts.voice")}
+          </FieldLabel>
+          <Input
+            id="aui-service-tts-voice"
+            value={tts.voice}
+            placeholder="alloy"
+            onChange={(event) => updateTts({ voice: event.target.value })}
+            className="w-full max-w-md"
+            data-slot="aui_service-tts-voice"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-key">
+            {t("preferences.service.tts.key")}
+          </FieldLabel>
+          <InputGroup className="w-full max-w-md">
+            <InputGroupInput
+              id="aui-service-tts-key"
+              type="password"
+              value={keyInput}
+              placeholder={
+                keyHint ?? t("preferences.service.tts.keyPlaceholder")
+              }
+              onChange={(event) => setKeyInput(event.target.value)}
+              data-slot="aui_service-tts-key"
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="sm"
+                onClick={() => void saveKey()}
+                disabled={!keyInput.trim()}
+                data-slot="aui_service-tts-save-key"
+              >
+                {t("preferences.service.tts.saveKey")}
+              </InputGroupButton>
+              {keyHint !== null && (
+                <InputGroupButton
+                  size="sm"
+                  className="hover:text-destructive"
+                  onClick={() => setConfirmRemove(true)}
+                  data-slot="aui_service-tts-remove-key"
+                >
+                  {t("preferences.service.tts.removeKey")}
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
+          {error && <p className="text-destructive text-sm">{error}</p>}
+        </Field>
+      </FieldGroup>
+      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("preferences.service.tts.removeKeyTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("preferences.service.tts.removeKeyDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmRemove(false);
+                void removeKey();
+              }}
+            >
+              {t("preferences.service.tts.removeKey")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </FieldSet>
   );
 }

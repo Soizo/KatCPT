@@ -176,8 +176,14 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   stays strict. `markdown-plugins.test.ts` pins both sides.
 - `UserActionBar` offers Copy next to Edit so a sent message can be copied
   without reopening the composer, and its More menu carries Fork, Edit as raw
-  XML and Delete; `AssistantActionBar`'s More menu also carries Fork. Session
-  menus offer Duplicate Session beside Rename and Regenerate Title.
+  XML, Read Aloud and Delete; `AssistantActionBar`'s More menu also carries Fork
+  and Read Aloud. Session menus offer Duplicate Session beside Rename and
+  Regenerate Title. Read Aloud (`ReadAloudMenuItem`, `src/app/speech.ts`) speaks
+  the message's text through the user's OpenAI-compatible `/audio/speech`
+  endpoint (`prefs.services.tts`, configured in Service Agents; key in the
+  keychain) and becomes Stop while playing; one shared player means a new
+  message stops the previous one. The item is hidden until read-aloud is enabled
+  and pointed at a base URL.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

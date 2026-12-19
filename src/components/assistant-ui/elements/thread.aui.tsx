@@ -25,6 +25,14 @@ import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
 import { ScrollMemoryConsumer } from "@/app/scroll-memory";
+import {
+  getPlayingSpeech,
+  isSpeechConfigured,
+  playSpeech,
+  stopSpeech,
+  subscribeSpeech,
+} from "@/app/speech";
+import { subscribeUserData } from "@/app/user-data";
 import { forkSession } from "@/app/session-duplicate";
 import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
@@ -110,6 +118,7 @@ import {
   PlayIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
+  Volume2Icon,
   XIcon,
 } from "lucide-react";
 import {
@@ -119,6 +128,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type FC,
   type FormEvent,
@@ -1125,6 +1135,45 @@ const EditRawXmlMenuItem: FC = () => {
   );
 };
 
+/** Read the message aloud through the configured speech endpoint; while it
+ * plays (or loads) the same item becomes Stop. Hidden until read-aloud is set
+ * up. Shared by the user and assistant More menus. */
+const ReadAloudMenuItem: FC = () => {
+  const { t } = useTranslation();
+  const aui = useAui();
+  const messageId = useAuiState((s) => s.message.id);
+  const configured = useSyncExternalStore(subscribeUserData, isSpeechConfigured);
+  const playing = useSyncExternalStore(subscribeSpeech, getPlayingSpeech);
+  if (!configured) return null;
+  const isPlaying = playing === messageId;
+  const toggle = () => {
+    if (isPlaying) {
+      stopSpeech();
+      return;
+    }
+    const text = aui.message
+      .getState()
+      .content.flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n");
+    void playSpeech(messageId, text).catch((error) =>
+      console.error("[speech] read aloud failed", error),
+    );
+  };
+  return (
+    <ActionBarMorePrimitive.Item
+      className={ACTION_BAR_MORE_ITEM_CLASS}
+      onSelect={toggle}
+    >
+      {isPlaying ? (
+        <SquareIcon className="size-4" />
+      ) : (
+        <Volume2Icon className="size-4" />
+      )}
+      {isPlaying ? t("action.stopReadAloud") : t("action.readAloud")}
+    </ActionBarMorePrimitive.Item>
+  );
+};
+
 const AssistantMessage: FC = () => {
   const { t } = useTranslation();
   const {
@@ -1264,6 +1313,7 @@ const AssistantActionBar: FC = () => {
         >
           <ForkMessageMenuItem />
           <CopyMessageSourceMenuItem />
+          <ReadAloudMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>
@@ -1402,6 +1452,7 @@ const UserActionBar: FC = () => {
           <ForkMessageMenuItem />
           <RegenerateFromUserMenuItem />
           <EditRawXmlMenuItem />
+          <ReadAloudMenuItem />
           <DeleteMessageMenuItem />
         </ActionBarMorePrimitive.Content>
       </ActionBarMorePrimitive.Root>

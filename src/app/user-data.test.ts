@@ -748,6 +748,7 @@ describe("service prefs", () => {
     writePrefs({
       ...readPrefs(),
       services: {
+        ...readPrefs().services,
         namer: { auto: false, model: { value: "local/m", effort: "low" } },
       },
     });
@@ -757,6 +758,34 @@ describe("service prefs", () => {
     expect(readPrefs().services.namer).toEqual({
       auto: false,
       model: { value: "local/m", effort: "low" },
+    });
+  });
+
+  it("seeds read-aloud off and repairs a hand-edited tts block", async () => {
+    expect(readPrefs().services.tts).toEqual(DEFAULT_PREFS.services.tts);
+
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      services:",
+      "        tts:",
+      "          enabled: true",
+      "          baseUrl: http://localhost:8880/v1",
+      "          model: kokoro",
+      "          voice: af_sky",
+      "          voice2: ignored",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().services.tts).toEqual({
+      enabled: true,
+      baseUrl: "http://localhost:8880/v1",
+      model: "kokoro",
+      voice: "af_sky",
     });
   });
 });

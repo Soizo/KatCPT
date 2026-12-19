@@ -24,6 +24,14 @@ export const DEFAULT_PREFS: Prefs = {
   // sessions until its owner turns it off.
   services: {
     namer: { auto: true },
+    // Read-aloud stays off until the user connects a speech endpoint. The
+    // OpenAI base is a convenient default; local servers work the same way.
+    tts: {
+      enabled: false,
+      baseUrl: "https://api.openai.com/v1",
+      model: "tts-1",
+      voice: "alloy",
+    },
   },
   // CLI connectors stay off until the user connects one; the GitHub tool is
   // offered to the model only while its connector is on.

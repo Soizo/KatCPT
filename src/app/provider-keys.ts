@@ -38,6 +38,10 @@ export const removeProviderKey = (reference: string) =>
 export const githubConnectRef = (): string =>
   `connect-${activeProfile(readUserData()).id}-github`;
 
+/** The read-aloud speech key is profile-scoped; the YAML holds only keyRef. */
+export const ttsKeyRef = (): string =>
+  `tts-${activeProfile(readUserData()).id}`;
+
 export const setGithubConnectToken = (reference: string, secret: string) =>
   invoke<void>("set_secret", { reference, secret });
 

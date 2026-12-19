@@ -112,6 +112,7 @@ export {
   searchKeyRef,
   setGithubConnectToken,
   setProviderKey,
+  ttsKeyRef,
 } from "./provider-keys";
 
 /** The YAML keeps the profiles and the agent order; agent content and

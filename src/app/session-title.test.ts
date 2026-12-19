@@ -47,6 +47,7 @@ const namer = (auto: boolean, model?: string) => {
   writePrefs({
     ...readPrefs(),
     services: {
+      ...readPrefs().services,
       namer: {
         auto,
         ...(model ? { model: { value: model } } : {}),
