@@ -59,8 +59,9 @@ forking from a message copies only the transcript; the new session references
 the original session's workspace files (the workspace is not copied).
 
 The sidebar orders sessions by last activity (`updatedAt`, falling back to
-`createdAt`). Because assistant-ui keeps the order it loaded, the chat
-reloads the thread-list metadata when a write moves a session to the top.
+`createdAt`). Because assistant-ui keeps the metadata it loaded, the chat
+reloads the thread-list metadata when a write moves a session to the top or
+changes its title, so a rename / auto-name in another window propagates.
 Titles come from the profile's Namer service (`prefs.services.namer`); the
 naming rules live in [runtime.md](runtime.md).
 

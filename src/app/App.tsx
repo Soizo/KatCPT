@@ -121,25 +121,26 @@ const ActivityPublisher = ({ sessionId }: { sessionId?: string }) => {
   return null;
 };
 
-/** The thread list keeps the order it loaded with. When a session's latest
- * activity moves it, reload the metadata so the sidebar follows the new
- * order; the store's own order is already newest activity first. */
+/** The thread list keeps the metadata it loaded with. When a session's order
+ * moves or its title changes (rename / auto-name in another window), reload the
+ * metadata so the sidebar follows; the store's own order is newest activity
+ * first. */
 const SessionOrderSync = ({ agentId }: { agentId: string }) => {
   const aui = useAui();
-  const order = useSyncExternalStore(subscribeUserData, () =>
+  const signature = useSyncExternalStore(subscribeUserData, () =>
     readSessions(agentId)
-      .map((session) => session.id)
+      .map((session) => `${session.id}:${session.title}`)
       .join("|"),
   );
-  const previous = useRef({ agentId, order });
+  const previous = useRef({ agentId, signature });
 
   useEffect(() => {
     const last = previous.current;
-    previous.current = { agentId, order };
+    previous.current = { agentId, signature };
     // The runtime already reloads when the adapter's agent changes.
-    if (last.agentId !== agentId || last.order === order) return;
+    if (last.agentId !== agentId || last.signature === signature) return;
     void aui.threads.reload().catch(() => {});
-  }, [agentId, aui, order]);
+  }, [agentId, aui, signature]);
 
   return null;
 };
