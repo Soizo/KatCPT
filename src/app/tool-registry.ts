@@ -17,6 +17,7 @@ export const TOOL_DEFINITIONS = [
   { id: "files", labelKey: "agent.tool.files", defaultEnabled: true },
   { id: "recall", labelKey: "agent.tool.recall", defaultEnabled: true },
   { id: "media", labelKey: "agent.tool.media", defaultEnabled: true },
+  { id: "question", labelKey: "agent.tool.question", defaultEnabled: true },
 ] as const satisfies readonly ToolDefinition[];
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];
@@ -85,6 +86,7 @@ const MODEL_TOOL_NAMES: Record<ToolId, readonly string[]> = {
   files: ["read", "write", "edit", "delete_file"],
   recall: ["recall"],
   media: ["media"],
+  question: ["question"],
 };
 
 /** The connectors this agent may use: the profile connection is on and the

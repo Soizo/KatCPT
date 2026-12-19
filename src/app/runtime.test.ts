@@ -463,6 +463,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -622,6 +623,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -647,6 +649,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -692,6 +695,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -718,6 +722,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -744,6 +749,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -770,6 +776,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -803,6 +810,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
           connectors: { github: false },
         },
@@ -828,6 +836,7 @@ describe("chat runtime", () => {
       "git",
       "media",
       "python",
+      "question",
       "read",
       "recall",
       "web_search",
@@ -850,6 +859,7 @@ describe("chat runtime", () => {
             files: false,
             recall: false,
             media: false,
+            question: false,
           },
         },
       ],
@@ -1582,9 +1592,7 @@ describe("no memory mode", () => {
         name: "old.png",
         contentType: "image/png",
         status: { type: "complete" },
-        content: [
-          { type: "image", image: "data:image/png;base64,T0xE" },
-        ],
+        content: [{ type: "image", image: "data:image/png;base64,T0xE" }],
       },
     ];
     const summary = {
@@ -1745,7 +1753,9 @@ describe("session run interrupt", () => {
           await new Promise<never>((_, reject) => {
             const signal = prompt.abortSignal as AbortSignal;
             const fail = () =>
-              reject(signal.reason ?? new DOMException("aborted", "AbortError"));
+              reject(
+                signal.reason ?? new DOMException("aborted", "AbortError"),
+              );
             if (signal.aborted) fail();
             else signal.addEventListener("abort", fail, { once: true });
           });

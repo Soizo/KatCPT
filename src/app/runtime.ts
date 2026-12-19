@@ -49,6 +49,7 @@ import {
 } from "./model-run";
 import { setActivity, waitForOnline } from "./connection";
 import { recallTool } from "./recall";
+import { createQuestionTool } from "./question";
 import { createWebFetchTool } from "./webfetch-tool";
 import { condensePage } from "./webfetch";
 import { createWebSearchTool } from "./web-search";
@@ -813,6 +814,7 @@ export const chatModel: ChatModelAdapter = {
                         }),
                       }
                     : {}),
+                  ...(tools.question ? { question: createQuestionTool() } : {}),
                   ...(tools.files
                     ? (() => {
                         const fs = workspaceFileSystem({

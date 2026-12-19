@@ -397,6 +397,7 @@ describe("agent folders", () => {
           files: true,
           recall: true,
           media: true,
+          question: true,
         },
         connectors: { github: true },
       },
@@ -418,6 +419,7 @@ describe("agent folders", () => {
                 files: false,
                 recall: false,
                 media: false,
+                question: false,
               },
             }
           : a,
@@ -435,6 +437,7 @@ describe("agent folders", () => {
       files: false,
       recall: false,
       media: false,
+      question: false,
     });
   });
 
@@ -502,6 +505,7 @@ describe("agent folders", () => {
       files: true,
       recall: true,
       media: true,
+      question: true,
     });
   });
 
@@ -526,6 +530,7 @@ describe("agent folders", () => {
       files: true,
       recall: true,
       media: true,
+      question: true,
     });
   });
 
@@ -554,6 +559,7 @@ describe("agent folders", () => {
           files: true,
           recall: true,
           media: true,
+          question: true,
         },
         connectors: { github: true },
       },

@@ -6,6 +6,7 @@ import { githubToolkit } from "./github-tool";
 import { filesToolkit } from "./files-tool";
 import { recallToolkit } from "./recall-tool";
 import { mediaToolkit } from "./media-tool";
+import { questionToolkit } from "./question-tool";
 
 /** Every tool renderer the chat mounts; the model-facing definitions live in
  * the runtime. */
@@ -18,4 +19,5 @@ export const appToolkit: Toolkit = {
   ...filesToolkit,
   ...recallToolkit,
   ...mediaToolkit,
+  ...questionToolkit,
 };

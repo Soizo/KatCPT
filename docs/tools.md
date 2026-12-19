@@ -1,6 +1,7 @@
 # Tools
 
-Read when touching search, page reading, Python, git or the GitHub connector.
+Read when touching search, page reading, Python, git, the GitHub connector or
+the interactive question tool.
 
 ## Search
 
@@ -281,13 +282,34 @@ the normal workspace row and the model shows them in a reply as
 the history diet: an attachment the diet reduced to a placeholder can be
 seen again through `view`.
 
+## Questions
+
+`question` is the interactive human-in-the-loop tool (the opencode / Claude
+Code pattern): the run pauses while the person answers, then resumes with the
+answers. One agent switch, on by default, mounts it. The model passes
+`questions`, each with a short `header`, the full `question`, 2–6 `options`
+(label plus optional description) and `multiple` for more than one choice; a
+free-form answer is always offered, so the description tells the model not to
+add an "Other" option and to mark a recommended choice first.
+
+`question.ts` owns a per-call promise registry keyed by tool call id: `execute`
+stores a pending entry and awaits it, so the tool loop blocks until the renderer
+calls `answerQuestion` (resolve) or `dismissQuestion` (reject). A run abort
+rejects the pending promise too, so a Stop never leaves the run hanging on an
+unanswered question. The result carries the answer arrays plus a formatted text
+block (`User has answered your questions: …`) through `toolResultValue`, so live
+execution and transcript replay send the model the same copy. `question-tool.tsx`
+renders the form while pending (selectable option rows, a free-form textarea,
+Submit/Dismiss), a settled answer card once the result lands, and a muted note
+when dismissed. `question.test.ts` pins the pause/answer/dismiss/abort paths.
+
 ## Tool gating
 
 `tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`,
-`files`, `recall`, `media`) and the agent defaults; Preferences edits those
-defaults. The Upload & Tools menu lists the same catalogue and writes a
-sparse `custom.tools` override on the session, so a switch changes only that
-conversation's later runs. A model without tool calling, and a run with
+`files`, `recall`, `media`, `question`) and the agent defaults; Preferences
+edits those defaults. The Upload & Tools menu lists the same catalogue and
+writes a sparse `custom.tools` override on the session, so a switch changes only
+that conversation's later runs. A model without tool calling, and a run with
 every switch off, send no tool block. The GitHub connector is still a
 profile-level switch with an agent-level allowance; it is not in the session
 tool menu.

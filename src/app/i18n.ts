@@ -430,6 +430,7 @@ const en = {
   "agent.tool.files": "Files",
   "agent.tool.recall": "Recall",
   "agent.tool.media": "Media",
+  "agent.tool.question": "Ask Questions",
   "recall.toolDescription":
     "Recall content the model can no longer see in its current context: messages compacted into an earlier checkpoint, and expired attachments or images that the history diet replaced with placeholders on older turns. Content still present in the context is excluded; reasoning is never recalled, and tool calls appear only as name, args summary and result size. Work in three steps: (1) action=search with query words and/or dateStart/dateEnd (local time, inclusive; YYYY-MM-DD spans the whole day, YYYY-MM-DDTHH:mm is exact), optional role, orderBy (relevance|date_desc|date_asc), page and limit — rows carry id, localTime, chars, a snippet and matchOffset; (2) action=timeline browses chronologically without words: position=first|last, an anchor (a message id or local time) with depthBefore/depthAfter, or a date range with page/limit; (3) action=read takes a row's id and offset=matchOffset to jump straight to the match, following nextOffset only when the whole entry matters. Keep limits small; prefer targeted calls over large reads.",
   "recall.search": "Conversation recall",
@@ -442,6 +443,17 @@ const en = {
   "recall.failed": "Recall failed",
   "recall.inContext":
     "Message {{id}} is still in the model's context; recall only covers compacted content and omitted attachments.",
+  "question.toolDescription":
+    "Ask the user one or more questions during execution and pause until they answer. Use it to gather preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices about direction. Each question has a short header, the full question, and 2-6 options (label plus optional description); set multiple=true to allow more than one choice. A free-form answer is always available, so do not add an 'Other' option. Put a recommended choice first and append '(Recommended)' to its label. Answers return as arrays of labels; continue with the user's answers in mind.",
+  "question.title": "Questions",
+  "question.custom": "Type your own answer",
+  "question.customPlaceholder": "Your answer…",
+  "question.submit": "Submit",
+  "question.dismiss": "Dismiss",
+  "question.answered": "Answered",
+  "question.unanswered": "Unanswered",
+  "question.dismissed": "Question dismissed",
+  "question.waiting": "Waiting for the question…",
   "agent.connector.github": "GitHub",
   "agent.prompt": "System Prompt",
   "agent.pattern": "Pattern",
