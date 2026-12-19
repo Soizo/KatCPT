@@ -5,6 +5,7 @@
 
 import { useEffect, useRef } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
+import { isMirrorEnabled } from "./window-mirror";
 
 const positions = new Map<string, number>();
 
@@ -60,6 +61,9 @@ export const ScrollMemoryConsumer = () => {
   // (content-visibility, images) do not win over the remembered position.
   useEffect(() => {
     if (!viewport || !sessionId || isLoading || isRunning) return undefined;
+    // The live mirror drives scroll across windows; don't fight it with the
+    // per-session remembered offset.
+    if (isMirrorEnabled()) return undefined;
     const saved = recallScrollPosition(sessionId);
     if (saved === undefined) return undefined;
     restoring.current = true;

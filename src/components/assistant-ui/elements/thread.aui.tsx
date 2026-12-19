@@ -25,6 +25,7 @@ import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
 import { ScrollMemoryConsumer } from "@/app/scroll-memory";
+import { MirrorSync } from "@/app/window-mirror";
 import {
   getPlayingSpeech,
   isSpeechConfigured,
@@ -330,6 +331,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
         <ConversationMapAui className="@max-[50rem]:hidden" />
         <RevealMessageConsumer />
         <ScrollMemoryConsumer />
+        <MirrorSync />
         <div
           data-slot="aui_thread-column"
           className={cn(

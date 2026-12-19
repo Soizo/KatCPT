@@ -52,6 +52,7 @@ import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
 import { isMainWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import { onOtherWindowSessionMessagesChange } from "./window-sync";
+import { isMirrorEnabled } from "./window-mirror";
 import { useWindowEffects } from "./window-effects";
 import { readWindowParams } from "./window-params";
 import {
@@ -136,6 +137,9 @@ const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
     let unlisten = () => {};
     void onOtherWindowSessionMessagesChange((id) => {
       if (disposed || id !== sessionId || running) return;
+      // The live mirror imports snapshots in place; a disk reload would remount
+      // the runtime and clobber the mirrored state and draft.
+      if (isMirrorEnabled()) return;
       void aui.threads.reloadMainThread().catch(() => {});
     }).then((stop) => {
       if (disposed) stop();

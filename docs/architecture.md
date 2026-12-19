@@ -209,6 +209,17 @@ mode) and other windows rescan the session index. The thread-list adapter only d
 sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.
 
+`MirrorSync` (`src/app/window-mirror.tsx`, mounted in the viewport) makes two
+windows on the same session a real-time mirror: the active window broadcasts a
+throttled snapshot of `thread.export()` (including the live streaming message),
+run state, composer draft and scroll offset; the other window applies it with
+`thread.import()` (Dates revived), `composer.setText` and a post-layout scroll.
+Import neither persists nor cancels a run, so the mirror is a view over the
+leader's runtime. Applying a snapshot suppresses local publishing briefly to
+avoid an echo loop; while the mirror is mounted the disk-reload sync
+(`SessionMessagesSync`) and the per-session scroll restore stand down so they do
+not remount the runtime or fight the mirrored scroll.
+
 Chat windows start hidden so their blank first web frame never shows, and
 the native background follows the light/dark slot. `main` is revealed from
 Rust's setup only if the frontend has not revealed it after three seconds;
