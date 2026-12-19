@@ -33,7 +33,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { ChoicePicker } from "./choice-picker";
-import { runSpeechTest } from "./speech";
+import { clearSpeechCache, runSpeechTest } from "./speech";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import { errorMessage } from "./error-message";
@@ -197,6 +197,13 @@ function ReadAloudSettings() {
     setTest({ status: "testing" });
     const message = await runSpeechTest();
     setTest(message ? { status: "error", message } : { status: "ok" });
+  };
+
+  const [cacheCleared, setCacheCleared] = useState(false);
+  const clearCache = () => {
+    clearSpeechCache();
+    setCacheCleared(true);
+    window.setTimeout(() => setCacheCleared(false), 2000);
   };
 
   useEffect(() => {
@@ -371,6 +378,24 @@ function ReadAloudSettings() {
             {test.status === "ok" && (
               <span className="text-muted-foreground text-xs">
                 {t("preferences.service.tts.testOk")}
+              </span>
+            )}
+          </div>
+        </Field>
+        <Field orientation="horizontal">
+          <FieldTitle>{t("preferences.service.tts.cache")}</FieldTitle>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={clearCache}
+              data-slot="aui_service-tts-clear-cache"
+            >
+              {t("preferences.service.tts.clearCache")}
+            </Button>
+            {cacheCleared && (
+              <span className="text-muted-foreground text-xs">
+                {t("preferences.service.tts.cacheCleared")}
               </span>
             )}
           </div>

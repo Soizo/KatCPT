@@ -206,6 +206,12 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   language from a prose sample; with no model set it falls back to SRE English.
   Punctuation is left to the TTS engine. The Namer and Speech Text model pickers
   set `allowDeselect`: a second click on the selected model clears the choice.
+  Prepared text and synthesized audio are cached in memory (bounded maps keyed
+  by text + model / endpoint settings) so re-reading a message spends no tokens
+  and no TTS call; Service Agents' Clear TTS Cache button (`clearSpeechCache`)
+  empties both. While a question awaits an answer, the running sidebar row shows
+  the same breathing `HelpCircleIcon` as the thread indicator instead of the
+  spinner.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

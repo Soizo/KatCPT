@@ -5,7 +5,7 @@
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { errorMessage } from "./error-message";
-import { prepareSpeechText } from "./speech-text";
+import { clearSpeechTextCache, prepareSpeechText } from "./speech-text";
 import { getProviderKey, readPrefs, type Prefs } from "./user-data";
 
 type TtsConfig = Prefs["services"]["tts"];
@@ -15,6 +15,20 @@ export const isSpeechConfigured = (): boolean => {
   const tts = readPrefs().services.tts;
   return tts.enabled && tts.baseUrl.trim().length > 0;
 };
+
+/** Synthesized audio cached by spoken text + endpoint settings, so re-reading a
+ * message neither re-calls the model for math nor re-synthesizes. Bounded; the
+ * settings Clear cache button empties it (and the prepared-text cache). */
+const audioCache = new Map<string, Blob>();
+const AUDIO_CACHE_MAX = 50;
+
+export const clearSpeechCache = (): void => {
+  audioCache.clear();
+  clearSpeechTextCache();
+};
+
+const audioCacheKey = (text: string, config: TtsConfig): string =>
+  `${config.baseUrl}|${config.model}|${config.voice}|${config.format}|${text}`;
 
 const synthesize = async (text: string, config: TtsConfig): Promise<Blob> => {
   const key = config.keyRef ? await getProviderKey(config.keyRef) : null;
@@ -43,6 +57,20 @@ const synthesize = async (text: string, config: TtsConfig): Promise<Blob> => {
   const buffer = await response.arrayBuffer();
   const type = response.headers.get("content-type") || "audio/wav";
   return new Blob([buffer], { type });
+};
+
+const synthesizeCached = async (
+  text: string,
+  config: TtsConfig,
+): Promise<Blob> => {
+  const key = audioCacheKey(text, config);
+  const cached = audioCache.get(key);
+  if (cached) return cached;
+  const blob = await synthesize(text, config);
+  if (audioCache.size >= AUDIO_CACHE_MAX)
+    audioCache.delete(audioCache.keys().next().value as string);
+  audioCache.set(key, blob);
+  return blob;
 };
 
 let audio: HTMLAudioElement | null = null;
@@ -99,7 +127,7 @@ export const playSpeech = async (
       stopSpeech();
       return;
     }
-    const blob = await synthesize(spoken, config);
+    const blob = await synthesizeCached(spoken, config);
     // A Stop or another message may have landed while the request ran.
     if (playingId !== messageId) return;
     objectUrl = URL.createObjectURL(blob);

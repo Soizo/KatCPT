@@ -192,12 +192,24 @@ const mathViaModel = async (
 const EMOJI =
   /\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200D|\uFE0F|\u20E3/gu;
 
+/** Prepared text cached by raw text + speech model, so re-reading a message
+ * never re-runs the math model. Bounded; cleared with the audio cache. */
+const textCache = new Map<string, string>();
+const TEXT_CACHE_MAX = 100;
+export const clearSpeechTextCache = (): void => {
+  textCache.clear();
+};
+
 /** Strip markdown, speak the math, drop emoji, collapse whitespace. */
 export const prepareSpeechText = async (
   raw: string,
   signal?: AbortSignal,
 ): Promise<string> => {
   if (!raw.trim()) return "";
+  const model = readPrefs().services.speech.model;
+  const cacheKey = `${model?.value ?? ""}|${model?.effort ?? ""}|${raw}`;
+  const cached = textCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const segments: Segment[] = [];
   walk(processor.parse(raw) as Node, segments);
 
@@ -212,7 +224,7 @@ export const prepareSpeechText = async (
       .replace(/\s+/g, " ")
       .trim();
     const locale = SRE_LOCALE[franc(prose)];
-    const selection = readPrefs().services.speech.model;
+    const selection = model;
     const sre = locale ? await mathViaSre(mathSpans, locale) : null;
     if (sre?.supported) {
       mathSpeech = sre.speech;
@@ -242,5 +254,8 @@ export const prepareSpeechText = async (
     .replace(/\s*\n\s*/g, "\n")
     .replace(/\n{2,}/g, "\n")
     .trim();
+  if (textCache.size >= TEXT_CACHE_MAX)
+    textCache.delete(textCache.keys().next().value as string);
+  textCache.set(cacheKey, out);
   return out;
 };

@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useCommandRunActive } from "@/app/command-runs";
+import { hasPendingQuestion, subscribeQuestions } from "@/app/question";
 import { requestReveal } from "@/app/reveal-message";
 import { clearFindHighlights } from "@/app/find-highlight";
 import {
@@ -36,6 +37,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CopyIcon,
+  HelpCircleIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -666,6 +668,10 @@ export const ThreadListItem: FC = () => {
   const messageId = match?.messageId;
   const commandRunning = useCommandRunActive(sessionId);
   const isRunning = threadRunning || commandRunning;
+  const questionPending = useSyncExternalStore(
+    subscribeQuestions,
+    hasPendingQuestion,
+  );
   const [isRenaming, setIsRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);
@@ -703,13 +709,20 @@ export const ThreadListItem: FC = () => {
                   requestReveal(sessionId, messageId, query || undefined);
               }}
             >
-              {isRunning && (
-                <Loader2Icon
-                  aria-hidden
-                  data-slot="aui_thread-list-item-running"
-                  className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin"
-                />
-              )}
+              {isRunning &&
+                (questionPending ? (
+                  <HelpCircleIcon
+                    aria-hidden
+                    data-slot="aui_thread-list-item-running"
+                    className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-pulse motion-reduce:animate-none"
+                  />
+                ) : (
+                  <Loader2Icon
+                    aria-hidden
+                    data-slot="aui_thread-list-item-running"
+                    className="text-muted-foreground me-1.5 size-3.5 shrink-0 animate-spin"
+                  />
+                ))}
               <span
                 data-slot="aui_thread-list-item-title"
                 className="flex min-w-0 flex-1 flex-col"
