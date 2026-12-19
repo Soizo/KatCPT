@@ -88,6 +88,12 @@ export const readSessions = (agentId: string): SessionMeta[] =>
 export const readSessionMeta = (id: string): SessionMeta | undefined =>
   sessions.get(id);
 
+/** Reveal the session's folder (sidecar, transcript, workspace) in the
+ * platform's file manager. */
+export const revealSessionFolder = async (id: string): Promise<void> => {
+  await invoke("reveal_session_folder", { agent: agentFor(id), session: id });
+};
+
 /** A session folder lives under its agent; an unmaterialized id belongs to
  * the active agent, which is where its first run would put it. */
 export const agentFor = (id: string): string =>

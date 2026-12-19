@@ -145,6 +145,7 @@ const en = {
   "session.dev": "Dev",
   "session.noMemory": "No Memory Mode",
   "session.copySessionId": "Copy Session ID",
+  "session.revealFolder": "Open Session Folder",
   "session.titleEmpty": "The model returned an empty title.",
   "session.today": "today",
   "session.yesterday": "yesterday",

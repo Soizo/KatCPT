@@ -18,6 +18,7 @@ import { duplicateSession } from "@/app/session-duplicate";
 import { autoRenameSession } from "@/app/session-title";
 import {
   readSessionMeta,
+  revealSessionFolder,
   subscribeUserData,
 } from "@/app/user-data";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CopyIcon,
+  FolderOpenIcon,
   HelpCircleIcon,
   Loader2Icon,
   MoreHorizontalIcon,
@@ -885,6 +887,15 @@ const useSessionMenuActions = () => {
     }
   };
 
+  const revealFolder = async () => {
+    if (!sessionId) return;
+    try {
+      await revealSessionFolder(sessionId);
+    } catch (error) {
+      console.error("reveal session folder failed", error);
+    }
+  };
+
   const duplicate = async () => {
     if (!sessionId) return;
     await duplicateSession(aui, sessionId);
@@ -908,6 +919,7 @@ const useSessionMenuActions = () => {
     autoRename,
     duplicate,
     copySessionId,
+    revealFolder,
     noMemory,
     setNoMemory,
   };
@@ -915,7 +927,7 @@ const useSessionMenuActions = () => {
 
 const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, duplicate, copySessionId, noMemory, setNoMemory } =
+  const { sessionId, autoRename, duplicate, copySessionId, revealFolder, noMemory, setNoMemory } =
     useSessionMenuActions();
   const scope = useThreadMenuScope(undefined);
   const threadScope = scope.__scopeDropdownMenu;
@@ -1000,6 +1012,15 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
                 <CopyIcon className="size-4" />
                 {t("session.copySessionId")}
               </DropdownMenuPrimitive.Item>
+              <DropdownMenuPrimitive.Item
+                {...scope}
+                className={THREAD_MENU_ITEM_CLASS}
+                disabled={!sessionId}
+                onSelect={() => void revealFolder()}
+              >
+                <FolderOpenIcon className="size-4" />
+                {t("session.revealFolder")}
+              </DropdownMenuPrimitive.Item>
             </DropdownMenuPrimitive.SubContent>
           </DropdownMenuPrimitive.Portal>
         </DropdownMenuPrimitive.Sub>
@@ -1014,7 +1035,7 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
   onRename,
 }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, duplicate, copySessionId, noMemory, setNoMemory } =
+  const { sessionId, autoRename, duplicate, copySessionId, revealFolder, noMemory, setNoMemory } =
     useSessionMenuActions();
 
   return (
@@ -1077,6 +1098,14 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
               >
                 <CopyIcon className="size-4" />
                 {t("session.copySessionId")}
+              </ContextMenuPrimitive.Item>
+              <ContextMenuPrimitive.Item
+                className={THREAD_MENU_ITEM_CLASS}
+                disabled={!sessionId}
+                onSelect={() => void revealFolder()}
+              >
+                <FolderOpenIcon className="size-4" />
+                {t("session.revealFolder")}
               </ContextMenuPrimitive.Item>
             </ContextMenuPrimitive.SubContent>
           </ContextMenuPrimitive.Portal>

@@ -226,7 +226,7 @@ const SessionTitle = () => {
     <span
       data-slot="aui_app-toolbar-title"
       data-tauri-drag-region
-      className="min-w-0 flex-1 text-sm font-medium"
+      className="flex min-w-0 flex-1 items-center text-sm font-medium"
       // The title drags the window like the rest of the toolbar. Tauri toggles
       // maximize on the second mouseup inside a drag region, so stop that event
       // before it reaches the document listener.

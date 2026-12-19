@@ -91,6 +91,7 @@ export {
   readSessions,
   refreshSessionIndex,
   rememberSessionModel,
+  revealSessionFolder,
   sessionsSize,
   writeSessionFormatted,
   writeSessionMeta,

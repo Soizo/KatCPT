@@ -163,6 +163,21 @@ fn reveal_user_data(app: tauri::AppHandle) -> Result<(), String> {
   tauri_plugin_opener::reveal_item_in_dir(data_dir(&app)?).map_err(|e| e.to_string())
 }
 
+/// Select a session's own folder (sidecar + transcript + workspace) in Finder
+/// or the platform's file manager.
+#[tauri::command]
+fn reveal_session_folder(
+  app: tauri::AppHandle,
+  agent: String,
+  session: String,
+) -> Result<(), String> {
+  let dir = session_dir(&app, &agent, &session)?;
+  if !dir.is_dir() {
+    return Err("session folder does not exist".into());
+  }
+  tauri_plugin_opener::reveal_item_in_dir(&dir).map_err(|e| e.to_string())
+}
+
 /// Open an external link in the system browser; the webview CSP blocks it.
 #[tauri::command]
 fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
@@ -709,6 +724,7 @@ pub fn run() {
       save_user_data,
       user_data_path,
       reveal_user_data,
+      reveal_session_folder,
       open_url,
       toggle_devtools,
       write_export,

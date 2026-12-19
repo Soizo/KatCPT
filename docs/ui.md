@@ -150,11 +150,13 @@ upgrade:
 
 - `ThreadListItem` opens the same session menu on right-click. Its `Dev >
 No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
-  subscribed through `subscribeUserData`) and `Dev > Copy Session ID` item
-  share both menus; the three-dot submenu has to reuse the primitive's composed
-  Radix scope, or opening it throws when the submenu mounts. The item also
-  carries the search extensions: the `requestReveal` import, the snippet context
-  read and the trigger's `onClickCapture` reveal request.
+  subscribed through `subscribeUserData`), `Dev > Copy Session ID` and `Dev >
+Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
+  command) items share both menus; the three-dot submenu has to reuse the
+  primitive's composed Radix scope, or opening it throws when the submenu
+  mounts. The item also carries the search extensions: the `requestReveal`
+  import, the snippet context read and the trigger's `onClickCapture` reveal
+  request.
 - The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
   `ui/dropdown-menu` look (ring surface, foreground-opacity highlight,
   fade-only 100ms motion, `›` on submenu triggers) because they ride raw
