@@ -113,6 +113,7 @@ const en = {
   "find.previous": "Previous match",
   "find.close": "Close find",
   "session.empty": "No sessions found",
+  "session.searching": "Searching…",
   "session.loading": "Loading sessions",
   "session.running": "Running",
   "session.more": "More options",

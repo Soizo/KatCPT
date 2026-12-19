@@ -42,15 +42,20 @@ export type SessionSearchResult = {
   tier: MatchTier;
 };
 
-export type MatchQuality = { position: number; coverage: number };
+export type MatchQuality = {
+  position: number;
+  coverage: number;
+  /** The match is a whole word, bounded by non-word characters or the ends. */
+  word: boolean;
+  /** The matched run preserves the query's case (a case-sensitive hit). */
+  caseExact: boolean;
+};
 export type MatchTier = 0 | 1 | 2 | 3;
 
 /** Short enough to fit the sidebar's single truncated line with the match
  *  still visible: a window around the first case-insensitive match, ellipses
  *  at either cut. */
 const SNIPPET_LENGTH = 30;
-
-const normalize = (value: string) => value.trim().toLowerCase();
 
 const QUOTE_REPLACEMENTS: Record<string, string> = {
   "\u2018": "'",
@@ -214,6 +219,8 @@ export const stripMarkdown = (text: string): string =>
 
 type QueryMatcher = {
   raw: string;
+  /** Trimmed query in its original case, for case-exact scoring. */
+  rawOriginal: string;
   normalized: string;
   markdown: string;
   bare: string;
@@ -223,19 +230,62 @@ const createQueryMatcher = (query: string): QueryMatcher => {
   const trimmed = query.trim();
   return {
     raw: trimmed.toLowerCase(),
+    rawOriginal: trimmed,
     normalized: normalizePunctuation(trimmed).trim().toLowerCase(),
     markdown: stripMarkdown(trimmed).trim().toLowerCase(),
     bare: stripPunctuation(trimmed).trim().toLowerCase(),
   };
 };
 
-const findQuality = (haystack: string, needle: string): MatchQuality | null => {
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/** A run is a whole word when neither neighbour is a letter, digit or
+ * underscore, so `SEAB` in "the SEAB exam" qualifies but in "parseable" not. */
+const isWholeWord = (text: string, start: number, end: number): boolean => {
+  const before = start > 0 ? text[start - 1] : "";
+  const after = end < text.length ? text[end] : "";
+  return !WORD_CHAR.test(before) && !WORD_CHAR.test(after);
+};
+
+/** Best occurrence of the query in the text: whole words beat substrings,
+ * case-exact beats case-folded, then the earliest, densest match. */
+const findQuality = (
+  text: string,
+  needleLower: string,
+  needleOriginal: string,
+): MatchQuality | null => {
+  if (!needleLower) return null;
+  const lower = text.toLowerCase();
+  let best: MatchQuality | null = null;
+  let position = lower.indexOf(needleLower);
+  while (position !== -1) {
+    const end = position + needleLower.length;
+    const quality: MatchQuality = {
+      position,
+      coverage: needleLower.length / Math.max(1, text.length),
+      word: isWholeWord(text, position, end),
+      caseExact: text.slice(position, end) === needleOriginal,
+    };
+    if (!best || compareQuality(quality, best) < 0) best = quality;
+    position = lower.indexOf(needleLower, end);
+  }
+  return best;
+};
+
+/** Position/coverage only, for the loose tiers where word and case no longer
+ * apply to the transformed text. */
+const positionQuality = (
+  haystackLower: string,
+  needle: string,
+): MatchQuality | null => {
   if (!needle) return null;
-  const position = haystack.indexOf(needle);
+  const position = haystackLower.indexOf(needle);
   if (position < 0) return null;
   return {
     position,
-    coverage: needle.length / Math.max(1, haystack.length),
+    coverage: needle.length / Math.max(1, haystackLower.length),
+    word: false,
+    caseExact: false,
   };
 };
 
@@ -244,25 +294,25 @@ const matchText = (
   matcher: QueryMatcher,
 ): { tier: MatchTier; quality: MatchQuality } | null => {
   if (!matcher.raw) return null;
-  const rawQuality = findQuality(text.toLowerCase(), matcher.raw);
+  const rawQuality = findQuality(text, matcher.raw, matcher.rawOriginal);
   if (rawQuality) return { tier: 0, quality: rawQuality };
 
   if (matcher.normalized) {
-    const quality = findQuality(
+    const quality = positionQuality(
       normalizePunctuation(text).toLowerCase(),
       matcher.normalized,
     );
     if (quality) return { tier: 1, quality };
   }
   if (matcher.markdown) {
-    const quality = findQuality(
+    const quality = positionQuality(
       stripMarkdown(text).toLowerCase(),
       matcher.markdown,
     );
     if (quality) return { tier: 2, quality };
   }
   if (matcher.bare) {
-    const quality = findQuality(
+    const quality = positionQuality(
       stripPunctuation(text).toLowerCase(),
       matcher.bare,
     );
@@ -368,18 +418,20 @@ export const extractSessionTexts = (
   return texts;
 };
 
-/** Case-insensitive substring quality: earlier match and denser coverage
- * (query relative to text length) rank higher. */
+/** Whole-word and case-exact hits rank above substrings and case-folded ones;
+ * within those, an earlier, denser match wins. */
 export const matchQuality = (
   text: string,
   query: string,
 ): MatchQuality | null => {
-  const needle = normalize(query);
-  if (!needle) return null;
-  return findQuality(text.toLowerCase(), needle);
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  return findQuality(text, trimmed.toLowerCase(), trimmed);
 };
 
 const compareQuality = (a: MatchQuality, b: MatchQuality): number => {
+  if (a.word !== b.word) return a.word ? -1 : 1;
+  if (a.caseExact !== b.caseExact) return a.caseExact ? -1 : 1;
   if (a.position !== b.position) return a.position - b.position;
   if (a.coverage !== b.coverage) return b.coverage - a.coverage;
   return 0;
@@ -508,9 +560,10 @@ const compareRecency = (
   return 0;
 };
 
-/** Rank sessions for a non-empty query. Exposed id-prefix matches come
- * first, then title matches, selected-branch matches and unselected-branch
- * matches; inside a category match tier, quality, recency and id break ties. */
+/** Rank sessions for a non-empty query. Exposed id-prefix matches come first;
+ * then whole-word, case-exact hits lead over substrings (match grade), then the
+ * match tier, then title / selected-branch / unselected-branch category, then
+ * position and coverage. Equal match quality falls back to recency, then id. */
 export const rankSessionSearch = (
   query: string,
   documents: readonly SessionSearchDocument[],
@@ -523,7 +576,7 @@ export const rankSessionSearch = (
     .map((doc) => {
       const exposed = (doc.exposedId ?? doc.id).toLowerCase();
       const prefixTier = exposed.startsWith(needle) ? 0 : 1;
-      const titleQuality = matchQuality(doc.title, needle);
+      const titleQuality = matchQuality(doc.title, matcher.rawOriginal);
       const selectedMatch = bestIn(
         doc.texts.filter((text) => text.selected),
         matcher,
@@ -547,10 +600,20 @@ export const rankSessionSearch = (
         prefixTier === 0 || category === 0 || category === 3
           ? 0
           : (messageMatch?.tier ?? 0);
+      // Whole-word + case-exact (0) beats whole-word (1) beats substring (2);
+      // a doc with no text match sits last (3) behind any real hit.
+      const wordGrade = quality
+        ? quality.word
+          ? quality.caseExact
+            ? 0
+            : 1
+          : 2
+        : 3;
       const matches = prefixTier === 0 || category !== 3;
       return {
         doc,
         prefixTier,
+        wordGrade,
         category,
         tier,
         quality,
@@ -562,8 +625,9 @@ export const rankSessionSearch = (
 
   scored.sort((a, b) => {
     if (a.prefixTier !== b.prefixTier) return a.prefixTier - b.prefixTier;
-    if (a.category !== b.category) return a.category - b.category;
+    if (a.wordGrade !== b.wordGrade) return a.wordGrade - b.wordGrade;
     if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.category !== b.category) return a.category - b.category;
     if (a.quality && b.quality) {
       const quality = compareQuality(a.quality, b.quality);
       if (quality !== 0) return quality;
@@ -605,32 +669,39 @@ export type SessionSearchIndexProgress = (
   index: ReadonlyMap<string, SessionSearchIndexEntry>,
 ) => void;
 
-/** Build or refresh the cached index for the given stored session ids. Yields
- * between sessions so a large history never blocks typing; `onProgress` sees
- * the cache after each session so callers can rank partial results. */
+/** How long a batch of fresh index reads may run before publishing partial
+ * results and yielding, so a large history ranks in a few passes instead of
+ * one macrotask per session. */
+const INDEX_BATCH_MS = 12;
+
+/** Build or refresh the cached index for the given stored session ids.
+ * Unchanged sessions are reused without a yield; fresh ones are read in short
+ * time-boxed batches so a large history never blocks typing, and `onProgress`
+ * sees the cache at each batch so callers can rank partial results early. */
 export const buildSessionSearchIndex = async (
   sessionIds: readonly string[],
   signal?: AbortSignal,
   onProgress?: SessionSearchIndexProgress,
 ): Promise<Map<string, SessionSearchIndexEntry>> => {
+  let batchStart = performance.now();
   for (const id of sessionIds) {
     if (signal?.aborted) break;
     const meta = readSessionMeta(id);
     const updatedAt = meta?.updatedAt ?? meta?.createdAt;
     const title = meta?.title ?? "";
     const cached = index.get(id);
-    if (cached && cached.updatedAt === updatedAt && cached.title === title) {
-      onProgress?.(index);
-      await yieldToMain();
+    if (cached && cached.updatedAt === updatedAt && cached.title === title)
       continue;
-    }
     const repository = await readSessionMessages(id);
     const texts = repository ? extractSessionTexts(repository) : [];
     const entry: SessionSearchIndexEntry = { updatedAt, title, texts };
     if (meta?.createdAt !== undefined) entry.createdAt = meta.createdAt;
     index.set(id, entry);
-    onProgress?.(index);
-    await yieldToMain();
+    if (performance.now() - batchStart >= INDEX_BATCH_MS) {
+      onProgress?.(index);
+      await yieldToMain();
+      batchStart = performance.now();
+    }
   }
   return index;
 };

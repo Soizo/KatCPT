@@ -41,14 +41,18 @@ its diffs after a registry install.
   sessions, suppresses double-click rename while `searching`, and highlights
   the query via the exported `splitHighlight` (pinned by
   `thread-list.aui.test.ts`). Ranking lives in `src/app/session-search.ts`: a
-  lazy chat-text index cached per `updatedAt`; id-prefix first, then title,
-  then selected- and unselected-branch message matches. The title-substring
-  filter shows immediately while the index resolves; results are a flat ranked
-  list with one muted snippet. Matching is tiered (`matchTier`, best first):
-  raw substring, punctuation-normalized (NFKC + typographic→ASCII quotes),
-  markdown-stripped, punctuation-stripped; loose-tier snippets map back to a
-  raw-text window. Partial indexes rank and reveal same-tier batches on
-  successive ticks, so high-priority matches appear first.
+  lazy chat-text index cached per `updatedAt`, read in time-boxed batches
+  (`INDEX_BATCH_MS`) so a large history never blocks typing; unchanged sessions
+  are reused without a yield. Id-prefix matches come first, then match grade —
+  whole-word case-exact, whole-word case-folded, substring — then the match
+  tier, then title / selected- / unselected-branch category, then position and
+  coverage; equal quality falls back to recency. So `SEAB` ranks the whole word
+  `SEAB` above `seab` above `parseable`. Matching is tiered (`matchTier`, best
+  first): raw substring, punctuation-normalized (NFKC + typographic→ASCII
+  quotes), markdown-stripped, punctuation-stripped; loose-tier snippets map back
+  to a raw-text window. Partial indexes rank and reveal same-tier batches on
+  successive ticks. While the index builds, the list shows a `session.searching`
+  status row (`indexing` state) instead of looking finished or empty.
 - `RevealMessageConsumer` (`src/app/reveal-message.ts`, mounted INSIDE
   `ThreadPrimitive.Viewport` — it needs the viewport context, null outside)
   settles one-shot reveal intents: waits for the session to load, switches

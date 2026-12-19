@@ -335,12 +335,17 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
     indices: number[];
     matches: Map<string, ThreadListSearchMatch>;
   } | null>(null);
+  // True while the text index is still building, so the list can say it is
+  // searching rather than looking finished with partial results.
+  const [indexing, setIndexing] = useState(false);
 
   useEffect(() => {
     if (!query) {
       setRanked(null);
+      setIndexing(false);
       return;
     }
+    setIndexing(true);
     let cancelled = false;
     let revealTimer: number | undefined;
     const controller = new AbortController();
@@ -471,9 +476,12 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
         .then((index) => {
           if (cancelled) return;
           handleResults(rankDocuments(index));
+          setIndexing(false);
         })
         .catch((error) => {
-          if (!cancelled) console.error("session search failed", error);
+          if (cancelled) return;
+          console.error("session search failed", error);
+          setIndexing(false);
         });
     }, 150);
     return () => {
@@ -490,7 +498,7 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
     ? (rankedResults?.indices ?? filteredIndices)
     : filteredIndices;
 
-  if (isSearching && displayedIndices.length === 0) {
+  if (isSearching && displayedIndices.length === 0 && !indexing) {
     return (
       <div
         data-slot="aui_thread-list-empty"
@@ -510,6 +518,16 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
           matches: rankedResults?.matches ?? EMPTY_MATCHES,
         }}
       >
+        {indexing && (
+          <div
+            data-slot="aui_thread-list-searching"
+            role="status"
+            className="text-muted-foreground flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
+          >
+            <Loader2Icon className="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
+            {t("session.searching")}
+          </div>
+        )}
         {displayedIndices.map((index) => (
           <ThreadListPrimitive.ItemByIndex
             key={threadIds[index]}

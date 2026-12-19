@@ -376,7 +376,7 @@ describe("rankSessionSearch", () => {
     expect(results.map((result) => result.tier)).toEqual([0, 1, 2, 3]);
   });
 
-  it("keeps title matches at tier 0 and ranks categories ahead of lower tiers", () => {
+  it("ranks whole-word case-exact hits above case-folded and substring hits", () => {
     const results = rankSessionSearch("hello world", [
       doc({
         id: "selected-loose",
@@ -390,12 +390,40 @@ describe("rankSessionSearch", () => {
       }),
       doc({ id: "title-exact", title: "Hello world plans" }),
     ]);
+    // Match grade leads: the exact-case whole word wins even on an unselected
+    // branch, the case-folded whole-word title comes next, the loose substring
+    // last. Category only breaks ties between equal grades.
     expect(results.map((result) => result.id)).toEqual([
+      "unselected-exact",
       "title-exact",
       "selected-loose",
-      "unselected-exact",
     ]);
     expect(results.find((result) => result.id === "title-exact")?.tier).toBe(0);
+  });
+
+  it("prefers a whole word over a case-folded word over a substring (SEAB)", () => {
+    const results = rankSessionSearch("SEAB", [
+      doc({
+        id: "substring",
+        title: "parseable",
+        texts: [{ text: "parseable", selected: true }],
+      }),
+      doc({
+        id: "folded-word",
+        title: "seab",
+        texts: [{ text: "the seab exam", selected: true }],
+      }),
+      doc({
+        id: "exact-word",
+        title: "Other",
+        texts: [{ text: "the SEAB exam", selected: true }],
+      }),
+    ]);
+    expect(results.map((result) => result.id)).toEqual([
+      "exact-word",
+      "folded-word",
+      "substring",
+    ]);
   });
 
   it("returns loose-tier message matches with snippets", () => {
