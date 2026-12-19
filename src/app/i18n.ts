@@ -53,7 +53,6 @@ const en = {
   "preferences.language": "Language",
   "preferences.devMode": "Dev Mode",
   "preferences.about.github": "GitHub",
-  "preferences.about.githubOpen": "Open",
   "preferences.service.namer": "Namer",
   "preferences.service.model": "Model",
   "preferences.service.namer.auto": "Auto Name New Sessions",

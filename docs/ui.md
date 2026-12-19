@@ -186,8 +186,8 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   the message's text through the user's OpenAI-compatible `/audio/speech`
   endpoint (`prefs.services.tts`, configured in Service Agents; key in the
   keychain) and becomes Stop while playing; one shared player means a new
-  message stops the previous one. The item is always visible; while read-aloud
-  is unconfigured, clicking it opens Preferences (Service Agents) to set it up.
+  message stops the previous one. The item is hidden until read-aloud is enabled
+  and pointed at a base URL.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

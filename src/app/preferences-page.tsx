@@ -17,6 +17,7 @@ import {
   ItemActions,
   ItemContent,
   ItemGroup,
+  ItemSeparator,
   ItemTitle,
 } from "@/components/ui/item";
 import {
@@ -29,7 +30,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
-import { openExternal } from "./external-link";
 import { LOCALES } from "./i18n";
 import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
@@ -402,8 +402,8 @@ export function PreferencesPage({
           {section === "about" && (
             <>
               <PreferencesSection title={t("preferences.section.application")}>
-                <ItemGroup>
-                  <Item variant="outline" size="sm">
+                <ItemGroup className="gap-0 rounded-2xl border border-border has-data-[size=sm]:gap-0">
+                  <Item size="sm" className="rounded-none">
                     <ItemContent>
                       <ItemTitle>KatCPT</ItemTitle>
                     </ItemContent>
@@ -413,19 +413,22 @@ export function PreferencesPage({
                       </span>
                     </ItemActions>
                   </Item>
-                  <Item variant="outline" size="sm">
+                  <ItemSeparator className="my-0" />
+                  <Item size="sm" className="rounded-none">
                     <ItemContent>
                       <ItemTitle>{t("preferences.about.github")}</ItemTitle>
                     </ItemContent>
                     <ItemActions>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openExternal(KATCPT_REPO_URL)}
+                      <a
+                        href={KATCPT_REPO_URL}
+                        className={cn(
+                          mono,
+                          "text-muted-foreground hover:text-foreground max-w-full truncate text-xs hover:underline",
+                        )}
                         data-slot="aui_preferences-github"
                       >
-                        {t("preferences.about.githubOpen")}
-                      </Button>
+                        {KATCPT_REPO_URL}
+                      </a>
                     </ItemActions>
                   </Item>
                 </ItemGroup>
