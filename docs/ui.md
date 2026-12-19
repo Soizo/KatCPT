@@ -192,7 +192,8 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   Orpheus, which accepts only wav); the blob takes the response's content-type,
   and a failed call surfaces the provider's reason. Service Agents offers a Test
   Voice button (`runSpeechTest`) that plays a short sample and reports success or
-  the error inline.
+  the error in a separate full-width card. Error messages (`p.text-destructive`)
+  stay text-selectable so the detail can be copied.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

@@ -325,14 +325,17 @@ function ReadAloudSettings() {
                 {t("preferences.service.tts.testOk")}
               </span>
             )}
-            {test.status === "error" && (
-              <span className="text-destructive max-w-md truncate text-xs">
-                {test.message}
-              </span>
-            )}
           </div>
         </Field>
       </FieldGroup>
+      {test.status === "error" && (
+        <p
+          data-slot="aui_service-tts-test-error"
+          className="text-destructive border-destructive/30 bg-destructive/5 rounded-xl border px-3 py-2 text-xs break-words whitespace-pre-wrap"
+        >
+          {test.message}
+        </p>
+      )}
       <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
         <AlertDialogContent>
           <AlertDialogHeader>

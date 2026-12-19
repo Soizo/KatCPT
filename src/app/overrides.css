@@ -152,6 +152,14 @@ textarea {
   -webkit-user-select: none;
 }
 
+/* Error messages stay selectable so the person can copy the full detail, even
+   inside a field or chrome that otherwise guards selection. */
+p.text-destructive,
+[data-slot="aui_app-error"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* ---- Quiet surfaces & motion ---- */
 
 /* Sidebar engagement knobs; foreground-opacity fills step equally in both
