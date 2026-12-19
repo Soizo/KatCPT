@@ -309,6 +309,18 @@ textarea {
   }
 }
 
+/* ---- Motion performance ---- */
+
+/* Animating filter: blur() over a text subtree re-rasterizes it every frame
+   and stutters on WebKit — the reasoning and tool folds felt jagged. Keep the
+   fade and slide, drop the blur by zeroing its enter/exit radius. !important
+   beats the conditional group-data utility that sets the radius. */
+[data-slot="reasoning-text"],
+[data-slot="tool-fallback-content"] > div {
+  --tw-enter-blur: 0 !important;
+  --tw-exit-blur: 0 !important;
+}
+
 /* ---- Message reveal ---- */
 
 /* The revealed message carries a quiet foreground-opacity ring and fill that

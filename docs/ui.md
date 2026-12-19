@@ -267,6 +267,13 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   sits on its own full-width line above; the action row keeps the
   add-attachment menu and model selector on the left and conditional dictation
   beside the send control.
+- Motion performance: `overrides.css` zeroes `--tw-enter-blur`/`--tw-exit-blur`
+  on the reasoning text and tool-fallback content, keeping their fade/slide but
+  dropping the `filter: blur()` animation that re-rasterizes the subtree every
+  frame and stuttered on WebKit. `ConversationMapAui` debounces its
+  ResizeObserver measure (`RESIZE_DEBOUNCE_MS`) so a sidebar toggle or window
+  drag — which resizes the viewport every animation frame — does not force a
+  full layout per frame; scroll-triggered measuring stays immediate.
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.

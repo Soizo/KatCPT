@@ -18,6 +18,11 @@ const PREVIEW_LENGTH = 240;
  */
 const TOP_TOLERANCE = 1;
 
+/** A resize (sidebar toggle, window drag) fires every animation frame;
+ * measuring each forces a full layout per frame and stutters. Wait for the size
+ * to settle before re-measuring; scrolling stays immediate. */
+const RESIZE_DEBOUNCE_MS = 120;
+
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -405,12 +410,18 @@ export function ConversationMapAui({
     scheduleRef.current = schedule;
     schedule();
     viewport.addEventListener("scroll", schedule, { passive: true });
-    const observer = new ResizeObserver(schedule);
+    let resizeTimer = 0;
+    const scheduleResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(schedule, RESIZE_DEBOUNCE_MS);
+    };
+    const observer = new ResizeObserver(scheduleResize);
     observer.observe(viewport);
 
     return () => {
       scheduleRef.current = undefined;
       if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(resizeTimer);
       viewport.removeEventListener("scroll", schedule);
       observer.disconnect();
     };
