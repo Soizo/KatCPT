@@ -19,6 +19,7 @@ import {
   readSessionMeta,
   readSessions,
   readUserData,
+  rememberAgentModel,
   rememberSessionModel,
   removeAgent,
   removeProviderKey,
@@ -946,6 +947,41 @@ describe("dev mode", () => {
     writeProviders([DEMO_PROVIDER, configured]);
     expect(readUserData().profiles[0].providers).toEqual([configured]);
     await vi.waitFor(() => expect(yamlDoc).not.toContain("format: demo"));
+  });
+});
+
+describe("agent last-used model", () => {
+  it("remembers the last run model and skips unchanged writes", async () => {
+    rememberAgentModel("kat", { value: "openai/gpt-5.4" });
+    await vi.waitFor(() =>
+      expect(agentFiles.get("kat/agent.yaml")).toContain("lastModel"),
+    );
+    expect(readAgents().agents.find((a) => a.id === "kat")?.lastModel).toEqual({
+      value: "openai/gpt-5.4",
+    });
+
+    // Same choice again: no document churn.
+    const baseline = saves().length;
+    rememberAgentModel("kat", { value: "openai/gpt-5.4" });
+    await tick();
+    expect(saves()).toHaveLength(baseline);
+
+    rememberAgentModel("kat", {
+      value: "anthropic/claude-opus-5",
+      effort: "high",
+    });
+    await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
+    expect(readAgents().agents.find((a) => a.id === "kat")?.lastModel).toEqual({
+      value: "anthropic/claude-opus-5",
+      effort: "high",
+    });
+  });
+
+  it("ignores an unknown agent", async () => {
+    const baseline = saves().length;
+    rememberAgentModel("nope", { value: "openai/gpt-5.4" });
+    await tick();
+    expect(saves()).toHaveLength(baseline);
   });
 });
 

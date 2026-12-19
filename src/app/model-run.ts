@@ -16,6 +16,7 @@ import { modelCapabilities } from "./model-catalog";
 import {
   getProviderKey,
   readProviders,
+  rememberAgentModel,
   rememberSessionModel,
   type Provider,
 } from "./user-data";
@@ -281,17 +282,18 @@ export const resolveModel = async (
   const providerId = config?.providerId ?? readProviders()[0]?.id;
   const pickedModelId = config?.modelId ?? config?.modelName;
   // The session reopens on whatever it last ran, Demo included.
-  if (rememberThreadId && pickedModelId)
-    void rememberSessionModel(
-      rememberThreadId,
-      {
-        value: `${providerId}/${pickedModelId}`,
-        ...(config?.reasoningEffort
-          ? { effort: config.reasoningEffort }
-          : undefined),
-      },
-      rememberAgentId,
-    );
+  if (rememberThreadId && pickedModelId) {
+    const selection = {
+      value: `${providerId}/${pickedModelId}`,
+      ...(config?.reasoningEffort
+        ? { effort: config.reasoningEffort }
+        : undefined),
+    };
+    void rememberSessionModel(rememberThreadId, selection, rememberAgentId);
+    // The agent remembers it too, so a new session with no default reopens on
+    // the last-used model rather than the first in the list.
+    rememberAgentModel(rememberAgentId, selection);
+  }
   const provider = readProviders().find((p) => p.id === providerId);
   if (!provider || !provider.enabled)
     throw new Error(i18n.t("runtime.noProvider", { provider: providerId }));

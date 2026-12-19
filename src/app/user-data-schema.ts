@@ -155,8 +155,12 @@ export type Agent = {
   variables?: string;
   /** Regex placeholders shared by the persona and the reminder. */
   template?: PromptTemplate;
-  /** What new sessions of this agent start on. */
+  /** What new sessions of this agent start on. Unset means "last used": a new
+   * session reopens on `lastModel` rather than a fixed default. */
   defaultModel?: ModelSelection;
+  /** The model this agent last ran; the fallback for a new session when no
+   * default is set. Written by the run, never hand-edited in the picker. */
+  lastModel?: ModelSelection;
   /** Which web tools this agent may use. */
   tools?: AgentTools;
   /** Which connected CLIs this agent may use. */
@@ -482,6 +486,9 @@ export const normalize = (data: UserData): UserData => {
       const defaultModel = cleanSelection(next.defaultModel);
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;
+      const lastModel = cleanSelection(next.lastModel);
+      if (lastModel) next.lastModel = lastModel;
+      else delete next.lastModel;
       next.tools = cleanAgentTools(next.tools);
       next.connectors = normalizeAgentConnectors(next.connectors);
       return next;

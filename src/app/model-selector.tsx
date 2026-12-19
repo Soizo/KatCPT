@@ -82,17 +82,24 @@ export const buildModelGroups = (
     .filter((g) => g.models.length > 0);
 
 /** The stock picker panel, controlled or uncontrolled. Children ride inside
- * the root so context consumers work in both hosts (composer, preferences). */
+ * the root so context consumers work in both hosts (composer, preferences).
+ * `leading` is an extra option rendered above the provider groups and joined to
+ * the model list, so the trigger can resolve it (e.g. a "Last used" choice). */
 export function ModelPicker({
   groups,
+  leading,
   children,
   ...stateProps
 }: {
   groups: ModelGroup[];
+  leading?: ModelOption;
   children?: ReactNode;
 } & Omit<ModelSelectorRootProps, "models" | "children">) {
   const { t } = useTranslation();
-  const models = groups.flatMap((g) => g.models);
+  const models = [
+    ...(leading ? [leading] : []),
+    ...groups.flatMap((g) => g.models),
+  ];
   return (
     <ModelSelectorRoot models={models} {...stateProps}>
       {children}
@@ -101,6 +108,7 @@ export function ModelPicker({
         <ModelSelectorSearch />
         <ModelSelectorList>
           <ModelSelectorEmpty />
+          {leading && <ModelSelectorItem model={leading} />}
           {groups.map((group) => (
             <ModelSelectorGroup key={group.heading} heading={group.heading}>
               {group.models.map((model) => (
@@ -137,7 +145,9 @@ function SessionModelPicker({ threadId }: { threadId?: string }) {
     const state = readAgents();
     const agentId = meta?.agentId ?? currentChatAgent() ?? state.activeAgentId;
     const agent = state.agents.find((a) => a.id === agentId);
-    const initial = meta?.model ?? agent?.defaultModel;
+    // A new session opens on the agent's default; with no default, on the model
+    // the agent last ran; only then on the first available model.
+    const initial = meta?.model ?? agent?.defaultModel ?? agent?.lastModel;
     if (initial && models.some((m) => m.id === initial.value)) return initial;
     return { value: models[0]?.id ?? "" };
   });

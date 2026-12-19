@@ -423,6 +423,7 @@ const en = {
   "agent.name": "Name",
   "agent.id": "ID",
   "agent.defaultModel": "Default Model",
+  "agent.defaultModel.lastUsed": "Last Used",
   "agent.tool.websearch": "Web Search",
   "agent.tool.webfetch": "Web Fetch",
   "agent.tool.python": "Python",

@@ -25,9 +25,12 @@ URL; only the big native dialects (OpenAI, Anthropic, Google, Azure,
 Bedrock) get their own packages. Model resolution (`modelFor`,
 `resolveModel`, `ModelRunConfig`) lives in `model-run.ts` and resolves the
 provider, model and key the same way for a chat run and a background
-summary; only a chat run remembers the model on the session. Each session
-reopens on the model it last ran, Demo included; new sessions start on the
-agent's default. `runtime.ts` is the chat adapter and re-exports the public
+summary; only a chat run remembers the model on the session and on the agent
+(`rememberAgentModel`, written only when the choice changes). Each session
+reopens on the model it last ran, Demo included; a new session starts on the
+agent's default, or — with no default — on the model the agent last ran
+(`lastModel`), then the first available model. `runtime.ts` is the chat adapter
+and re-exports the public
 API of `session-title.ts` and `compact.ts` plus the `ModelRunConfig` type;
 `webfetch.ts`, `web-search.ts` and the rest of `model-run.ts` stay private
 imports.

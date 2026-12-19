@@ -35,6 +35,7 @@ type AgentDoc = {
    * folders written before the tag became editable; those are wrapped once. */
   reminderTagged?: boolean;
   defaultModel?: ModelSelection;
+  lastModel?: ModelSelection;
   tools?: AgentTools;
   connectors?: AgentConnectors;
   activeSessionId?: string;
@@ -106,6 +107,7 @@ const agentDoc = (agent: Agent): AgentDoc => {
     doc.template = agent.template;
   if (agent.reminder !== undefined) doc.reminderTagged = true;
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
+  if (agent.lastModel) doc.lastModel = agent.lastModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   return doc;
 };
@@ -120,6 +122,7 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.variables ?? "",
     agent.template ?? null,
     agent.defaultModel ?? null,
+    agent.lastModel ?? null,
     agent.tools ?? null,
     agent.connectors ?? null,
     agent.activeSessionId ?? null,
@@ -227,6 +230,8 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
     next.reminderTagged = doc.reminderTagged;
   const model = cleanSelection(doc.defaultModel);
   if (model) next.defaultModel = model;
+  const lastModel = cleanSelection(doc.lastModel);
+  if (lastModel) next.lastModel = lastModel;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
     next.activeSessionId = doc.activeSessionId;
   return next;
@@ -255,6 +260,8 @@ export const hydrateAgents = async (
             if (!isDefaultTemplate(template)) agent.template = template;
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
+            const lastModel = cleanSelection(entry.lastModel);
+            if (lastModel) agent.lastModel = lastModel;
             if (entry.tools) agent.tools = cleanAgentTools(entry.tools);
             if (entry.connectors)
               agent.connectors = normalizeAgentConnectors(entry.connectors);
@@ -284,6 +291,7 @@ export const hydrateAgents = async (
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
           if (doc?.template) agent.template = doc.template;
           if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
+          if (doc?.lastModel) agent.lastModel = doc.lastModel;
           if (doc?.tools) agent.tools = doc.tools;
           if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;

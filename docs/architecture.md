@@ -30,7 +30,9 @@ for new agents). Its `connectors` block holds the matching per-agent switch
 for each connected CLI (today `github`), also defaulting on; the
 profile-level connection still has to exist before the tool is offered. The
 optional `template` block holds the regex pattern and flags used by the
-persona's placeholders. `reminders.txt` holds the standing reminder repeated
+persona's placeholders. `defaultModel` is what new sessions start on; unset
+means "last used", falling back to `lastModel` (the model the agent last ran,
+written by the run). `reminders.txt` holds the standing reminder repeated
 on user turns, and `variables.ts` holds an optional TypeScript script that
 supplies extra placeholder values.
 

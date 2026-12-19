@@ -19,6 +19,7 @@ import {
   isValid,
   normalize,
   type Agent,
+  type ModelSelection,
   type Prefs,
   type Profile,
   type Provider,
@@ -347,6 +348,30 @@ export const writeActiveAgent = (id: string) => {
   if (!state.agents.some((agent) => agent.id === id)) return;
   if (state.activeAgentId === id) return;
   writeAgents({ ...state, activeAgentId: id });
+};
+
+/** Remember the model an agent last ran, so a new session with no default
+ * reopens on it. Writes only when the choice actually changes, so a run on the
+ * same model never churns the document. */
+export const rememberAgentModel = (
+  agentId: string | undefined,
+  model: ModelSelection,
+): void => {
+  if (!agentId) return;
+  const state = readAgents();
+  const agent = state.agents.find((a) => a.id === agentId);
+  if (!agent) return;
+  if (
+    agent.lastModel?.value === model.value &&
+    agent.lastModel?.effort === model.effort
+  )
+    return;
+  writeAgents({
+    ...state,
+    agents: state.agents.map((a) =>
+      a.id === agentId ? { ...a, lastModel: model } : a,
+    ),
+  });
 };
 
 /** Delete an agent and its whole folder (persona and sessions); the last
