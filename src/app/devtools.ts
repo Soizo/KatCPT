@@ -7,14 +7,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { DEV_BUILD } from "./defaults";
 import type { KeyEventLike } from "./shortcuts";
 
-/** Cmd/Ctrl+Shift+I or F12. F12 carries no primary modifier, so it lives here
+/** Cmd/Ctrl+Alt+I or F12. F12 carries no primary modifier, so it lives here
  * rather than in the rebindable shortcut map (which requires one). */
 export const isDevtoolsKey = (event: KeyEventLike): boolean => {
   if (event.isComposing) return false;
   if (event.key === "F12") return true;
   return (
     (event.metaKey || event.ctrlKey) &&
-    event.shiftKey &&
+    event.altKey &&
     event.key.toLowerCase() === "i"
   );
 };

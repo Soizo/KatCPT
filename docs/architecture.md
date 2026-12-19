@@ -163,7 +163,7 @@ on `DEV_BUILD && devMode`, so release never surfaces the mock whatever the store
 flag. Its canned replies live in `demo-provider.ts`, with no runtime branch.
 
 Dev mode itself is a diagnostic switch in every build: release starts off but
-the user can turn it on. While on (or in any dev build), Cmd/Ctrl+Shift+I or F12
+the user can turn it on. While on (or in any dev build), Cmd/Ctrl+Alt+I or F12
 toggles the native inspector via the `toggle_devtools` command (the `devtools`
 Cargo feature makes it available in release), and `error-log.ts` logs every
 uncaught error and rejection with its full stack, cause chain and page context;
