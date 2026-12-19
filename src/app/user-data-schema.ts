@@ -90,6 +90,12 @@ export type Prefs = {
       /** Audio format requested; wav works for OpenAI and Groq Orpheus alike. */
       format: string;
     };
+    /** Prepares speakable text: math in languages SRE cannot speak (Chinese,
+     * Japanese, Korean) is converted by this model. Unset falls back to SRE
+     * English. Markdown stripping is always local. */
+    speech: {
+      model?: ModelSelection;
+    };
   };
   /** CLI connectors. The token itself lives in the OS keychain; the document
    * only remembers whether the connector is on. */
@@ -333,7 +339,13 @@ const normalizeServices = (value: unknown): Prefs["services"] => {
   };
   if (typeof rawTts.keyRef === "string" && rawTts.keyRef)
     tts.keyRef = rawTts.keyRef;
-  return { namer, tts };
+  const rawSpeech = (services.speech ?? {}) as Partial<
+    Prefs["services"]["speech"]
+  >;
+  const speech: Prefs["services"]["speech"] = {};
+  const speechModel = cleanSelection(rawSpeech.model);
+  if (speechModel) speech.model = speechModel;
+  return { namer, tts, speech };
 };
 
 /** A hand-edited connector flag falls back to off; the keychain remains the

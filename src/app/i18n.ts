@@ -54,6 +54,7 @@ const en = {
   "preferences.devMode": "Dev Mode",
   "preferences.about.github": "GitHub",
   "preferences.service.namer": "Namer",
+  "preferences.service.speech": "Speech Text",
   "preferences.service.model": "Model",
   "preferences.service.namer.auto": "Auto Name New Sessions",
   "preferences.service.tts": "Read Aloud",

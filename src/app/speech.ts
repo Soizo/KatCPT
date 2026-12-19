@@ -5,6 +5,7 @@
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { errorMessage } from "./error-message";
+import { prepareSpeechText } from "./speech-text";
 import { getProviderKey, readPrefs, type Prefs } from "./user-data";
 
 type TtsConfig = Prefs["services"]["tts"];
@@ -91,7 +92,14 @@ export const playSpeech = async (
   playingId = messageId;
   emit();
   try {
-    const blob = await synthesize(text, config);
+    // Strip markdown and speak the math before the TTS call.
+    const spoken = await prepareSpeechText(text);
+    if (playingId !== messageId) return;
+    if (!spoken.trim()) {
+      stopSpeech();
+      return;
+    }
+    const blob = await synthesize(spoken, config);
     // A Stop or another message may have landed while the request ran.
     if (playingId !== messageId) return;
     objectUrl = URL.createObjectURL(blob);

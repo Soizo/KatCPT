@@ -72,6 +72,17 @@ export function ServiceAgentsSection() {
     });
   };
 
+  const updateSpeech = (patch: Partial<Prefs["services"]["speech"]>) => {
+    const current = readPrefs();
+    writePrefs({
+      ...current,
+      services: {
+        ...current.services,
+        speech: { ...current.services.speech, ...patch },
+      },
+    });
+  };
+
   return (
     <div className="flex flex-col gap-5" data-slot="aui_service-agents-section">
       <FieldSet className="gap-3">
@@ -123,6 +134,41 @@ export function ServiceAgentsSection() {
         </FieldGroup>
       </FieldSet>
       <ReadAloudSettings />
+      <FieldSet className="gap-3">
+        <FieldLegend>{t("preferences.service.speech")}</FieldLegend>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal">
+            <FieldTitle>{t("preferences.service.model")}</FieldTitle>
+            <ModelPicker
+              groups={groups}
+              value={prefs.services.speech.model?.value}
+              defaultValue=""
+              effort={prefs.services.speech.model?.effort ?? ""}
+              onValueChange={(value) =>
+                updateSpeech({
+                  model: {
+                    value,
+                    ...(prefs.services.speech.model?.effort
+                      ? { effort: prefs.services.speech.model.effort }
+                      : {}),
+                  },
+                })
+              }
+              onEffortChange={(effort) =>
+                updateSpeech({
+                  model: {
+                    value:
+                      prefs.services.speech.model?.value ??
+                      groups.flatMap((group) => group.models)[0]?.id ??
+                      "",
+                    ...(effort ? { effort } : {}),
+                  },
+                })
+              }
+            />
+          </Field>
+        </FieldGroup>
+      </FieldSet>
     </div>
   );
 }

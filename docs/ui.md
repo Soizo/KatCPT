@@ -193,7 +193,14 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   and a failed call surfaces the provider's reason. Service Agents offers a Test
   Voice button (`runSpeechTest`) that plays a short sample and reports success or
   the error in a separate full-width card. Error messages (`p.text-destructive`)
-  stay text-selectable so the detail can be copied.
+  stay text-selectable so the detail can be copied. Before synthesis,
+  `src/app/speech-text.ts` prepares the text: a remark walk strips markdown to
+  prose (link labels and inline code kept; fenced code, images, raw HTML and
+  emoji dropped; tables read as comma-separated rows), and math becomes natural
+  language — `speech-rule-engine` (ClearSpeak, lazy-loaded) via KaTeX→MathML for
+  English, a helper model (`prefs.services.speech.model`, the Speech Text picker
+  in Service Agents) for Chinese/Japanese/Korean, falling back to SRE when no
+  model is set. Punctuation is left to the TTS engine.
   `AssistantActionBar` offers Edit too, so a reply can be
   corrected in place while keeping its reasoning and tool parts. The action
   bars stay visible during a run (no `hideWhenRunning`): Copy and feedback never

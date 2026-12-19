@@ -35,6 +35,7 @@ export const DEFAULT_PREFS: Prefs = {
       // accepts it.
       format: "wav",
     },
+    speech: {},
   },
   // CLI connectors stay off until the user connects one; the GitHub tool is
   // offered to the model only while its connector is on.
