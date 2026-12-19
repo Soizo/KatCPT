@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useCommandRunActive } from "@/app/command-runs";
-import { hasPendingQuestion, subscribeQuestions } from "@/app/question";
+import { getActivity, subscribeActivity } from "@/app/session-activity";
 import { requestReveal } from "@/app/reveal-message";
 import { clearFindHighlights } from "@/app/find-highlight";
 import {
@@ -667,11 +667,11 @@ export const ThreadListItem: FC = () => {
   const snippet = match?.snippet;
   const messageId = match?.messageId;
   const commandRunning = useCommandRunActive(sessionId);
-  const isRunning = threadRunning || commandRunning;
-  const questionPending = useSyncExternalStore(
-    subscribeQuestions,
-    hasPendingQuestion,
+  const activity = useSyncExternalStore(subscribeActivity, () =>
+    getActivity(sessionId),
   );
+  const isRunning = threadRunning || commandRunning || activity.running;
+  const questionPending = activity.waiting;
   const [isRenaming, setIsRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);

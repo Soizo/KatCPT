@@ -5,6 +5,7 @@
  * the run never hangs on an unanswered question. */
 
 import { jsonSchema, tool } from "ai";
+import { emit, listen } from "@tauri-apps/api/event";
 import i18n from "./i18n";
 import { toolResultValue } from "./tool-output";
 
@@ -32,7 +33,7 @@ type Pending = {
 };
 const pending = new Map<string, Pending>();
 const listeners = new Set<() => void>();
-const emit = () => {
+const emitLocal = () => {
   for (const listener of listeners) listener();
 };
 
@@ -46,29 +47,71 @@ export const subscribeQuestions = (listener: () => void) => {
 export const isQuestionPending = (toolCallId: string): boolean =>
   pending.has(toolCallId);
 
-/** Whether any question is awaiting an answer; the thread indicator swaps to a
- * breathing question mark while true. A stable primitive snapshot. */
+/** Whether a question is awaiting an answer in this window's run. */
 export const hasPendingQuestion = (): boolean => pending.size > 0;
 
-/** The renderer submits the person's answers here; the paused execute resumes. */
-export const answerQuestion = (toolCallId: string, answers: string[][]) => {
+const ANSWER_EVENT = "katcpt:question-answer";
+const DISMISS_EVENT = "katcpt:question-dismiss";
+const source =
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2);
+
+const resolveLocal = (toolCallId: string, answers: string[][]) => {
   const entry = pending.get(toolCallId);
   if (!entry) return;
   pending.delete(toolCallId);
-  emit();
+  emitLocal();
   entry.resolve(answers);
+};
+
+const rejectLocal = (toolCallId: string, reason: unknown) => {
+  const entry = pending.get(toolCallId);
+  if (!entry) return;
+  pending.delete(toolCallId);
+  emitLocal();
+  entry.reject(reason);
+};
+
+/** The renderer submits the person's answers here. The paused execute lives in
+ * the window that ran the tool; a mirror window forwards the answer there. */
+export const answerQuestion = (toolCallId: string, answers: string[][]) => {
+  if (pending.has(toolCallId)) {
+    resolveLocal(toolCallId, answers);
+    return;
+  }
+  void emit(ANSWER_EVENT, { source, toolCallId, answers }).catch(() => {});
 };
 
 /** Dismissing cancels the question; the execute rejects with an AbortError. */
 export const dismissQuestion = (toolCallId: string) => {
-  const entry = pending.get(toolCallId);
-  if (!entry) return;
-  pending.delete(toolCallId);
-  emit();
-  entry.reject(
+  if (pending.has(toolCallId)) {
+    rejectLocal(
+      toolCallId,
+      new DOMException("The user dismissed the question.", "AbortError"),
+    );
+    return;
+  }
+  void emit(DISMISS_EVENT, { source, toolCallId }).catch(() => {});
+};
+
+// The running window resolves answers/dismissals forwarded from a mirror.
+void listen<{ source: string; toolCallId: string; answers: string[][] }>(
+  ANSWER_EVENT,
+  (event) => {
+    const payload = event.payload;
+    if (payload?.source === source || !payload?.toolCallId) return;
+    resolveLocal(payload.toolCallId, payload.answers ?? []);
+  },
+).catch(() => {});
+void listen<{ source: string; toolCallId: string }>(DISMISS_EVENT, (event) => {
+  const payload = event.payload;
+  if (payload?.source === source || !payload?.toolCallId) return;
+  rejectLocal(
+    payload.toolCallId,
     new DOMException("The user dismissed the question.", "AbortError"),
   );
-};
+}).catch(() => {});
 
 const formatOutput = (
   questions: readonly QuestionPrompt[],
@@ -150,10 +193,10 @@ export const createQuestionTool = () =>
       try {
         const answers = await new Promise<string[][]>((resolve, reject) => {
           pending.set(toolCallId, { resolve, reject });
-          emit();
+          emitLocal();
           onAbort = () => {
             if (pending.delete(toolCallId)) {
-              emit();
+              emitLocal();
               reject(aborted());
             }
           };

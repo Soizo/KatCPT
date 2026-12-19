@@ -29,7 +29,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { HelpCircleIcon, SearchIcon } from "lucide-react";
 import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
-import { hasPendingQuestion, subscribeQuestions } from "./question";
+import { publishActivity, threadWaitingForAnswer } from "./session-activity";
 import { AgentSelector } from "./agent-selector";
 import { ChatAgentContext } from "./chat-agent-context";
 import {
@@ -80,9 +80,8 @@ import {
  * answer, the cue becomes a breathing question mark instead. */
 const ThreadIndicator = () => {
   const { t } = useTranslation();
-  const questionPending = useSyncExternalStore(
-    subscribeQuestions,
-    hasPendingQuestion,
+  const questionPending = useAuiState((s) =>
+    threadWaitingForAnswer(s.thread.messages),
   );
   if (questionPending) {
     return (
@@ -109,6 +108,17 @@ const ThreadIndicator = () => {
       className="gap-2 py-1 text-xs"
     />
   );
+};
+
+/** Publish the active session's run/question activity so every window's sidebar
+ * shows the same spinner or question mark, not just the focused session. */
+const ActivityPublisher = ({ sessionId }: { sessionId?: string }) => {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const waiting = useAuiState((s) => threadWaitingForAnswer(s.thread.messages));
+  useEffect(() => {
+    if (sessionId) publishActivity(sessionId, isRunning, waiting);
+  }, [sessionId, isRunning, waiting]);
+  return null;
 };
 
 /** The thread list keeps the order it loaded with. When a session's latest
@@ -502,6 +512,7 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
       <SessionOrderSync agentId={agentId} />
       <SessionMessagesSync sessionId={sessionId} />
+      <ActivityPublisher sessionId={sessionId} />
       <ChatShortcuts agentId={agentId} sessionId={sessionId} />
       <ChatShell
         prefs={prefs}

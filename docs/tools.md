@@ -299,9 +299,13 @@ rejects the pending promise too, so a Stop never leaves the run hanging on an
 unanswered question. The result carries the answer arrays plus a formatted text
 block (`User has answered your questions: …`) through `toolResultValue`, so live
 execution and transcript replay send the model the same copy. `question-tool.tsx`
-renders the form while pending (selectable option rows, a free-form textarea,
-Submit/Dismiss), a settled answer card once the result lands, and a muted note
-when dismissed. `question.test.ts` pins the pause/answer/dismiss/abort paths.
+renders the form while the tool-call runs (selectable option rows, a free-form
+textarea, Submit/Dismiss), a settled answer card once the result lands, and a
+muted note when dismissed. Rendering keys off the tool-call's running status, not
+a window-local flag, so a mirror window shows the same form; `answerQuestion` /
+`dismissQuestion` resolve the local promise when this window owns the run, or
+forward the answer over `katcpt:question-answer` / `-dismiss` to the window that
+does. `question.test.ts` pins the pause/answer/dismiss/abort paths.
 
 ## Tool gating
 

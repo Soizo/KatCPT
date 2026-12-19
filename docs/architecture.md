@@ -220,6 +220,13 @@ avoid an echo loop; while the mirror is mounted the disk-reload sync
 (`SessionMessagesSync`) and the per-session scroll restore stand down so they do
 not remount the runtime or fight the mirrored scroll.
 
+Sidebar activity is shared too: `session-activity.ts` publishes the active
+session's running/waiting state (its own entry locally, other windows' via
+`katcpt:session-activity`), so every window's thread list shows the same spinner
+or breathing question mark for any visible session, not just the focused one.
+The waiting flag derives from a running `question` tool-call in the messages, so
+a mirror window sees it; the thread indicator uses the same derivation.
+
 Opening a chat window is instant once a spare is warm: the launch window keeps
 one hidden chat webview loaded (`scheduleChatWarmup`, the bundle already parsed).
 `openChatWindow` adopts a ready spare — an `katcpt:adopt-window` event switches it

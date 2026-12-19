@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- The renderer ships beside its tool entry. */
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { ToolCallMessagePartProps, Toolkit } from "@assistant-ui/react";
 import { MessageCircleQuestionIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -10,8 +10,6 @@ import { paper, pressable } from "@/components/assistant-ui/elements/surfaces";
 import {
   answerQuestion,
   dismissQuestion,
-  isQuestionPending,
-  subscribeQuestions,
   type QuestionArgs,
   type QuestionPrompt,
   type QuestionResult,
@@ -215,9 +213,6 @@ function QuestionToolUI({
   toolCallId,
 }: ToolCallMessagePartProps<QuestionArgs, QuestionResult>) {
   const { t } = useTranslation();
-  const pending = useSyncExternalStore(subscribeQuestions, () =>
-    isQuestionPending(toolCallId),
-  );
   if (status.type === "incomplete") return null;
   const questions = args.questions ?? [];
   if (result)
@@ -231,7 +226,12 @@ function QuestionToolUI({
         {t("question.dismissed")}
       </p>
     );
-  if (pending)
+  // Render while the tool runs, not from a window-local pending flag: a mirror
+  // window imports the running tool-call and shows the same form. Answering
+  // routes to the window that owns the paused execute.
+  const running =
+    status.type === "running" || status.type === "requires-action";
+  if (running && questions.length > 0)
     return (
       <QuestionForm
         key={toolCallId}
