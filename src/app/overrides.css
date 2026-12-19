@@ -425,6 +425,16 @@ textarea {
   display: none;
 }
 
+/* Every session renders at once (no virtualization), each wrapped in a context
+   menu. While the sidebar width animates, the browser would otherwise reflow
+   all of them every frame. Skip layout/paint for off-screen rows so only the
+   visible ones reflow; `auto` remembers each row's last height (taller with a
+   search snippet). */
+[data-slot="aui_thread-list-item"] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2rem;
+}
+
 /* ---- Emoji ---- */
 
 /* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every

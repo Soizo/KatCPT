@@ -279,7 +279,11 @@ No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
   frame and stuttered on WebKit. `ConversationMapAui` debounces its
   ResizeObserver measure (`RESIZE_DEBOUNCE_MS`) so a sidebar toggle or window
   drag — which resizes the viewport every animation frame — does not force a
-  full layout per frame; scroll-triggered measuring stays immediate.
+  full layout per frame; scroll-triggered measuring stays immediate. The
+  session list renders every row at once (no virtualization), so
+  `overrides.css` gives each row `content-visibility: auto` to skip off-screen
+  layout/paint while the sidebar width animates. Toggling the sidebar writes no
+  prefs and reloads no threads: the cost is per-frame reflow, not a data load.
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.
