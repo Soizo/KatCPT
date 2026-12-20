@@ -5,7 +5,6 @@
 
 import { useEffect, useRef } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
-import { isMirrorEnabled } from "./window-mirror";
 
 const positions = new Map<string, number>();
 
@@ -61,16 +60,15 @@ export const ScrollMemoryConsumer = () => {
   // (content-visibility, images) do not win over the remembered position.
   useEffect(() => {
     if (!viewport || !sessionId || isLoading || isRunning) return undefined;
-    // The live mirror drives scroll across windows; don't fight it with the
-    // per-session remembered offset.
-    if (isMirrorEnabled()) return undefined;
     const saved = recallScrollPosition(sessionId);
     if (saved === undefined) return undefined;
     restoring.current = true;
     let frame = 0;
     let tries = 0;
     const apply = () => {
-      viewport.scrollTop = saved;
+      // Jump instantly: the viewport is scroll-smooth, so a plain scrollTop
+      // assignment would glide to the remembered offset instead of snapping.
+      viewport.scrollTo({ top: saved, behavior: "instant" });
       lastTop.current = viewport.scrollTop;
       tries += 1;
       if (Math.abs(viewport.scrollTop - saved) > 1 && tries < RESTORE_FRAMES) {

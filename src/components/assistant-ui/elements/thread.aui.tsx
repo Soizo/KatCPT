@@ -304,11 +304,33 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   const composerEmpty = useAuiState((s) => s.composer.isEmpty);
   const [rawEditId, setRawEditId] = useState<string | null>(null);
 
+  // Messages arriving in a live chat animate in; the batch loaded on a session
+  // switch must not. Suppress enter animations across the switch and release
+  // shortly after the transcript lands, so later new messages animate again.
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+  const isLoading = useAuiState((s) => s.thread.isLoading);
+  const [suppressEnter, setSuppressEnter] = useState(true);
+  const prevSession = useRef(sessionId);
+  useEffect(() => {
+    if (prevSession.current !== sessionId) {
+      prevSession.current = sessionId;
+      setSuppressEnter(true);
+    }
+  }, [sessionId]);
+  useEffect(() => {
+    if (isLoading || !suppressEnter) return undefined;
+    const timer = window.setTimeout(() => setSuppressEnter(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, suppressEnter]);
+
   return (
     <ThreadPrimitive.Root
       className={cn(
         "aui-root aui-thread-root bg-background @container flex h-full flex-col",
         isEmpty && "justify-center",
+        suppressEnter && "aui-suppress-enter",
       )}
       style={{
         ["--thread-max-width" as string]: "44rem",

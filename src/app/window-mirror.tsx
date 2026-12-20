@@ -135,9 +135,15 @@ export const MirrorSync = () => {
     return () => viewport.removeEventListener("scroll", onScroll);
   }, [viewport, schedulePublish]);
 
-  // Message / draft / run-state changes feed the publisher.
+  // Message / draft / run-state changes feed the publisher, but only for live
+  // activity: a running stream, typing, or a run starting/stopping. Passively
+  // opening a settled session needs no mirror — every window reads it from disk
+  // — so the heavy full-repository serialization is skipped on a plain switch.
+  const prevRunning = useRef(isRunning);
   useEffect(() => {
-    schedulePublish();
+    const runningChanged = prevRunning.current !== isRunning;
+    prevRunning.current = isRunning;
+    if (isRunning || draft !== "" || runningChanged) schedulePublish();
     return () => window.clearTimeout(publishTimer.current);
   }, [messages, isRunning, draft, schedulePublish]);
 

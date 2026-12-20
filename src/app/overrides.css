@@ -319,6 +319,14 @@ p.text-destructive,
 
 /* ---- Motion performance ---- */
 
+/* A session switch loads a whole transcript at once; those messages must appear
+   instantly, not animate in like fresh chat messages. ThreadRoot sets this
+   class across the switch and releases it once the transcript lands. */
+.aui-suppress-enter .animate-in,
+.aui-suppress-enter .animate-out {
+  animation: none !important;
+}
+
 /* Animating filter: blur() over a text subtree re-rasterizes it every frame
    and stutters on WebKit — the reasoning and tool folds felt jagged. Keep the
    fade and slide, drop the blur by zeroing its enter/exit radius. !important

@@ -80,7 +80,13 @@ its diffs after a registry install.
   the window's lifetime: it banks the outgoing session's `scrollTop` on switch
   and restores the incoming session's saved offset once its history loads,
   re-applying for a few frames so the framework's scroll-to-bottom and late
-  layout do not win. A running session is left to follow its live output.
+  layout do not win. The restore jumps instantly (`scrollTo` `behavior:
+"instant"`) rather than gliding, since the viewport is `scroll-smooth`. A
+  running session is left to follow its live output.
+- `ThreadRoot` suppresses message enter animations across a session switch
+  (`aui-suppress-enter`, released ~200ms after the transcript lands): the loaded
+  batch appears instantly, while messages arriving in a live chat still animate
+  in. `overrides.css` disables `animate-in`/`animate-out` under that class.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
