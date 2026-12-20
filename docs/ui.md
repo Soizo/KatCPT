@@ -314,8 +314,11 @@ Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
   scroll metrics does not force a sync layout every frame of the width animation. The
   session list renders every row at once (no virtualization), so
   `overrides.css` gives each row `content-visibility: auto` to skip off-screen
-  layout/paint while the sidebar width animates. Toggling the sidebar writes no
-  prefs and reloads no threads: the cost is per-frame reflow, not a data load.
+  layout/paint while the sidebar width animates. The toggle itself snaps the
+  sidebar gap to its final width and slides the fixed panel with a compositor
+  `transform` instead of animating the gap width, so the 300ms animation never
+  reflows the conversation per frame. Toggling writes no prefs and reloads no
+  threads.
 - The toolbar title (`aui_app-toolbar-title`) keeps `flex-1` for layout and the
   drag region, but only an inner content-sized span carries `onDoubleClick`, so
   double-clicking the empty space beside a short title does not start a rename.

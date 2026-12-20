@@ -452,6 +452,30 @@ p.text-destructive,
   display: none;
 }
 
+/* ---- Sidebar toggle performance ---- */
+
+/* Animating the gap width reflows the whole conversation every frame of the
+   300ms toggle (worst on wide screens). Snap the gap to its final width and
+   slide the fixed panel with a compositor transform instead, so the animation
+   never forces a per-frame reflow of the thread. Left sidebars only; the app
+   uses offcanvas, where the panel width is constant. */
+[data-slot="sidebar-gap"] {
+  transition: none;
+}
+[data-slot="sidebar-container"][data-side="left"] {
+  left: 0 !important;
+  transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+[data-slot="sidebar"][data-state="collapsed"]
+  [data-slot="sidebar-container"][data-side="left"] {
+  transform: translateX(-100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sidebar-container"][data-side="left"] {
+    transition: none;
+  }
+}
+
 /* ---- Emoji ---- */
 
 /* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every
