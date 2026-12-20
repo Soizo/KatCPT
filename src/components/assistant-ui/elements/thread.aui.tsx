@@ -661,10 +661,20 @@ const ThreadScrollToBottom: FC = () => {
     };
     update();
     viewport.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
+    // A resize (sidebar toggle, window drag) fires every animation frame;
+    // reading the scroll metrics each frame forces a sync layout. Debounce the
+    // resize path so the width animation does not force a reflow per frame;
+    // scrolling stays immediate.
+    let resizeTimer = 0;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(update, 120);
+    };
+    const observer = new ResizeObserver(onResize);
     observer.observe(viewport);
     return () => {
       viewport.removeEventListener("scroll", update);
+      window.clearTimeout(resizeTimer);
       observer.disconnect();
     };
   }, [viewport]);

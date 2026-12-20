@@ -309,7 +309,9 @@ Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
   frame and stuttered on WebKit. `ConversationMapAui` debounces its
   ResizeObserver measure (`RESIZE_DEBOUNCE_MS`) so a sidebar toggle or window
   drag — which resizes the viewport every animation frame — does not force a
-  full layout per frame; scroll-triggered measuring stays immediate. The
+  full layout per frame; scroll-triggered measuring stays immediate.
+  `ThreadScrollToBottom` debounces its resize path the same way, so reading the
+  scroll metrics does not force a sync layout every frame of the width animation. The
   session list renders every row at once (no virtualization), so
   `overrides.css` gives each row `content-visibility: auto` to skip off-screen
   layout/paint while the sidebar width animates. Toggling the sidebar writes no
