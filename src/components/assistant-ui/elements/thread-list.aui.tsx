@@ -810,7 +810,7 @@ export const ThreadListItemRename: FC<{
       aria-label={t("session.renameInput")}
       placeholder={t("session.new")}
       value={value}
-      className="h-7 min-w-0 flex-1 ps-2.5 pe-9 text-sm"
+      className="h-full min-w-0 flex-1 ps-2.5 pe-9 text-sm"
       onChange={(event) => setValue(event.target.value)}
       onFocus={(event) => {
         if (selectedRef.current) return;
