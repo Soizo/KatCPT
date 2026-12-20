@@ -481,6 +481,7 @@ const en = {
   "question.waiting": "Waiting for the question…",
   "agent.connector.github": "GitHub",
   "agent.prompt": "System Prompt",
+  "agent.promptExtra": "Additional System Prompt",
   "agent.pattern": "Pattern",
   "agent.flags": "Flags",
   "agent.flag.global": "Global",

@@ -55,6 +55,7 @@ import {
   DEFAULT_PERSONA,
   DEFAULT_REMINDER,
   DEFAULT_VARIABLES_SCRIPT,
+  joinSystemPrompt,
   localDate,
   localDateTime,
   normalizeTemplate,
@@ -224,10 +225,14 @@ export function AgentEditSection({
       const [modelProvider, ...modelRest] = (
         current.defaultModel?.value ?? ""
       ).split("/");
+      const systemText = joinSystemPrompt(
+        current.systemPrompt,
+        current.systemPromptExtra,
+      );
       const reminder =
         current.reminder !== undefined
           ? current.reminder
-          : current.systemPrompt
+          : systemText
             ? DEFAULT_REMINDER
             : undefined;
       resolveAgentPrompts({
@@ -246,7 +251,7 @@ export function AgentEditSection({
             : "",
         },
         template,
-        system: current.systemPrompt ?? "",
+        system: systemText,
         ...(reminder !== undefined ? { reminder } : {}),
       })
         .then((result) => {
@@ -255,7 +260,7 @@ export function AgentEditSection({
             agentId: current.id,
             ...result,
             systemSegments: resolvePromptSegments(
-              current.systemPrompt ?? "",
+              systemText,
               result.vars,
               template,
             ),
@@ -284,6 +289,7 @@ export function AgentEditSection({
     current.name,
     current.variables,
     current.systemPrompt,
+    current.systemPromptExtra,
     current.reminder,
     current.defaultModel,
     current.template,
@@ -651,6 +657,25 @@ export function AgentEditSection({
                 "field-sizing-fixed min-h-96 resize-y text-xs",
               )}
               data-slot="aui_agent-prompt"
+            />
+          </Field>
+          <Field>
+            {/* The user's own addition: appended to the persona verbatim at
+                send time, untouched by Reset, and empty without a placeholder. */}
+            <Textarea
+              id="aui-agent-prompt-extra"
+              aria-label={t("agent.promptExtra")}
+              value={current.systemPromptExtra ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPromptExtra: e.target.value || undefined,
+                })
+              }
+              className={cn(
+                monoField,
+                "field-sizing-fixed min-h-32 resize-y text-xs",
+              )}
+              data-slot="aui_agent-prompt-extra"
             />
           </Field>
         </FieldGroup>

@@ -166,6 +166,9 @@ export type Agent = {
   name: string;
   /** Markdown persona, sent as the system message on every run. */
   systemPrompt?: string;
+  /** Free-form text appended to the persona verbatim; Reset never touches it.
+   * The run sends `systemPrompt + systemPromptExtra` as one system message. */
+  systemPromptExtra?: string;
   /** Inner text repeated in a `<system-reminder>` on every user turn. An empty
    * string turns the reminder off; unset uses the built-in default. */
   reminder?: string;
@@ -518,6 +521,8 @@ export const normalize = (data: UserData): UserData => {
     const agents = profile.agents.map((a) => {
       const next = { ...a };
       if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+      if (typeof next.systemPromptExtra !== "string")
+        delete next.systemPromptExtra;
       if (typeof next.reminder !== "string") delete next.reminder;
       if (typeof next.variables !== "string") delete next.variables;
       const template = normalizeTemplate(next.template);

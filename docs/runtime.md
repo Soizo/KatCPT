@@ -85,9 +85,13 @@ the input.
 
 ## Persona and history
 
-The window's agent persona leads every run. The SDK takes it as
+The window's agent persona leads every run. The persona carries a free-form
+addition (`systemPromptExtra`, stored in `system-extra.txt`); the run sends
+`joinSystemPrompt` from `prompt-template.ts` — persona plus addition with a
+blank line between when both are present — and Reset restores only the
+persona, never the addition. The SDK takes the joined text as
 `instructions`, never as a system message inside the history. Markdown is
-plain text to the model, so it rides as-is. When the persona is non-empty
+plain text to the model, so it rides as-is. When the joined text is non-empty
 and the agent has not turned its reminder off, the agent's standing reminder
 is appended to the newest user turn (or the newest checkpoint when that is
 the last turn) as-is — never repeated on earlier turns. `reminders.txt`

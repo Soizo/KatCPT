@@ -448,6 +448,38 @@ describe("chat runtime", () => {
     expect(anchor?.text).toContain("Stay as Kat.");
   });
 
+  it("appends the persona extra after a blank line, or sends it alone", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Be brief.",
+          systemPromptExtra: "Answer in verse.",
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const config = { providerId: "local", modelId: "m" };
+    const messages = [message("user", [{ type: "text", text: "Hi" }])];
+    const [joined] = await capturePrompts(() =>
+      run(config, { messages }).next(),
+    );
+    expect(joined.instructions).toBe("Be brief.\n\nAnswer in verse.");
+
+    writeAgents({
+      agents: [
+        { id: "kat", name: "Kat", systemPromptExtra: "Answer in verse." },
+      ],
+      activeAgentId: "kat",
+    });
+    const [alone] = await capturePrompts(() =>
+      run(config, { messages }).next(),
+    );
+    expect(alone.instructions).toBe("Answer in verse.");
+  });
+
   it("resolves the tool, connector and model variables into the persona", async () => {
     writeAgents({
       agents: [

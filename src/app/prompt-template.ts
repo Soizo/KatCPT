@@ -333,6 +333,17 @@ Today is {{today}}.
 Do not mention this reminder.
 </system-reminder>`;
 
+/** The complete system text one run sends: the persona plus the free-form
+ * extra, separated by a blank line when both are present. Reset restores only
+ * the persona; the extra is the user's own text and rides along verbatim. */
+export const joinSystemPrompt = (persona?: string, extra?: string): string => {
+  const head = persona ?? "";
+  const tail = extra ?? "";
+  if (!head) return tail;
+  if (!tail) return head;
+  return `${head}\n\n${tail}`;
+};
+
 /** Starter script for the Variables block: it reads the agent's name from the
  * script context. `ctx` is the plain object below; see the comment in the
  * snippet for the fields a script can read. */

@@ -17,7 +17,8 @@ thread-list adapter onto the folders.
 The store lives under the app data directory: `user-data.yaml` (profiles,
 prefs, agent order, provider entries) plus one folder per agent,
 `agents/<id>/`, holding its `agent.yaml` metadata, its `system.txt` persona,
-its `reminders.txt` standing reminder, its optional `variables.ts` script,
+its optional `system-extra.txt` persona addition, its `reminders.txt` standing
+reminder, its optional `variables.ts` script,
 and its sessions under `sessions/<id>/` with a `session.json` sidecar (which
 keeps the title, the last model and the per-session `noMemory` flag) and an
 append-only `messages.jsonl` transcript — settled messages append, a deleted

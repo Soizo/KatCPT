@@ -1,5 +1,6 @@
-/** The agent folders: `agents/<id>/agent.yaml` beside the persona, reminder
- * and variable script text files, hydrated on load and synced on write. */
+/** The agent folders: `agents/<id>/agent.yaml` beside the persona, its
+ * free-form extra, reminder and variable script text files, hydrated on load
+ * and synced on write. */
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
@@ -25,9 +26,9 @@ import {
   type UserData,
 } from "./user-data-schema";
 
-/** What `agents/<id>/agent.yaml` holds: everything but the persona, reminder
- * and optional script, which live beside it as text files. The id is the
- * folder name. */
+/** What `agents/<id>/agent.yaml` holds: everything but the persona, its
+ * extra, reminder and optional script, which live beside it as text files.
+ * The id is the folder name. */
 type AgentDoc = {
   name: string;
   template?: PromptTemplate;
@@ -43,6 +44,7 @@ type AgentDoc = {
 
 const AGENT_DOC_FILE = "agent.yaml";
 const AGENT_PROMPT_FILE = "system.txt";
+const AGENT_PROMPT_EXTRA_FILE = "system-extra.txt";
 const AGENT_REMINDER_FILE = "reminders.txt";
 const AGENT_VARIABLES_FILE = "variables.ts";
 
@@ -59,6 +61,7 @@ Do not mention this reminder.
  * that changed and never clobbers a hand-edited persona. */
 const persistedAgentDocs = new Map<string, string>();
 const persistedPrompts = new Map<string, string>();
+const persistedPromptExtras = new Map<string, string>();
 const persistedReminders = new Map<string, string>();
 const persistedVariables = new Map<string, string>();
 
@@ -66,6 +69,7 @@ const persistedVariables = new Map<string, string>();
 export const resetAgentDocs = () => {
   persistedAgentDocs.clear();
   persistedPrompts.clear();
+  persistedPromptExtras.clear();
   persistedReminders.clear();
   persistedVariables.clear();
 };
@@ -82,6 +86,11 @@ export const rekeyAgentDocs = (oldId: string, newId: string) => {
     persistedPrompts.delete(oldId);
     persistedPrompts.set(newId, prompt);
   }
+  const promptExtra = persistedPromptExtras.get(oldId);
+  if (promptExtra !== undefined) {
+    persistedPromptExtras.delete(oldId);
+    persistedPromptExtras.set(newId, promptExtra);
+  }
   const reminder = persistedReminders.get(oldId);
   if (reminder !== undefined) {
     persistedReminders.delete(oldId);
@@ -95,8 +104,9 @@ export const rekeyAgentDocs = (oldId: string, newId: string) => {
 };
 
 /** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
- * `system.txt` next to it, the standing reminder in `reminders.txt`, and the
- * optional variable script in `variables.ts`. */
+ * `system.txt` next to it, its free-form extra in `system-extra.txt`, the
+ * standing reminder in `reminders.txt`, and the optional variable script in
+ * `variables.ts`. */
 const agentDoc = (agent: Agent): AgentDoc => {
   const doc: AgentDoc = {
     name: agent.name,
@@ -118,6 +128,7 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.id,
     agent.name,
     agent.systemPrompt ?? "",
+    agent.systemPromptExtra ?? "",
     agent.reminder ?? null,
     agent.variables ?? "",
     agent.template ?? null,
@@ -159,6 +170,23 @@ export const syncAgentFolders = async (data: UserData): Promise<void> => {
       });
       persistedPrompts.set(id, prompt);
     }
+    const promptExtra = agent.systemPromptExtra;
+    if (promptExtra === undefined) {
+      if (persistedPromptExtras.has(id)) {
+        await invoke("remove_agent_file", {
+          agent: id,
+          name: AGENT_PROMPT_EXTRA_FILE,
+        });
+        persistedPromptExtras.delete(id);
+      }
+    } else if (persistedPromptExtras.get(id) !== promptExtra) {
+      await invoke("save_agent_file", {
+        agent: id,
+        name: AGENT_PROMPT_EXTRA_FILE,
+        contents: promptExtra,
+      });
+      persistedPromptExtras.set(id, promptExtra);
+    }
     const reminder = agent.reminder;
     if (reminder === undefined) {
       if (persistedReminders.has(id)) {
@@ -199,6 +227,7 @@ export const syncAgentFolders = async (data: UserData): Promise<void> => {
     await invoke("remove_agent", { agent: id });
     persistedAgentDocs.delete(id);
     persistedPrompts.delete(id);
+    persistedPromptExtras.delete(id);
     persistedReminders.delete(id);
     persistedVariables.delete(id);
   }
@@ -252,6 +281,8 @@ export const hydrateAgents = async (
             const agent: Agent = { id: entry.id, name: entry.name ?? entry.id };
             if (typeof entry.systemPrompt === "string")
               agent.systemPrompt = entry.systemPrompt;
+            if (typeof entry.systemPromptExtra === "string")
+              agent.systemPromptExtra = entry.systemPromptExtra;
             if (typeof entry.reminder === "string")
               agent.reminder = entry.reminder;
             if (typeof entry.variables === "string")
@@ -269,24 +300,29 @@ export const hydrateAgents = async (
               agent.activeSessionId = entry.activeSessionId;
             return agent;
           }
-          const [rawDoc, prompt, reminder, variables] = await Promise.all([
-            invoke<string | null>("load_agent_file", {
-              agent: entry,
-              name: AGENT_DOC_FILE,
-            }),
-            invoke<string | null>("load_agent_file", {
-              agent: entry,
-              name: AGENT_PROMPT_FILE,
-            }),
-            invoke<string | null>("load_agent_file", {
-              agent: entry,
-              name: AGENT_REMINDER_FILE,
-            }),
-            invoke<string | null>("load_agent_file", {
-              agent: entry,
-              name: AGENT_VARIABLES_FILE,
-            }),
-          ]);
+          const [rawDoc, prompt, promptExtra, reminder, variables] =
+            await Promise.all([
+              invoke<string | null>("load_agent_file", {
+                agent: entry,
+                name: AGENT_DOC_FILE,
+              }),
+              invoke<string | null>("load_agent_file", {
+                agent: entry,
+                name: AGENT_PROMPT_FILE,
+              }),
+              invoke<string | null>("load_agent_file", {
+                agent: entry,
+                name: AGENT_PROMPT_EXTRA_FILE,
+              }),
+              invoke<string | null>("load_agent_file", {
+                agent: entry,
+                name: AGENT_REMINDER_FILE,
+              }),
+              invoke<string | null>("load_agent_file", {
+                agent: entry,
+                name: AGENT_VARIABLES_FILE,
+              }),
+            ]);
           const doc = readAgentDoc(rawDoc);
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
           if (doc?.template) agent.template = doc.template;
@@ -296,6 +332,7 @@ export const hydrateAgents = async (
           if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (prompt) agent.systemPrompt = prompt;
+          if (promptExtra) agent.systemPromptExtra = promptExtra;
           let migratedReminder = false;
           if (reminder !== null) {
             const source =
@@ -325,6 +362,8 @@ export const hydrateAgents = async (
           if (doc) {
             persistedAgentDocs.set(entry, stringify(doc));
             persistedPrompts.set(entry, prompt ?? "");
+            if (promptExtra !== null)
+              persistedPromptExtras.set(entry, promptExtra);
             if (reminder !== null && !migratedReminder)
               persistedReminders.set(entry, reminder);
             if (variables !== null) persistedVariables.set(entry, variables);

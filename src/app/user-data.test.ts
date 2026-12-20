@@ -586,6 +586,33 @@ describe("agent folders", () => {
     expect(readAgents().agents[0].systemPrompt).toBe("Hi");
   });
 
+  it("round-trips the persona extra and drops its file when cleared", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    agentFiles.set("kat/system.txt", "Be brief.");
+    agentFiles.set("kat/system-extra.txt", "Answer in verse.");
+    await initUserData();
+    expect(readAgents().agents[0].systemPrompt).toBe("Be brief.");
+    expect(readAgents().agents[0].systemPromptExtra).toBe("Answer in verse.");
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "kat" ? { ...a, systemPromptExtra: undefined } : a,
+      ),
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.get("kat/system-extra.txt")).toBeUndefined(),
+    );
+    expect(agentFiles.get("kat/system.txt")).toBe("Be brief.");
+  });
+
   it("removes an agent together with its sessions", async () => {
     putSession("scholar", "s9");
     await initUserData();
@@ -1031,12 +1058,14 @@ describe("agent persona", () => {
       "      - id: kat",
       "        name: Kat",
       "        systemPrompt: 42",
+      "        systemPromptExtra: 42",
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
     await initUserData();
     expect(userDataLoadFailed()).toBe(false);
     expect(readAgents().agents[0].systemPrompt).toBeUndefined();
+    expect(readAgents().agents[0].systemPromptExtra).toBeUndefined();
   });
 });
 

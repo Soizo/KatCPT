@@ -85,6 +85,7 @@ import {
 } from "./tool-registry";
 import {
   DEFAULT_REMINDER,
+  joinSystemPrompt,
   localDate,
   localDateTime,
   normalizeTemplate,
@@ -578,7 +579,9 @@ export const chatModel: ChatModelAdapter = {
     const agentId =
       sessionMeta?.agentId ?? currentChatAgent() ?? agentState.activeAgentId;
     const agent = agentState.agents.find((a) => a.id === agentId);
-    const system = agent?.systemPrompt?.trim();
+    const system =
+      joinSystemPrompt(agent?.systemPrompt, agent?.systemPromptExtra).trim() ||
+      undefined;
     const template = normalizeTemplate(agent?.template);
     const now = new Date();
     // The tool and connector lists feed {{tools}}/{{connects}} and the model
