@@ -20,18 +20,11 @@ export function TrafficLightRegion({ className }: { className?: string }) {
 /** In the toolbar the lights only overlap the top-left when the sidebar is
  * out of the way — collapsed on desktop, or the mobile sheet — so the slot
  * appears only then; with the sidebar open the lights sit over its header.
- * The slot's width animates with the sidebar's own 300ms curve: adding it at
- * full width in one frame would shove the toggle and title sideways before
- * the inset had moved, which reads as a flash to the wrong position. */
+ * The slot snaps with the sidebar gap (which is instant now): animating its
+ * width would shove the toggle and title sideways on a different curve than
+ * the inset, reading as a stray slide. */
 export function ToolbarTrafficLights() {
   const { state, isMobile } = useSidebar();
   const reserve = isMobile || state === "collapsed";
-  return (
-    <TrafficLightRegion
-      className={cn(
-        "transition-[width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
-        reserve ? "w-[75px]" : "w-0",
-      )}
-    />
-  );
+  return <TrafficLightRegion className={cn(reserve ? "w-[75px]" : "w-0")} />;
 }
