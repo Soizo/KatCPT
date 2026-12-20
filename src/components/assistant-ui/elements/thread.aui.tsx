@@ -342,6 +342,13 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
     >
       <ThreadPrimitive.Viewport
         turnAnchor="top"
+        // ScrollMemoryConsumer owns where a loaded session lands (remembered
+        // anchor, or bottom on first open). The framework's scheduled
+        // scroll-to-bottom on switch/initialize fired after the restore
+        // settled and dragged the view back to the bottom; live-run following
+        // is unaffected (turnAnchor="top" holdFollow).
+        scrollToBottomOnInitialize={false}
+        scrollToBottomOnThreadSwitch={false}
         data-slot="aui_thread-viewport"
         className={cn(
           "relative flex min-h-0 flex-col overflow-x-auto overflow-y-scroll scroll-smooth",

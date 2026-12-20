@@ -5,16 +5,23 @@
  * and how far into it the view was scrolled, then restore by scrolling that
  * message back to the same spot — independent of the heights above it, and
  * without waiting for the whole transcript to lay out. A UI-only map for this
- * window's lifetime; nothing is persisted. */
+ * window's lifetime; nothing is persisted.
+ *
+ * This consumer owns where a loaded session lands: the framework's own
+ * scroll-to-bottom on switch/initialize is disabled via ThreadPrimitive.Viewport
+ * props (scrollToBottomOnThreadSwitch / scrollToBottomOnInitialize), because its
+ * scheduled rAF scroll fired after the restore settled and dragged the view back
+ * to the bottom. Live-run following is unaffected (turnAnchor="top" holdFollow).
+ */
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
 
 type ScrollAnchor = { messageId: string; delta: number };
 const positions = new Map<string, ScrollAnchor>();
 
-/** Frames to keep re-applying the anchor while the target message and the layout
- * around it settle (math, images, content-visibility). */
+/** Frames to keep re-applying the position while the target message and the
+ * layout around it settle (math, images, content-visibility). */
 const RESTORE_FRAMES = 30;
 
 const messageElements = (viewport: HTMLElement) =>
@@ -70,9 +77,9 @@ const anchorSettled = (
   return Math.abs(delta - anchor.delta) <= 1;
 };
 
-/** Mount inside the thread viewport. Tracks the live anchor, banks it when the
- * session switches, and restores the incoming session's anchor after load. A
- * running session follows its live output rather than being restored. */
+/** Mount inside the thread viewport. Banks the reader's anchor continuously and
+ * positions each session once its history loads: the remembered anchor, or the
+ * bottom on first open. A running session follows its live output. */
 export const ScrollMemoryConsumer = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
@@ -81,59 +88,73 @@ export const ScrollMemoryConsumer = () => {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const viewport = useThreadViewport((s) => s.element.viewport);
 
-  const activeSession = useRef(sessionId);
-  const anchorRef = useRef<ScrollAnchor | null>(null);
   const restoring = useRef(false);
+  const handledSession = useRef<string | null>(null);
 
-  // Track the live anchor so a switch can bank where the reader was. A restore
-  // in flight is not the reader's position, so it is not recorded. Capture
-  // synchronously on scroll so the latest spot is always banked before a switch.
-  useEffect(() => {
-    if (!viewport) return undefined;
+  // Bank the reader's anchor on every settled scroll, so a switch never loses
+  // it: banking only at switch time raced the clamp/programmatic scrolls that
+  // fire while the old transcript unmounts. Load, run and restore scrolls are
+  // not the reader's position and are not banked.
+  useLayoutEffect(() => {
+    if (!viewport || !sessionId || isLoading || isRunning) return undefined;
     const onScroll = () => {
-      if (!restoring.current) anchorRef.current = captureAnchor(viewport);
+      if (restoring.current) return;
+      const anchor = captureAnchor(viewport);
+      if (anchor) positions.set(sessionId, anchor);
     };
     viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => viewport.removeEventListener("scroll", onScroll);
-  }, [viewport]);
+  }, [viewport, sessionId, isLoading, isRunning]);
 
-  // On a switch, bank the outgoing session's anchor before the new one loads.
-  useEffect(() => {
-    if (activeSession.current === sessionId) return;
-    if (activeSession.current && anchorRef.current)
-      positions.set(activeSession.current, anchorRef.current);
-    activeSession.current = sessionId;
-    anchorRef.current = null;
-  }, [sessionId]);
-
-  // Restore the incoming session's anchor once its history loads. Apply before
-  // paint so the first frame already shows the remembered spot, then re-apply
-  // while the target message and surrounding layout settle.
+  // Position the incoming session once per load, before paint, then re-apply
+  // while the target renders and the layout settles. A session opened while
+  // running is marked handled without positioning: it follows its live output,
+  // and the run ending must not yank the reader back to a stale anchor.
   useLayoutEffect(() => {
-    if (!viewport || !sessionId || isLoading || isRunning) return undefined;
-    const anchor = positions.get(sessionId);
-    if (!anchor) return undefined;
+    if (!viewport || !sessionId || isLoading) return undefined;
+    if (handledSession.current === sessionId) return undefined;
+    handledSession.current = sessionId;
+    if (isRunning) return undefined;
+    const anchor = positions.get(sessionId) ?? null;
     restoring.current = true;
-    applyAnchor(viewport, anchor);
     let frame = 0;
     let tries = 0;
+    let lastHeight = -1;
+    const apply = () => {
+      if (anchor) return applyAnchor(viewport, anchor);
+      // First open: land on the latest messages.
+      viewport.scrollTo({ top: viewport.scrollHeight, behavior: "instant" });
+      return true;
+    };
     const settle = () => {
-      const ok = applyAnchor(viewport, anchor);
+      const ok = apply();
+      const height = viewport.scrollHeight;
       tries += 1;
-      // Keep retrying while the target message has not rendered yet (it can
-      // commit after isLoading flips false); stop once it sits at the remembered
-      // delta or the frame budget runs out.
-      if ((ok && anchorSettled(viewport, anchor)) || tries >= RESTORE_FRAMES) {
+      // The anchor wins once its message sits at the remembered delta; the
+      // bottom wins once the scroll height stops growing (messages can commit
+      // after isLoading flips false).
+      const stable = anchor
+        ? anchorSettled(viewport, anchor)
+        : height === lastHeight;
+      lastHeight = height;
+      if ((ok && stable) || tries >= RESTORE_FRAMES) {
         restoring.current = false;
-        anchorRef.current = captureAnchor(viewport);
         return;
       }
       frame = requestAnimationFrame(settle);
     };
     frame = requestAnimationFrame(settle);
-    return () => {
+    // A reader gesture aborts the settle so it never fights the user.
+    const abort = () => {
       cancelAnimationFrame(frame);
       restoring.current = false;
+    };
+    viewport.addEventListener("wheel", abort, { passive: true, once: true });
+    viewport.addEventListener("pointerdown", abort, { once: true });
+    return () => {
+      abort();
+      viewport.removeEventListener("wheel", abort);
+      viewport.removeEventListener("pointerdown", abort);
     };
   }, [sessionId, isLoading, isRunning, viewport]);
 

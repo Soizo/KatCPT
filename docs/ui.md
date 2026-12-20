@@ -81,11 +81,18 @@ its diffs after a registry install.
   how far into it the view was scrolled. With `content-visibility` the total
   scroll height is only estimated until everything renders, so an absolute
   `scrollTop` lands wrong on a deep thread; anchoring to a message is independent
-  of the heights above it and needs no full layout. It banks the outgoing
-  session's anchor on switch and restores the incoming one after load — applying
-  in a layout effect (before paint), jumping instantly (`scrollTo` `behavior:
-"instant"`), and retrying for ~30 frames while the target message renders and
-  the layout settles. A running session follows its live output.
+  of the heights above it and needs no full layout. It banks the reader's anchor
+  on every settled scroll (not only at switch time, which raced the clamp scrolls
+  of the unmounting transcript) and positions each session once its history loads:
+  the remembered anchor, or the bottom on first open. It applies in a layout
+  effect (before paint), jumps instantly (`scrollTo` `behavior: "instant"`), and
+  retries for ~30 frames while the target renders and the layout settles; a reader
+  wheel/pointer gesture aborts the settle. The framework's own scroll-to-bottom on
+  switch/initialize is disabled (`scrollToBottomOnThreadSwitch` /
+  `scrollToBottomOnInitialize` = false on `ThreadPrimitive.Viewport`) because its
+  scheduled rAF scroll fired after the restore settled and dragged the view back
+  to the bottom. A running session follows its live output (`turnAnchor="top"`
+  holdFollow) and is not repositioned when the run ends.
 - `ThreadRoot` suppresses message enter animations across a session switch
   (`aui-suppress-enter`, released ~300ms after the transcript lands): the loaded
   batch appears instantly, while messages arriving in a live chat still animate
