@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_TOOLS } from "./defaults";
+import { useFieldHistory } from "./field-history";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import {
   ensureSessionIndex,
@@ -162,6 +163,12 @@ export function AgentsSection({
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
 
+  const newNameHistory = useFieldHistory(
+    "agentList:newName",
+    newName,
+    setNewName,
+  );
+
   const sensors = useSensors(
     // A small distance keeps plain clicks selecting, not dragging.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -239,11 +246,12 @@ export function AgentsSection({
               <InputGroupInput
                 autoFocus
                 value={newName}
+                {...newNameHistory}
                 aria-label={t("agent.addPlaceholder")}
                 placeholder={t("agent.addPlaceholder")}
-                onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") add();
+                  newNameHistory.onKeyDown(e);
                 }}
                 data-slot="aui_agent-add-name"
               />

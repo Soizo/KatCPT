@@ -3,6 +3,7 @@
 
 import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
+import type { FC } from "react";
 import {
   Field,
   FieldGroup,
@@ -20,9 +21,31 @@ import { cn } from "@/lib/utils";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { ChoicePicker } from "./choice-picker";
 import { DEFAULT_PREFS } from "./defaults";
+import { useFieldHistory } from "./field-history";
 import type { Prefs } from "./user-data";
 
 type FontSlot = Exclude<keyof Prefs["fonts"], "emoji">;
+
+/** One slot's stack field; its own component so the undo/redo hook runs per
+ * slot, outside the section's map. The reset button's write lands as one
+ * undoable step through the hook's outside-change detection. */
+const FontSlotInput: FC<{
+  slot: FontSlot;
+  value: string;
+  onCommit: (value: string) => void;
+}> = ({ slot, value, onCommit }) => {
+  const history = useFieldHistory(`fonts:${slot}`, value, onCommit);
+  return (
+    <InputGroupInput
+      id={`aui-font-${slot}`}
+      value={value}
+      {...history}
+      className={cn(mono, "text-xs")}
+      spellCheck={false}
+      data-slot={`aui_preferences-font-${slot}`}
+    />
+  );
+};
 
 const GROUPS: { sectionKey: string; slots: FontSlot[] }[] = [
   {
@@ -86,13 +109,10 @@ export function FontsSection({
                   {t(`preferences.fonts.${slot}`)}
                 </FieldLabel>
                 <InputGroup className="w-full max-w-md">
-                  <InputGroupInput
-                    id={`aui-font-${slot}`}
+                  <FontSlotInput
+                    slot={slot}
                     value={prefs.fonts[slot]}
-                    onChange={(e) => setFont(slot, e.target.value)}
-                    className={cn(mono, "text-xs")}
-                    spellCheck={false}
-                    data-slot={`aui_preferences-font-${slot}`}
+                    onCommit={(v) => setFont(slot, v)}
                   />
                   <InputGroupAddon align="inline-end">
                     <InputGroupButton

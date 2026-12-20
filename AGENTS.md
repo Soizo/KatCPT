@@ -84,7 +84,7 @@ aim for ~250 lines; trim fat before splitting.
 | Storage, windows, keychain                                                  | [docs/architecture.md](docs/architecture.md) |
 | Providers, caching, compaction, attachments, slash commands, message source | [docs/runtime.md](docs/runtime.md)           |
 | Search, Python, git, GitHub, questions                                      | [docs/tools.md](docs/tools.md)               |
-| Registry copies, i18n, emoji, KaTeX, fonts                                  | [docs/ui.md](docs/ui.md)                     |
+| Registry copies, i18n, emoji, KaTeX, fonts, settings field undo             | [docs/ui.md](docs/ui.md)                     |
 | Version, release, CI                                                        | [docs/release.md](docs/release.md)           |
 
 ## Finish

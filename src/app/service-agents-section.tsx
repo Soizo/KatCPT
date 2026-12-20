@@ -37,6 +37,7 @@ import { clearSpeechCache, runSpeechTest } from "./speech";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import { errorMessage } from "./error-message";
+import { useFieldHistory } from "./field-history";
 import {
   providerKeyHint,
   readPrefs,
@@ -229,6 +230,19 @@ function ReadAloudSettings() {
     });
   };
 
+  const baseUrlHistory = useFieldHistory(
+    "services:tts:baseUrl",
+    tts.baseUrl,
+    (v) => updateTts({ baseUrl: v }),
+  );
+  const modelHistory = useFieldHistory("services:tts:model", tts.model, (v) =>
+    updateTts({ model: v }),
+  );
+  const voiceHistory = useFieldHistory("services:tts:voice", tts.voice, (v) =>
+    updateTts({ voice: v }),
+  );
+  const keyHistory = useFieldHistory("services:tts:key", keyInput, setKeyInput);
+
   const saveKey = async () => {
     const secret = keyInput.trim();
     if (!secret) return;
@@ -276,8 +290,8 @@ function ReadAloudSettings() {
           <Input
             id="aui-service-tts-url"
             value={tts.baseUrl}
+            {...baseUrlHistory}
             placeholder="https://api.openai.com/v1"
-            onChange={(event) => updateTts({ baseUrl: event.target.value })}
             className="w-full max-w-md"
             data-slot="aui_service-tts-url"
           />
@@ -289,8 +303,8 @@ function ReadAloudSettings() {
           <Input
             id="aui-service-tts-model"
             value={tts.model}
+            {...modelHistory}
             placeholder="tts-1"
-            onChange={(event) => updateTts({ model: event.target.value })}
             className="w-full max-w-md"
             data-slot="aui_service-tts-model"
           />
@@ -302,8 +316,8 @@ function ReadAloudSettings() {
           <Input
             id="aui-service-tts-voice"
             value={tts.voice}
+            {...voiceHistory}
             placeholder="alloy"
-            onChange={(event) => updateTts({ voice: event.target.value })}
             className="w-full max-w-md"
             data-slot="aui_service-tts-voice"
           />
@@ -332,10 +346,10 @@ function ReadAloudSettings() {
               id="aui-service-tts-key"
               type="password"
               value={keyInput}
+              {...keyHistory}
               placeholder={
                 keyHint ?? t("preferences.service.tts.keyPlaceholder")
               }
-              onChange={(event) => setKeyInput(event.target.value)}
               data-slot="aui_service-tts-key"
             />
             <InputGroupAddon align="inline-end">

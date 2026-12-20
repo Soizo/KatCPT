@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/input-group";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { useFieldHistory } from "./field-history";
 import { sourceLabel } from "./search-provider";
 import {
   providerKeyHint,
@@ -112,6 +113,47 @@ function SourceEditor({ source }: { source: SearchSource }) {
   const updateFields = (patch: Partial<NonNullable<SearchSource["fields"]>>) =>
     update({ fields: { ...source.fields, ...patch } });
 
+  const nameHistory = useFieldHistory(
+    `search:${source.id}:name`,
+    source.name ?? "",
+    (v) => update({ name: v || undefined }),
+  );
+  const urlHistory = useFieldHistory(
+    `search:${source.id}:url`,
+    source.url ?? "",
+    (v) => update({ url: v || undefined }),
+  );
+  const resultsPathHistory = useFieldHistory(
+    `search:${source.id}:resultsPath`,
+    source.fields?.resultsPath ?? "",
+    (v) => updateFields({ resultsPath: v || undefined }),
+  );
+  const titleFieldHistory = useFieldHistory(
+    `search:${source.id}:titleField`,
+    source.fields?.titleField ?? "",
+    (v) => updateFields({ titleField: v || undefined }),
+  );
+  const urlFieldHistory = useFieldHistory(
+    `search:${source.id}:urlField`,
+    source.fields?.urlField ?? "",
+    (v) => updateFields({ urlField: v || undefined }),
+  );
+  const contentFieldHistory = useFieldHistory(
+    `search:${source.id}:contentField`,
+    source.fields?.contentField ?? "",
+    (v) => updateFields({ contentField: v || undefined }),
+  );
+  const toolHistory = useFieldHistory(
+    `search:${source.id}:tool`,
+    source.tool ?? "",
+    (v) => update({ tool: v || undefined }),
+  );
+  const keyHistory = useFieldHistory(
+    `search:${source.id}:key`,
+    keyInput,
+    setKeyInput,
+  );
+
   const saveKey = async () => {
     const secret = keyInput.trim();
     if (!secret || !source.keyRef) return;
@@ -148,8 +190,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
             <Input
               id="aui-search-name"
               value={source.name ?? ""}
+              {...nameHistory}
               placeholder={t(`search.provider.${source.kind}`)}
-              onChange={(e) => update({ name: e.target.value || undefined })}
               className="w-full max-w-md"
               spellCheck={false}
               data-slot="aui_search-name"
@@ -164,8 +206,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
               <Input
                 id="aui-search-searxng-url"
                 value={source.url ?? ""}
+                {...urlHistory}
                 placeholder={t("search.instanceUrlPlaceholder")}
-                onChange={(e) => update({ url: e.target.value || undefined })}
                 className="w-full max-w-md"
                 spellCheck={false}
                 data-slot="aui_search-searxng-url"
@@ -182,8 +224,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-http-url"
                   value={source.url ?? ""}
+                  {...urlHistory}
                   placeholder={t("search.endpointUrlPlaceholder")}
-                  onChange={(e) => update({ url: e.target.value || undefined })}
                   className="w-full max-w-md"
                   spellCheck={false}
                   data-slot="aui_search-http-url"
@@ -196,10 +238,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-http-results"
                   value={source.fields?.resultsPath ?? ""}
+                  {...resultsPathHistory}
                   placeholder={t("search.resultsPathPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ resultsPath: e.target.value || undefined })
-                  }
                   className={cn(mono, "w-full max-w-md text-xs")}
                   spellCheck={false}
                   data-slot="aui_search-http-results"
@@ -212,10 +252,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-http-title"
                   value={source.fields?.titleField ?? ""}
+                  {...titleFieldHistory}
                   placeholder={t("search.titleFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ titleField: e.target.value || undefined })
-                  }
                   className={cn(mono, "w-full max-w-md text-xs")}
                   spellCheck={false}
                   data-slot="aui_search-http-title"
@@ -228,10 +266,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-http-url-field"
                   value={source.fields?.urlField ?? ""}
+                  {...urlFieldHistory}
                   placeholder={t("search.urlFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ urlField: e.target.value || undefined })
-                  }
                   className={cn(mono, "w-full max-w-md text-xs")}
                   spellCheck={false}
                   data-slot="aui_search-http-url-field"
@@ -244,10 +280,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-http-content"
                   value={source.fields?.contentField ?? ""}
+                  {...contentFieldHistory}
                   placeholder={t("search.contentFieldPlaceholder")}
-                  onChange={(e) =>
-                    updateFields({ contentField: e.target.value || undefined })
-                  }
                   className={cn(mono, "w-full max-w-md text-xs")}
                   spellCheck={false}
                   data-slot="aui_search-http-content"
@@ -265,8 +299,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-mcp-url"
                   value={source.url ?? ""}
+                  {...urlHistory}
                   placeholder={t("search.serverUrlPlaceholder")}
-                  onChange={(e) => update({ url: e.target.value || undefined })}
                   className="w-full max-w-md"
                   spellCheck={false}
                   data-slot="aui_search-mcp-url"
@@ -279,10 +313,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                 <Input
                   id="aui-search-mcp-tool"
                   value={source.tool ?? ""}
+                  {...toolHistory}
                   placeholder={t("search.toolPlaceholder")}
-                  onChange={(e) =>
-                    update({ tool: e.target.value || undefined })
-                  }
                   className={cn(mono, "w-full max-w-md text-xs")}
                   spellCheck={false}
                   data-slot="aui_search-mcp-tool"
@@ -306,8 +338,8 @@ function SourceEditor({ source }: { source: SearchSource }) {
                   id="aui-search-key"
                   type="password"
                   value={keyInput}
+                  {...keyHistory}
                   placeholder={keyHint ?? t("search.keyPlaceholder")}
-                  onChange={(e) => setKeyInput(e.target.value)}
                   data-slot="aui_search-key"
                 />
                 <InputGroupAddon align="inline-end">

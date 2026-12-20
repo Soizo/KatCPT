@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
 import { errorMessage } from "./error-message";
+import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
@@ -154,6 +155,25 @@ export function AgentEditSection({
       agents: state.agents.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     });
   };
+
+  // Undo/redo per field; the keys carry the agent id so switching agents keeps
+  // each one's steps apart. The id field stays out: a rename migrates session
+  // data, which undoing text cannot undo.
+  const nameHistory = useFieldHistory(
+    `agent:${current.id}:name`,
+    current.name,
+    (v) => updateAgent(current.id, { name: v }),
+  );
+  const promptHistory = useFieldHistory(
+    `agent:${current.id}:systemPrompt`,
+    current.systemPrompt ?? "",
+    (v) => updateAgent(current.id, { systemPrompt: v || undefined }),
+  );
+  const promptExtraHistory = useFieldHistory(
+    `agent:${current.id}:systemPromptExtra`,
+    current.systemPromptExtra ?? "",
+    (v) => updateAgent(current.id, { systemPromptExtra: v || undefined }),
+  );
 
   // External editing of the Variables script: one session per field, stopped
   // when the agent switches or the view unmounts. Closing the editor applies
@@ -331,9 +351,7 @@ export function AgentEditSection({
             <Input
               id="aui-agent-name"
               value={current.name}
-              onChange={(e) =>
-                updateAgent(current.id, { name: e.target.value })
-              }
+              {...nameHistory}
               className="w-full max-w-sm"
               data-slot="aui_agent-name"
             />
@@ -497,6 +515,7 @@ export function AgentEditSection({
                     template: { ...template, pattern: value },
                   })
                 }
+                historyKey={`agent:${current.id}:pattern`}
                 language="regex"
                 className={cn(monoField, "text-xs")}
                 data-slot="aui_agent-pattern"
@@ -560,6 +579,7 @@ export function AgentEditSection({
                   variables: value || undefined,
                 })
               }
+              historyKey={`agent:${current.id}:variables`}
               language="typescript"
               multiline
               spellCheck={false}
@@ -647,11 +667,7 @@ export function AgentEditSection({
               id="aui-agent-prompt"
               aria-label={t("agent.prompt")}
               value={current.systemPrompt ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  systemPrompt: e.target.value || undefined,
-                })
-              }
+              {...promptHistory}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-96 resize-y text-xs",
@@ -666,11 +682,7 @@ export function AgentEditSection({
               id="aui-agent-prompt-extra"
               aria-label={t("agent.promptExtra")}
               value={current.systemPromptExtra ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  systemPromptExtra: e.target.value || undefined,
-                })
-              }
+              {...promptExtraHistory}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",

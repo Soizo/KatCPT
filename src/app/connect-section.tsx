@@ -31,6 +31,7 @@ import { field } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
+import { useFieldHistory } from "./field-history";
 import {
   githubConnectRef,
   readPrefs,
@@ -63,6 +64,11 @@ export function ConnectSection() {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  const tokenHistory = useFieldHistory("connect:github:token", token, (v) => {
+    setToken(v);
+    setError(null);
+  });
 
   const refresh = useCallback(async () => {
     try {
@@ -222,12 +228,9 @@ export function ConnectSection() {
                   autoComplete="off"
                   spellCheck={false}
                   value={token}
+                  {...tokenHistory}
                   placeholder={t("connect.github.tokenPlaceholder")}
                   disabled={busy || checking || cliMissing}
-                  onChange={(event) => {
-                    setToken(event.target.value);
-                    setError(null);
-                  }}
                   data-slot="aui_connect-github-token"
                 />
               </Field>

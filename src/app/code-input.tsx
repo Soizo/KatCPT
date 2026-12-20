@@ -13,6 +13,7 @@ import {
   useEngineHighlighter,
 } from "@/components/assistant-ui/elements/shiki-highlighter";
 import { cn } from "@/lib/utils";
+import { useFieldHistory } from "./field-history";
 
 /** The highlighted tokens; mounted only once the engine's highlighter is
  *  ready so react-shiki/core never falls back to another engine. */
@@ -55,6 +56,8 @@ export type CodeInputProps = {
   spellCheck?: boolean;
   /** Locks the field (e.g. while an external editor owns the text). */
   readOnly?: boolean;
+  /** Enables undo/redo under this field key (see field-history.ts). */
+  historyKey?: string;
   "data-slot"?: string;
 };
 
@@ -69,12 +72,14 @@ export const CodeInput: FC<CodeInputProps> = ({
   placeholder,
   spellCheck = false,
   readOnly = false,
+  historyKey,
   "data-slot": dataSlot,
 }) => {
   const mirrorRef = useRef<HTMLDivElement>(null);
   // During IME composition the composing text must be visible: the control
   // paints it opaquely and the mirror steps out until composition ends.
   const [composing, setComposing] = useState(false);
+  const history = useFieldHistory(historyKey ?? null, value, onChange);
   const highlighter = useEngineHighlighter("javascript", {
     code: value,
     language,
@@ -125,9 +130,20 @@ export const CodeInput: FC<CodeInputProps> = ({
     ? { color: "var(--color-foreground)" }
     : undefined;
   const composition = {
-    onCompositionStart: () => setComposing(true),
-    onCompositionEnd: () => setComposing(false),
-    onBlur: () => setComposing(false),
+    onCompositionStart: () => {
+      setComposing(true);
+      history.onCompositionStart();
+    },
+    onCompositionEnd: (
+      event: Parameters<typeof history.onCompositionEnd>[0],
+    ) => {
+      setComposing(false);
+      history.onCompositionEnd(event);
+    },
+    onBlur: () => {
+      setComposing(false);
+      history.onBlur();
+    },
   };
 
   if (multiline) {
@@ -148,7 +164,8 @@ export const CodeInput: FC<CodeInputProps> = ({
           readOnly={readOnly}
           disabled={readOnly}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={history.onChange}
+          onKeyDown={history.onKeyDown}
           onScroll={syncScroll}
           className={controlClass}
           style={controlStyle}
@@ -177,7 +194,8 @@ export const CodeInput: FC<CodeInputProps> = ({
         readOnly={readOnly}
         disabled={readOnly}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={history.onChange}
+        onKeyDown={history.onKeyDown}
         onScroll={syncScroll}
         className={controlClass}
         style={controlStyle}

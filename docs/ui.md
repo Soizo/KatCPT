@@ -1,7 +1,8 @@
 # UI reference
 
-Read when touching registry components, i18n copies, fonts, KaTeX or
-`overrides.css`. Visual rules live in [DESIGN.md](../DESIGN.md).
+Read when touching registry components, i18n copies, fonts, KaTeX,
+`overrides.css` or the settings fields' undo/redo. Visual rules live in
+[DESIGN.md](../DESIGN.md).
 
 ## Registry files
 
@@ -456,3 +457,22 @@ a non-inline `@theme` block so `font-sans` resolves through the runtime slot;
 `@theme inline` would freeze the seeded Geist stack into the utility. The
 palette is plain sRGB instead of the registry's `oklch()`; keep it. Re-apply
 after a registry install.
+
+## Settings field history
+
+`field-history.ts` gives the settings text fields undo/redo (⌘Z / ⌘⇧Z,
+Ctrl+Z / Ctrl+Y): controlled inputs write every keystroke to the store, which
+breaks the browser's native undo stack. Stacks live in module memory keyed by
+field (`agent:<id>:systemPrompt`, `fonts:<slot>`, `provider:<id>:baseUrl`, …),
+so blur, focus and section switches keep the steps; closing the settings
+window destroys the webview and clears them. Typing groups into bursts (a
+quiet gap over 500ms starts a new step), blur ends a burst, an outside value
+change (Reset, external editor apply, cross-window sync) is one step, an IME
+composition is one step, and a fresh edit clears redo. Snapshots carry the
+caret; stacks cap at 200 steps.
+
+Wire a controlled input/textarea with `useFieldHistory(key, value, commit)`
+and spread the returned handlers in place of its onChange; merge any existing
+onKeyDown after the spread. `CodeInput` takes a `historyKey` prop instead.
+The agent id field stays out: a rename migrates session data that text undo
+cannot reverse.

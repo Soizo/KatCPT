@@ -41,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
+import { useFieldHistory } from "./field-history";
 import {
   fetchProviderModels,
   readCatalog,
@@ -143,6 +144,27 @@ function ProviderEditor({ provider }: { provider: Provider }) {
       ),
     );
 
+  const nameHistory = useFieldHistory(
+    `provider:${provider.id}:name`,
+    provider.name,
+    (v) => update({ name: v }),
+  );
+  const baseUrlHistory = useFieldHistory(
+    `provider:${provider.id}:baseUrl`,
+    provider.baseUrl ?? "",
+    (v) => update(v ? { baseUrl: v } : { baseUrl: undefined }),
+  );
+  const keyHistory = useFieldHistory(
+    `provider:${provider.id}:key`,
+    keyInput,
+    setKeyInput,
+  );
+  const modelHistory = useFieldHistory(
+    `provider:${provider.id}:addModel`,
+    modelInput,
+    setModelInput,
+  );
+
   const saveKey = async () => {
     const secret = keyInput.trim();
     if (!secret || !provider.keyRef) return;
@@ -214,7 +236,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             <Input
               id="aui-models-name"
               value={provider.name}
-              onChange={(e) => update({ name: e.target.value })}
+              {...nameHistory}
               className="w-full max-w-sm"
               data-slot="aui_models-name"
             />
@@ -252,14 +274,8 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             <Input
               id="aui-models-base-url"
               value={provider.baseUrl ?? ""}
+              {...baseUrlHistory}
               placeholder={known?.baseUrl}
-              onChange={(e) =>
-                update(
-                  e.target.value
-                    ? { baseUrl: e.target.value }
-                    : { baseUrl: undefined },
-                )
-              }
               className="w-full max-w-md"
               data-slot="aui_models-base-url"
             />
@@ -277,8 +293,8 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                 id="aui-models-key"
                 type="password"
                 value={keyInput}
+                {...keyHistory}
                 placeholder={keyHint ?? t("models.keyPlaceholder")}
-                onChange={(e) => setKeyInput(e.target.value)}
                 data-slot="aui_models-key"
               />
               <InputGroupAddon align="inline-end">
@@ -326,11 +342,12 @@ function ProviderEditor({ provider }: { provider: Provider }) {
         <InputGroup className="max-w-sm">
           <InputGroupInput
             value={modelInput}
+            {...modelHistory}
             aria-label={t("models.addModel")}
             placeholder={t("models.addModel")}
-            onChange={(e) => setModelInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") addModel();
+              modelHistory.onKeyDown(e);
             }}
             className={cn(mono, "text-xs")}
             data-slot="aui_models-add-model"
