@@ -76,13 +76,16 @@ its diffs after a registry install.
   `matchRawRanges` maps a loose-tier match back to raw-text ranges so a
   user-sent markdown message is found and highlighted.
 - `ScrollMemoryConsumer` (`src/app/scroll-memory.ts`, mounted inside the
-  viewport beside `RevealMessageConsumer`) keeps a per-session scroll offset for
-  the window's lifetime: it banks the outgoing session's `scrollTop` on switch
-  and restores the incoming session's saved offset once its history loads,
-  re-applying for a few frames so the framework's scroll-to-bottom and late
-  layout do not win. The restore jumps instantly (`scrollTo` `behavior:
-"instant"`) rather than gliding, since the viewport is `scroll-smooth`. A
-  running session is left to follow its live output.
+  viewport beside `RevealMessageConsumer`) remembers scroll per session as a
+  message anchor, not a pixel offset: which message sat at the viewport top and
+  how far into it the view was scrolled. With `content-visibility` the total
+  scroll height is only estimated until everything renders, so an absolute
+  `scrollTop` lands wrong on a deep thread; anchoring to a message is independent
+  of the heights above it and needs no full layout. It banks the outgoing
+  session's anchor on switch and restores the incoming one after load — applying
+  in a layout effect (before paint), jumping instantly (`scrollTo` `behavior:
+"instant"`), and retrying for ~30 frames while the target message renders and
+  the layout settles. A running session follows its live output.
 - `ThreadRoot` suppresses message enter animations across a session switch
   (`aui-suppress-enter`, released ~300ms after the transcript lands): the loaded
   batch appears instantly, while messages arriving in a live chat still animate

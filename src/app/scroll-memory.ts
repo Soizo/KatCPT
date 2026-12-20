@@ -1,28 +1,78 @@
-/** Per-session thread scroll memory: leaving a session remembers where the
- * reader was, and returning restores it once the transcript has loaded, instead
- * of snapping to the bottom. A UI-only offset map for this window's lifetime,
- * like the composer caret map; nothing is persisted. */
+/** Per-session thread scroll memory, anchored to a message rather than a pixel
+ * offset. With content-visibility the total scroll height is only estimated
+ * until every message renders, so an absolute scrollTop lands in the wrong place
+ * on a deep thread. Instead we remember which message sat at the viewport top
+ * and how far into it the view was scrolled, then restore by scrolling that
+ * message back to the same spot — independent of the heights above it, and
+ * without waiting for the whole transcript to lay out. A UI-only map for this
+ * window's lifetime; nothing is persisted. */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useAuiState, useThreadViewport } from "@assistant-ui/react";
 
-const positions = new Map<string, number>();
+type ScrollAnchor = { messageId: string; delta: number };
+const positions = new Map<string, ScrollAnchor>();
 
-/** How many frames to keep re-applying a restored offset while the transcript
- * settles its own layout and the framework's scroll-to-bottom. */
-const RESTORE_FRAMES = 12;
+/** Frames to keep re-applying the anchor while the target message and the layout
+ * around it settle (math, images, content-visibility). */
+const RESTORE_FRAMES = 30;
 
-export const rememberScrollPosition = (sessionId: string, top: number) => {
-  positions.set(sessionId, top);
+const messageElements = (viewport: HTMLElement) =>
+  viewport.querySelectorAll<HTMLElement>("[data-message-id]");
+
+/** The message at the viewport top and the offset of its top relative to the
+ * viewport top (negative once scrolled into it). */
+const captureAnchor = (viewport: HTMLElement): ScrollAnchor | null => {
+  const viewTop = viewport.getBoundingClientRect().top;
+  let above: ScrollAnchor | null = null;
+  for (const element of messageElements(viewport)) {
+    const messageId = element.dataset.messageId;
+    if (!messageId) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom <= viewTop) {
+      above = { messageId, delta: rect.top - viewTop };
+      continue;
+    }
+    return { messageId, delta: rect.top - viewTop };
+  }
+  return above;
 };
 
-export const recallScrollPosition = (sessionId: string): number | undefined =>
-  positions.get(sessionId);
+const findMessage = (viewport: HTMLElement, messageId: string) => {
+  for (const element of messageElements(viewport)) {
+    if (element.dataset.messageId === messageId) return element;
+  }
+  return null;
+};
 
-/** Mount inside the thread viewport (it needs the viewport context). Tracks the
- * live scroll offset, saves it when the session switches, and restores the
- * incoming session's saved offset after its history loads. A running session is
- * left to follow its live output rather than restored. */
+/** Scroll so the anchored message's top sits at the remembered delta. Returns
+ * false when the message is gone (deleted / off branch). */
+const applyAnchor = (viewport: HTMLElement, anchor: ScrollAnchor): boolean => {
+  const element = findMessage(viewport, anchor.messageId);
+  if (!element) return false;
+  const target =
+    viewport.scrollTop +
+    (element.getBoundingClientRect().top -
+      viewport.getBoundingClientRect().top) -
+    anchor.delta;
+  viewport.scrollTo({ top: target, behavior: "instant" });
+  return true;
+};
+
+const anchorSettled = (
+  viewport: HTMLElement,
+  anchor: ScrollAnchor,
+): boolean => {
+  const element = findMessage(viewport, anchor.messageId);
+  if (!element) return true;
+  const delta =
+    element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  return Math.abs(delta - anchor.delta) <= 1;
+};
+
+/** Mount inside the thread viewport. Tracks the live anchor, banks it when the
+ * session switches, and restores the incoming session's anchor after load. A
+ * running session follows its live output rather than being restored. */
 export const ScrollMemoryConsumer = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
@@ -32,52 +82,55 @@ export const ScrollMemoryConsumer = () => {
   const viewport = useThreadViewport((s) => s.element.viewport);
 
   const activeSession = useRef(sessionId);
-  const lastTop = useRef(0);
+  const anchorRef = useRef<ScrollAnchor | null>(null);
   const restoring = useRef(false);
 
-  // Track the current offset so a switch can save where the reader was. A
-  // restore in flight is not the reader's position, so it is not recorded.
+  // Track the live anchor so a switch can bank where the reader was. A restore
+  // in flight is not the reader's position, so it is not recorded. Capture
+  // synchronously on scroll so the latest spot is always banked before a switch.
   useEffect(() => {
     if (!viewport) return undefined;
     const onScroll = () => {
-      if (!restoring.current) lastTop.current = viewport.scrollTop;
+      if (!restoring.current) anchorRef.current = captureAnchor(viewport);
     };
     viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => viewport.removeEventListener("scroll", onScroll);
   }, [viewport]);
 
-  // On a switch, bank the outgoing session's offset before the new one loads.
+  // On a switch, bank the outgoing session's anchor before the new one loads.
   useEffect(() => {
     if (activeSession.current === sessionId) return;
-    if (activeSession.current)
-      rememberScrollPosition(activeSession.current, lastTop.current);
+    if (activeSession.current && anchorRef.current)
+      positions.set(activeSession.current, anchorRef.current);
     activeSession.current = sessionId;
-    lastTop.current = 0;
+    anchorRef.current = null;
   }, [sessionId]);
 
-  // Restore the incoming session's offset once its history has loaded. Re-apply
-  // for a few frames so the framework's own scroll-to-bottom and late layout
-  // (content-visibility, images) do not win over the remembered position.
-  useEffect(() => {
+  // Restore the incoming session's anchor once its history loads. Apply before
+  // paint so the first frame already shows the remembered spot, then re-apply
+  // while the target message and surrounding layout settle.
+  useLayoutEffect(() => {
     if (!viewport || !sessionId || isLoading || isRunning) return undefined;
-    const saved = recallScrollPosition(sessionId);
-    if (saved === undefined) return undefined;
+    const anchor = positions.get(sessionId);
+    if (!anchor) return undefined;
     restoring.current = true;
+    applyAnchor(viewport, anchor);
     let frame = 0;
     let tries = 0;
-    const apply = () => {
-      // Jump instantly: the viewport is scroll-smooth, so a plain scrollTop
-      // assignment would glide to the remembered offset instead of snapping.
-      viewport.scrollTo({ top: saved, behavior: "instant" });
-      lastTop.current = viewport.scrollTop;
+    const settle = () => {
+      const ok = applyAnchor(viewport, anchor);
       tries += 1;
-      if (Math.abs(viewport.scrollTop - saved) > 1 && tries < RESTORE_FRAMES) {
-        frame = requestAnimationFrame(apply);
-      } else {
+      // Keep retrying while the target message has not rendered yet (it can
+      // commit after isLoading flips false); stop once it sits at the remembered
+      // delta or the frame budget runs out.
+      if ((ok && anchorSettled(viewport, anchor)) || tries >= RESTORE_FRAMES) {
         restoring.current = false;
+        anchorRef.current = captureAnchor(viewport);
+        return;
       }
+      frame = requestAnimationFrame(settle);
     };
-    frame = requestAnimationFrame(apply);
+    frame = requestAnimationFrame(settle);
     return () => {
       cancelAnimationFrame(frame);
       restoring.current = false;
