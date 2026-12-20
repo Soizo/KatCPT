@@ -108,8 +108,13 @@ its diffs after a registry install.
   (`taperScale`: edge 2 ticks, floor 0.25, exponent 0.8, opacity
   `0.35 + 0.65·scale`), shrinking around their own cell centre. The active
   turn auto-follows to the nearest window edge; Home/End/arrows jump the
-  window. The pure helpers (`windowCapacity` / `stepWindow` / `followWindow` /
-  `taperScale` / `easeOffset`) are pinned by `conversation-map.test.ts`.
+  window. A session switch snaps the window instead of easing it: the rail
+  takes `sessionId` + `loading` from `ConversationMapAui`, and `setTarget`
+  jumps while loading or inside a ~300ms snap window opened on the switch and
+  reopened when loading completes (so the scroll restore's settle re-measures
+  land instantly); live scrolling afterwards eases as usual. The pure helpers
+  (`windowCapacity` / `stepWindow` / `followWindow` / `taperScale` /
+  `easeOffset`) are pinned by `conversation-map.test.ts`.
   `ConversationMapAui`'s `summarizeMessage` names command turns by their
   command line and checkpoints via `conversationMap.checkpoint`, previewing
   the checkpoint's stored summary.

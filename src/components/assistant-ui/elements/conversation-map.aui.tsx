@@ -353,6 +353,10 @@ export function ConversationMapAui({
   className?: string;
 }) {
   const messages = useAuiState((s) => s.thread.messages);
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
+  const isLoading = useAuiState((s) => s.thread.isLoading);
   const viewport = useThreadViewport((s) => s.element.viewport);
   const viewportHeight = useThreadViewport((s) => s.height.viewport);
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
@@ -473,6 +477,8 @@ export function ConversationMapAui({
           visibleIds={visibleIds}
           onSelect={select}
           side={side === "right" ? "left" : "right"}
+          sessionId={sessionId}
+          loading={isLoading}
         />
       </div>
     </div>

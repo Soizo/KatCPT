@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -45,6 +46,12 @@ const EASE_FACTOR = 0.25;
 /** Within this many ticks of the target the ease snaps home and the frame
  * loop stops. */
 const EASE_SNAP = 0.01;
+
+/** After a session switch the window jumps to the new thread's reading spot
+ * instead of sliding over from the old one. The snap holds for this long so the
+ * scroll-restore's settle scrolls (which re-measure the active tick a few frames
+ * later) land instantly too; live scrolling afterwards eases as usual. */
+const SWITCH_SNAP_MS = 300;
 
 /** How many ticks the rail shows when its read area is `capHeight` pixels. */
 export const windowCapacity = (capHeight: number) =>
@@ -117,6 +124,8 @@ export function ConversationMap({
   side = "right",
   className,
   onKeyDown,
+  sessionId,
+  loading = false,
   ...props
 }: Omit<ComponentProps<"nav">, "children" | "onSelect"> & {
   entries: readonly ConversationMapEntry[];
@@ -124,6 +133,10 @@ export function ConversationMap({
   visibleIds?: readonly string[] | undefined;
   onSelect?: ((id: string) => void) | undefined;
   side?: "left" | "right";
+  /** The displayed session; a change snaps the window instead of easing. */
+  sessionId?: string | undefined;
+  /** Whether the session's history is still loading; snapping holds through it. */
+  loading?: boolean;
 }) {
   const { t } = useTranslation();
   const railRef = useRef<HTMLElement>(null);
@@ -142,6 +155,15 @@ export function ConversationMap({
   const frameRef = useRef<number | null>(null);
   const wheelAccRef = useRef(0);
   const focusPendingRef = useRef<number | null>(null);
+
+  // A session switch snaps the window rather than sliding it. The snap is a
+  // time window, not a one-shot flag: the scroll restore re-measures the active
+  // tick a few frames after the switch, and those follow-ups must land instantly
+  // too. prevSession detects the switch; snapUntil holds the window open; the
+  // load itself also snaps (a slow load can outlast the window).
+  const prevSessionRef = useRef(sessionId);
+  const snapUntilRef = useRef(0);
+  const loadingRef = useRef(loading);
 
   const inView = new Set(visibleIds);
   const total = entries.length;
@@ -177,12 +199,17 @@ export function ConversationMap({
     : -1;
 
   // Hand the window to the crown: an ease already in flight adopts the new
-  // target, and under reduced motion the window jumps without one.
+  // target, and under reduced motion — or inside the post-switch snap window —
+  // the window jumps without one.
   const setTarget = useCallback((value: number) => {
     if (value === targetRef.current && frameRef.current === null) return;
     targetRef.current = value;
     if (frameRef.current !== null) return;
-    if (prefersReducedMotion()) {
+    if (
+      prefersReducedMotion() ||
+      loadingRef.current ||
+      performance.now() < snapUntilRef.current
+    ) {
       offsetRef.current = value;
       setOffset(value);
       return;
@@ -220,6 +247,34 @@ export function ConversationMap({
     observer.observe(rail);
     return () => observer.disconnect();
   }, []);
+
+  // Open the snap window when the displayed session changes, and stop any ease
+  // still carrying the old session's window. A layout effect so the window is
+  // open before the follow effect below names the new target.
+  useLayoutEffect(() => {
+    if (prevSessionRef.current === sessionId) return;
+    prevSessionRef.current = sessionId;
+    snapUntilRef.current = performance.now() + SWITCH_SNAP_MS;
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+  }, [sessionId]);
+
+  // Keep the load flag current for setTarget (a layout effect so it is set
+  // before the follow effect reads it), and when the transcript finishes
+  // loading reopen the snap window: the scroll restore settles over the next
+  // few frames and re-measures the active tick, and those follow-ups must land
+  // instantly, not ease.
+  useLayoutEffect(() => {
+    loadingRef.current = loading;
+    if (!loading) {
+      snapUntilRef.current = Math.max(
+        snapUntilRef.current,
+        performance.now() + SWITCH_SNAP_MS,
+      );
+    }
+  }, [loading]);
 
   // The tick being read stays on the rail: when the thread scrolls past the
   // band, the target follows to the nearest edge and the ease carries it.
