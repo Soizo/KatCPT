@@ -4,7 +4,7 @@
 
 <h1 align="center">KatCPT</h1>
 
-<p align="center">KatCPT is a kat for your cpt chat and work.</p>
+<p align="center">KatCPT is a Kat where you can Chat, Plan and Tackle shit.</p>
 
 A local-first desktop AI chat app built with [Tauri](https://tauri.app/) and
 [assistant-ui](https://www.assistant-ui.com/). Conversations are plain files,
