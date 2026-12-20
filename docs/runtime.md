@@ -121,8 +121,9 @@ short timeout, never on the UI thread. A syntax, runtime or template error
 fails the run with a visible message instead of sending a broken prompt.
 Values inserted into the reminder are XML-escaped; persona values are not.
 
-The first agent seeds with the default persona (`DEFAULT_PERSONA` in
-`prompt-template.ts`); the Persona reset restores it, and the Variables
+The first agent seeds with the default persona (`DEFAULT_PERSONA`, the text
+of `src/app/default-persona.md` inlined at build time via a Vite `?raw`
+import); the Persona reset restores it, and the Variables
 section resolves the prompts live — a variable table plus folded
 system/reminder previews — so a script's output and unknown names are
 visible while editing. The preview shows the agent's configuration; session

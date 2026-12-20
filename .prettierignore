@@ -5,6 +5,10 @@ src/lib
 src/index.css
 components.json
 
+# The default persona is prompt data, not prose: formatting it would change
+# the bytes sent to the model.
+src/app/default-persona.md
+
 # Build output and dependencies
 node_modules
 dist
