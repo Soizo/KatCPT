@@ -321,10 +321,15 @@ p.text-destructive,
 
 /* A session switch loads a whole transcript at once; those messages must appear
    instantly, not animate in like fresh chat messages. ThreadRoot sets this
-   class across the switch and releases it once the transcript lands. */
-.aui-suppress-enter .animate-in,
-.aui-suppress-enter .animate-out {
-  animation: none !important;
+   class across the switch and releases it once the transcript lands. Pin the
+   enter animation's final state rather than setting animation: none — removing
+   a none→animation toggle would restart every message's animation (a flash back
+   to opacity 0). The animation runs underneath and finishes before the class is
+   released, so releasing shows the settled state with no restart. */
+.aui-suppress-enter .animate-in {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
 }
 
 /* Animating filter: blur() over a text subtree re-rasterizes it every frame

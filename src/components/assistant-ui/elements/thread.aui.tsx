@@ -321,7 +321,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   }, [sessionId]);
   useEffect(() => {
     if (isLoading || !suppressEnter) return undefined;
-    const timer = window.setTimeout(() => setSuppressEnter(false), 200);
+    const timer = window.setTimeout(() => setSuppressEnter(false), 300);
     return () => window.clearTimeout(timer);
   }, [isLoading, suppressEnter]);
 

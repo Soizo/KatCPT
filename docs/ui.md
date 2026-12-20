@@ -84,9 +84,11 @@ its diffs after a registry install.
 "instant"`) rather than gliding, since the viewport is `scroll-smooth`. A
   running session is left to follow its live output.
 - `ThreadRoot` suppresses message enter animations across a session switch
-  (`aui-suppress-enter`, released ~200ms after the transcript lands): the loaded
+  (`aui-suppress-enter`, released ~300ms after the transcript lands): the loaded
   batch appears instantly, while messages arriving in a live chat still animate
-  in. `overrides.css` disables `animate-in`/`animate-out` under that class.
+  in. `overrides.css` pins the enter animation's final state (opacity/transform/
+  filter) under that class rather than toggling `animation: none`, which would
+  restart every message's animation on release and flash back to opacity 0.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
