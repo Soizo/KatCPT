@@ -17,6 +17,7 @@ import {
 } from "@assistant-ui/react";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { appToolkit } from "./toolkit";
+import { registerSessionRun } from "./run-control";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -197,7 +198,129 @@ const MediaThreadHarness = () => {
   );
 };
 
+/** Queue + Run now repro: mirrors the app's run-control wiring (a run abort
+ *  union registered per session). Run 1 streams one chunk and hangs until the
+ *  interrupt; run 2 settles at once. A cancel → dispatch handoff that loops or
+ *  crashes takes the window down, so the mount must stay error-free. */
+let queueRunCount = 0;
+const queueInterruptModel: ChatModelAdapter = {
+  async *run(options) {
+    queueRunCount += 1;
+    const count = queueRunCount;
+    const runAbort = new AbortController();
+    const forward = () => runAbort.abort(options.abortSignal.reason);
+    if (options.abortSignal.aborted) forward();
+    else options.abortSignal.addEventListener("abort", forward, { once: true });
+    const unregister = registerSessionRun(options.unstable_threadId, runAbort);
+    try {
+      yield { content: [{ type: "text", text: `run ${count}` }] };
+      if (count === 1) {
+        await new Promise((_resolve, reject) => {
+          const rejectAborted = () => reject(runAbort.signal.reason);
+          if (runAbort.signal.aborted) rejectAborted();
+          else
+            runAbort.signal.addEventListener("abort", rejectAborted, {
+              once: true,
+            });
+        });
+      }
+    } finally {
+      options.abortSignal.removeEventListener("abort", forward);
+      unregister();
+    }
+  },
+};
+
+let capturedAui: ReturnType<typeof useAui> | undefined;
+const CaptureAui = () => {
+  capturedAui = useAui();
+  return null;
+};
+
+const QueueThreadHarness = () => {
+  const runtime = useLocalRuntime(queueInterruptModel, {
+    unstable_enableMessageQueue: true,
+  });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <CaptureAui />
+      <Thread />
+    </AssistantRuntimeProvider>
+  );
+};
+
 describe("Thread mount", () => {
+  it("survives a queued message dispatched by Run now", async () => {
+    queueRunCount = 0;
+    capturedAui = undefined;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let root: Root | undefined;
+    let error: unknown;
+    try {
+      await act(async () => {
+        root = createRoot(host, {
+          onUncaughtError: (cause) => {
+            error = cause;
+          },
+          onCaughtError: (cause) => {
+            error = cause;
+          },
+        });
+        root.render(
+          <StrictMode>
+            <QueueThreadHarness />
+          </StrictMode>,
+        );
+      });
+      const aui = capturedAui as ReturnType<typeof useAui> | undefined;
+      if (!aui) throw new Error("aui not captured");
+      const waitFor = async (check: () => boolean) => {
+        for (let i = 0; i < 40 && !check(); i++) {
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          });
+        }
+        expect(check()).toBe(true);
+      };
+      // Start a run that streams one chunk, then hangs until interrupted.
+      await act(async () => {
+        void aui.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "one" }],
+        });
+      });
+      await waitFor(() => (host.textContent ?? "").includes("run 1"));
+      // A second send mid-run waits in the native queue.
+      await act(async () => {
+        void aui.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "two" }],
+        });
+      });
+      await waitFor(
+        () => host.querySelector(".aui-composer-queue-steer") !== null,
+      );
+      const runNow = host.querySelector<HTMLButtonElement>(
+        ".aui-composer-queue-steer",
+      );
+      // Run now: steer the item to the head and interrupt the live run.
+      await act(async () => {
+        runNow?.click();
+      });
+      await waitFor(() => (host.textContent ?? "").includes("run 2"));
+      expect(error).toBeUndefined();
+      expect(host.querySelector("[data-slot='aui_composer-queue']")).toBeNull();
+    } catch (cause) {
+      if (!error) error = cause;
+    }
+    expect(error).toBeUndefined();
+    await act(async () => {
+      root?.unmount();
+    });
+    host.remove();
+  });
+
   it("renders a media tool call result without a crash", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
