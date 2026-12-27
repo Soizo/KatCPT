@@ -87,7 +87,6 @@ export const MirrorSync = () => {
 
   const applying = useRef(false);
   const lastSeq = useRef(new Map<string, number>());
-  const scrollRef = useRef(0);
   const publishTimer = useRef(0);
   const suppressTimer = useRef(0);
   // The last snapshot published or applied; identical state is never
@@ -113,7 +112,11 @@ export const MirrorSync = () => {
         const repo = JSON.stringify(aui.thread.export());
         const running = aui.thread.getState().isRunning;
         const draft = aui.composer.getState().text;
-        const scroll = scrollRef.current;
+        // Read the live offset, not a cached scroll-event value: a run-state or
+        // draft change can fire this before any scroll event (fresh window) or
+        // right after a session switch, and a stale/zero cached scroll would
+        // yank the other window to the top when it applies the snapshot.
+        const scroll = viewport ? viewport.scrollTop : 0;
         const signature = `${repo}|${draft}|${scroll}`;
         if (signature === lastSnapshot.current) return;
         lastSnapshot.current = signature;
@@ -122,15 +125,12 @@ export const MirrorSync = () => {
         // export can throw mid-teardown; skip this tick.
       }
     }, PUBLISH_MS);
-  }, [aui, sessionId, isLoading]);
+  }, [aui, sessionId, isLoading, viewport]);
 
   // Scroll feeds the same publisher.
   useEffect(() => {
     if (!viewport) return undefined;
-    const onScroll = () => {
-      scrollRef.current = viewport.scrollTop;
-      schedulePublish();
-    };
+    const onScroll = () => schedulePublish();
     viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => viewport.removeEventListener("scroll", onScroll);
   }, [viewport, schedulePublish]);
@@ -183,7 +183,6 @@ export const MirrorSync = () => {
         let tries = 0;
         const applyScroll = () => {
           viewport.scrollTop = snap.scroll;
-          scrollRef.current = viewport.scrollTop;
           if (Math.abs(viewport.scrollTop - snap.scroll) > 1 && tries < 10) {
             tries += 1;
             scrollFrame = requestAnimationFrame(applyScroll);

@@ -143,7 +143,12 @@ export const ScrollMemoryConsumer = () => {
       }
       frame = requestAnimationFrame(settle);
     };
-    frame = requestAnimationFrame(settle);
+    // Apply once synchronously so the incoming session is positioned before
+    // the first paint: the switch commit collapses the old transcript and the
+    // browser clamps scrollTop to ~0, and deferring the first apply to rAF
+    // painted that clamped-top frame (the flash-to-top). settle() then keeps
+    // re-applying on rAF while the target renders and the layout settles.
+    settle();
     // A reader gesture aborts the settle so it never fights the user.
     const abort = () => {
       cancelAnimationFrame(frame);

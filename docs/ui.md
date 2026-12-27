@@ -85,10 +85,13 @@ its diffs after a registry install.
   of the heights above it and needs no full layout. It banks the reader's anchor
   on every settled scroll (not only at switch time, which raced the clamp scrolls
   of the unmounting transcript) and positions each session once its history loads:
-  the remembered anchor, or the bottom on first open. It applies in a layout
-  effect (before paint), jumps instantly (`scrollTo` `behavior: "instant"`), and
-  retries for ~30 frames while the target renders and the layout settles; a reader
-  wheel/pointer gesture aborts the settle. The framework's own scroll-to-bottom on
+  the remembered anchor, or the bottom on first open. The first apply runs
+  synchronously in the layout effect (before paint): the switch commit collapses
+  the old transcript and the browser clamps `scrollTop` to ~0, so deferring that
+  first apply to rAF paints the clamped-top frame — the flash-to-top. It jumps
+  instantly (`scrollTo` `behavior: "instant"`) and retries for ~30 frames while
+  the target renders and the layout settles; a reader wheel/pointer gesture aborts
+  the settle. The framework's own scroll-to-bottom on
   switch/initialize is disabled (`scrollToBottomOnThreadSwitch` /
   `scrollToBottomOnInitialize` = false on `ThreadPrimitive.Viewport`) because its
   scheduled rAF scroll fired after the restore settled and dragged the view back

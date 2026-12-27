@@ -216,7 +216,11 @@ windows on the same session a real-time mirror: the active window broadcasts a
 throttled snapshot of `thread.export()` (including the live streaming message),
 run state, composer draft and scroll offset; the other window applies it with
 `thread.import()` (Dates revived), `composer.setText` and a post-layout scroll.
-Import neither persists nor cancels a run, so the mirror is a view over the
+The scroll offset is read live from the viewport at publish time, not cached from
+the last scroll event: a run-state/draft-triggered publish can fire before any
+scroll event (fresh window) or right after a session switch, and a stale/zero
+offset would yank the other window to the top. Import neither persists nor cancels
+a run, so the mirror is a view over the
 leader's runtime. Applying a snapshot suppresses local publishing briefly to
 avoid an echo loop; while the mirror is mounted the disk-reload sync
 (`SessionMessagesSync`) and the per-session scroll restore stand down so they do
