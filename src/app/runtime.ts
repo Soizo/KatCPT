@@ -475,6 +475,9 @@ export const MAX_TOOL_STEPS = 40;
 /** A mid-stream network drop resumes the run a bounded number of times; each
  * resume waits for the connection first, and an abort always ends the wait. */
 const MAX_TRANSIENT_RESUMES = 3;
+/** Coalesce token deltas before assistant-ui re-renders and reparses Markdown.
+ * Structural events and the final buffered text still flush immediately. */
+const STREAM_COMMIT_MS = 500;
 
 /** One auto-compaction attempt per last assistant message. */
 const autoCompactTried = new Map<string, string>();
@@ -732,6 +735,8 @@ export const chatModel: ChatModelAdapter = {
       const toolIndex = new Map<string, number>();
       const snapshot = () =>
         parts.map((part) => (part.type === "tool-call" ? part : { ...part }));
+      let lastContentYield = -Infinity;
+      let contentPending = false;
       let firstPart = false;
       // The last step's prompt is the size the next turn starts from. The
       // final `finish` part only carries the sum across every tool step, and
@@ -863,6 +868,8 @@ export const chatModel: ChatModelAdapter = {
       const resetAttempt = () => {
         parts.length = 0;
         toolIndex.clear();
+        lastContentYield = -Infinity;
+        contentPending = false;
         firstPart = false;
         lastStepUsage = undefined;
         stoppedAtStepLimit = false;
@@ -889,7 +896,10 @@ export const chatModel: ChatModelAdapter = {
               firstPart = true;
               trace("first-part", { part: part.type, ms: elapsed() });
             }
-            if (options.abortSignal.aborted) return;
+            if (options.abortSignal.aborted) {
+              if (contentPending) yield { content: snapshot() };
+              return;
+            }
             if (part.type === "text-delta") {
               const last = parts[parts.length - 1];
               if (last?.type === "text")
@@ -969,9 +979,24 @@ export const chatModel: ChatModelAdapter = {
                 totalOutput: part.totalUsage.outputTokens,
               });
             } else continue;
+            const now = Date.now();
+            if (
+              (part.type === "text-delta" || part.type === "reasoning-delta") &&
+              now - lastContentYield < STREAM_COMMIT_MS
+            ) {
+              contentPending = true;
+              continue;
+            }
+            lastContentYield = now;
+            contentPending = false;
             yield { content: snapshot() };
           }
         } catch (error) {
+          // Preserve the last coalesced text before the error/resume path.
+          if (contentPending) {
+            contentPending = false;
+            yield { content: snapshot() };
+          }
           // A filter can also arrive as a thrown provider error before any
           // part lands; it gets the same single continuation. A thrown
           // transient error (the stream died mid-iteration) resumes too.
@@ -1011,6 +1036,10 @@ export const chatModel: ChatModelAdapter = {
         break;
       }
 
+      if (contentPending) {
+        contentPending = false;
+        yield { content: snapshot() };
+      }
       if (stoppedAtStepLimit && !abortSignal.aborted) {
         parts.push({
           type: "text",

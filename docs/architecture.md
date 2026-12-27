@@ -212,19 +212,22 @@ sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.
 
 `MirrorSync` (`src/app/window-mirror.tsx`, mounted in the viewport) makes two
-windows on the same session a real-time mirror: the active window broadcasts a
-throttled snapshot of `thread.export()` (including the live streaming message),
-run state, composer draft and scroll offset; the other window applies it with
-`thread.import()` (Dates revived), `composer.setText` and a post-layout scroll.
+windows on the same session a real-time mirror: the active window broadcasts
+throttled repository state, composer draft and scroll offset. A run starts with
+a full `thread.export()`, then sends only the changing tail message while the
+active branch is unchanged; periodic full snapshots recover a window that joined
+mid-run. The follower merges a delta into its local repository before
+`thread.import()` (Dates revived), because import validation requires all
+parents. It skips parsing/importing an unchanged repository, and the publisher
+reuses the last serialization when only draft or scroll changed. Import neither
+persists nor cancels a run, so the mirror is a view over the leader's runtime.
 The scroll offset is read live from the viewport at publish time, not cached from
 the last scroll event: a run-state/draft-triggered publish can fire before any
 scroll event (fresh window) or right after a session switch, and a stale/zero
-offset would yank the other window to the top. Import neither persists nor cancels
-a run, so the mirror is a view over the
-leader's runtime. Applying a snapshot suppresses local publishing briefly to
-avoid an echo loop; while the mirror is mounted the disk-reload sync
-(`SessionMessagesSync`) and the per-session scroll restore stand down so they do
-not remount the runtime or fight the mirrored scroll.
+offset would yank the other window to the top. Applying a snapshot suppresses
+local publishing briefly to avoid an echo loop; while the mirror is mounted the
+disk-reload sync (`SessionMessagesSync`) and the per-session scroll restore stand
+down so they do not remount the runtime or fight the mirrored scroll.
 
 Sidebar activity is shared too: `session-activity.ts` publishes the active
 session's running/waiting state (its own entry locally, other windows' via

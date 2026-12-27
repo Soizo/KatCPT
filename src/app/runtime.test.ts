@@ -1249,6 +1249,31 @@ describe("chat runtime", () => {
       mockStreamText.mockImplementation(actual.streamText);
     }
   });
+
+  it("coalesces rapid text deltas and flushes the final buffered text", async () => {
+    writeProviders([localProvider()]);
+    vi.useFakeTimers();
+    vi.setSystemTime("2026-01-01T00:00:00Z");
+    mockStreamText.mockImplementation((() => ({
+      fullStream: (async function* () {
+        yield { type: "text-delta", text: "a" };
+        yield { type: "text-delta", text: "b" };
+        yield { type: "text-delta", text: "c" };
+      })(),
+    })) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      for await (const update of run({ providerId: "local", modelId: "m" }))
+        updates.push(update);
+      expect(updates.map((update) => update.content)).toEqual([
+        [{ type: "text", text: "a" }],
+        [{ type: "text", text: "abc" }],
+      ]);
+    } finally {
+      await restoreStreamText();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("content-filter continuation", () => {
@@ -1366,6 +1391,32 @@ describe("content-filter continuation", () => {
       expect(calls).toBe(1);
     } finally {
       await restoreStreamText();
+    }
+  });
+
+  it("flushes coalesced text before a permanent stream error", async () => {
+    writeProviders([localProvider()]);
+    vi.useFakeTimers();
+    vi.setSystemTime("2026-01-01T00:00:00Z");
+    mockStreamText.mockImplementation((() => ({
+      fullStream: (async function* () {
+        yield { type: "text-delta", text: "a" };
+        yield { type: "text-delta", text: "b" };
+        yield { type: "error", error: new Error("HTTP 400 Bad Request") };
+      })(),
+    })) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).resolves.toMatchObject({
+        value: { content: [{ type: "text", text: "a" }] },
+      });
+      await expect(gen.next()).resolves.toMatchObject({
+        value: { content: [{ type: "text", text: "ab" }] },
+      });
+      await expect(gen.next()).rejects.toThrow("HTTP 400");
+    } finally {
+      await restoreStreamText();
+      vi.useRealTimers();
     }
   });
 

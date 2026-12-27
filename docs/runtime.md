@@ -35,6 +35,12 @@ API of `session-title.ts` and `compact.ts` plus the `ModelRunConfig` type;
 `webfetch.ts`, `web-search.ts` and the rest of `model-run.ts` stay private
 imports.
 
+Token deltas are coalesced in `runtime.ts` before each yield to assistant-ui, so
+long streams do not trigger a Markdown parse and mirror update for every provider
+chunk. Tool/status events flush immediately, and abort, error and normal
+completion paths flush buffered text; coalescing changes render cadence, never
+transcript content.
+
 Effort rides in each dialect's own provider options and is dropped when the
 catalog does not list the picked level. `none` is the exception: it is an
 explicit no-reasoning choice, mapped per dialect instead of omitted. OpenAI
