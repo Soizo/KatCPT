@@ -7,9 +7,9 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      npm:
+      npm-patch:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
+        update-types: ["patch"]
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
@@ -17,9 +17,9 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      cargo:
+      cargo-patch:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
+        update-types: ["patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

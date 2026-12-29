@@ -2,67 +2,75 @@
 
 Read when changing versions, tags, bundles or CI.
 
+## Platform and signing
+
+KatCPT releases target macOS only. Published bundles are intentionally unsigned
+and not notarized: first open is right-click → Open, or
+`xattr -dr com.apple.quarantine /Applications/KatCPT.app`. Release workflows and
+the GitHub release body carry this note. Fixed code-signing identity is a **dev
+build** mechanism (`src-tauri/scripts/dev-cert.sh` plus `dev-sign.sh` cargo
+runner) so dev keychain grants survive rebuilds; release bundles do not require
+a fixed signing identity.
+
+`dev-cert.sh` imports the self-signed private key restricted to
+`/usr/bin/codesign` (never `-A`) with a random PKCS#12 password. When an identity
+is present, `dev-sign.sh` fails the launch rather than falling back to ad-hoc.
+
 ## Release builds run locally
 
-By convention the macOS release bundle is built on the developer's machine,
-not on GitHub Actions: the hosted macOS runners are frequently unavailable or
-too slow, so `npm run tauri build` runs locally and the resulting dmg is
-attached to the GitHub release. The version bump and checks run before the
-build.
+By convention the macOS DMG is built on the developer's machine and attached to
+the GitHub release. The version bump and checks run before building.
 
 ## Bump and release steps
 
+`package.json`, `src-tauri/Cargo.toml` and the `katcpt` entry in `Cargo.lock`
+must all carry `<version>` before tagging:
+
 ```bash
 npm version <version> --no-git-tag-version
-# set version in src-tauri/Cargo.toml and the katcpt entry in Cargo.lock
+# set the matching version in src-tauri/Cargo.toml and Cargo.lock
 cargo check --manifest-path src-tauri/Cargo.toml
-npm run build && npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run format:check && npm run lint && npm test && npm run build
 git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -m "Release <version>"
 npm run tauri build
 ```
 
+`npm run tauri build` runs the frontend build; its Pyodide plugin verifies the
+entire numpy/matplotlib/sympy lock closure by SHA-256 and fails on missing or
+corrupted wheels rather than producing a broken Python runtime.
+
 ## Doc scan
 
-Before tagging, scan the docs for stale feature names, volatile counts, routing
+Before tagging, scan docs for stale feature names, volatile counts, routing
 gaps and dead links; fix them in the release commit. ROADMAP.md and
 CONTRIBUTING.md no longer exist — do not reference them.
 
-Then create the annotated `v<version>` tag, push it, and attach
-`src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub release, e.g.
-`gh release create v<version> --title "KatCPT <version>" --notes "<notes>" <dmg>`.
-The release body carries the install note: the build is unsigned and not
-notarized, so the first open is right-click → Open, or
-`xattr -dr com.apple.quarantine /Applications/KatCPT.app`.
+Create annotated tag `v<version>`, push it, and attach
+`src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub release. Keep the
+unsigned/Gatekeeper install note and a release model requirement note (Demo is
+dev-only).
 
 ## Optional GitHub workflows
 
-Two manual workflows in `.github/workflows` can also bump and release when a
-hosted macOS runner is available. **Bump Version** writes the version across
-`package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `Cargo.lock`,
-runs the checks, then commits `Release <version>` and pushes. **Release** reads
-the version, refuses an existing tag or release, runs the checks, builds the
-macOS bundle, creates the annotated `v<version>` tag and publishes a pre-release
-with the dmg attached. Both use the default `GITHUB_TOKEN` with
-`contents: write`; pushes made with that token do not start CI, which is why the
-bump workflow runs the checks itself. Local builds are the default; these are
-the fallback.
-
-## Signing
-
-Release builds need a real signing identity; the published bundles are unsigned
-and not notarized, hence the install note above. Dev builds pin the self-signed
-"KatCPT Dev" identity (`src-tauri/scripts/dev-cert.sh` plus the cargo runner in
-`src-tauri/.cargo/config.toml`) so a rebuild keeps its keychain grant; the rules
-live in [architecture.md](architecture.md).
+- **Bump Version** writes package.json, package-lock.json, Cargo.toml and
+  Cargo.lock to the requested version, asserts package/Cargo match, runs tests
+  and frontend build, commits `Release <version>` and pushes.
+- **Release** accepts an optional version that must exactly match package.json
+  and Cargo.toml. It refuses an existing GitHub release. A remote tag left by a
+  previously failed run is reusable only when its commit equals `HEAD`; missing
+  tags are created and pushed only after checks and the DMG build succeed.
+  `gh release create` runs last. Both use `contents: write`; token pushes do not
+  trigger CI, so checks run inside the workflows. Local builds remain default.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request:
-`npm run format:check`, `npm run lint`, `npm test`, `npm run build`, then
-`cargo check` on Ubuntu with the Tauri system dependencies.
+`.github/workflows/ci.yml` runs on push and pull request:
 
-## Version display
+- Ubuntu `check`: format:check, lint, npm test, build, `cargo test`, `cargo check`.
+- macOS `rust-macos`: npm ci, build (to materialize frontendDist), `cargo test`,
+  `cargo check`, covering macOS-only Security.framework and window code.
 
-Preferences → About reads the installed version through Tauri's `getVersion`,
-so the row matches the bundle rather than a hand-written constant.
+Dependabot groups only patch updates for npm and Cargo; minor updates (including
+breaking `0.x` minors) arrive separately so failures can be bisected.

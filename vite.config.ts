@@ -1,15 +1,11 @@
-import {
-  createReadStream,
-  existsSync,
-  mkdirSync,
-  copyFileSync,
-  readdirSync,
-} from "node:fs";
+import { createReadStream, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { inspectWheels } from "./scripts/pyodide-closure.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -33,7 +29,8 @@ const mime = (name: string): string => {
 /** Serve the Pyodide runtime at /pyodide/ in dev and copy it into the build.
  * The optional wheels are downloaded into the npm cache by
  * scripts/fetch-pyodide.mjs, so neither the repository nor the source tree
- * carries them; a missing cache only disables the Python tool at runtime. */
+ * carries them. The production build fails closed unless the full dependency
+ * closure is cached and matches the lock's SHA-256 hashes. */
 const pyodideAssets = (): Plugin => {
   const core = join(root, "node_modules", "pyodide");
   const wheels = join(root, "node_modules", ".cache", "katcpt-pyodide");
@@ -66,18 +63,37 @@ const pyodideAssets = (): Plugin => {
         createReadStream(file).pipe(res);
       });
     },
-    closeBundle() {
+    async closeBundle() {
+      for (const name of PYODIDE_CORE) {
+        if (!existsSync(join(core, name))) {
+          throw new Error(`Pyodide core file missing: ${join(core, name)}`);
+        }
+      }
+      const lock = JSON.parse(
+        await readFile(join(core, "pyodide-lock.json"), "utf8"),
+      );
+      const { entries, missing, bad } = await inspectWheels(
+        lock,
+        undefined,
+        wheels,
+      );
+      if (missing.length > 0 || bad.length > 0) {
+        throw new Error(
+          `Pyodide wheel cache failed verification (run "node scripts/fetch-pyodide.mjs"). ` +
+            `Missing: ${missing.join(", ") || "none"}; ` +
+            `SHA-256 mismatch: ${bad.join(", ") || "none"}`,
+        );
+      }
       const target = join(outDir, "pyodide");
       mkdirSync(target, { recursive: true });
       for (const name of PYODIDE_CORE) {
         copyFileSync(join(core, name), join(target, name));
       }
-      if (existsSync(wheels)) {
-        for (const name of readdirSync(wheels)) {
-          if (name.endsWith(".whl")) {
-            copyFileSync(join(wheels, name), join(target, name));
-          }
-        }
+      for (const entry of entries) {
+        copyFileSync(
+          join(wheels, entry.fileName),
+          join(target, entry.fileName),
+        );
       }
     },
   };

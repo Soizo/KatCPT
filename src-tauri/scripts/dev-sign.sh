@@ -17,8 +17,12 @@ fi
 
 identity=${KATCPT_DEV_SIGN_IDENTITY:-KatCPT Dev}
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "\"$identity\""; then
-  codesign --force --sign "$identity" "$binary" >/dev/null 2>&1 ||
-    echo "warning: dev signing failed; launching the ad-hoc build" >&2
+  if ! codesign --force --sign "$identity" "$binary" >/dev/null; then
+    echo "error: dev signing failed for $binary with \"$identity\"" >&2
+    exit 1
+  fi
+else
+  echo "warning: signing identity \"$identity\" not found; launching the ad-hoc build" >&2
 fi
 
 exec "$binary" "$@"

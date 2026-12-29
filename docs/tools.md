@@ -153,8 +153,12 @@ needs.
 The npm package carries the core runtime; the optional wheels are fetched
 once by `scripts/fetch-pyodide.mjs` into
 `node_modules/.cache/katcpt-pyodide` (`postinstall`) from the version's own
-lock file. `vite.config.ts` serves that directory at `/pyodide/` in dev and
-copies it into `dist/pyodide` for the bundle, so the installed app never
+lock file. Both downloads and cached wheels are verified against the lock's
+SHA-256 (`scripts/pyodide-closure.mjs`); a bad mirror falls back to the next,
+and a bad cache is redownloaded. `vite.config.ts` serves that directory at
+`/pyodide/` in dev and refuses `closeBundle` unless the exact dependency
+closure is complete and hash-valid, then copies only those lock files into
+`dist/pyodide`, so the installed app never
 reaches the CDN. Its `optimizeDeps.include` also pre-bundles `pyodide` before
 the worker's first request; late discovery during a Python run would reload
 the whole development page. The CSP therefore allows `'wasm-unsafe-eval'`:

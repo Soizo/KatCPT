@@ -13,7 +13,7 @@ identity=${1:-KatCPT Dev}
 keychain="$HOME/Library/Keychains/login.keychain-db"
 # Moved through a throwaway PKCS#12; the password exists only inside this
 # script's lifetime and only guards the file, never the keychain item.
-pass=${KATCPT_DEV_CERT_PASSWORD:-katcpt-dev}
+pass=${KATCPT_DEV_CERT_PASSWORD:-$(openssl rand -hex 24)}
 
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "\"$identity\""; then
   echo "signing identity already present: $identity"
@@ -38,10 +38,9 @@ fi
 openssl pkcs12 "${legacy[@]}" -export -inkey "$tmp/key.pem" -in "$tmp/cert.pem" \
   -out "$tmp/identity.p12" -passout "pass:$pass"
 
-# -A lets codesign use the key without a per-signing prompt; the identity only
-# signs local dev builds.
+# Only /usr/bin/codesign is allowed in the private key's ACL.
 security import "$tmp/identity.p12" -k "$keychain" -P "$pass" \
-  -T /usr/bin/codesign -A
+  -T /usr/bin/codesign
 security add-trusted-cert -r trustRoot -p codeSign -k "$keychain" "$tmp/cert.pem"
 
 echo "created signing identity: $identity"
