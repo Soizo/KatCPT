@@ -458,7 +458,7 @@ const en = {
   "search.serverUrl": "Server URL",
   "search.serverUrlPlaceholder": "https://example.com/mcp",
   "search.tool": "Search Tool",
-  "search.toolPlaceholder": "web_search_exa",
+  "search.toolPlaceholder": "web_search_exa (args: query, numResults)",
   "search.resultsPath": "Results Path",
   "search.resultsPathPlaceholder": "results",
   "search.titleField": "Title Field",

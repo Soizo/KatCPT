@@ -362,17 +362,21 @@ exports the shared `errorMessage(cause)` helper used at every catch site.
 
 The models.dev catalog and its cache are app state, not user data, like the
 pending-deletions bookkeeping. The Demo is a normal provider shown only while
-Preferences → About → Dev mode is on **in a dev build**; `readProviders` gates it
-on `DEV_BUILD && devMode`, so release never surfaces the mock whatever the stored
-flag. Its canned replies live in `demo-provider.ts`, with no runtime branch.
+Preferences → About → **Developer Tools** is on **in a dev build**; `readProviders`
+gates the Demo provider on `DEV_BUILD && prefs.devMode`, so release never surfaces
+the mock whatever the stored flag. Its canned replies live in `demo-provider.ts`,
+with no runtime branch.
 
-Dev mode itself is a diagnostic switch in every build: release starts off but
-the user can turn it on. While on (or in any dev build), Cmd/Ctrl+Alt+I or F12
-toggles the native inspector via the `toggle_devtools` command (the `devtools`
-Cargo feature makes it available in release), and `error-log.ts` logs every
-uncaught error and rejection with its full stack, cause chain and page context;
-the render boundary adds the component stack, which names the crashing component
-even in a production build.
+**Developer Tools** (`prefs.devMode`) is a diagnostic switch in every build:
+`DEFAULT_PREFS` seeds it from `DEV_BUILD` (on in dev builds, off in release) and
+the user can toggle it anytime with no help text. While ON it arms Cmd/Ctrl+Alt+I
+or F12 (`devtools.ts` checks `prefs.devMode`, not build mode) to toggle the native
+inspector via `toggle_devtools` (the `devtools` Cargo feature makes it available
+in release), shows both session `Dev` submenus in `thread-list.aui.tsx` (Copy
+Session ID, Open Session Folder), and enables detailed diagnostics in
+`error-log.ts` (`setDetailedErrorLogging` synced from `useWindowEffects` in
+`window-effects.ts`) logging uncaught errors and rejections with full stack,
+cause chain and page context; while OFF all three are disabled.
 
 ## Windows
 

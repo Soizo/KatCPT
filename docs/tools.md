@@ -9,8 +9,9 @@ Search speaks to a chain of user-configured sources, managed in Preferences →
 Search: Exa, Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or an
 Exa-compatible MCP server. The Add menu lists the common sources (Exa,
 Firecrawl, Tavily, SearXNG) first and puts Custom HTTP and **Exa-Compatible
-MCP** under its **Advanced** group (`search-section.tsx`); custom MCP speaks
-the fixed Exa `web_search_exa`-style contract (`query` and `numResults` fields).
+MCP** under its **Advanced** group (`search-section.tsx`); Exa-Compatible MCP calls the
+configured tool name (default `web_search_exa`) with the fixed Exa arguments
+`{ query, numResults }` (stated on the tool placeholder in Search Edit).
 The chain lives in `prefs.search.sources`, an ordered array
 of source instances; the order is the try order, and several instances of one
 kind are allowed (two SearXNG boxes, two keys of a vendor). Each instance keeps
