@@ -1,9 +1,17 @@
-import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Field,
   FieldGroup,
@@ -32,13 +40,33 @@ import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
 import { SettingHelp } from "./setting-help";
 import { LOCALES } from "./i18n";
-import { AgentEditSection, AgentsSection } from "./agent-section";
+import { AgentsSection } from "./agent-list-section";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
-import { ModelEditSection, ModelsSection } from "./models-section";
-import { SearchEditSection } from "./search-edit-section";
+import { ModelsSection } from "./model-list-section";
 import { SearchSection } from "./search-section";
-import { ServiceAgentsSection } from "./service-agents-section";
+import { LicenseNotices } from "./license-notices";
+
+const AgentEditSection = lazy(() =>
+  import("./agent-edit-section").then((module) => ({
+    default: module.AgentEditSection,
+  })),
+);
+const ModelEditSection = lazy(() =>
+  import("./model-edit-section").then((module) => ({
+    default: module.ModelEditSection,
+  })),
+);
+const SearchEditSection = lazy(() =>
+  import("./search-edit-section").then((module) => ({
+    default: module.SearchEditSection,
+  })),
+);
+const ServiceAgentsSection = lazy(() =>
+  import("./service-agents-section").then((module) => ({
+    default: module.ServiceAgentsSection,
+  })),
+);
 import { ShortcutsSection } from "./shortcuts-section";
 import { PreferencesSection } from "./preferences-section";
 import {
@@ -65,6 +93,7 @@ const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   "agent-edit": "preferences.item.agentEdit",
   "model-edit": "preferences.item.modelEdit",
   "search-edit": "preferences.item.searchEdit",
+  licenses: "preferences.item.licenses",
 };
 
 /** The project's public repository, linked from About. */
@@ -105,7 +134,9 @@ export function PreferencesPage({
         ? ["models", "model-edit"]
         : section === "search-edit"
           ? ["search", "search-edit"]
-          : [section];
+          : section === "licenses"
+            ? ["about", "licenses"]
+            : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -197,268 +228,304 @@ export function PreferencesPage({
             })}
           </nav>
         </header>
-        <div
-          data-slot="aui_preferences-body"
-          className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-4 pb-6"
+        <Suspense
+          fallback={
+            <div
+              className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-6 pt-4"
+              role="status"
+            >
+              <span className="sr-only">{t("session.loading")}</span>
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          }
         >
-          {section === "general" && (
-            <FieldSet className="gap-3">
-              <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
-              <FieldGroup className="gap-3">
-                <Field orientation="horizontal">
-                  <FieldTitle>{t("preferences.theme")}</FieldTitle>
-                  <Tabs
-                    value={prefs.theme}
-                    aria-label={t("preferences.theme")}
-                    onValueChange={(value) =>
-                      onPrefsChange({
-                        ...prefs,
-                        theme: value as Prefs["theme"],
-                      })
-                    }
-                    data-slot="aui_preferences-theme"
-                  >
-                    <TabsList>
-                      <TabsTrigger value="system">
-                        {t("preferences.theme.system")}
-                      </TabsTrigger>
-                      <TabsTrigger value="light">
-                        {t("preferences.theme.light")}
-                      </TabsTrigger>
-                      <TabsTrigger value="dark">
-                        {t("preferences.theme.dark")}
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                </Field>
-                <Field orientation="horizontal" className="justify-between">
-                  <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
-                    {t("preferences.startCollapsed")}
-                  </FieldLabel>
-                  <Switch
-                    id="aui-preferences-sidebar-collapsed"
-                    checked={prefs.sidebarCollapsed}
-                    onCheckedChange={(value) =>
-                      onPrefsChange({ ...prefs, sidebarCollapsed: value })
-                    }
-                    data-slot="aui_preferences-switch"
-                  />
-                </Field>
-                <Field orientation="horizontal" className="justify-between">
-                  <FieldLabel htmlFor="aui-preferences-auto-compact">
-                    {t("preferences.autoCompact")}
-                  </FieldLabel>
-                  <Switch
-                    id="aui-preferences-auto-compact"
-                    checked={prefs.autoCompact}
-                    onCheckedChange={(value) =>
-                      onPrefsChange({ ...prefs, autoCompact: value })
-                    }
-                    data-slot="aui_preferences-switch"
-                  />
-                </Field>
-                <Field orientation="horizontal">
-                  <FieldLabel htmlFor="aui-preferences-language">
-                    {t("preferences.language")}
-                  </FieldLabel>
-                  <ChoicePicker
-                    id="aui-preferences-language"
-                    value={prefs.language}
-                    items={LOCALES.map((locale) => ({
-                      value: locale.id,
-                      label: locale.name,
-                    }))}
-                    onValueChange={(value) =>
-                      onPrefsChange({
-                        ...prefs,
-                        language: value as Prefs["language"],
-                      })
-                    }
-                  />
-                </Field>
-              </FieldGroup>
-            </FieldSet>
-          )}
-          {section === "fonts" && (
-            <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
-          )}
-          {section === "shortcuts" && (
-            <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
-          )}
-          {section === "agent-edit" && (
-            <AgentEditSection
-              activeAgentId={agentEditId}
-              onSelect={setAgentEditId}
-            />
-          )}
-          {section === "agents" && (
-            <AgentsSection
-              onEdit={(agentId) => {
-                setAgentEditId(agentId);
-                visit("agent-edit");
-              }}
-            />
-          )}
-          {section === "model-edit" && (
-            <ModelEditSection
-              selectedId={modelEditId}
-              onSelect={setModelEditId}
-            />
-          )}
-          {section === "models" && (
-            <ModelsSection
-              onEdit={(providerId) => {
-                setModelEditId(providerId);
-                visit("model-edit");
-              }}
-            />
-          )}
-          {section === "search-edit" && (
-            <SearchEditSection
-              selectedId={searchEditId}
-              onSelect={setSearchEditId}
-            />
-          )}
-          {section === "search" && (
-            <SearchSection
-              onEdit={(sourceId) => {
-                setSearchEditId(sourceId);
-                visit("search-edit");
-              }}
-            />
-          )}
-          {section === "connect" && <ConnectSection />}
-          {section === "services" && <ServiceAgentsSection />}
-          {section === "data" && (
-            <>
-              <PreferencesSection title={t("preferences.section.location")}>
-                <ItemGroup>
-                  <Item
-                    variant="outline"
-                    size="sm"
-                    data-slot="aui_preferences-data-row"
-                  >
-                    <ItemContent className="min-w-0">
-                      <ItemTitle
-                        className={cn(
-                          mono,
-                          "w-full truncate text-xs font-normal",
-                        )}
-                        data-slot="aui_preferences-data-path"
-                      >
-                        {path || t("preferences.data.title")}
-                      </ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void revealUserData()}
-                        data-slot="aui_preferences-reveal"
-                      >
-                        {t("preferences.data.reveal")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleReload()}
-                        data-slot="aui_preferences-reload"
-                      >
-                        {t("preferences.data.reload")}
-                      </Button>
-                    </ItemActions>
-                  </Item>
-                </ItemGroup>
-                {dataError && (
-                  <p className="text-destructive text-sm">
-                    {t(
-                      dataError === "invalid"
-                        ? "preferences.data.invalid"
-                        : "preferences.data.saveFailed",
-                    )}
-                  </p>
-                )}
-              </PreferencesSection>
-              <PreferencesSection title={t("preferences.section.backup")}>
-                <ItemGroup>
-                  <Item variant="outline" size="sm">
-                    <ItemContent>
-                      <ItemTitle>{t("preferences.data.exportLabel")}</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleExport()}
-                        data-slot="aui_preferences-export"
-                      >
-                        {t("preferences.data.export")}
-                      </Button>
-                    </ItemActions>
-                  </Item>
-                </ItemGroup>
-                <SettingHelp helpKey="backupScope" />
-                {exportError && (
-                  <p className="text-destructive text-sm">{exportError}</p>
-                )}
-              </PreferencesSection>
-            </>
-          )}
-          {section === "about" && (
-            <>
-              <PreferencesSection title={t("preferences.section.application")}>
-                <ItemGroup className="gap-0 rounded-2xl border border-border has-data-[size=sm]:gap-0">
-                  <Item size="sm" className="rounded-none">
-                    <ItemContent>
-                      <ItemTitle>KatCPT</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <span className={cn(mono, "text-muted-foreground")}>
-                        {version ? `v${version}` : null}
-                      </span>
-                    </ItemActions>
-                  </Item>
-                  <ItemSeparator className="my-0" />
-                  <Item size="sm" className="rounded-none">
-                    <ItemContent>
-                      <ItemTitle>{t("preferences.about.github")}</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <a
-                        href={KATCPT_REPO_URL}
-                        className={cn(
-                          mono,
-                          "text-muted-foreground hover:text-foreground max-w-full truncate text-xs hover:underline",
-                        )}
-                        data-slot="aui_preferences-github"
-                      >
-                        {KATCPT_REPO_URL}
-                      </a>
-                    </ItemActions>
-                  </Item>
-                </ItemGroup>
-              </PreferencesSection>
+          <div
+            data-slot="aui_preferences-body"
+            className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-4 pb-6"
+          >
+            {section === "general" && (
               <FieldSet className="gap-3">
-                <FieldLegend>{t("preferences.section.developer")}</FieldLegend>
+                <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
                 <FieldGroup className="gap-3">
+                  <Field orientation="horizontal">
+                    <FieldTitle>{t("preferences.theme")}</FieldTitle>
+                    <Tabs
+                      value={prefs.theme}
+                      aria-label={t("preferences.theme")}
+                      onValueChange={(value) =>
+                        onPrefsChange({
+                          ...prefs,
+                          theme: value as Prefs["theme"],
+                        })
+                      }
+                      data-slot="aui_preferences-theme"
+                    >
+                      <TabsList>
+                        <TabsTrigger value="system">
+                          {t("preferences.theme.system")}
+                        </TabsTrigger>
+                        <TabsTrigger value="light">
+                          {t("preferences.theme.light")}
+                        </TabsTrigger>
+                        <TabsTrigger value="dark">
+                          {t("preferences.theme.dark")}
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </Field>
                   <Field orientation="horizontal" className="justify-between">
-                    <FieldLabel htmlFor="aui-preferences-dev-mode">
-                      {t("preferences.devMode")}
+                    <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
+                      {t("preferences.startCollapsed")}
                     </FieldLabel>
                     <Switch
-                      id="aui-preferences-dev-mode"
-                      checked={prefs.devMode}
+                      id="aui-preferences-sidebar-collapsed"
+                      checked={prefs.sidebarCollapsed}
                       onCheckedChange={(value) =>
-                        onPrefsChange({ ...prefs, devMode: value })
+                        onPrefsChange({ ...prefs, sidebarCollapsed: value })
                       }
-                      data-slot="aui_preferences-dev-mode"
+                      data-slot="aui_preferences-switch"
+                    />
+                  </Field>
+                  <Field orientation="horizontal" className="justify-between">
+                    <FieldLabel htmlFor="aui-preferences-auto-compact">
+                      {t("preferences.autoCompact")}
+                    </FieldLabel>
+                    <Switch
+                      id="aui-preferences-auto-compact"
+                      checked={prefs.autoCompact}
+                      onCheckedChange={(value) =>
+                        onPrefsChange({ ...prefs, autoCompact: value })
+                      }
+                      data-slot="aui_preferences-switch"
+                    />
+                  </Field>
+                  <Field orientation="horizontal">
+                    <FieldLabel htmlFor="aui-preferences-language">
+                      {t("preferences.language")}
+                    </FieldLabel>
+                    <ChoicePicker
+                      id="aui-preferences-language"
+                      value={prefs.language}
+                      items={LOCALES.map((locale) => ({
+                        value: locale.id,
+                        label: locale.name,
+                      }))}
+                      onValueChange={(value) =>
+                        onPrefsChange({
+                          ...prefs,
+                          language: value as Prefs["language"],
+                        })
+                      }
                     />
                   </Field>
                 </FieldGroup>
               </FieldSet>
-            </>
-          )}
-        </div>
+            )}
+            {section === "fonts" && (
+              <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+            )}
+            {section === "shortcuts" && (
+              <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+            )}
+            {section === "agent-edit" && (
+              <AgentEditSection
+                activeAgentId={agentEditId}
+                onSelect={setAgentEditId}
+              />
+            )}
+            {section === "agents" && (
+              <AgentsSection
+                onEdit={(agentId) => {
+                  setAgentEditId(agentId);
+                  visit("agent-edit");
+                }}
+              />
+            )}
+            {section === "model-edit" && (
+              <ModelEditSection
+                selectedId={modelEditId}
+                onSelect={setModelEditId}
+              />
+            )}
+            {section === "models" && (
+              <ModelsSection
+                onEdit={(providerId) => {
+                  setModelEditId(providerId);
+                  visit("model-edit");
+                }}
+              />
+            )}
+            {section === "search-edit" && (
+              <SearchEditSection
+                selectedId={searchEditId}
+                onSelect={setSearchEditId}
+              />
+            )}
+            {section === "search" && (
+              <SearchSection
+                onEdit={(sourceId) => {
+                  setSearchEditId(sourceId);
+                  visit("search-edit");
+                }}
+              />
+            )}
+            {section === "connect" && <ConnectSection />}
+            {section === "services" && <ServiceAgentsSection />}
+            {section === "data" && (
+              <>
+                <PreferencesSection title={t("preferences.section.location")}>
+                  <ItemGroup>
+                    <Item
+                      variant="outline"
+                      size="sm"
+                      data-slot="aui_preferences-data-row"
+                    >
+                      <ItemContent className="min-w-0">
+                        <ItemTitle
+                          className={cn(
+                            mono,
+                            "w-full truncate text-xs font-normal",
+                          )}
+                          data-slot="aui_preferences-data-path"
+                        >
+                          {path || t("preferences.data.title")}
+                        </ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void revealUserData()}
+                          data-slot="aui_preferences-reveal"
+                        >
+                          {t("preferences.data.reveal")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleReload()}
+                          data-slot="aui_preferences-reload"
+                        >
+                          {t("preferences.data.reload")}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </ItemGroup>
+                  {dataError && (
+                    <p className="text-destructive text-sm">
+                      {t(
+                        dataError === "invalid"
+                          ? "preferences.data.invalid"
+                          : "preferences.data.saveFailed",
+                      )}
+                    </p>
+                  )}
+                </PreferencesSection>
+                <PreferencesSection title={t("preferences.section.backup")}>
+                  <ItemGroup>
+                    <Item variant="outline" size="sm">
+                      <ItemContent>
+                        <ItemTitle>
+                          {t("preferences.data.exportLabel")}
+                        </ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleExport()}
+                          data-slot="aui_preferences-export"
+                        >
+                          {t("preferences.data.export")}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </ItemGroup>
+                  <SettingHelp helpKey="backupScope" />
+                  {exportError && (
+                    <p className="text-destructive text-sm">{exportError}</p>
+                  )}
+                </PreferencesSection>
+              </>
+            )}
+            {section === "about" && (
+              <>
+                <PreferencesSection
+                  title={t("preferences.section.application")}
+                >
+                  <ItemGroup className="gap-0 rounded-2xl border border-border has-data-[size=sm]:gap-0">
+                    <Item size="sm" className="rounded-none">
+                      <ItemContent>
+                        <ItemTitle>KatCPT</ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <span className={cn(mono, "text-muted-foreground")}>
+                          {version ? `v${version}` : null}
+                        </span>
+                      </ItemActions>
+                    </Item>
+                    <ItemSeparator className="my-0" />
+                    <Item size="sm" className="rounded-none">
+                      <ItemContent>
+                        <ItemTitle>{t("preferences.about.github")}</ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <a
+                          href={KATCPT_REPO_URL}
+                          className={cn(
+                            mono,
+                            "text-muted-foreground hover:text-foreground max-w-full truncate text-xs hover:underline",
+                          )}
+                          data-slot="aui_preferences-github"
+                        >
+                          {KATCPT_REPO_URL}
+                        </a>
+                      </ItemActions>
+                    </Item>
+                    <ItemSeparator className="my-0" />
+                    <Item size="sm" className="rounded-none">
+                      <ItemContent>
+                        <ItemTitle>{t("preferences.item.licenses")}</ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => visit("licenses")}
+                          data-slot="aui_preferences-licenses"
+                        >
+                          {t("preferences.licenses.view")}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </ItemGroup>
+                </PreferencesSection>
+                <FieldSet className="gap-3">
+                  <FieldLegend>
+                    {t("preferences.section.developer")}
+                  </FieldLegend>
+                  <FieldGroup className="gap-3">
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel htmlFor="aui-preferences-dev-mode">
+                        {t("preferences.devMode")}
+                      </FieldLabel>
+                      <Switch
+                        id="aui-preferences-dev-mode"
+                        checked={prefs.devMode}
+                        onCheckedChange={(value) =>
+                          onPrefsChange({ ...prefs, devMode: value })
+                        }
+                        data-slot="aui_preferences-dev-mode"
+                      />
+                    </Field>
+                  </FieldGroup>
+                </FieldSet>
+              </>
+            )}
+            {section === "licenses" && <LicenseNotices />}
+          </div>
+        </Suspense>
       </SidebarInset>
     </SidebarProvider>
   );

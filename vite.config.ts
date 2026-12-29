@@ -1,4 +1,10 @@
-import { createReadStream, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  copyFileSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +12,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { inspectWheels } from "./scripts/pyodide-closure.mjs";
+import { buildNotices } from "./scripts/license-notices.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -99,8 +106,49 @@ const pyodideAssets = (): Plugin => {
   };
 };
 
+/** Serve third-party notices in dev and write them after public/ is copied so
+ * dist/licenses/THIRD-PARTY-NOTICES.txt lands next to the bundled license texts.
+ * Must run after pyodideAssets so Pyodide verification and copy run first. */
+const licenseNotices = (): Plugin => {
+  let outDir = join(root, "dist");
+
+  return {
+    name: "katcpt-license-notices",
+    configResolved(config) {
+      outDir = resolve(root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const pathname = decodeURIComponent((req.url ?? "").split("?")[0]);
+        if (
+          (req.method !== "GET" && req.method !== "HEAD") ||
+          pathname !== "/licenses/THIRD-PARTY-NOTICES.txt"
+        ) {
+          next();
+          return;
+        }
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        try {
+          const { text } = await buildNotices(root);
+          res.statusCode = 200;
+          res.end(text);
+        } catch (error) {
+          res.statusCode = 500;
+          res.end(error instanceof Error ? error.message : String(error));
+        }
+      });
+    },
+    async closeBundle() {
+      const { text } = await buildNotices(root);
+      const target = join(outDir, "licenses");
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, "THIRD-PARTY-NOTICES.txt"), text, "utf8");
+    },
+  };
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pyodideAssets()],
+  plugins: [react(), tailwindcss(), pyodideAssets(), licenseNotices()],
   // Tauri expects a fixed dev port and owns the terminal while it runs.
   clearScreen: false,
   server: { port: 5173, strictPort: true },

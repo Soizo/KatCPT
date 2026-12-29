@@ -34,7 +34,8 @@ export type SectionId =
   | "connect"
   | "services"
   | "data"
-  | "about";
+  | "about"
+  | "licenses";
 
 /** Left nav: high-level groups, official sidebar group labels as dividers.
  * Small preferences live as sections inside a page; the agent and provider

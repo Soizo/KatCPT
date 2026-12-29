@@ -9,6 +9,7 @@ const PARENT_SECTION: Partial<Record<SectionId, SectionId>> = {
   "agent-edit": "agents",
   "model-edit": "models",
   "search-edit": "search",
+  licenses: "about",
 };
 
 /** The sidebar row that represents a page. */
