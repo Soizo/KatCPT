@@ -1,6 +1,5 @@
-/** The settings window's root. Deliberately outside App: the preferences
- * entry imports this module alone, so its webview never parses the chat
- * runtime, transcript elements or highlighter bundles. */
+/** The settings window's root. Uses its own HTML/JS entry, outside the chat
+ * shell; heavy editor sections are lazy-loaded by the settings page. */
 
 import { useSyncExternalStore } from "react";
 import { PreferencesPage } from "./preferences-page";

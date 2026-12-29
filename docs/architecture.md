@@ -37,9 +37,10 @@ written by the run). `reminders.txt` holds the standing reminder repeated
 on user turns, and `variables.ts` holds an optional TypeScript script that
 supplies extra placeholder values.
 
-Writes are atomic (temp file + rename) and keep a `user-data.yaml.bak` of the
-previous document; one app instance runs at a time, though it may host many
-webviews.
+Writes go through `atomic.rs`: a unique sibling temporary file is created
+with `create_new`, flushed/synced and renamed over the target, never touching
+an existing `<name>.tmp`. `user-data.yaml` also keeps a `.bak` of the previous
+document; one app instance runs at a time, though it may host many webviews.
 
 The data directory follows the bundle identifier: `com.katcpt.desktop` for
 release, `com.katcpt.desktop.dev` for dev (`src-tauri/tauri.dev.conf.json`,
@@ -135,9 +136,8 @@ models.dev catalog cache, setup and the app builder) plus five modules:
 `workspace.rs` (session workspace reads and writes with path validation),
 `git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
 encrypted secrets file, including the macOS Security-framework FFI), `gh.rs`
-(the GitHub CLI runner) and `chat_agents.rs`
-(the window/agent registry and per-session run locks). The commands are
-registered in `lib.rs`.
+(the GitHub CLI runner) and `session_runs.rs`
+(per-session run locks). The commands are registered in `lib.rs`.
 
 The larger frontend files are facades over focused modules. `runtime.ts` is
 just the chat adapter: title generation lives in `session-title.ts`,
@@ -182,25 +182,19 @@ session and `?session=<id>` to duplicate an existing one. Only `main` writes
 `activeAgentId` and `activeSessionId`, so the next launch restores the launch
 window's pair and extra windows stay ephemeral.
 
-The Rust `ChatAgents` registry (`chat_agents.rs`) maps each window label to
-its agent and remembers the last focused window. The sidebar picker asks
-whether another window already owns the selected agent: if so it focuses
-that window and leaves this one alone; if not, this window switches.
-Preferences → Agent Edit edits the last focused window's agent and follows
-the same rule. When a chat window closes, the registry moves the "last
-focused" slot to the most recently focused remaining window, so Agent Edit
-never points at a closed window. Extra windows never change the launch
-window's stored agent.
+Each chat window owns its agent selection; choosing an agent in the sidebar
+always switches the current window. Agent Edit targets the agent selected in
+Preferences (chosen from the agent list or the editor's Agent selector).
+Rust keeps only per-session run claims in `session_runs.rs`, not a window-focus
+or window-agent registry. Extra windows never change the launch window's
+stored agent.
 
 Preferences is a separate document (`preferences.html` at the repo root)
-with its own entry, so the settings webview never parses the chat runtime,
-transcript elements or highlighter bundles. Its webview is warmed in the
-background once the launch chat window is idle and kept loaded: closing it
-hides it. Settings stays alive while any chat window exists; closing the
-last chat window destroys Preferences whether it is hidden or visible. A
-second launch focuses any chat window, not only `main`. Window creation
-lives in `src/app/windows.ts`; the cross-window broadcasts live in
-`src/app/window-sync.ts`.
+with its own entry and is created only when the person opens it. Once opened,
+closing it hides it while another chat window exists; closing the last chat
+window destroys Preferences. Neither Preferences nor a spare chat webview is
+prewarmed in the background. Window creation lives in `src/app/windows.ts`;
+the cross-window broadcasts live in `src/app/window-sync.ts`.
 
 Duplicating a window opens the same session as a second view. A Rust
 per-session run lock lets only one window send at a time; the second send
@@ -236,13 +230,9 @@ or breathing question mark for any visible session, not just the focused one.
 The waiting flag derives from a running `question` tool-call in the messages, so
 a mirror window sees it; the thread indicator uses the same derivation.
 
-Opening a chat window is instant once a spare is warm: the launch window keeps
-one hidden chat webview loaded (`scheduleChatWarmup`, the bundle already parsed).
-`openChatWindow` adopts a ready spare — an `katcpt:adopt-window` event switches it
-to the target agent/session without a reload, then it is shown and a new spare is
-warmed. The spare announces readiness on mount (`isChatWarmup`), does not count
-toward the live-window close logic, and is destroyed when the last real chat
-closes. With no ready spare, a window loads fresh as before.
+`openChatWindow` creates a fresh chat webview carrying `agent`, `new` or
+`session` URL parameters. Unadopted background chat instances do not exist, so
+only visible user-created windows participate in close handling.
 
 Chat windows start hidden so their blank first web frame never shows, and
 the native background follows the light/dark slot. `main` is revealed from

@@ -45,6 +45,7 @@ import {
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
+import { ChoicePicker } from "./choice-picker";
 import { errorMessage } from "./error-message";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
@@ -346,6 +347,21 @@ export function AgentEditSection({
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-edit-target">
+              {t("agents.label")}
+            </FieldLabel>
+            <ChoicePicker
+              id="aui-agent-edit-target"
+              value={current.id}
+              items={agents.map((agent) => ({
+                value: agent.id,
+                label: agent.name,
+              }))}
+              onValueChange={onSelect}
+              dataSlot="aui_agent-edit-target"
+            />
+          </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
             <Input

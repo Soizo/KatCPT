@@ -13,15 +13,9 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-
-import { focusChatAgent } from "./chat-agents";
 import { readAgents, subscribeUserData } from "./user-data";
 
-/** Sidebar header agent picker: plain-text trigger and menu, stock
- * dropdown-menu. Reads the store directly so external reloads and writes
- * from elsewhere show up without a private copy going stale. This window owns
- * the selection; choosing an agent another window already shows focuses that
- * window instead of changing this one. */
+/** Sidebar header agent picker: changes the agent in this window. */
 export function AgentSelector({
   agentId,
   onSelect,
@@ -66,10 +60,7 @@ export function AgentSelector({
             <DropdownMenuRadioGroup
               value={agentId}
               onValueChange={(value) => {
-                if (value === agentId) return;
-                void focusChatAgent(value).then((focused) => {
-                  if (!focused) onSelect(value);
-                });
+                if (value !== agentId) onSelect(value);
               }}
             >
               <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>

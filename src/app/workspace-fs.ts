@@ -84,8 +84,9 @@ const io = (cause: unknown): FileSystemError => ({
 const virtualPath = (relative: string): string =>
   relative ? `${ROOT}/${relative}` : ROOT;
 
-/** Resolve a model path against the virtual root. Traversal and the app's
- * repository metadata are refused before any command runs. */
+/** Resolve a model path against the virtual root. Traversal, the app's
+ * repository metadata (`.git` ASCII case-insensitively) and Windows trailing
+ * dot/space or ADS aliases are refused before any command runs. */
 export const resolveWorkspacePath = (
   path: string,
 ): Resolved | FileSystemError => {
@@ -94,8 +95,16 @@ export const resolveWorkspacePath = (
     return { reason: "outside-allowed-roots" };
   }
   const relative = virtual === ROOT ? "" : virtual.slice(ROOT.length + 1);
-  if (relative.split("/").includes(".git")) {
+  const segments = relative.split("/");
+  if (segments.some((part) => part.toLowerCase() === ".git")) {
     return denied("the workspace repository is managed by the app");
+  }
+  if (
+    segments.some(
+      (part) => part.endsWith(".") || part.endsWith(" ") || part.includes(":"),
+    )
+  ) {
+    return denied("invalid workspace path component");
   }
   return { virtual, relative };
 };

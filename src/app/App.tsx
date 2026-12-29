@@ -6,7 +6,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   AssistantRuntimeProvider,
   AuiConfig,
@@ -32,12 +31,7 @@ import { ShimmerLabel } from "@/components/assistant-ui/elements/surfaces";
 import { publishActivity, threadWaitingForAnswer } from "./session-activity";
 import { AgentSelector } from "./agent-selector";
 import { ChatAgentContext } from "./chat-agent-context";
-import {
-  onSwitchChatAgent,
-  registerChatAgent,
-  setCurrentChatAgent,
-  touchChatAgent,
-} from "./chat-agents";
+import { setCurrentChatAgent } from "./chat-agents";
 import {
   ComposerCommandProgress,
   ComposerCommandProvider,
@@ -50,15 +44,7 @@ import { SessionFindBar } from "./session-find";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
-import {
-  CHAT_ADOPT_EVENT,
-  CHAT_READY_EVENT,
-  isChatWarmup,
-  isMainWindow,
-  openChatWindow,
-  openPreferencesWindow,
-} from "./windows";
-import { emit, listen } from "@tauri-apps/api/event";
+import { isMainWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import { onOtherWindowSessionMessagesChange } from "./window-sync";
 import { isMirrorEnabled } from "./window-mirror";
 import { useWindowEffects } from "./window-effects";
@@ -417,85 +403,10 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     if (fallback && fallback !== agentId) switchAgent(fallback);
   }, [agents, agentId, switchAgent]);
 
-  // Report this window's agent and make focus the signal for Agent Edit.
+  // Keep this window's local fallback agent for sessions without sidecars.
   useEffect(() => {
     setCurrentChatAgent(agentId);
-    let disposed = false;
-    let unlisten = () => {};
-    const current = getCurrentWebviewWindow();
-    // Registration is an async command; a newly created window can receive
-    // its first focus event before the label is known, so touch once after it
-    // lands if this window is focused.
-    void registerChatAgent(agentId).then(() => {
-      if (disposed) return;
-      void current
-        .isFocused()
-        .then((focused) => {
-          if (focused) touchChatAgent();
-        })
-        .catch(() => {});
-    });
-    void current
-      .onFocusChanged(({ payload }) => {
-        if (payload) touchChatAgent();
-      })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      });
-    return () => {
-      disposed = true;
-      unlisten();
-    };
   }, [agentId]);
-
-  // Preferences picked this window for an agent with no existing window.
-  useEffect(() => {
-    let disposed = false;
-    let unlisten = () => {};
-    void onSwitchChatAgent((id) => {
-      if (agents.some((agent) => agent.id === id)) switchAgent(id);
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
-    });
-    return () => {
-      disposed = true;
-      unlisten();
-    };
-  }, [agents, switchAgent]);
-
-  // A prewarmed spare announces itself ready, then waits to be adopted: the
-  // opener sends the target agent/session and shows the window, so it opens
-  // instantly without re-parsing the bundle.
-  useEffect(() => {
-    let disposed = false;
-    let unlisten = () => {};
-    const label = getCurrentWebviewWindow().label;
-    if (isChatWarmup()) void emit(CHAT_READY_EVENT, { label }).catch(() => {});
-    void listen<{
-      label: string;
-      agentId?: string;
-      sessionId?: string;
-    }>(CHAT_ADOPT_EVENT, (event) => {
-      const payload = event.payload;
-      if (disposed || payload?.label !== label) return;
-      const state = readAgents();
-      const target =
-        payload.agentId && state.agents.some((a) => a.id === payload.agentId)
-          ? payload.agentId
-          : state.activeAgentId;
-      setAgentId(target);
-      setActive({ agentId: target, sessionId: payload.sessionId });
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
-    });
-    return () => {
-      disposed = true;
-      unlisten();
-    };
-  }, []);
 
   const runtime = useRemoteThreadListRuntime({
     runtimeHook: useChatRuntime,

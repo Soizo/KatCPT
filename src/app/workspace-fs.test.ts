@@ -13,7 +13,11 @@ import {
   type DeleteFileResult,
 } from "./files";
 import { decodeBase64, encodeBase64 } from "./workspace";
-import { workspaceFileSystem, workspaceReadState } from "./workspace-fs";
+import {
+  resolveWorkspacePath,
+  workspaceFileSystem,
+  workspaceReadState,
+} from "./workspace-fs";
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 
@@ -143,6 +147,25 @@ describe("workspace file backend", () => {
         }
       },
     );
+  });
+
+  it("refuses .git case-insensitively and Windows alias components", () => {
+    for (const path of [
+      "/workspace/.GIT/config",
+      "/workspace/.Git/HEAD",
+      "/workspace/notes/.gIt/config",
+      "/workspace/notes./a.txt",
+      "/workspace/notes /a.txt",
+      "/workspace/a:b.txt",
+    ]) {
+      const resolved = resolveWorkspacePath(path);
+      expect("reason" in resolved ? resolved.reason : null).toBe(
+        "dangerous-path",
+      );
+    }
+    for (const path of ["/workspace/.gitignore", "/workspace/notes/a.txt"]) {
+      expect("reason" in resolveWorkspacePath(path)).toBe(false);
+    }
   });
 
   it("keeps the read and write filesystem contract", async () => {

@@ -7,22 +7,21 @@
 //! keychain items, the GitHub CLI connector, and the session workspace with
 //! its git sandbox.
 
-mod chat_agents;
+mod atomic;
 mod gh;
 mod git;
 mod secrets;
+mod session_runs;
 mod workspace;
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::chat_agents::{
-  ChatAgentState, ChatAgents, SessionRuns, most_recent, release_session_runs_for_label,
-};
+use crate::session_runs::{SessionRuns, release_session_runs_for_label};
 
 const DATA_FILE: &str = "user-data.yaml";
 const AGENTS_DIR: &str = "agents";
@@ -68,20 +67,7 @@ fn move_legacy_data_dir(old: &Path, new: &Path) -> Result<(), String> {
   fs::rename(old, new).map_err(|e| e.to_string())
 }
 
-/// Replace a file atomically: write a sibling temp file, then rename over
-/// the target, so a crash mid-write can never tear the stored document.
-pub(crate) fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
-  if let Some(dir) = path.parent() {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-  }
-  let name = path
-    .file_name()
-    .and_then(|n| n.to_str())
-    .ok_or("invalid file name")?;
-  let tmp = path.with_file_name(format!("{name}.tmp"));
-  fs::write(&tmp, contents).map_err(|e| e.to_string())?;
-  fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
+pub(crate) use atomic::atomic_write;
 
 /// Folder and file names arrive from the web layer; keep them single path
 /// components so a crafted id cannot escape the data directory.
@@ -759,13 +745,8 @@ pub fn run() {
       load_model_catalog,
       save_model_catalog,
       append_run_trace,
-      chat_agents::set_chat_agent,
-      chat_agents::touch_chat_agent,
-      chat_agents::focus_chat_agent,
-      chat_agents::switch_last_chat_agent,
-      chat_agents::last_chat_agent,
-      chat_agents::claim_session_run,
-      chat_agents::release_session_run,
+      session_runs::claim_session_run,
+      session_runs::release_session_run,
       secrets::set_secret,
       secrets::has_secret,
       secrets::secret_hint,
@@ -776,7 +757,6 @@ pub fn run() {
       gh::github_cli
     ])
     .manage(SessionRuns(Mutex::new(HashMap::new())))
-    .manage(ChatAgents(Mutex::new(ChatAgentState::default())))
     // Every webview loads through this hook, including the chat and
     // preferences windows the frontend opens, so none can go full screen.
     .on_page_load(|webview, _payload| {
@@ -788,28 +768,9 @@ pub fn run() {
         return;
       }
       let app = window.app_handle();
-      let state = app.state::<ChatAgents>();
       let label = window.label().to_string();
-      // A destroyed window never leaves its sessions locked, even if it had
-      // no registered agent (a crash can precede registration).
+      // A destroyed window never leaves its sessions locked.
       release_session_runs_for_label(app.state::<SessionRuns>(), &label);
-      let next = {
-        let Ok(mut guard) = state.0.lock() else {
-          return;
-        };
-        if guard.agents.remove(&label).is_none() {
-          return;
-        }
-        guard.focus.remove(&label);
-        if guard.last.as_deref() == Some(&label) {
-          guard.last = most_recent(&guard);
-        }
-        guard
-          .last
-          .as_ref()
-          .and_then(|last| guard.agents.get(last).cloned())
-      };
-      let _ = app.emit("katcpt:active-chat-agent", next);
     })
     .build(tauri::generate_context!())
     .expect("error while building tauri application")

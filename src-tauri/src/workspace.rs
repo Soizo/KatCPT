@@ -2,9 +2,11 @@
 //! file tools read and edit, with the path guards that keep every access
 //! inside the session's own folder.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::atomic::atomic_write;
 use crate::session_dir;
 
 const WORKSPACE_DIR: &str = "workspace";
@@ -32,8 +34,24 @@ fn workspace_dir(
   Ok(session_dir(app, agent, session)?.join(WORKSPACE_DIR))
 }
 
+fn check_component(name: &OsStr) -> Result<(), String> {
+  let name = name.to_string_lossy();
+  if name.eq_ignore_ascii_case(".git") {
+    return Err("the workspace repository is managed by the app".into());
+  }
+  // Windows strips trailing dots/spaces and treats `:` as an ADS separator,
+  // which could alias a protected name; refuse them conservatively.
+  if name.ends_with('.') || name.ends_with(' ') || name.contains(':') {
+    return Err("invalid workspace path component".into());
+  }
+  Ok(())
+}
+
 /// A workspace path is relative, contains no `.`/`..`, and never reaches into
-/// the app-managed repository metadata.
+/// the app-managed repository metadata. `.git` is refused ASCII
+/// case-insensitively (`.GIT`, `.Git`, …); components ending in `.` or space,
+/// or containing `:`, are refused against Windows trailing-dot and ADS
+/// aliases.
 pub(crate) fn workspace_relative(value: &str) -> Result<PathBuf, String> {
   if value.is_empty() || value.len() > 1024 {
     return Err("invalid workspace path".into());
@@ -44,15 +62,44 @@ pub(crate) fn workspace_relative(value: &str) -> Result<PathBuf, String> {
   }
   for component in path.components() {
     match component {
-      Component::Normal(name) => {
-        if name == ".git" {
-          return Err("the workspace repository is managed by the app".into());
-        }
-      }
+      Component::Normal(name) => check_component(name)?,
       _ => return Err("workspace paths cannot leave the workspace".into()),
     }
   }
   Ok(path.to_path_buf())
+}
+
+/// Before `create_dir_all` materializes missing folders, find the nearest
+/// existing ancestor, canonicalize it inside the canonical workspace root,
+/// and confirm the relative ancestor path has no protected components.
+fn ensure_ancestors_before_mkdir(dir: &Path, target: &Path) -> Result<(), String> {
+  let root = fs::canonicalize(dir).map_err(|e| e.to_string())?;
+  let mut current = target.parent();
+  let existing = loop {
+    let Some(path) = current else {
+      return Err("path escapes the workspace".into());
+    };
+    match fs::symlink_metadata(path) {
+      Ok(_) => break path,
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        current = path.parent();
+      }
+      Err(error) => return Err(error.to_string()),
+    }
+  };
+  let relative = existing
+    .strip_prefix(dir)
+    .map_err(|_| "path escapes the workspace".to_string())?;
+  for component in relative.components() {
+    if let Component::Normal(name) = component {
+      check_component(name)?;
+    }
+  }
+  let resolved = fs::canonicalize(existing).map_err(|e| e.to_string())?;
+  if !resolved.starts_with(&root) {
+    return Err("path escapes the workspace".into());
+  }
+  Ok(())
 }
 
 /// Canonicalize the existing parent so a symlink cannot redirect a write or a
@@ -263,6 +310,39 @@ fn collect_workspace(
   Ok(())
 }
 
+fn decode_workspace_data(data: &str) -> Result<Vec<u8>, String> {
+  use base64::Engine as _;
+  // A base64 payload of WORKSPACE_FILE_LIMIT bytes never needs more than
+  // ceil(limit / 3) * 4 characters; reject oversized strings before decoding.
+  let max_encoded = (WORKSPACE_FILE_LIMIT + 2) / 3 * 4;
+  if data.len() as u64 > max_encoded {
+    return Err(format!(
+      "file is larger than {} MB",
+      WORKSPACE_FILE_LIMIT / 1024 / 1024
+    ));
+  }
+  let bytes = base64::engine::general_purpose::STANDARD
+    .decode(data)
+    .map_err(|e| e.to_string())?;
+  if bytes.len() as u64 > WORKSPACE_FILE_LIMIT {
+    return Err(format!(
+      "file is larger than {} MB",
+      WORKSPACE_FILE_LIMIT / 1024 / 1024
+    ));
+  }
+  Ok(bytes)
+}
+
+fn write_workspace_bytes(dir: &Path, relative: &Path, bytes: &[u8]) -> Result<(), String> {
+  let target = dir.join(relative);
+  ensure_ancestors_before_mkdir(dir, &target)?;
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  ensure_inside(dir, &target)?;
+  atomic_write(&target, bytes)
+}
+
 #[tauri::command]
 pub(crate) fn workspace_write(
   app: tauri::AppHandle,
@@ -271,27 +351,10 @@ pub(crate) fn workspace_write(
   path: String,
   data: String,
 ) -> Result<(), String> {
-  use base64::Engine as _;
   let dir = ensure_workspace(&app, &agent, &session)?;
   let relative = workspace_relative(&path)?;
-  let target = dir.join(&relative);
-  if let Some(parent) = target.parent() {
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-  }
-  ensure_inside(&dir, &target)?;
-  let bytes = base64::engine::general_purpose::STANDARD
-    .decode(data)
-    .map_err(|e| e.to_string())?;
-  if bytes.len() as u64 > WORKSPACE_FILE_LIMIT {
-    return Err(format!("file is larger than {} MB", WORKSPACE_FILE_LIMIT / 1024 / 1024));
-  }
-  let name = target
-    .file_name()
-    .and_then(|name| name.to_str())
-    .ok_or("invalid workspace file name")?;
-  let temp = target.with_file_name(format!("{name}.tmp"));
-  fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
-  fs::rename(&temp, &target).map_err(|e| e.to_string())
+  let bytes = decode_workspace_data(&data)?;
+  write_workspace_bytes(&dir, &relative, &bytes)
 }
 
 #[tauri::command]
@@ -508,12 +571,74 @@ mod tests {
   use super::*;
   use std::time::{SystemTime, UNIX_EPOCH};
 
+  fn temp_root(label: &str) -> PathBuf {
+    let stamp = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|duration| duration.as_nanos())
+      .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+      "katcpt-workspace-{label}-{}-{stamp}",
+      std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+  }
+
   #[test]
   fn workspace_paths_stay_inside() {
     assert!(workspace_relative("notes/a.txt").is_ok());
+    assert!(workspace_relative(".gitignore").is_ok());
     assert!(workspace_relative("../escape").is_err());
     assert!(workspace_relative("/etc/passwd").is_err());
     assert!(workspace_relative(".git/config").is_err());
+    assert!(workspace_relative(".GIT/config").is_err());
+    assert!(workspace_relative(".Git/HEAD").is_err());
+    assert!(workspace_relative("notes/.gIt/config").is_err());
+    assert!(workspace_relative("notes./a.txt").is_err());
+    assert!(workspace_relative("notes /a.txt").is_err());
+    assert!(workspace_relative("a:b.txt").is_err());
+  }
+
+  #[test]
+  fn workspace_write_keeps_user_dot_tmp_and_creates_missing_dirs() {
+    let dir = temp_root("dot-tmp");
+    fs::write(dir.join("foo.tmp"), b"user data").unwrap();
+
+    write_workspace_bytes(&dir, Path::new("foo"), b"written").unwrap();
+    assert_eq!(fs::read(dir.join("foo")).unwrap(), b"written");
+    assert_eq!(fs::read(dir.join("foo.tmp")).unwrap(), b"user data");
+
+    write_workspace_bytes(&dir, Path::new("a/b/c.txt"), b"nested").unwrap();
+    assert_eq!(fs::read(dir.join("a/b/c.txt")).unwrap(), b"nested");
+    fs::remove_dir_all(&dir).ok();
+  }
+
+  #[test]
+  fn workspace_write_rejects_oversized_base64_before_decode() {
+    let max_encoded = ((WORKSPACE_FILE_LIMIT + 2) / 3 * 4) as usize;
+    let oversized_invalid = "!".repeat(max_encoded + 4);
+    let error = decode_workspace_data(&oversized_invalid).unwrap_err();
+    assert!(error.contains("larger than 8 MB"), "{error}");
+    assert_eq!(decode_workspace_data("aGk=").unwrap(), b"hi");
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn workspace_write_rejects_symlink_parent_escape_before_mkdir() {
+    let base = temp_root("symlink-escape");
+    let root = base.join("workspace");
+    let outside = base.join("outside");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+
+    let result =
+      write_workspace_bytes(&root, Path::new("link/nested/newfile"), b"escape");
+    assert!(result.is_err());
+    assert!(!outside.join("nested").exists());
+    assert!(!outside.join("nested/newfile").exists());
+
+    fs::remove_dir_all(&base).ok();
   }
 
   #[test]

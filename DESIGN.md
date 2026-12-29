@@ -137,9 +137,8 @@ uses the `aui_app-*` component name. Semantic tags where natural: `<header>`,
 
 Mode belongs to a run, not a session. Renaming a session materializes it before
 its first message. The last active session of an agent reopens on launch; each
-chat window owns its agent. Picking an agent another window shows focuses that
-window; otherwise the current window switches. Agent Edit follows the most
-recently focused chat window, falling back to the next open window. A user
+chat window owns its agent. Picking an agent always switches the current
+window. Agent Edit targets an explicit agent selected in Preferences. A user
 turn's normal Edit is plain text + attachment tiles + at most one command chip;
 raw source lives in More → Edit as raw XML. Text attachments ride as text on
 every chat model; images follow vision capability; SVG previews as an image and

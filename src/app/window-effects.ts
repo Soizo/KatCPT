@@ -3,7 +3,7 @@
  * and the cross-window store sync. Chat-runtime code stays in App. */
 
 import { useEffect } from "react";
-import { cachedLastChatAgent, currentChatAgent } from "./chat-agents";
+import { currentChatAgent } from "./chat-agents";
 import i18n from "./i18n";
 import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
@@ -68,10 +68,10 @@ export const useWindowEffects = (prefs: Prefs) => {
         console.error("chat window failed", error);
       }
     };
-    // The current chat window knows its agent; Preferences falls back to the
-    // last focused chat, then the launch window's stored agent.
+    // A chat window opens new windows with its own agent; Preferences uses
+    // the stored active agent rather than window focus history.
     const newWindowAgent = () =>
-      currentChatAgent() ?? cachedLastChatAgent() ?? readAgents().activeAgentId;
+      currentChatAgent() ?? readAgents().activeAgentId;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const action = actionForCombo(prefs.shortcuts, comboFromEvent(event));
