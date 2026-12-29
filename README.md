@@ -4,7 +4,7 @@
 
 <h1 align="center">KatCPT</h1>
 
-<p align="center">A local-first macOS AI chat and workspace app.</p>
+<p align="center">KatCPT is a Kat where you can Chat, Plan and Tackle shit.</p>
 
 KatCPT is a desktop AI chat app built with [Tauri](https://tauri.app/) and
 [assistant-ui](https://www.assistant-ui.com/). Conversations are plain files on
