@@ -7,11 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { DEV_BUILD } from "./defaults";
 
 export type RunAbortKind =
-  | "detach"
-  | "cancel"
-  | "superseded"
-  | "interrupt"
-  | "unknown";
+  "detach" | "cancel" | "superseded" | "interrupt" | "unknown";
 
 /** The aborts assistant-ui can raise, the queue's Run now interrupt, plus
  * anything else. A detached runtime is a window closing or a thread runtime

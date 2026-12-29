@@ -314,9 +314,8 @@ catalog's attachment capability plus image input); a text-only model gets
 paths and metadata. SVG sources rasterize for the model copy through the
 same webview pipeline as request attachments. Saved files render through
 the normal workspace row and the model shows them in a reply as
-`![description](/workspace/<path>)`. The re-view path is the counterpart of
-the history diet: an attachment the diet reduced to a placeholder can be
-seen again through `view`.
+`![description](/workspace/<path>)`. `view` lets the model re-inspect an
+image on demand, for example after compaction summarized away its turn.
 
 ## Questions
 

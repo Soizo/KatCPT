@@ -44,8 +44,7 @@ corrupted wheels rather than producing a broken Python runtime.
 ## Doc scan
 
 Before tagging, scan docs for stale feature names, volatile counts, routing
-gaps and dead links; fix them in the release commit. ROADMAP.md and
-CONTRIBUTING.md no longer exist — do not reference them.
+gaps and dead links; fix them in the release commit. Retired roadmap or contributing docs no longer exist — never reference them.
 
 Create annotated tag `v<version>`, push it, and attach
 `src-tauri/target/release/bundle/dmg/*.dmg` to a GitHub release. Keep the

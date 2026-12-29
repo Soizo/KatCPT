@@ -207,9 +207,9 @@ upgrade:
   `Copy Session ID` and `Open Session Folder` (`revealSessionFolder` → the
   `reveal_session_folder` command), shared between More and Context menus; the
   three-dot submenu has to reuse the primitive's composed Radix scope, or
-  opening it throws when the submenu mounts. Persistent `No Memory Mode` was
-  removed (`src/app/session-memory.ts` deleted, legacy `noMemory` sidecar flags
-  stripped on index load). The item also carries the search extensions: the
+  opening it throws when the submenu mounts. Persistent No Memory mode is retired:
+  legacy `noMemory` sidecar flags are stripped on index load and no session
+  menu writes them. The item also carries the search extensions: the
   `requestReveal` import, the snippet context read and the trigger's
   `onClickCapture` reveal request.
 - The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
