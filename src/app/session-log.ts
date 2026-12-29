@@ -124,7 +124,18 @@ const replayMessageLog = (raw: string): SessionRepository => {
       continue; // torn tail from a crash mid-write; earlier lines stand
     }
     if (entry.op === "delete") {
-      if (typeof entry.id === "string") deleted.add(entry.id);
+      if (typeof entry.id !== "string") continue;
+      const id = entry.id;
+      deleted.add(id);
+      const at = index.get(id);
+      if (at !== undefined) {
+        messages.splice(at, 1);
+        index.delete(id);
+        for (let i = at; i < messages.length; i++) {
+          index.set(String(messages[i].message.id), i);
+        }
+      }
+      if (headId === id) headId = undefined;
       continue;
     }
     if (entry.op === "head") {
@@ -133,16 +144,38 @@ const replayMessageLog = (raw: string): SessionRepository => {
     }
     const item = entry.item;
     const id = item?.message?.id;
-    if (!item || typeof id !== "string" || deleted.has(id)) continue;
+    if (!item || typeof id !== "string") continue;
     const stored = normalizeCheckpoint(normalizeStoredAttachments(item));
     const at = index.get(id);
-    if (at === undefined) {
-      index.set(id, messages.length);
-      messages.push(stored);
-    } else {
+    if (entry.op === "append") {
+      // A new append after a delete re-adds the id (message restore/undo).
+      const restoredAfterDelete = deleted.delete(id);
+      if (at === undefined) {
+        let insertAt = messages.length;
+        if (restoredAfterDelete) {
+          // Put a restored message back before its surviving children (or
+          // after its parent) so reload keeps its sibling order.
+          const childAt = messages.findIndex((m) => m.parentId === id);
+          if (childAt >= 0) insertAt = childAt;
+          else if (item.parentId != null) {
+            const parentAt = messages.findIndex(
+              (m) => String(m.message.id) === item.parentId,
+            );
+            if (parentAt >= 0) insertAt = parentAt + 1;
+          }
+        }
+        messages.splice(insertAt, 0, stored);
+        for (let i = insertAt; i < messages.length; i++) {
+          index.set(String(messages[i].message.id), i);
+        }
+      } else {
+        messages[at] = stored;
+      }
+      headId = id;
+    } else if (at !== undefined) {
+      // Never let an update alone resurrect a deleted or unknown message.
       messages[at] = stored;
     }
-    if (entry.op === "append") headId = id;
   }
   if (headId != null && deleted.has(headId)) headId = undefined;
   return {
@@ -153,28 +186,28 @@ const replayMessageLog = (raw: string): SessionRepository => {
   };
 };
 
-export const readSessionMessages = async (
+const loadFromDisk = async (
   id: string,
-  options?: { compact?: boolean },
+  allowCompact: boolean,
 ): Promise<SessionRepository | null> => {
-  const cached = messageCache.get(id);
-  if (cached) return cached;
   const raw = await invoke<string | null>("load_session_file", {
     agent: agentFor(id),
     session: id,
     name: MESSAGES_FILE,
   });
   if (!raw) return null;
+  // A concurrent local write filled the cache while this read was in flight;
+  // that newer state wins and must not be compacted over from stale bytes.
+  const concurrent = messageCache.get(id);
+  if (concurrent) return concurrent;
   const repository = replayMessageLog(raw);
   messageCache.set(id, repository);
   persistedMessages.set(id, repository);
   // Compact a log bloated by superseded streaming updates: rewrite the
-  // settled state once, as plain append lines plus the head marker.
+  // settled state once, as plain append lines plus the head marker, and only
+  // if the file on disk still holds the exact bytes we replayed.
   const lineCount = raw.split("\n").filter((line) => line.trim()).length;
-  if (
-    (options?.compact ?? true) &&
-    lineCount > repository.messages.length * 3 + 20
-  ) {
+  if (allowCompact && lineCount > repository.messages.length * 3 + 20) {
     const contents =
       repository.messages
         .map((item) => JSON.stringify({ op: "append", item }))
@@ -183,18 +216,41 @@ export const readSessionMessages = async (
         ? `\n${JSON.stringify({ op: "head", id: repository.headId ?? null })}`
         : "") +
       "\n";
-    // Awaited so a later append cannot land before the compaction rename.
-    await invoke("save_session_file", {
-      agent: agentFor(id),
-      session: id,
-      name: MESSAGES_FILE,
-      contents,
-    }).catch((e) => {
+    let replaced = false;
+    try {
+      replaced =
+        (await invoke<boolean>("replace_session_file_if_unchanged", {
+          agent: agentFor(id),
+          session: id,
+          name: MESSAGES_FILE,
+          expected: raw,
+          contents,
+        })) === true;
+    } catch (e) {
       console.error("compact messages.jsonl failed", e);
       setSaveFailed(true);
-    });
+    }
+    if (replaced) return messageCache.get(id) ?? repository;
+    // CAS lost to a concurrent writer (or failed): the disk baseline we just
+    // cached is stale. Reload once from disk without compacting again, unless
+    // a local write replaced our cache entry meanwhile.
+    if (messageCache.get(id) === repository) {
+      messageCache.delete(id);
+      if (persistedMessages.get(id) === repository)
+        persistedMessages.delete(id);
+      return loadFromDisk(id, false);
+    }
   }
-  return repository;
+  return messageCache.get(id) ?? repository;
+};
+
+export const readSessionMessages = async (
+  id: string,
+  options?: { compact?: boolean },
+): Promise<SessionRepository | null> => {
+  const cached = messageCache.get(id);
+  if (cached) return cached;
+  return loadFromDisk(id, options?.compact ?? true);
 };
 
 /** Events the disk is missing; `settled` marks new messages or branch
@@ -291,7 +347,10 @@ const flush = async (id: string): Promise<boolean> => {
   persistedMessages.set(id, repository);
   notifySessionMessagesChanged(id);
   const meta = sessions.get(id);
-  if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
+  // The transcript already landed: a failed updatedAt bump must not mark the
+  // flush failed, which would retry and duplicate the append.
+  if (meta)
+    await writeSessionMeta({ ...meta, updatedAt: Date.now() }).catch(() => {});
   else emit();
   return true;
 };
@@ -321,7 +380,10 @@ export const writeSessionMessages = async (
       session: id,
       name: MESSAGES_FILE,
     });
-    previous = raw ? replayMessageLog(raw) : { messages: [] };
+    // Another flush may have advanced the baseline while we read; keep it.
+    previous =
+      persistedMessages.get(id) ??
+      (raw ? replayMessageLog(raw) : { messages: [] });
     persistedMessages.set(id, previous);
   }
   messageCache.set(id, repository);
@@ -329,10 +391,19 @@ export const writeSessionMessages = async (
   if (!lines.length) return;
   if (settled) {
     clearFlushTimer(id);
-    await queueFlush(id);
+    const ok = await queueFlush(id);
+    if (!ok) throw new Error(`failed to persist messages for session ${id}`);
   } else {
     scheduleFlush(id);
   }
+};
+
+/** Drop one session's cached transcript and disk baseline so its next read or
+ * write starts from disk. Pending flushes and timers are left untouched; only
+ * call while this window is not running a write on the session. */
+export const invalidateSessionLogCache = (id: string): void => {
+  messageCache.delete(id);
+  persistedMessages.delete(id);
 };
 
 /** Drop one session's log state: its caches, coalescing timer and chain. */

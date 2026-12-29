@@ -1,8 +1,6 @@
-/** Detailed console diagnostics so a crash in any build can be reproduced or
- * pinpointed: every uncaught error and rejection logs its message, full stack,
- * cause chain and page context — not just a minified React code. The render
- * boundary adds the component stack, which names the looping/crashing component
- * even in a production build. */
+/** Detailed console diagnostics enabled by the Developer Tools preference:
+ * uncaught errors and rejections log message, stack, cause chain and context.
+ * ErrorBoundary still handles visible fallbacks when the toggle is off. */
 
 import { asError, errorMessage } from "./error-message";
 
@@ -36,10 +34,15 @@ export const logDetailedError = (
   });
 };
 
-/** Install once per webview: uncaught errors and unhandled rejections both
- * reach the console with full detail. */
+let detailedLogging = false;
+export const setDetailedErrorLogging = (enabled: boolean): void => {
+  detailedLogging = enabled;
+};
+
+/** Install once per webview; detailed output is gated by Developer Tools. */
 export const installErrorLog = (): void => {
   window.addEventListener("error", (event) => {
+    if (!detailedLogging) return;
     logDetailedError("uncaught error", event.error ?? event.message, {
       source: event.filename,
       line: event.lineno,
@@ -47,6 +50,7 @@ export const installErrorLog = (): void => {
     });
   });
   window.addEventListener("unhandledrejection", (event) => {
+    if (!detailedLogging) return;
     logDetailedError("unhandled rejection", event.reason);
   });
 };

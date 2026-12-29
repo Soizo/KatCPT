@@ -15,7 +15,7 @@ mod secrets;
 mod session_runs;
 mod workspace;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -120,6 +120,33 @@ fn session_path(
 ) -> Result<PathBuf, String> {
   safe_name(name)?;
   Ok(session_dir(app, agent, session)?.join(name))
+}
+
+/// Process-local tombstones for deleted session folders: an in-flight run in
+/// another window cannot recreate a folder once its session is deleted. A
+/// fresh process starts empty because old runs died with the process.
+struct SessionTombstones(Mutex<HashSet<String>>);
+
+static SESSION_IO_LOCK: Mutex<()> = Mutex::new(());
+
+fn tombstone_key(agent: &str, session: &str) -> String {
+  format!("{agent}\0{session}")
+}
+
+fn ensure_not_tombstoned(
+  tombstones: &HashSet<String>,
+  agent: &str,
+  session: &str,
+) -> Result<(), String> {
+  if tombstones.contains(&tombstone_key(agent, session)) {
+    Err(format!("session was deleted: {agent}/{session}"))
+  } else {
+    Ok(())
+  }
+}
+
+fn matches_expected(current: Option<&str>, expected: &str) -> bool {
+  current == Some(expected)
 }
 
 #[tauri::command]
@@ -399,15 +426,55 @@ fn load_session_file(
 #[tauri::command]
 fn save_session_file(
   app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
   agent: String,
   session: String,
   name: String,
   contents: String,
 ) -> Result<(), String> {
-  atomic_write(
-    &session_path(&app, &agent, &session, &name)?,
-    contents.as_bytes(),
-  )
+  let path = session_path(&app, &agent, &session, &name)?;
+  let _guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  {
+    let tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+  }
+  atomic_write(&path, contents.as_bytes())
+}
+
+/// Compare-and-swap rewrite for transcript compaction: replaces the file only
+/// when it still holds `expected` and the session is not deleted, so appends
+/// that landed after the compactor read are never overwritten.
+#[tauri::command]
+fn replace_session_file_if_unchanged(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  agent: String,
+  session: String,
+  name: String,
+  expected: String,
+  contents: String,
+) -> Result<bool, String> {
+  let path = session_path(&app, &agent, &session, &name)?;
+  let _guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  {
+    let tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+  }
+  if !matches_expected(read_optional(&path)?.as_deref(), &expected) {
+    return Ok(false);
+  }
+  atomic_write(&path, contents.as_bytes())?;
+  Ok(true)
 }
 
 /// Append-only write for session transcripts; a torn tail line is skipped by
@@ -415,6 +482,7 @@ fn save_session_file(
 #[tauri::command]
 fn append_session_file(
   app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
   agent: String,
   session: String,
   name: String,
@@ -422,6 +490,16 @@ fn append_session_file(
 ) -> Result<(), String> {
   use std::io::Write;
   let path = session_path(&app, &agent, &session, &name)?;
+  let _guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  {
+    let tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+  }
   if let Some(dir) = path.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
@@ -447,13 +525,29 @@ fn remove_session_file(
   }
 }
 
-/// Delete a whole session folder; a missing one is already gone.
+/// Delete a whole session folder; a missing one is already gone. Tombstones
+/// the session first under the I/O lock and keeps the tombstone even when
+/// removal fails, so leftover files cannot be written back to life.
 #[tauri::command]
-fn remove_session(app: tauri::AppHandle, agent: String, session: String) -> Result<(), String> {
-  match fs::remove_dir_all(session_dir(&app, &agent, &session)?) {
+fn remove_session(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  agent: String,
+  session: String,
+) -> Result<(), String> {
+  let dir = session_dir(&app, &agent, &session)?;
+  let _guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  state
+    .0
+    .lock()
+    .map_err(|_| "session tombstones lock poisoned".to_string())?
+    .insert(tombstone_key(&agent, &session));
+  match fs::remove_dir_all(dir) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-    Err(e) => Err(e.to_string()),
+    Err(e) => Err(format!("could not delete session {agent}/{session}: {e}")),
   }
 }
 
@@ -725,6 +819,7 @@ pub fn run() {
       list_sessions,
       load_session_file,
       save_session_file,
+      replace_session_file_if_unchanged,
       append_session_file,
       remove_session_file,
       remove_session,
@@ -760,6 +855,7 @@ pub fn run() {
       gh::github_cli
     ])
     .manage(SessionRuns(Mutex::new(HashMap::new())))
+    .manage(SessionTombstones(Mutex::new(HashSet::new())))
     // Every webview loads through this hook, including the chat and
     // preferences windows the frontend opens, so none can go full screen.
     .on_page_load(|webview, _payload| {
@@ -841,5 +937,31 @@ mod tests {
       fs::read_to_string(new.join(DATA_FILE)).unwrap(),
       "profiles: []"
     );
+  }
+
+  #[test]
+  fn tombstones_refuse_only_the_deleted_session_until_restart() {
+    let mut tombstones = HashSet::new();
+    assert!(ensure_not_tombstoned(&tombstones, "kat", "s1").is_ok());
+    tombstones.insert(tombstone_key("kat", "s1"));
+    let err = ensure_not_tombstoned(&tombstones, "kat", "s1").unwrap_err();
+    assert!(err.contains("session was deleted"), "{err}");
+    assert!(ensure_not_tombstoned(&tombstones, "kat", "s2").is_ok());
+    assert!(ensure_not_tombstoned(&tombstones, "other", "s1").is_ok());
+    // Separators keep concatenation ambiguous-free for valid safe_names.
+    assert_ne!(tombstone_key("ab", "c"), tombstone_key("a", "bc"));
+    // A fresh process has an empty tombstone set and writes are allowed again.
+    let restarted = HashSet::new();
+    assert!(ensure_not_tombstoned(&restarted, "kat", "s1").is_ok());
+  }
+
+  #[test]
+  fn cas_matches_only_exact_existing_contents() {
+    assert!(matches_expected(Some("raw lines"), "raw lines"));
+    assert!(!matches_expected(Some("raw lines\nappended"), "raw lines"));
+    assert!(!matches_expected(Some("other"), "raw lines"));
+    // A missing file never matches, so CAS cannot recreate a deleted folder.
+    assert!(!matches_expected(None, "raw lines"));
+    assert!(!matches_expected(None, ""));
   }
 }

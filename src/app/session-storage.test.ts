@@ -17,7 +17,6 @@ import {
   forkSession,
   repositoryUpTo,
 } from "./session-duplicate";
-import { setSessionNoMemory } from "./session-memory";
 import {
   initUserData,
   readSessionMeta,
@@ -96,38 +95,22 @@ describe("thread metadata reconciliation", () => {
     expect(readSessionMeta("s1")?.model?.value).toBe("demo/showcase");
   });
 
-  it("persists no memory mode and broadcasts its toggle to other windows", async () => {
-    const stored: SessionMeta = {
+  it("strips a legacy noMemory flag on metadata write and reload", async () => {
+    const stored = {
       id: "s1",
       agentId: "kat",
       title: "First question",
       createdAt: 1,
+      noMemory: true,
     };
     sessionIds = ["s1"];
     sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
     await initUserData();
-
-    await setSessionNoMemory("s1", true);
-    expect(readSessionMeta("s1")?.noMemory).toBe(true);
-    expect(mockEmit).toHaveBeenCalledWith(
-      "katcpt:session-meta-changed",
-      expect.anything(),
-    );
-
-    // A thread-list metadata write must keep the runtime flag, and a reload
-    // reads it back from the sidecar.
     await createSessionAdapter("kat").rename("s1", "Renamed");
-    expect(readSessionMeta("s1")?.noMemory).toBe(true);
+    expect("noMemory" in (readSessionMeta("s1") ?? {})).toBe(false);
+    expect(sessionFiles.get("kat/s1/session.json")).not.toContain("noMemory");
     await initUserData();
-    expect(readSessionMeta("s1")?.noMemory).toBe(true);
-
-    mockEmit.mockClear();
-    await setSessionNoMemory("s1", false);
-    expect(readSessionMeta("s1")?.noMemory).toBe(false);
-    expect(mockEmit).toHaveBeenCalledWith(
-      "katcpt:session-meta-changed",
-      expect.anything(),
-    );
+    expect("noMemory" in (readSessionMeta("s1") ?? {})).toBe(false);
   });
 });
 
@@ -228,10 +211,16 @@ describe("session transcript copies", () => {
       title: "",
       createdAt: 1,
       model: { value: "demo/showcase", effort: "high" },
-      noMemory: true,
     };
+    sessionFiles.set(
+      "kat/s1/session.json",
+      JSON.stringify({ ...stored, noMemory: true }),
+    );
     sessionIds = ["s1"];
-    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    sessionFiles.set(
+      "kat/s1/session.json",
+      JSON.stringify({ ...stored, noMemory: true }),
+    );
     await initUserData();
     const fake = fakeAui();
 
@@ -241,7 +230,7 @@ describe("session transcript copies", () => {
     const copy = readSessionMeta("new-1");
     expect(copy?.title).toBe("New Session (copy)");
     expect(copy?.model).toEqual({ value: "demo/showcase", effort: "high" });
-    expect(copy?.noMemory).toBe(true);
+    expect("noMemory" in (copy ?? {})).toBe(false);
     expect(await readSessionMessages("new-1")).toEqual({ messages: [] });
   });
 
@@ -253,7 +242,10 @@ describe("session transcript copies", () => {
       createdAt: 1,
     };
     sessionIds = ["s1"];
-    sessionFiles.set("kat/s1/session.json", JSON.stringify(stored));
+    sessionFiles.set(
+      "kat/s1/session.json",
+      JSON.stringify({ ...stored, noMemory: true }),
+    );
     await initUserData();
     const fake = fakeAui();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});

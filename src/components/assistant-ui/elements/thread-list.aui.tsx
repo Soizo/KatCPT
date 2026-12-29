@@ -13,14 +13,25 @@ import {
   type SessionSearchIndexEntry,
   type SessionSearchResult,
 } from "@/app/session-search";
-import { setSessionNoMemory } from "@/app/session-memory";
 import { duplicateSession } from "@/app/session-duplicate";
 import { autoRenameSession } from "@/app/session-title";
 import {
-  readSessionMeta,
+  readPrefs,
+  readSessionMessages,
   revealSessionFolder,
   subscribeUserData,
 } from "@/app/user-data";
+import { errorMessage } from "@/app/error-message";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,7 +46,6 @@ import {
 } from "@assistant-ui/react";
 import {
   BugIcon,
-  CheckIcon,
   ChevronRightIcon,
   CopyIcon,
   FolderOpenIcon,
@@ -660,6 +670,7 @@ const ThreadTitle: FC<{ fallback: string; query?: string }> = ({
 
 export const ThreadListItem: FC = () => {
   const { t } = useTranslation();
+  const aui = useAui();
   const threadRunning = useAuiState((s) => s.threadListItem.isRunning);
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
@@ -684,10 +695,65 @@ export const ThreadListItem: FC = () => {
     triggerRef.current?.focus();
   }, [isRenaming]);
 
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    count: number;
+    size: number;
+    unknown: boolean;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const formatBytes = (n: number) => {
+    if (n < 1024) return `${n} B`;
+    const units = ["KB", "MB", "GB"];
+    let value = n / 1024;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) {
+      value /= 1024;
+      i++;
+    }
+    return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[i]}`;
+  };
+
+  const askRemove = async () => {
+    if (!sessionId) {
+      await aui.threadListItem.delete();
+      return;
+    }
+    const repo = await readSessionMessages(sessionId).catch(() => undefined);
+    if (repo && repo.messages.length === 0) {
+      await aui.threadListItem.delete();
+      return;
+    }
+    setDeleteError(undefined);
+    setPendingDelete({
+      title: aui.threadListItem.getState().title || t("session.new"),
+      count: repo?.messages.length ?? 0,
+      size: repo ? new TextEncoder().encode(JSON.stringify(repo)).length : 0,
+      unknown: !repo,
+    });
+  };
+
+  const confirmRemove = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await aui.threadListItem.delete();
+      setPendingDelete(null);
+    } catch (cause) {
+      setDeleteError(errorMessage(cause));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
-    <ContextMenuPrimitive.Root>
-      <ContextMenuPrimitive.Trigger asChild>
-        <ThreadListItemPrimitive.Root
+    <>
+      <ContextMenuPrimitive.Root>
+        <ContextMenuPrimitive.Trigger asChild>
+          <ThreadListItemPrimitive.Root
           data-slot="aui_thread-list-item"
           className={cn(
             "group hover:bg-muted focus-visible:bg-muted data-active:bg-muted has-focus-visible:bg-muted has-data-[state=open]:bg-muted relative flex items-center rounded-md transition-colors focus-visible:outline-none",
@@ -752,11 +818,57 @@ export const ThreadListItem: FC = () => {
               )}
             </ThreadListItemPrimitive.Trigger>
           )}
-          <ThreadListItemMore onRename={() => setIsRenaming(true)} />
-        </ThreadListItemPrimitive.Root>
-      </ContextMenuPrimitive.Trigger>
-      <ThreadListItemContextMenu onRename={() => setIsRenaming(true)} />
+            <ThreadListItemMore
+              onRename={() => setIsRenaming(true)}
+              onRequestRemove={() => void askRemove()}
+            />
+          </ThreadListItemPrimitive.Root>
+        </ContextMenuPrimitive.Trigger>
+      <ThreadListItemContextMenu
+        onRename={() => setIsRenaming(true)}
+        onRequestRemove={() => void askRemove()}
+      />
     </ContextMenuPrimitive.Root>
+    <AlertDialog
+      open={pendingDelete !== null}
+      onOpenChange={(open) => {
+        if (!open && !deleting) setPendingDelete(null);
+      }}
+    >
+      <AlertDialogContent data-slot="aui_session-remove-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {t("session.removeTitle", { title: pendingDelete?.title ?? "" })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {pendingDelete?.unknown
+              ? t("session.removeUnknownDescription")
+              : t("session.removeDescription", {
+                  count: pendingDelete?.count ?? 0,
+                  size: formatBytes(pendingDelete?.size ?? 0),
+                })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {deleteError && (
+          <p role="alert" className="text-destructive text-xs">
+            {deleteError}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>
+            {t("action.cancel")}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={deleting}
+            onClick={() => void confirmRemove()}
+          >
+            {t("action.delete")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 };
 
@@ -860,12 +972,10 @@ const useSessionMenuActions = () => {
   const sessionId = useAuiState(
     (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
   );
-  const noMemory = useSyncExternalStore(
+  const devMode = useSyncExternalStore(
     subscribeUserData,
-    () =>
-      sessionId ? readSessionMeta(sessionId)?.noMemory === true : false,
+    () => readPrefs().devMode,
   );
-
   /** Ask the Namer for a title even when automatic naming is off. */
   const autoRename = async () => {
     if (!sessionId) return;
@@ -901,34 +1011,29 @@ const useSessionMenuActions = () => {
     await duplicateSession(aui, sessionId);
   };
 
-  const setNoMemory = async (enabled: boolean) => {
-    if (!sessionId) return;
-    try {
-      // A brand-new session has no sidecar until it is materialized.
-      if (!readSessionMeta(sessionId))
-        await aui.threadListItem.initialize();
-      const id = aui.threadListItem.getState().remoteId ?? sessionId;
-      await setSessionNoMemory(id, enabled);
-    } catch (error) {
-      console.error("set no memory mode failed", error);
-    }
-  };
-
   return {
     sessionId,
     autoRename,
     duplicate,
     copySessionId,
     revealFolder,
-    noMemory,
-    setNoMemory,
+    devMode,
   };
 };
 
-const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
+const ThreadListItemMore: FC<{
+  onRename: () => void;
+  onRequestRemove: () => void;
+}> = ({ onRename, onRequestRemove }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, duplicate, copySessionId, revealFolder, noMemory, setNoMemory } =
-    useSessionMenuActions();
+  const {
+    sessionId,
+    autoRename,
+    duplicate,
+    copySessionId,
+    revealFolder,
+    devMode,
+  } = useSessionMenuActions();
   const scope = useThreadMenuScope(undefined);
   const threadScope = scope.__scopeDropdownMenu;
   // The scope prop is part of the composed primitive, not its public types.
@@ -975,7 +1080,8 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
           <CopyIcon className="size-4" />
           {t("session.duplicate")}
         </ThreadListItemMorePrimitive.Item>
-        <DropdownMenuPrimitive.Sub {...scope}>
+{devMode && (
+<DropdownMenuPrimitive.Sub {...scope}>
           <DropdownMenuPrimitive.SubTrigger
             {...scope}
             className={THREAD_MENU_SUBTRIGGER_CLASS}
@@ -989,20 +1095,6 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
               {...scope}
               className={THREAD_MENU_SUBCONTENT_CLASS}
             >
-              <DropdownMenuPrimitive.CheckboxItem
-                {...scope}
-                className={THREAD_MENU_ITEM_CLASS}
-                checked={noMemory}
-                disabled={!sessionId}
-                onCheckedChange={(checked) =>
-                  void setNoMemory(checked === true)
-                }
-              >
-                <span className="flex size-4 shrink-0 items-center justify-center">
-                  {noMemory && <CheckIcon className="size-4" />}
-                </span>
-                {t("session.noMemory")}
-              </DropdownMenuPrimitive.CheckboxItem>
               <DropdownMenuPrimitive.Item
                 {...scope}
                 className={THREAD_MENU_ITEM_CLASS}
@@ -1024,19 +1116,34 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
             </DropdownMenuPrimitive.SubContent>
           </DropdownMenuPrimitive.Portal>
         </DropdownMenuPrimitive.Sub>
-        <ThreadListItemPrimitive.Delete render={<ThreadListItemMorePrimitive.Item {...threadScopeProps} data-slot="aui_thread-list-item-more-item" className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.remove")}
-                        </ThreadListItemPrimitive.Delete>
+        )}
+        <ThreadListItemMorePrimitive.Item
+          {...threadScopeProps}
+          data-slot="aui_thread-list-item-more-item"
+          className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS}
+          onSelect={() => onRequestRemove()}
+        >
+          <TrashIcon className="size-4" />
+          {t("action.remove")}
+        </ThreadListItemMorePrimitive.Item>
       </ThreadListItemMorePrimitive.Content>
     </ThreadListItemMorePrimitive.Root>
   );
 };
 
-const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
-  onRename,
-}) => {
+const ThreadListItemContextMenu: FC<{
+  onRename: () => void;
+  onRequestRemove: () => void;
+}> = ({ onRename, onRequestRemove }) => {
   const { t } = useTranslation();
-  const { sessionId, autoRename, duplicate, copySessionId, revealFolder, noMemory, setNoMemory } =
-    useSessionMenuActions();
+  const {
+    sessionId,
+    autoRename,
+    duplicate,
+    copySessionId,
+    revealFolder,
+    devMode,
+  } = useSessionMenuActions();
 
   return (
     <ContextMenuPrimitive.Portal>
@@ -1066,7 +1173,8 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
           <CopyIcon className="size-4" />
           {t("session.duplicate")}
         </ContextMenuPrimitive.Item>
-        <ContextMenuPrimitive.Sub>
+{devMode && (
+<ContextMenuPrimitive.Sub>
           <ContextMenuPrimitive.SubTrigger
             className={THREAD_MENU_SUBTRIGGER_CLASS}
           >
@@ -1078,19 +1186,6 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
             <ContextMenuPrimitive.SubContent
               className={THREAD_MENU_SUBCONTENT_CLASS}
             >
-              <ContextMenuPrimitive.CheckboxItem
-                className={THREAD_MENU_ITEM_CLASS}
-                checked={noMemory}
-                disabled={!sessionId}
-                onCheckedChange={(checked) =>
-                  void setNoMemory(checked === true)
-                }
-              >
-                <span className="flex size-4 shrink-0 items-center justify-center">
-                  {noMemory && <CheckIcon className="size-4" />}
-                </span>
-                {t("session.noMemory")}
-              </ContextMenuPrimitive.CheckboxItem>
               <ContextMenuPrimitive.Item
                 className={THREAD_MENU_ITEM_CLASS}
                 disabled={!sessionId}
@@ -1110,8 +1205,15 @@ const ThreadListItemContextMenu: FC<{ onRename: () => void }> = ({
             </ContextMenuPrimitive.SubContent>
           </ContextMenuPrimitive.Portal>
         </ContextMenuPrimitive.Sub>
-        <ThreadListItemPrimitive.Delete render={<ContextMenuPrimitive.Item className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS} />}><TrashIcon className="size-4" />{t("action.remove")}
-                        </ThreadListItemPrimitive.Delete>
+          )}
+        <ContextMenuPrimitive.Item
+          data-slot="aui_thread-list-item-context-delete"
+          className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS}
+          onSelect={() => onRequestRemove()}
+        >
+          <TrashIcon className="size-4" />
+          {t("action.remove")}
+        </ContextMenuPrimitive.Item>
       </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>
   );

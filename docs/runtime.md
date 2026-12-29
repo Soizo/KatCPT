@@ -46,6 +46,9 @@ chunk. Tool/status events flush immediately, and abort, error and normal
 completion paths flush buffered text; coalescing changes render cadence, never
 transcript content.
 
+`modelFor` (`model-run.ts`) is async: each provider dialect's SDK module is
+loaded with `import()` on demand rather than bundled into the first load.
+
 Effort rides in each dialect's own provider options and is dropped when the
 catalog does not list the picked level. `none` is the exception: it is an
 explicit no-reasoning choice, mapped per dialect instead of omitted. OpenAI
@@ -92,88 +95,112 @@ the input.
 ## Persona and history
 
 The window's agent persona leads every run. The persona carries a free-form
-addition (`systemPromptExtra`, stored in `system-extra.txt`); the run sends
-`joinSystemPrompt` from `prompt-template.ts` — persona plus addition with a
-blank line between when both are present — and Reset restores only the
-persona, never the addition. The SDK takes the joined text as
-`instructions`, never as a system message inside the history. Markdown is
-plain text to the model, so it rides as-is. When the joined text is non-empty
-and the agent has not turned its reminder off, the agent's standing reminder
-is appended to the newest user turn (or the newest checkpoint when that is
-the last turn) as-is — never repeated on earlier turns. `reminders.txt`
-stores the whole block, tags included; the app does not add them. An unset
-reminder uses the default block, and an empty one turns it off. The default
-writes `{{name}}` and `{{today}}` rather than frozen values, so a rename or
-a new day is picked up on the next run.
+addition (`systemPromptExtra`, stored in `system-extra.txt`);
+`joinSystemPrompt` from `prompt-template.ts` joins persona plus addition with
+a blank line between when both are present, placeholders then resolve and the
+SDK takes the trimmed result as `instructions`, never as a system message
+inside the history. Reset restores only the persona, never the addition.
+Markdown is plain text to the model, so it rides as-is. A reminder is attached
+only when the agent's `reminder` is set and non-empty after trimming: it is
+appended to every real non-command, non-checkpoint user message — deterministic
+per message so later turns never move it off an older user message and rewrite
+it — and never falls back to a default block. `reminders.txt` stores the whole block, tags included; the app
+does not add them. Reset in Agent Edit's Reminder section writes
+`DEFAULT_REMINDER`, whose `{{name}}` and `{{today}}` resolve per run.
 
-`reminders.txt` sits beside the persona, and both are templates.
-`agent.yaml` holds the placeholder pattern and flags; the default is
-`\{\{([a-zA-Z_][\w.]*)\}\}` with global replacement, and the pattern must
-have exactly one capture group. It also records `reminderTagged: true` once
-a reminder is stored; a folder from before that marker gets its inner text
-wrapped once and the marker written back. The built-in variables are `name`,
-`agentId`, `sessionId`, `today` (local calendar date, Intl `sv-SE`), `now`
-(ISO timestamp), `language`, `tools` (the model-facing names of the enabled
-tools, comma-joined), `connects` (the enabled connectors) and `model` (the
-run model's catalog display name, its id when unknown). The tool and
-connector lists are settled before the prompts resolve; the model is the
-one the run actually uses. A script also sees `localDateTime` as
-`YYYY-MM-DD-HH:mm` plus the same `tools`/`connects`/`model` values, but
-`localDateTime` is script context, not a template variable; the default
-script maps it to `currentDateTime`. An unknown name stays literal, so a
-typo is visible. `variables.ts` may return extra values from a synchronous
-TypeScript script; it runs in a QuickJS/WASM worker with a memory cap and a
-short timeout, never on the UI thread. A syntax, runtime or template error
-fails the run with a visible message instead of sending a broken prompt.
-Values inserted into the reminder are XML-escaped; persona values are not.
+`reminders.txt` sits beside the persona, and both use literal left/right
+placeholder symbols (`PromptDelimiters`, default `{{` and `}}`; `agent.yaml`
+stores non-default `delimiters` only). Symbols obey `isValidDelimiters`:
+1–16 characters, no NUL, no line breaks; equal open/close symbols (`%`/`%`)
+are valid. `resolveDelimitedSegments` scans with `indexOf`, never compiles
+user text as regex and substitutes only names matching `NAME_TOKEN` present
+in the built-in variables, in one pass so values are never expanded again.
+Unknown names stay literal and are reported in `unknown`. `resolveAgentPrompts`
+is synchronous and reads only `buildVariables(context)`: `name`, `agentId`,
+`sessionId` (when present), `today` (local calendar date, Intl `sv-SE`), `now`
+(ISO timestamp), `language`, `tools` (model-facing names of the enabled tools,
+comma-joined), `connects` (enabled connectors) and `model` (run model's catalog
+display name, its id when unknown). Tool and connector lists are settled
+before prompts resolve. Values inserted into the reminder are XML-escaped;
+persona values are not.
 
-The first agent seeds with the default persona (`DEFAULT_PERSONA`, the text
-of `src/app/default-persona.md` inlined at build time via a Vite `?raw`
-import); the Persona reset restores it, and the Variables
-section resolves the prompts live — a variable table plus folded
-system/reminder previews — so a script's output and unknown names are
-visible while editing. The preview shows the agent's configuration; session
-tool overrides and the picker's model only apply on a real run.
+`agent.yaml` records `reminderTagged: true` once a reminder is stored. At
+load in `agent-docs.ts` (never in generic `normalize`), an untagged
+`reminders.txt` equal to the legacy auto-written default (`LEGACY_DEFAULT_REMINDER`
+or current `DEFAULT_REMINDER`) becomes unset and its file is removed by
+`syncAgentFolders`; tagged reminders, including a user's explicit
+`DEFAULT_REMINDER`, survive. Untagged custom inner-only text is wrapped once
+in `<system-reminder>` and marked. Legacy `template.pattern` in `agent.yaml`
+or inline YAML converts via `tryConvertLegacyDelimiters` when it is literal
+prefix/suffix around one capture group; an unconvertible pattern becomes
+inert `legacyPattern` (shown read-only in Agent Edit) and is never compiled.
+`variables.ts` and `Agent.variables` are likewise an inert archive: preserved
+on disk (never removed except when `variables` itself is cleared), copied for
+inline agents and backups, and shown read-only with Copy Script at the bottom
+of Agent Edit. Runtime never reads or executes them.
+
+A fresh install seeds only Kat with the default persona (`DEFAULT_PERSONA`,
+the text of `src/app/default-persona.md` inlined via Vite `?raw`); the Persona
+reset restores it. Scholar and Coder are creation templates in Agent settings
+(`AGENT_TEMPLATES` in `defaults.ts`), each with its own model-facing prompt and
+tool set (Scholar adds `python` for calculations; Coder enables `python`,
+`git` and `filesWrite`, leaving `filesDelete` off). Agent Edit's Placeholders section
+derives the preview synchronously with `useMemo` over `resolveAgentPrompts` —
+a built-in variable table plus folded system/reminder previews underlined on
+substituted runs — from the agent's configuration; session tool overrides and
+the picker's model only apply on a real run.
 
 Dynamic values are the person's choice: `today` changes once a day, `now`
-and a script-derived `currentDateTime` change every run, `tools`/`connects`/
-`model` change with the configuration, and a changing value in the system
-prompt or the reminder invalidates the prompt cache from that point.
+changes every run, `tools`/`connects`/`model` change with the configuration,
+and a changing value in the system prompt or the reminder invalidates the
+prompt cache from that point.
 
-`toModelMessages` maps thread messages to AI SDK messages. Settled tool
-calls replay with their results, images and files replay from their data,
-unsettled calls are skipped, and system messages are dropped (they belong
-in `instructions`). Only the newest assistant turn replays its reasoning:
-the current turn's reasoning is generated by the SDK's own tool loop, and
-older thoughts are the largest avoidable part of a long prompt. The newest
-two assistant turns replay full tool results; older results become a stable
-`[earlier <tool> result omitted: N chars]` placeholder, while the stored
-transcript and the UI keep the full copy and the tool can be run again.
-User attachments ride the same diet: only the newest two non-command user
-turns carry their image/file parts (text-file attachments included); older
-ones become `[earlier image omitted: name]` / `[earlier file omitted: name,
-N chars]` placeholders. An attachment pinned through its tile
-(`custom.pinnedAttachments` on the session sidecar) skips the diet and keeps
-replaying; the media tool's `view` action is the re-view path for everything
-else. Tool results can carry multimodal content: image parts become file
-parts in the SDK's tool-result output so a vision model sees the image
-inside the tool loop; the media tool uses that same shape live and on
-replay, and openai-compatible providers receive it as a multipart content
-array (`image_url`) rather than JSON-stringified base64. A compaction
-checkpoint is wrapped in
+`model-history.ts` owns the model-history mapping (`toModelMessages`,
+`runModelHistory`, `messagesSinceCompaction`, `currentUserTurn`,
+`checkpointBlock`, `withCacheBreakpoint`; `runtime.ts` re-exports the pure
+helpers). Conversion is **intrinsic per message**: a message's `ModelMessage`
+depends only on its own content (plus session reminder/pin settings), never
+on its position among newer turns, so appending turns never rewrites an older
+message's bytes. System messages and command messages drop (`instructions`
+carries the persona); unsettled tool calls are skipped. Stored `reasoning`
+parts are never replayed — current-turn reasoning lives inside the live
+`streamText` tool loop, and stored parts carry no Anthropic signature anyway.
+
+Assistant parts are split back into tool-loop step messages by part order
+alone: text appearing after settled tool calls starts the next assistant
+step (`assistant(tool_use) → tool(tool_result) → assistant(text)`). That
+matches live step boundaries on the wire, avoids Anthropic's
+`moveToolUseBlocksToEnd` reordering post-tool text before `tool_use`, and
+keeps `tool_result` from merging with the next user turn's blocks. Text tool
+results larger than `MAX_REPLAYED_TOOL_RESULT_TEXT_CHARS` (16,000 text chars,
+counting text only so base64 images never fold) replay as a deterministic
+placeholder naming `toolCallId` and pointing to
+`recall(action="read", toolCallId=...)`; smaller results and multimodal/image
+results replay in full. Live tool `execute` always returns full results on
+its own run; `toModelOutput` shares `toolResultValue` (`tool-output.ts`) so
+live and replayed tool-result shapes match. Every attachment on a
+post-checkpoint user message replays inline on its own message (no moving
+newest-two window). Pinning via `media` `pin`/`unpin` (`custom.pinnedAttachments`)
+additionally carries pre-checkpoint pinned attachments inside the checkpoint's
+own user block (`runModelHistory`), so pinned references survive compaction
+until unpinned; unpinned pre-checkpoint content is represented by the summary.
+Tool image parts become SDK `file` parts inside `content` tool outputs, and
+openai-compatible providers receive them as `image_url` multipart arrays
+(`supportsMultiPartToolContent`). A checkpoint is wrapped in
 `<conversation-checkpoint><summary>…</summary></conversation-checkpoint>`
 only at the model boundary; the full transcript stays visible.
 
-A session can be one-shot through **No Memory Mode** (the sidebar ⋯ → Dev
-toggle writes `noMemory` on `session.json`). Each run then sends only the
-current real user turn with all its attachments as model history; earlier
-turns and compaction checkpoints never enter the prompt, pinned attachments
-are ignored so nothing media-wise crosses turns, and `recall` is not offered
-(and omits from `{{tools}}`). The persona, reminder and other tools apply
-normally. Messages keep storing and rendering as usual, so turning the mode
-off restores full history replay on the next run. Manual `/compact` is
-refused with a visible notice and auto-compaction is skipped; the media tool
-stays available, though any pin it writes is ignored while the mode is on.
+Omitting earlier turns is a single-send choice from the composer send menu
+(right-click or adjacent chevron → **Send without Earlier Turns**), never a
+session mode. The menu writes `runConfig.custom.omitHistory: true` through
+assistant-ui's official composer `setRunConfig` + `send` snapshot, then restores
+the previous runConfig synchronously, so later or concurrently queued messages
+are unaffected. Only that run sends the current real user turn (earlier turns,
+pinned attachments and checkpoints omitted; `recall` is not offered for that run).
+Transcripts and session metadata still save normally and `/compact` stays
+available; there is no persistent `noMemory` flag (legacy sidecar values are
+cleared on index load and never read by runtime or commands). Persona and other
+tools apply normally, and auto-compaction is unaffected.
 
 User text is escaped at that boundary: `user-text.ts` turns `&`, `<` and `>`
 into entities and replaces control characters XML cannot carry. A typed
@@ -198,17 +225,27 @@ the schema, so opening another conversation does not invalidate the prefix.
 Models without tool calling get no tool block at all, and a run with every
 switch off and no connector sends none either.
 
-The composer's Upload & Tools menu lists the same catalogue as Preferences.
-A session stores only the tools it changed in `custom.tools`; the runtime
-merges them over the agent defaults for later runs, so a choice in one
-conversation never changes another. A brand-new thread inherits the agent
-defaults.
+The composer's Upload & Tools menu lists the same 10-switch catalogue as
+Preferences. Session overrides are sparse in `custom.toolOverridesV2` (legacy
+`custom.tools` is still read until the next write); the runtime merges them
+over the agent defaults for later runs, so a choice in one conversation never
+changes another. `modelFor` (`model-run.ts`) is async and dynamically imports
+only the picked dialect's SDK chunk (`@ai-sdk/anthropic`, `@ai-sdk/amazon-bedrock`,
+etc. are not in the initial bundle).
 
-Anthropic caches nothing implicitly, so that dialect gets two ephemeral
-cache breakpoints, one on the system persona and one on the last message,
-at the default five-minute TTL (no `ttl` field). The history stays
-append-only and the persona anchor is deterministic, so the cached prefix
-survives later turns.
+Anthropic caches nothing implicitly, so that dialect gets two ephemeral cache
+breakpoints at the default five-minute TTL: one on the system `instructions`
+block and one on the last message's last content block. Because tool-loop
+steps append assistant/tool messages inside `streamText`, breakpoints are also
+applied in `prepareStep` on every step: `withCacheBreakpoint` strips earlier
+`anthropic.cacheControl` markers first so exactly one moving tail breakpoint
+sits on each step's current last message (otherwise step 2+ would leave the
+breakpoint stuck on the initial user turn and never write cache at the final
+`tool_result` boundary). Together with intrinsic per-message history, each
+step's wire `messages` extend the previous request's `messages` byte-for-byte
+after stripping `cache_control` markers; `model-history.test.ts` asserts that
+exact prefix relation on real `@ai-sdk/anthropic` wire bodies across a live
+tool loop and three simulated turns.
 
 ## Tool loop
 
@@ -256,9 +293,8 @@ providers that do not report usage, fall back to a CJK-aware estimate
 `runtime.ts` for any session, displayed or background (the live thread when
 main, the stored transcript otherwise), deduped per last assistant message
 id. Preferences → General has the "Auto Compact" switch; the manual
-command's indicator, Stop control and failure receipt are reused. No memory
-mode sessions skip auto-compaction entirely, and `/compact` leaves the
-visible refusal notice instead of running.
+command's indicator, Stop control and failure receipt are reused. One-shot
+omit-history sends do not disable `/compact` or auto-compaction.
 
 A transcript longer than 40,000 characters is reduced in order before the
 template pass: chunks are summarized in parallel (concurrency 3) with their
@@ -282,10 +318,10 @@ model turn uses the same stop control.
 
 ## Recall
 
-The `recall` tool recovers only content the model can no longer see; its scope,
-actions, matching and limits live in [tools.md](tools.md). A No Memory Mode
-session never offers it, and `/compact` and auto-compaction are off in that
-mode.
+The `recall` tool recovers only content the model can no longer see plus
+original tool results by `toolCallId`; its scope, actions, matching and
+limits live in [tools.md](tools.md). A one-shot `omitHistory` run does not
+offer `recall` for that run only.
 
 ## Model capabilities and attachments
 
@@ -307,7 +343,10 @@ native handler does not consume OS file drops before HTML5 sees them. The
 adapter in `attachments.ts` hands image and text files to the official
 adapters, guessing an image's MIME type from its name when the OS leaves
 the File without one, and the accept list carries extensions alongside the
-MIME types for the same reason. SVG stays an image attachment for preview
+MIME types for the same reason. Before delegating to those adapters (which
+read whole files into DataURLs/strings), `attachments.ts` enforces an 8 MB
+image limit and a 4 MB text limit from `File.size`; oversize files reject with
+a localized size error. SVG stays an image attachment for preview
 and raw references; only the request copy is rasterized to PNG in
 `svg-image.ts`, because the major model APIs do not accept `image/svg+xml`
 as image input. A text-only model gets the SVG source as text instead. A

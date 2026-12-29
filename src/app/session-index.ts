@@ -24,37 +24,60 @@ export const FORMATTED_FILE = "formatted.json";
 export const sessions = new Map<string, SessionMeta>();
 let sessionsLoaded = false;
 
-/** Scan the session folders; a hand-broken folder is skipped, not deleted. */
+/** Scan the session folders; a hand-broken folder is skipped, not deleted.
+ * Scans into a local map and swaps the live map at the end, so readers never
+ * see an empty index mid-scan and a failed `list_sessions` keeps the old one. */
 export const loadSessionIndex = async (): Promise<void> => {
-  sessions.clear();
   const pairs =
     (await invoke<[string, string][] | null>("list_sessions")) ?? [];
+  const next = new Map<string, SessionMeta>();
   for (const [agentId, id] of pairs) {
-    const raw = await invoke<string | null>("load_session_file", {
-      agent: agentId,
-      session: id,
-      name: META_FILE,
-    });
-    if (!raw) continue;
     try {
-      const meta = JSON.parse(raw) as SessionMeta & { search?: unknown };
+      const raw = await invoke<string | null>("load_session_file", {
+        agent: agentId,
+        session: id,
+        name: META_FILE,
+      });
+      if (!raw) continue;
+      const meta = JSON.parse(raw) as SessionMeta & {
+        search?: unknown;
+        noMemory?: unknown;
+      };
       if (
         meta?.id === id &&
         meta.agentId === agentId &&
         typeof meta.createdAt === "number"
       ) {
-        // The session-level search flag predates per-agent tools; drop it.
-        const { search: _search, ...rest } = meta;
-        sessions.set(id, {
+        const hadLegacyNoMemory = Object.prototype.hasOwnProperty.call(
+          meta,
+          "noMemory",
+        );
+        const { search: _search, noMemory: _noMemory, ...rest } = meta;
+        const cleanMeta: SessionMeta = {
           ...rest,
           title: typeof meta.title === "string" ? meta.title : "",
           model: cleanSelection(meta.model),
-        });
+        };
+        if (hadLegacyNoMemory) {
+          try {
+            await invoke("save_session_file", {
+              agent: agentId,
+              session: id,
+              name: META_FILE,
+              contents: JSON.stringify(cleanMeta),
+            });
+          } catch {
+            // Keep the cleaned in-memory entry usable; a later write retries.
+          }
+        }
+        next.set(id, cleanMeta);
       }
     } catch {
-      // Leave the folder untouched so the user can fix it.
+      // Unreadable or hand-broken folder: skip it and leave it on disk.
     }
   }
+  sessions.clear();
+  for (const [id, meta] of next) sessions.set(id, meta);
   sessionsLoaded = true;
 };
 
@@ -99,46 +122,63 @@ export const revealSessionFolder = async (id: string): Promise<void> => {
 export const agentFor = (id: string): string =>
   sessions.get(id)?.agentId ?? activeProfile(readUserData()).activeAgentId;
 
-export const writeSessionMeta = async (meta: SessionMeta): Promise<void> => {
-  const previous = sessions.get(meta.id);
-  sessions.set(meta.id, meta);
-  try {
-    await invoke("save_session_file", {
-      agent: meta.agentId,
-      session: meta.id,
-      name: META_FILE,
-      contents: JSON.stringify(meta),
-    });
+const metaWriteChains = new Map<string, Promise<void>>();
+
+/** Persist the sidecar first and only then publish it to the in-memory index,
+ * so a failed save never leaves unpersisted metadata masquerading as saved.
+ * Writes for one session are chained to preserve their arrival order. */
+export const writeSessionMeta = (meta: SessionMeta): Promise<void> => {
+  const prev = metaWriteChains.get(meta.id) ?? Promise.resolve();
+  const task = prev.then(async () => {
+    const previous = sessions.get(meta.id);
+    try {
+      await invoke("save_session_file", {
+        agent: meta.agentId,
+        session: meta.id,
+        name: META_FILE,
+        contents: JSON.stringify(meta),
+      });
+    } catch (e) {
+      console.error("save session.json failed", e);
+      setSaveFailed(true);
+      emit();
+      throw e;
+    }
+    sessions.set(meta.id, meta);
     setSaveFailed(false);
-  } catch (e) {
-    console.error("save session.json failed", e);
-    setSaveFailed(true);
-  }
-  // updatedAt alone changes on every flush; only structure is worth waking
-  // the other windows for.
-  const structural =
-    !previous ||
-    previous.title !== meta.title ||
-    previous.externalId !== meta.externalId ||
-    previous.model?.value !== meta.model?.value ||
-    previous.model?.effort !== meta.model?.effort ||
-    previous.noMemory !== meta.noMemory ||
-    JSON.stringify(previous.custom ?? null) !==
-      JSON.stringify(meta.custom ?? null) ||
-    (previous.formats ?? []).join("|") !== (meta.formats ?? []).join("|");
-  if (structural) notifySessionMetaChanged();
-  emit();
+    // updatedAt alone changes on every flush; only structure is worth waking
+    // the other windows for.
+    const structural =
+      !previous ||
+      previous.title !== meta.title ||
+      previous.externalId !== meta.externalId ||
+      previous.model?.value !== meta.model?.value ||
+      previous.model?.effort !== meta.model?.effort ||
+      JSON.stringify(previous.custom ?? null) !==
+        JSON.stringify(meta.custom ?? null) ||
+      (previous.formats ?? []).join("|") !== (meta.formats ?? []).join("|");
+    if (structural) notifySessionMetaChanged();
+    emit();
+  });
+  // Mark the rejection handled on `task` itself: `void writeSessionMeta(...)`
+  // fire-and-forget callers must not produce an unhandled rejection, while
+  // callers awaiting the returned promise still receive the error.
+  metaWriteChains.set(
+    meta.id,
+    task.catch(() => {}),
+  );
+  return task;
 };
 
 /** Remember the model a run used; a session that has not materialized yet
  * does so here, exactly when its first run starts. */
-export const rememberSessionModel = async (
+export const rememberSessionModel = (
   id: string,
   model: ModelSelection,
   agentId?: string,
 ): Promise<void> => {
   const meta = sessions.get(id);
-  await writeSessionMeta(
+  const task = writeSessionMeta(
     meta
       ? { ...meta, model }
       : {
@@ -149,6 +189,9 @@ export const rememberSessionModel = async (
           model,
         },
   );
+  // `void rememberSessionModel(...)` callers do not handle rejections.
+  task.catch(() => {});
+  return task;
 };
 
 export const readSessionFormatted = async (

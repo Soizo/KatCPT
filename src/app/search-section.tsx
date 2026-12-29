@@ -58,7 +58,6 @@ import { sourceLabel } from "./search-provider";
 import {
   readSearchSources,
   removeProviderKey,
-  SEARCH_PROVIDERS,
   searchKeyRef,
   subscribeUserData,
   writeSearchSources,
@@ -73,6 +72,13 @@ const KEYED: readonly SearchProviderId[] = [
   "tavily",
   "http",
 ];
+const COMMON_SOURCES: readonly SearchProviderId[] = [
+  "exa",
+  "firecrawl",
+  "tavily",
+  "searxng",
+];
+const ADVANCED_SOURCES: readonly SearchProviderId[] = ["http", "mcp"];
 
 /** One chain row: the stock sortable pattern, handle on the grip. */
 function SortableSourceRow({
@@ -238,7 +244,18 @@ export function SearchSection({
               />
               <CommandList className="max-h-56">
                 <CommandGroup>
-                  {SEARCH_PROVIDERS.map((kind) => (
+                  {COMMON_SOURCES.map((kind) => (
+                    <CommandItem key={kind} onSelect={() => add(kind)}>
+                      <SearchProviderIcon
+                        kind={kind}
+                        className="text-muted-foreground"
+                      />
+                      {t(`search.provider.${kind}`)}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+                <CommandGroup heading={t("search.addAdvanced")}>
+                  {ADVANCED_SOURCES.map((kind) => (
                     <CommandItem key={kind} onSelect={() => add(kind)}>
                       <SearchProviderIcon
                         kind={kind}

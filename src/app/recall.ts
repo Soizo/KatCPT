@@ -1,7 +1,7 @@
 /** Model-facing recall over the hidden parts of the open conversation.
- * Compaction keeps a summary on the wire and the attachment diet replaces
- * older media with placeholders, so the model needs a deliberate way back to
- * content it can no longer see. Content still in the current context stays
+ * Compaction replaces older turns with a summary, and oversized historical
+ * tool results replay as compact placeholders, so the model needs a way back
+ * to content it can no longer see. Content still in the current context stays
  * out: the model already has it.
  *
  * Three actions, progressive disclosure (index first, full text last):
@@ -19,8 +19,11 @@ import type { ThreadMessage } from "@assistant-ui/react";
 import { jsonSchema, tool } from "ai";
 import { isCommandMessage } from "./command-message";
 import { isCompactionCheckpoint } from "./compact";
-import { fullMediaMessageIds } from "./history-diet";
-import i18n from "./i18n";
+import { toolResultValue } from "./tool-output";
+import {
+  RECALL_TOOL_DESCRIPTION,
+  recallInContextMessage,
+} from "./model-instructions";
 
 export type RecallArgs = {
   action: "search" | "timeline" | "read";
@@ -43,8 +46,10 @@ export type RecallArgs = {
   depthAfter?: number;
   /** Timeline shortcut: the first or last entries. */
   position?: "first" | "last";
-  /** Read target. */
+  /** Read target message id, or read one tool result by toolCallId. */
   id?: string;
+  /** Direct original tool-result lookup from an omitted placeholder. */
+  toolCallId?: string;
   /** Read character offset (default 0). */
   offset?: number;
 };
@@ -85,6 +90,7 @@ export type RecallResult =
       chars: number;
       content: string;
       nextOffset?: number;
+      toolCallId?: string;
       error?: undefined;
     }
   | { error: string };
@@ -184,6 +190,7 @@ const attachmentText = (attachment: Attachment): string => {
  * result can never contain an earlier result. */
 const toolLine = (part: {
   toolName: string;
+  toolCallId?: string;
   args: unknown;
   result?: unknown;
   isError?: boolean;
@@ -195,7 +202,40 @@ const toolLine = (part: {
   if (part.result === undefined) return `[tool ${part.toolName}] ${summary}`;
   const result = safeJson(part.result);
   const kind = part.isError ? "error" : "result";
-  return `[tool ${part.toolName}] ${summary}\n[${kind}: ${result.length} chars]`;
+  const ref = part.toolCallId ? `; id=${part.toolCallId}` : "";
+  return `[tool ${part.toolName}] ${summary}\n[${kind}: ${result.length} chars${ref}]`;
+};
+
+const redactBinaryFields = (value: unknown): unknown => {
+  if (typeof value === "string") {
+    return value.startsWith("data:image/") ? "[image data omitted]" : value;
+  }
+  if (Array.isArray(value)) return value.map(redactBinaryFields);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => key !== "image" && key !== "dataBase64")
+        .map(([key, item]) => [key, redactBinaryFields(item)]),
+    );
+  }
+  return value;
+};
+
+/** Original tool result as text chunks: exact text for text tools, JSON without
+ * base64 image payloads for structured tools. Never returns recall output. */
+export const toolResultRecallText = (result: unknown): string => {
+  const value = toolResultValue(redactBinaryFields(result));
+  if (value.type === "text") return value.value;
+  if (value.type === "content") {
+    return value.value
+      .map((part) =>
+        part.type === "text" ? part.text : "[non-text content omitted]",
+      )
+      .join("\n");
+  }
+  if ("value" in value)
+    return JSON.stringify(redactBinaryFields(value.value), null, 2) ?? "";
+  return JSON.stringify(redactBinaryFields(value), null, 2) ?? "";
 };
 
 /** One message as the model can read it back: text, bounded tool lines and
@@ -218,10 +258,7 @@ export const recallText = (message: ThreadMessage): string => {
   return blocks.join("\n\n");
 };
 
-const attachmentsText = (attachments: readonly Attachment[]): string =>
-  attachments.map(attachmentText).join("\n\n");
-
-type RecallScope = "compacted" | "expired-attachments";
+type RecallScope = "compacted";
 
 type RecallEntry = {
   message: ThreadMessage;
@@ -243,24 +280,15 @@ const newestCheckpointIndex = (messages: readonly ThreadMessage[]): number => {
   return -1;
 };
 
-/** Only two kinds of content are recallable:
- * 1. messages before the newest compaction checkpoint (dropped from the model
- *    history and represented only by the summary);
- * 2. on post-checkpoint user turns outside the full-media window, attachments
- *    the diet replaced with placeholders and that are not pinned.
- * Everything else is still in the model's context and stays out. */
-const searchable = (
-  messages: readonly ThreadMessage[],
-  pinned?: ReadonlySet<string>,
-): RecallIndex => {
+/** Only pre-checkpoint messages are hidden by compaction; post-checkpoint
+ * message text and attachments all replay in context on their own messages.
+ * Omitted large tool results are reached directly by toolCallId instead. */
+const searchable = (messages: readonly ThreadMessage[]): RecallIndex => {
   const checkpoint = newestCheckpointIndex(messages);
-  const sinceCheckpoint = messages.slice(checkpoint >= 0 ? checkpoint : 0);
-  const fullMediaIds = fullMediaMessageIds(sinceCheckpoint);
   const entries: RecallEntry[] = [];
   messages.forEach((message, index) => {
     if (message.role !== "user" && message.role !== "assistant") return;
     if (isCommandMessage(message) || isCompactionCheckpoint(message)) return;
-    const time = new Date(message.createdAt).getTime();
     if (checkpoint >= 0 && index < checkpoint) {
       const text = recallText(message);
       entries.push({
@@ -268,29 +296,9 @@ const searchable = (
         text,
         lower: text.toLowerCase(),
         scope: "compacted",
-        time,
+        time: new Date(message.createdAt).getTime(),
       });
-      return;
     }
-    if (message.role !== "user" || fullMediaIds.has(message.id)) return;
-    const expired = (message.attachments ?? []).filter((attachment) => {
-      const id = typeof attachment.id === "string" ? attachment.id : "";
-      if (id !== "" && pinned?.has(id)) return false;
-      return (attachment.content ?? []).some(
-        (part) =>
-          part.type === "image" || part.type === "file" || part.type === "text",
-      );
-    });
-    if (expired.length === 0) return;
-    const text = attachmentsText(expired);
-    if (!text) return;
-    entries.push({
-      message,
-      text,
-      lower: text.toLowerCase(),
-      scope: "expired-attachments",
-      time,
-    });
   });
   return {
     entries,
@@ -409,15 +417,49 @@ const inBounds = (
   (!start || (start.ok && entry.time >= start.time)) &&
   (!end || (end.ok && entry.time <= end.time));
 
-export const recallTool = (
-  messages: readonly ThreadMessage[],
-  pinned?: ReadonlySet<string>,
-) => {
+export const recallTool = (messages: readonly ThreadMessage[]) => {
   let index: RecallIndex | undefined;
-  const entries = () => (index ??= searchable(messages, pinned));
+  const entries = () => (index ??= searchable(messages));
+  let toolCalls:
+    | Map<string, { message: ThreadMessage; part: Record<string, unknown> }>
+    | undefined;
+  const byToolCall = () => {
+    if (toolCalls) return toolCalls;
+    toolCalls = new Map();
+    for (const message of messages) {
+      if (message.role !== "assistant") continue;
+      for (const part of message.content) {
+        if (
+          part.type === "tool-call" &&
+          part.toolName !== "recall" &&
+          !toolCalls.has(part.toolCallId)
+        ) {
+          toolCalls.set(part.toolCallId, {
+            message,
+            part: part as unknown as Record<string, unknown>,
+          });
+        }
+      }
+    }
+    return toolCalls;
+  };
+  const chunkOf = (text: string, offset?: number, limit?: number) => {
+    const start = Math.max(0, Math.min(text.length, intOr(offset, 0)));
+    const take = Math.max(
+      MIN_READ_LIMIT,
+      Math.min(MAX_READ_LIMIT, intOr(limit, READ_LIMIT)),
+    );
+    const end = Math.min(text.length, start + take);
+    return {
+      offset: start,
+      chars: text.length,
+      content: text.slice(start, end),
+      ...(end < text.length ? { nextOffset: end } : {}),
+    };
+  };
 
   return tool({
-    description: i18n.t("recall.toolDescription"),
+    description: RECALL_TOOL_DESCRIPTION,
     inputSchema: jsonSchema<RecallArgs>({
       type: "object",
       properties: {
@@ -489,6 +531,11 @@ export const recallTool = (
           type: "string",
           description: "Message id to read (from search/timeline rows).",
         },
+        toolCallId: {
+          type: "string",
+          description:
+            "Read original text of a specific tool result by its toolCallId (shown in omitted tool placeholders). Omit id when using toolCallId.",
+        },
         offset: {
           type: "integer",
           minimum: 0,
@@ -502,12 +549,28 @@ export const recallTool = (
       const { action } = args;
 
       if (action === "read") {
+        const wantedTool = args.toolCallId?.trim();
+        if (wantedTool) {
+          const found = byToolCall().get(wantedTool);
+          if (!found)
+            return { error: `No tool result with toolCallId ${wantedTool}.` };
+          const text = toolResultRecallText(found.part.result);
+          return {
+            action: "read",
+            id: found.message.id,
+            role: found.message.role,
+            createdAt: iso(found.message.createdAt),
+            localTime: localTime(found.message.createdAt),
+            ...chunkOf(text, args.offset, args.limit),
+            toolCallId: wantedTool,
+          };
+        }
         const wanted = args.id?.trim();
         if (!wanted) return { error: "action=read needs a message id." };
         const entry = entries().byId.get(wanted);
         if (!entry) {
           if (messages.some((message) => message.id === wanted))
-            return { error: i18n.t("recall.inContext", { id: wanted }) };
+            return { error: recallInContextMessage(wanted) };
           return { error: `No message with id ${wanted}.` };
         }
         const text = entry.text;

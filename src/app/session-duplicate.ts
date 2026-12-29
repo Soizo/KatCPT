@@ -113,9 +113,6 @@ const writeCopiedSession = async (
     title: copyTitle(sourceMeta?.title, mode),
     createdAt: stored?.createdAt ?? Date.now(),
     ...(sourceMeta?.model ? { model: sourceMeta.model } : {}),
-    ...(sourceMeta?.noMemory !== undefined
-      ? { noMemory: sourceMeta.noMemory }
-      : {}),
   });
   await aui.threads.reloadMainThread();
 };

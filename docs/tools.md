@@ -6,8 +6,12 @@ the interactive question tool.
 ## Search
 
 Search speaks to a chain of user-configured sources, managed in Preferences →
-Search: Exa, Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or a
-custom MCP server. The chain lives in `prefs.search.sources`, an ordered array
+Search: Exa, Firecrawl, Tavily, a SearXNG instance, a custom HTTP API or an
+Exa-compatible MCP server. The Add menu lists the common sources (Exa,
+Firecrawl, Tavily, SearXNG) first and puts Custom HTTP and **Exa-Compatible
+MCP** under its **Advanced** group (`search-section.tsx`); custom MCP speaks
+the fixed Exa `web_search_exa`-style contract (`query` and `numResults` fields).
+The chain lives in `prefs.search.sources`, an ordered array
 of source instances; the order is the try order, and several instances of one
 kind are allowed (two SearXNG boxes, two keys of a vendor). Each instance keeps
 its own API key in the encrypted secrets store under a profile- and
@@ -58,16 +62,17 @@ per session, remembered the way the model selection is.
 ## Conversation recall
 
 `recall` is local to the open conversation's current branch, not a network
-tool. It only covers content the model can no longer see: messages before the
-newest compaction checkpoint, and attachments on older post-checkpoint user
-turns that the history diet replaced with placeholders. The last two user
-turns after the checkpoint keep their media in full, so their attachments are
-not recallable; pinned attachments stay in context and are excluded too. An
-expired turn recalls only its omitted attachment contents, never its
-in-context text, and command turns and checkpoints themselves stay out.
-Content still in the model context is neither searchable nor readable: a
-`read` by an in-context message id returns the `recall.inContext` error
-naming it, while an unknown id is reported as missing.
+tool. Message search/timeline/read covers only content compaction hid from the
+model: messages before the newest compaction checkpoint (excluding command
+turns and checkpoints themselves). Post-checkpoint message text and
+attachments all replay on their own messages, so they are in context and stay
+out. Content still in context is neither searchable nor readable by message
+id: `read` with an in-context `id` returns an error naming it, while an
+unknown `id` is reported as missing. Separately, `action=read` with
+`toolCallId` (no `id`) reads that settled tool call's original result text in
+bounded chunks from anywhere in the branch — including folded large tool
+results on post-checkpoint messages — omitting base64 image bytes and skipping
+`recall`'s own results so reads never nest.
 
 The index is a diet rather than a dump. Reasoning never rides, tool calls
 appear only as the tool name, a whitespace-normalized args summary clipped to
@@ -99,7 +104,8 @@ the filtered count. `action=read` takes a row's `id` and optional character
 4,000); it returns `offset`, `chars`, the `content` chunk and `nextOffset`
 while more remains, clamping the offset to the text. Pass `matchOffset` as
 `offset` to jump straight to a search hit, and follow `nextOffset` only when
-the whole entry matters.
+the whole entry matters. Folded tool placeholders print their `toolCallId` for
+this direct `toolCallId` read path.
 
 Date bounds are the user's local wall clock: `YYYY-MM-DD` spans that whole
 local day inclusively, while `YYYY-MM-DDTHH:mm` is an exact minute bound
@@ -107,10 +113,9 @@ local day inclusively, while `YYYY-MM-DDTHH:mm` is an exact minute bound
 return an error instead of being ignored. Snippets read 80 characters before
 and 120 after the anchor, or from the start of the entry for date-only and
 timeline rows. The per-agent switch defaults on; turning it off drops the
-whole tool block when every other switch is off too. A session in No Memory
-Mode never offers `recall` (even with the agent switch on) and leaves it out
-of the `{{tools}}` prompt variable; `/compact` and auto-compaction are
-likewise off in that mode.
+whole tool block when every other switch is off too. A one-shot
+`omitHistory` send never offers `recall` for that run (even with the agent
+switch on) and leaves it out of that run's `{{tools}}` prompt variable.
 
 ## Page reading
 
@@ -156,7 +161,8 @@ system; during user code the client removes the worker's `fetch`,
 `matplotlib` and `sympy` are installed; `pandas` and `scipy` are not, so the
 tool description says so and the model falls back to the standard library.
 Network globals return between runs so Pyodide can load the wheels an import
-needs.
+needs. The `python` switch mounts only `python`, never `git`; defaults and
+legacy expansion live in Tool gating.
 
 The npm package carries the core runtime; the optional wheels are fetched
 once by `scripts/fetch-pyodide.mjs` into
@@ -206,16 +212,17 @@ shows its alt text instead of a broken-image icon.
 
 ## Workspace files
 
-The Files tool gives the model direct text-file access to the conversation's
-workspace. One agent switch, on by default, mounts four tools: `read` (a
-line-numbered, paged view), `write` (create or replace), `edit` (replace an
-exact snippet, or every occurrence) and `delete_file`. Reading a directory
-returns its listing, so there is no separate list action. Images, PDFs and
-notebooks stay out: the read tool gets `converters: []`, so a binary file is
-refused as not text. Optional `offset`, `limit` and `replace_all` accept
-both the JSON type and the numeric or boolean string some OpenAI-compatible
-providers emit; the signature coerces the string before the package's input
-check.
+`read`, `write`, `edit` and `delete_file` give the model direct text-file
+access to the conversation's workspace. Three switches gate them:
+`filesRead` mounts `read` (a line-numbered, paged view), `filesWrite` mounts
+`write` (create or replace), `edit` (replace an exact snippet, or every
+occurrence) and `read`, and `filesDelete` mounts `delete_file`. Reading a
+directory returns its listing, so there is no separate list action. Images,
+PDFs and notebooks stay out: the read tool gets `converters: []`, so a binary
+file is refused as not text. Optional `offset`, `limit` and `replace_all`
+accept both the JSON type and the numeric or boolean string some
+OpenAI-compatible providers emit; the signature coerces the string before
+the package's input check.
 
 The tools come from `@better-fs-tools/ai-sdk` and run over
 `src/app/workspace-fs.ts`, a `WritableFileSystem` that maps the virtual
@@ -234,9 +241,9 @@ The read state is kept per conversation across runs: an edit or overwrite
 must follow a read of the file, but a read from an earlier run counts, so a
 file read once stays editable later without re-reading. The map holds at
 most 32 sessions and refreshes the oldest entry on use; the package's own
-store adds an entry cap and a TTL. The file switch is independent of the
-Python switch; the workspace folder is created by whichever tool first
-touches it.
+store adds an entry cap and a TTL. File switches are independent of each
+other, of Python and of Git; the workspace folder is created by whichever
+Python, git or file tool first touches it.
 
 ## Git
 
@@ -248,10 +255,10 @@ configured with a local `KatCPT <katcpt@localhost>` identity and a
 `.gitignore` for `__pycache__`, `*.pyc`, `.katcpt/` and `.mplconfig/`, and
 has no remotes. Auto-commits are deliberate: the model commits when it has
 something worth keeping, and the description tells it to commit before
-restoring changes it needs. The per-agent Python switch turns the Python
-and git tools off together; it defaults on for new and existing agents. The
-Files tool has its own switch and can still use the workspace when Python
-is off.
+restoring changes it needs. `git` has its own switch, independent of `python`
+and of the file switches: either tool can run with the other off, and both
+use the same workspace when enabled. Defaults and legacy migration rules
+live in Tool gating.
 
 ## GitHub
 
@@ -289,16 +296,17 @@ fetch overwrites instead of piling copies; `svg_png` rasterizes an SVG
 source to PNG under `.katcpt/media/`; `info` reports dimensions, format and
 bytes; `resize` scales to a maximum side (default 2048, capped 4096, never
 upscaling) and saves a PNG beside it; `pin` / `unpin` mark an
-`attachment:<id>` as kept or dropped from the model-history diet. Sources are
-`attachment:<id>` (resolved against the session's stored attachments) or a
-workspace path; traversal is rejected before Rust sees it.
+`attachment:<id>` as kept or dropped from cross-checkpoint retention. Sources
+are `attachment:<id>` (resolved against the session's stored attachments) or
+a workspace path; traversal is rejected before Rust sees it.
 
 Pinning is the model's decision, not a tile button: `pin` writes the
 attachment id into the session's `custom.pinnedAttachments`
-(`src/app/pinned-attachments.ts`) so it keeps replaying past the newest-two
-window; `unpin` removes it. A No memory session ignores the pinned set for
-prompt assembly, so pinned media never crosses turns even though the media
-tool and its stored pins still exist for a later mode switch.
+(`src/app/pinned-attachments.ts`) so pre-checkpoint pinned attachments are
+carried inside the checkpoint block across compaction; `unpin` removes that
+carry-over (the attachment still replays normally on its own post-checkpoint
+message). A one-shot `omitHistory` send carries only its current user turn and
+ignores pinned carry-over for that run only.
 
 Image parts in tool results ride only while the model reads images (the
 catalog's attachment capability plus image input); a text-only model gets
@@ -336,14 +344,81 @@ does. `question.test.ts` pins the pause/answer/dismiss/abort paths.
 
 ## Tool gating
 
-`tool-registry.ts` owns the catalogue (`websearch`, `fetch`, `python`,
-`files`, `recall`, `media`, `question`) and the agent defaults; Preferences
-edits those defaults. The Upload & Tools menu lists the same catalogue and
-writes a sparse `custom.tools` override on the session, so a switch changes only
-that conversation's later runs. A model without tool calling, and a run with
-every switch off, send no tool block. The GitHub connector is still a
-profile-level switch with an agent-level allowance; it is not in the session
-tool menu.
+`tool-registry.ts` (`TOOL_DEFINITIONS`) is the single catalogue behind both
+Preferences → Agent Edit (agent defaults) and the Upload & Tools menu (session
+overrides). New agents seed `DEFAULT_AGENT_TOOLS` (`= DEFAULT_TOOLS`) from the
+safe defaults below, not from the legacy all-on set. `seed()` also writes
+`DEFAULT_AGENT_TOOLS` explicitly onto fresh-install agents so the legacy
+fallback for an absent `tools` block never applies to a fresh install.
+
+| Switch        | Model tools mounted while enabled | New agent default |
+| ------------- | --------------------------------- | ----------------- |
+| `websearch`   | `web_search`                      | on                |
+| `fetch`       | `webfetch`                        | on                |
+| `python`      | `python`                          | off               |
+| `git`         | `git`                             | off               |
+| `filesRead`   | `read`                            | on                |
+| `filesWrite`  | `read`, `write`, `edit`           | off               |
+| `filesDelete` | `delete_file`                     | off               |
+| `recall`      | `recall`                          | on                |
+| `media`       | `media`                           | on                |
+| `question`    | `question`                        | on                |
+
+`python` and `git` are independent: each mounts only its own tool and shares
+the workspace independently of the file switches. `filesWrite` ships `read`
+alongside `write` and `edit` so read-before-write stays usable (`write` and
+`edit` stay wrapped in `readBeforeWrite` with the file signatures). `read` is
+mounted while `filesRead || filesWrite` is true. `modelToolNames` accumulates
+`MODEL_TOOL_NAMES` in catalogue order and deduplicates with `Set` in
+first-seen order, so prompt `{{tools}}` lists exactly the model tools mounted
+by the run (`read` never appears twice when both file switches are on).
+
+Agent defaults in `agent.yaml` (`tools`) normalize through
+`normalizeAgentTools`. The format is chosen by key presence, never by
+truthiness. When an own key `filesRead`, `filesWrite` or `filesDelete` exists,
+normalize from `DEFAULT_TOOLS` and override with present boolean catalogue
+keys. Otherwise (none of those three keys, or a missing or non-object `tools`)
+start from `LEGACY_DEFAULT_TOOLS` (the old seven switches all true, boolean
+old keys override), then expand `files` into `filesRead`/`filesWrite`/
+`filesDelete` and `python` into both `python` and `git` because legacy `python`
+also gated git.
+
+In both formats explicit boolean new keys win over expansion, and the result
+is always a complete `AgentTools` without a legacy `files` key. Existing
+agents therefore keep their prior effective permissions instead of inheriting
+the new safe defaults: a legacy `python: false` agent still gets neither
+`python` nor `git`, and a legacy `files: false` agent gets none of the three
+file switches.
+
+Session overrides layer on top via `effectiveTools` and live in
+`session.custom`. Current writes go to `custom.toolOverridesV2`; the legacy
+slot is `custom.tools`. `normalizeToolOverridesV2` keeps only boolean entries
+for current catalogue IDs and never expands siblings (`{ python: false }`
+leaves `git` alone). `normalizeToolOverrides` reads the legacy sparse format
+with legacy switch semantics: `python` expands to `python` and `git`, `files`
+expands to the three file switches, explicit boolean new keys override those
+expansions, and unknown or non-boolean entries drop.
+
+`readSessionToolOverrides` returns the pending in-memory V2 bridge when one
+exists; otherwise it uses `custom.toolOverridesV2` (normalized V2) whenever
+that value is not `undefined` — including `{}` — and only falls back to
+`custom.tools` (legacy normalization) when V2 is absent. An old session's
+`custom.tools` stays readable until the menu next writes. `ComposerToolsMenu`
+reads `stored` from V2 when present, else legacy. On a toggle it copies
+`overrides`, drops entries equal to the current agent defaults (`defaults[id]`)
+so re-based or legacy-expanded values never leave stale overrides behind,
+applies the toggled value, mirrors the result via
+`rememberSessionToolOverrides`, and updates thread `custom`: always delete
+`nextCustom.tools`, then set `toolOverridesV2` when non-empty or delete it
+when empty. The first new write therefore migrates the session's merged
+non-default differences to V2 and removes the legacy slot.
+
+The runtime sends a `tools` block only when `capabilities.toolCall` is true
+and `hasEnabledTools(tools) || githubEnabled` — `hasEnabledTools` checks every
+current catalogue ID, so a leftover `files` key never counts. The GitHub
+connector stays a profile connection (`prefs.connect.github.enabled`) plus an
+agent Connects allowance (`connectors.github`), not a session tool menu entry.
+A one-shot `omitHistory` run also drops `recall` for that run only (Conversation recall).
 
 Changes to these switches change the cached prompt prefix, so the cache
 starts a new prefix after a toggle; the rest of the prompt stays stable.

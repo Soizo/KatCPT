@@ -1,13 +1,8 @@
 /** Provider, model and key resolution shared by the chat run and the
  * background helpers; neutral ground so no wrapper imports the runtime back. */
 
-import { createOpenAI } from "@ai-sdk/openai";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createAzure } from "@ai-sdk/azure";
-import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import type { LanguageModel } from "ai";
 import { isOnline, setActivity, waitForOnline } from "./connection";
 import { demoModel } from "./demo-provider";
 import i18n from "./i18n";
@@ -250,51 +245,64 @@ export const providerConnectionProbe =
     }
   };
 
-/** One LanguageModel per run, in the provider's own dialect. HTTP goes
+/** One LanguageModel per run, in the provider's own dialect; each dialect's
+ * SDK chunk loads on demand. HTTP goes
  * through Tauri's plugin so CORS never applies; the key is read from the
  * keychain once per process and held in the command layer's cache. */
-export const modelFor = (
+export const modelFor = async (
   provider: Provider,
   modelId: string,
   key: string | undefined,
-) => {
+): Promise<LanguageModel> => {
   const fetch = resilientFetch;
   const baseURL = providerBaseUrl(provider);
   switch (provider.format) {
-    case "openai":
+    case "openai": {
+      const { createOpenAI } = await import("@ai-sdk/openai");
       return createOpenAI({
         apiKey: key,
         ...(baseURL ? { baseURL } : {}),
         fetch,
       })(modelId);
-    case "anthropic":
+    }
+    case "anthropic": {
+      const { createAnthropic } = await import("@ai-sdk/anthropic");
       return createAnthropic({
         apiKey: key,
         ...(baseURL ? { baseURL } : {}),
         fetch,
       })(modelId);
-    case "google":
+    }
+    case "google": {
+      const { createGoogleGenerativeAI } = await import("@ai-sdk/google");
       return createGoogleGenerativeAI({
         apiKey: key,
         ...(baseURL ? { baseURL } : {}),
         fetch,
       })(modelId);
-    case "azure":
+    }
+    case "azure": {
       if (!baseURL)
         throw new Error(i18n.t("runtime.noUrl", { provider: provider.name }));
+      const { createAzure } = await import("@ai-sdk/azure");
       return createAzure({ apiKey: key, baseURL, fetch })(modelId);
-    case "bedrock":
+    }
+    case "bedrock": {
+      const { createAmazonBedrock } = await import("@ai-sdk/amazon-bedrock");
       // The base-URL field carries the AWS region for this dialect.
       return createAmazonBedrock({
         region: baseURL ?? "us-east-1",
         apiKey: key,
         fetch,
       })(modelId);
+    }
     case "demo":
-      return demoModel(modelId);
-    default:
+      return demoModel(modelId) as unknown as LanguageModel;
+    default: {
       if (!baseURL)
         throw new Error(i18n.t("runtime.noUrl", { provider: provider.name }));
+      const { createOpenAICompatible } =
+        await import("@ai-sdk/openai-compatible");
       return createOpenAICompatible({
         name: provider.id,
         baseURL,
@@ -306,6 +314,7 @@ export const modelFor = (
         // turns a base64 image into millions of text tokens.
         supportsMultiPartToolContent: true,
       })(modelId);
+    }
   }
 };
 

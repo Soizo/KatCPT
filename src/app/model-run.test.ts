@@ -18,7 +18,7 @@ const setNavigatorOnline = (value: boolean) => {
 
 describe("openai-compatible model requests", () => {
   it("sends tool-result images as multipart image_url parts", async () => {
-    const model = modelFor(
+    const model = (await modelFor(
       {
         id: "alibaba-token-plan-cn",
         name: "Alibaba Token Plan CN",
@@ -29,7 +29,7 @@ describe("openai-compatible model requests", () => {
       },
       "qwen3.8-flash",
       "key",
-    ) as unknown as {
+    )) as unknown as {
       prepareRequest: (options: unknown) => Promise<{
         body: { messages: { role: string; content?: unknown }[] };
       }>;
@@ -78,15 +78,15 @@ describe("openai-compatible model requests", () => {
     ]);
   });
 
-  it("normalizes chat base URLs with the shared version-root helper", () => {
-    const baseUrlOf = (provider: Parameters<typeof modelFor>[0]) =>
+  it("normalizes chat base URLs with the shared version-root helper", async () => {
+    const baseUrlOf = async (provider: Parameters<typeof modelFor>[0]) =>
       (
-        modelFor(provider, "m", "k") as unknown as {
+        (await modelFor(provider, "m", "k")) as unknown as {
           config: { baseURL: string };
         }
       ).config.baseURL;
     expect(
-      baseUrlOf({
+      await baseUrlOf({
         id: "openai",
         name: "OpenAI",
         format: "openai",
@@ -96,7 +96,7 @@ describe("openai-compatible model requests", () => {
       }),
     ).toBe("https://proxy.test/v1");
     expect(
-      baseUrlOf({
+      await baseUrlOf({
         id: "anthropic",
         name: "Anthropic",
         format: "anthropic",
@@ -105,7 +105,7 @@ describe("openai-compatible model requests", () => {
       }),
     ).toBe("https://api.anthropic.com/v1");
     expect(
-      baseUrlOf({
+      await baseUrlOf({
         id: "google",
         name: "Google",
         format: "google",

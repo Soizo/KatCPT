@@ -3,9 +3,10 @@
 
 import { LOCALES, type Locale } from "./i18n";
 import {
-  isDefaultTemplate,
-  normalizeTemplate,
-  type PromptTemplate,
+  isDefaultDelimiters,
+  isValidDelimiters,
+  tryConvertLegacyDelimiters,
+  type PromptDelimiters,
 } from "./prompt-template";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import {
@@ -137,7 +138,6 @@ export type SessionMeta = {
   /** The model this session last ran; the picker reopens on it. */
   model?: ModelSelection;
   /** One-shot runs: the model sees only the current user turn. */
-  noMemory?: boolean;
 };
 
 /** A picker choice: `providerId/modelId` plus the effort level, if any. */
@@ -163,13 +163,16 @@ export type Agent = {
   /** Free-form text appended to the persona verbatim; Reset never touches it.
    * The run sends `systemPrompt + systemPromptExtra` as one system message. */
   systemPromptExtra?: string;
-  /** Inner text repeated in a `<system-reminder>` on every user turn. An empty
-   * string turns the reminder off; unset uses the built-in default. */
+  /** Reminder block repeated on the newest user turn. Unset or empty sends
+   * no reminder; nothing falls back to a default block. */
   reminder?: string;
-  /** Optional TypeScript variable script; empty means no script. */
+  /** Archived legacy variable script: never executed, kept for reference. */
   variables?: string;
-  /** Regex placeholders shared by the persona and the reminder. */
-  template?: PromptTemplate;
+  /** Literal placeholder symbols shared by persona and reminder. */
+  delimiters?: PromptDelimiters;
+  /** Inert archive of a legacy regex pattern that could not be represented
+   * as literal delimiters. Never compiled or executed. */
+  legacyPattern?: string;
   /** What new sessions of this agent start on. Unset means "last used": a new
    * session reopens on `lastModel` rather than a fixed default. */
   defaultModel?: ModelSelection;
@@ -254,6 +257,8 @@ type RawInlineSession = Partial<SessionMeta> & {
 type RawAgent = Partial<Agent> & {
   id: string;
   name?: unknown;
+  /** Legacy regex placeholder template from folder YAML or single-file era. */
+  template?: unknown;
   sessions?: RawInlineSession[];
 };
 type RawProfile = Omit<Profile, "agents"> & { agents: (string | RawAgent)[] };
@@ -346,6 +351,45 @@ const normalizeServices = (value: unknown): Prefs["services"] => {
   if (typeof rawTts.keyRef === "string" && rawTts.keyRef)
     tts.keyRef = rawTts.keyRef;
   return { namer, tts };
+};
+
+/** Canonical placeholder fields for an agent: a valid `delimiters` wins,
+ * otherwise a convertible legacy `template.pattern` becomes literal symbols
+ * and an unconvertible one survives only as `legacyPattern`. Default symbols
+ * are stored as unset. */
+export const normalizeAgentPlaceholders = (input: {
+  delimiters?: unknown;
+  legacyPattern?: unknown;
+  template?: unknown;
+}): Pick<Agent, "delimiters" | "legacyPattern"> => {
+  let legacyPattern =
+    typeof input.legacyPattern === "string" && input.legacyPattern
+      ? input.legacyPattern
+      : undefined;
+  let delimiters: PromptDelimiters | undefined;
+  if (isValidDelimiters(input.delimiters)) {
+    delimiters = {
+      open: input.delimiters.open,
+      close: input.delimiters.close,
+    };
+  } else {
+    const pattern =
+      input.template &&
+      typeof input.template === "object" &&
+      typeof (input.template as { pattern?: unknown }).pattern === "string"
+        ? (input.template as { pattern: string }).pattern
+        : undefined;
+    if (pattern !== undefined) {
+      const converted = tryConvertLegacyDelimiters(pattern);
+      if (converted) delimiters = converted;
+      else legacyPattern ??= pattern;
+    }
+  }
+  const result: Pick<Agent, "delimiters" | "legacyPattern"> = {};
+  if (delimiters && !isDefaultDelimiters(delimiters))
+    result.delimiters = delimiters;
+  if (legacyPattern) result.legacyPattern = legacyPattern;
+  return result;
 };
 
 /** A hand-edited connector flag falls back to off; the keychain remains the
@@ -522,9 +566,15 @@ export const normalize = (data: UserData): UserData => {
         delete next.systemPromptExtra;
       if (typeof next.reminder !== "string") delete next.reminder;
       if (typeof next.variables !== "string") delete next.variables;
-      const template = normalizeTemplate(next.template);
-      if (isDefaultTemplate(template)) delete next.template;
-      else next.template = template;
+      const placeholders = normalizeAgentPlaceholders({
+        delimiters: next.delimiters,
+        legacyPattern: next.legacyPattern,
+        template: (next as { template?: unknown }).template,
+      });
+      delete (next as Record<string, unknown>).template;
+      delete next.delimiters;
+      delete next.legacyPattern;
+      Object.assign(next, placeholders);
       const defaultModel = cleanSelection(next.defaultModel);
       if (defaultModel) next.defaultModel = defaultModel;
       else delete next.defaultModel;

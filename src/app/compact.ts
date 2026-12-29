@@ -14,7 +14,6 @@ import type {
 import { contentMessages, isCommandMessage } from "./command-message";
 import { errorMessage } from "./error-message";
 import i18n from "./i18n";
-import { readSessionNoMemory } from "./session-memory";
 import {
   modelFor,
   noReasoningOptions,
@@ -276,7 +275,7 @@ export const summarizeText = async (
   signal?: AbortSignal,
 ): Promise<string> => {
   const { provider, modelId, key } = await resolveModel(config);
-  const model = modelFor(provider, modelId, key);
+  const model = await modelFor(provider, modelId, key);
   const generate = (next: string) =>
     generateText({
       model,
@@ -304,7 +303,7 @@ export const summarizeFragment = async (
 ): Promise<string> => {
   const { provider, modelId, key } = await resolveModel(config);
   const { text: reply } = await generateText({
-    model: modelFor(provider, modelId, key),
+    model: await modelFor(provider, modelId, key),
     system: FRAGMENT_SYSTEM,
     prompt: `Conversation part:\n\n<conversation-part>\n${text}\n</conversation-part>`,
     providerOptions: noReasoningOptions(provider),
@@ -468,11 +467,6 @@ export const compactConversation = async (
   instructions = "",
   signal?: AbortSignal,
 ): Promise<CompactResult> => {
-  if (readSessionNoMemory(sessionId))
-    return {
-      ok: false,
-      message: i18n.t("commands.compact.noMemory"),
-    };
   const startedMain = isMainSession(aui, sessionId);
   let messages: readonly ThreadMessage[];
   if (startedMain) {
@@ -562,6 +556,16 @@ export const compactConversation = async (
           metadata: { custom: { compacted: true, summary } },
           startRun: false,
         });
+        if (!sessionId)
+          return { ok: false, message: i18n.t("commands.compact.changed") };
+        // Persist the live append and fail loudly if disk refuses it: history
+        // adapters may not have flushed yet, and a reported success must mean
+        // the checkpoint actually landed on disk.
+        const exported = aui.thread.export();
+        await writeSessionMessages(
+          sessionId,
+          exported as unknown as SessionRepository,
+        );
         return { ok: true, count, changed: true };
       }
       if (after.isRunning)

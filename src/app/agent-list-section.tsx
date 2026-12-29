@@ -47,7 +47,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
-import { DEFAULT_AGENT_TOOLS } from "./defaults";
+import {
+  DEFAULT_AGENT_TOOLS,
+  AGENT_TEMPLATES,
+  type AgentTemplate,
+} from "./defaults";
 import { useFieldHistory } from "./field-history";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import {
@@ -160,6 +164,7 @@ export function AgentsSection({
   );
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
+  const [templateId, setTemplateId] = useState<AgentTemplate["id"]>("default");
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
 
@@ -177,9 +182,24 @@ export function AgentsSection({
     }),
   );
 
+  const chooseTemplate = (next: AgentTemplate["id"]) => {
+    const previousLabel = t(
+      AGENT_TEMPLATES.find((tpl) => tpl.id === templateId)?.labelKey ??
+        "agent.template.default",
+    );
+    setTemplateId(next);
+    const tpl = AGENT_TEMPLATES.find((item) => item.id === next);
+    // Prefill the template's name only while the field is empty or still holds
+    // the previous template's preset label; never overwrite a typed name.
+    if (!newName.trim() || newName === previousLabel) {
+      setNewName(tpl?.name ?? "");
+    }
+  };
+
   const add = () => {
     const name = newName.trim();
     if (!name) return;
+    const template = AGENT_TEMPLATES.find((tpl) => tpl.id === templateId);
     const state = readAgents();
     let n = 1;
     while (state.agents.some((a) => a.id === `agent-${n}`)) n++;
@@ -190,11 +210,15 @@ export function AgentsSection({
         {
           id: `agent-${n}`,
           name,
-          tools: { ...DEFAULT_AGENT_TOOLS },
+          ...(template?.systemPrompt
+            ? { systemPrompt: template.systemPrompt }
+            : {}),
+          tools: { ...(template?.tools ?? DEFAULT_AGENT_TOOLS) },
         },
       ],
     });
     setNewName("");
+    setTemplateId("default");
     setAdding(false);
   };
 
@@ -233,7 +257,10 @@ export function AgentsSection({
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => setAdding((open) => !open)}
+            onClick={() => {
+              setTemplateId("default");
+              setAdding((open) => !open);
+            }}
             data-slot="aui_agent-add"
           >
             {t("agent.add")}
@@ -241,40 +268,59 @@ export function AgentsSection({
         }
       >
         {adding && (
-          <div className="flex items-center gap-2">
-            <InputGroup className="max-w-sm">
-              <InputGroupInput
-                autoFocus
-                value={newName}
-                {...newNameHistory}
-                aria-label={t("agent.addPlaceholder")}
-                placeholder={t("agent.addPlaceholder")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") add();
-                  newNameHistory.onKeyDown(e);
-                }}
-                data-slot="aui_agent-add-name"
-              />
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="sm"
-                  onClick={add}
-                  disabled={!newName.trim()}
-                >
-                  {t("action.add")}
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setAdding(false);
-                setNewName("");
-              }}
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              data-slot="aui_agent-template-picker"
             >
-              {t("action.cancel")}
-            </Button>
+              {AGENT_TEMPLATES.map((tpl) => (
+                <Button
+                  key={tpl.id}
+                  type="button"
+                  variant={templateId === tpl.id ? "default" : "outline"}
+                  size="xs"
+                  onClick={() => chooseTemplate(tpl.id)}
+                  data-slot={`aui_agent-template-${tpl.id}`}
+                >
+                  {t(tpl.labelKey)}
+                </Button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <InputGroup className="max-w-sm">
+                <InputGroupInput
+                  autoFocus
+                  value={newName}
+                  {...newNameHistory}
+                  aria-label={t("agent.addPlaceholder")}
+                  placeholder={t("agent.addPlaceholder")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") add();
+                    newNameHistory.onKeyDown(e);
+                  }}
+                  data-slot="aui_agent-add-name"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="sm"
+                    onClick={add}
+                    disabled={!newName.trim()}
+                  >
+                    {t("action.add")}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setAdding(false);
+                  setNewName("");
+                }}
+              >
+                {t("action.cancel")}
+              </Button>
+            </div>
           </div>
         )}
         <DndContext

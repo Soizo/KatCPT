@@ -192,6 +192,26 @@ describe("model capabilities", () => {
     ]);
   });
 
+  it("rejects oversized images and text before reading them into data URLs", async () => {
+    setCurrentModel("test", "vision");
+    const bigImage = {
+      name: "huge.png",
+      type: "image/png",
+      size: 8 * 1024 * 1024 + 1,
+    } as File;
+    const bigText = {
+      name: "huge.txt",
+      type: "text/plain",
+      size: 4 * 1024 * 1024 + 1,
+    } as File;
+    await expect(attachmentsAdapter.add({ file: bigImage })).rejects.toThrow(
+      "8 MB",
+    );
+    await expect(attachmentsAdapter.add({ file: bigText })).rejects.toThrow(
+      "4 MB",
+    );
+  });
+
   it("keeps sending text files through the text adapter", async () => {
     setCurrentModel("test", "vision");
     const file = new File(["hello"], "notes.txt", { type: "text/plain" });

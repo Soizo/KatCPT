@@ -7,8 +7,8 @@ import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
 import type { AgentConnectors, Prefs, Provider, UserData } from "./user-data";
 
-/** Dev builds seed Dev mode on; release starts off but the user can turn it on
- * for the inspector and detailed error logging. The Demo provider stays
+/** Dev builds seed Developer Tools on; release starts off but the user can
+ * turn it on for the inspector and detailed error logging. The Demo provider stays
  * dev-build-only regardless (see readProviders). */
 export const DEV_BUILD = import.meta.env.DEV;
 
@@ -57,9 +57,9 @@ export const DEFAULT_PREFS: Prefs = {
   },
 };
 
-/** A new agent starts with all five catalogue tools on — websearch, fetch,
- * python, files and recall — until its owner turns one off. The catalogue
- * owns the list; this is its seed. */
+/** A newly created agent seeds the safe catalogue defaults: websearch, fetch,
+ * filesRead, recall, media and question on; python, git, filesWrite and
+ * filesDelete off until the owner enables them. */
 export const DEFAULT_AGENT_TOOLS = DEFAULT_TOOLS;
 
 /** A connected CLI starts available to every agent; its owner can turn it
@@ -68,12 +68,57 @@ export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
   github: true,
 };
 
-/** Software-seeded catalog; the stored copy is the user's own from then on.
- *  The first agent carries the default persona; the others start empty. */
+/** Fresh installs seed only Kat with the default persona. Scholar and Coder
+ * are creation templates in Agent settings, never pre-seeded agents. */
 export const DEFAULT_AGENTS = [
   { id: "kat", name: "Kat", systemPrompt: DEFAULT_PERSONA },
-  { id: "scholar", name: "Scholar" },
-  { id: "coder", name: "Coder" },
+];
+
+export type AgentTemplate = {
+  id: "default" | "scholar" | "coder";
+  labelKey: string;
+  name: string;
+  systemPrompt?: string;
+  tools: typeof DEFAULT_AGENT_TOOLS;
+};
+
+/** Distinct creation presets for new agents; tools follow the safe 10-switch
+ * model with only the capabilities each role needs turned on. */
+export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
+  {
+    id: "default",
+    labelKey: "agent.template.default",
+    name: "",
+    tools: { ...DEFAULT_AGENT_TOOLS },
+  },
+  {
+    id: "scholar",
+    labelKey: "agent.template.scholar",
+    name: "Scholar",
+    systemPrompt: [
+      "You are Scholar, a careful research and analysis assistant.",
+      "Ground claims in sources you retrieve, separate what sources actually say from your inference, and cite URLs or identifiers when available.",
+      "Use Python for exact calculations or data checks instead of mental arithmetic.",
+      "Prefer concise, well-structured answers and say plainly what could not be verified.",
+    ].join(" "),
+    tools: { ...DEFAULT_AGENT_TOOLS, python: true },
+  },
+  {
+    id: "coder",
+    labelKey: "agent.template.coder",
+    name: "Coder",
+    systemPrompt: [
+      "You are Coder, a hands-on software engineering agent.",
+      "Inspect files and repository state before changing them, make minimal targeted edits, and verify changes by running code or tests with Python and git where available.",
+      "Report what changed and what you verified; never claim a check passed when you did not run it.",
+    ].join(" "),
+    tools: {
+      ...DEFAULT_AGENT_TOOLS,
+      python: true,
+      git: true,
+      filesWrite: true,
+    },
+  },
 ];
 
 /** The built-in mock provider: picked only while dev mode is on, needs no
@@ -99,7 +144,12 @@ export const seed = (): UserData => ({
       id: "default",
       name: "Default",
       prefs: { ...DEFAULT_PREFS },
-      agents: DEFAULT_AGENTS.map((a) => ({ ...a })),
+      // Seed explicit safe tools: a stored block left undefined is legacy and
+      // normalizes to legacy all-on, whereas fresh installs get safe defaults.
+      agents: DEFAULT_AGENTS.map((a) => ({
+        ...a,
+        tools: { ...DEFAULT_AGENT_TOOLS },
+      })),
       activeAgentId: DEFAULT_AGENTS[0].id,
       providers: [],
     },

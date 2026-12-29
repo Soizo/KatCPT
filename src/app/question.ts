@@ -6,7 +6,7 @@
 
 import { jsonSchema, tool } from "ai";
 import { emit, listen } from "@tauri-apps/api/event";
-import i18n from "./i18n";
+import { QUESTION_TOOL_DESCRIPTION } from "./model-instructions";
 import { toolResultValue } from "./tool-output";
 
 export type QuestionOption = { label: string; description?: string };
@@ -133,7 +133,7 @@ const aborted = () =>
 
 export const createQuestionTool = () =>
   tool({
-    description: i18n.t("question.toolDescription"),
+    description: QUESTION_TOOL_DESCRIPTION,
     inputSchema: jsonSchema<QuestionArgs>({
       type: "object",
       properties: {

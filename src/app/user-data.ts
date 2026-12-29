@@ -102,6 +102,7 @@ export {
   writeSessionMeta,
 } from "./session-index";
 export {
+  invalidateSessionLogCache,
   readSessionMessages,
   removeSessionMessages,
   stripLegacyCheckpointPrefix,
@@ -477,18 +478,23 @@ export const writeProviders = (providers: Provider[]) => {
   );
 };
 
-/** Delete a whole session folder; the index forgets it immediately. */
+/** Delete a whole session folder; the index forgets it immediately and
+ * restores its entry (rejecting) if native removal fails. */
 export const removeSession = async (id: string): Promise<void> => {
   const agentId = agentFor(id);
+  const previous = sessions.get(id);
   forgetSessionLog(id);
   sessions.delete(id);
   try {
     await invoke("remove_session", { agent: agentId, session: id });
-    setSaveFailed(false);
   } catch (e) {
     console.error("remove session failed", e);
     setSaveFailed(true);
+    if (previous && !sessions.has(id)) sessions.set(id, previous);
+    emit();
+    throw e;
   }
+  setSaveFailed(false);
   notifySessionMetaChanged();
   emit();
 };

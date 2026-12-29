@@ -18,29 +18,57 @@ The store lives under the app data directory: `user-data.yaml` (profiles,
 prefs, agent order, provider entries) plus one folder per agent,
 `agents/<id>/`, holding its `agent.yaml` metadata, its `system.txt` persona,
 its optional `system-extra.txt` persona addition, its `reminders.txt` standing
-reminder, its optional `variables.ts` script,
+reminder, its optional non-executed `variables.ts` script archive,
 and its sessions under `sessions/<id>/` with a `session.json` sidecar (which
-keeps the title, the last model and the per-session `noMemory` flag) and an
+keeps the title and the last model; retired `noMemory` values are stripped and
+rewritten out on index load) and an
 append-only `messages.jsonl` transcript — settled messages append, a deleted
 message adds a `delete` line and its children relink to the nearest surviving
-parent, a crash-torn tail line is skipped on read, and bloated logs compact
-on load.
+parent (written as `update` lines before the `delete`), a crash-torn tail line
+is skipped on read, and bloated logs compact on load. On replay `delete`
+removes the id from the active list and clears its head; a later explicit
+`append` for the same id re-adds it (message restore), while `update` for an
+id not currently present is ignored.
 
-`agent.yaml` also carries the per-agent tool switches (default on, including
-for new agents). Its `connectors` block holds the matching per-agent switch
-for each connected CLI (today `github`), also defaulting on; the
-profile-level connection still has to exist before the tool is offered. The
-optional `template` block holds the regex pattern and flags used by the
-persona's placeholders. `defaultModel` is what new sessions start on; unset
-means "last used", falling back to `lastModel` (the model the agent last ran,
-written by the run). `reminders.txt` holds the standing reminder repeated
-on user turns, and `variables.ts` holds an optional TypeScript script that
-supplies extra placeholder values.
+`agent.yaml` carries the per-agent 10-switch `tools` block. New agents and
+fresh seeds get the safe defaults (`websearch`, `fetch`, `filesRead`, `recall`,
+`media`, `question` on; `python`, `git`, `filesWrite`, `filesDelete` off, see
+[tools.md](tools.md) Tool gating); legacy stored 7-key `tools` or missing
+`tools` normalize through `LEGACY_DEFAULT_TOOLS` (`python` expands to `python`
+and `git`, `files` to all three file switches) so existing agents keep their
+prior permissions. Its `connectors` block holds the per-agent switch for each
+connected CLI (today `github`), defaulting on; the profile-level connection
+still has to exist before the tool is offered. Placeholders resolve only by
+literal left/right symbols: non-default `delimiters` (`{ open, close }`) live
+in `agent.yaml`, and legacy regex `template.pattern` either converts via
+`tryConvertLegacyDelimiters` or becomes inert read-only `legacyPattern`.
+`defaultModel` is what new sessions start on; unset means "last used",
+falling back to `lastModel` (the model the agent last ran, written by the
+run). `reminders.txt` holds the optional standing reminder (`reminderTagged`
+marks migrated/user templates; untagged legacy auto-defaults clear on load
+and never re-apply automatically). `variables.ts` and `Agent.variables` are
+inert archives: kept on disk and in backups/export for viewing and copying,
+never read or executed by runtime.
 
 Writes go through `atomic.rs`: a unique sibling temporary file is created
 with `create_new`, flushed/synced and renamed over the target, never touching
 an existing `<name>.tmp`. `user-data.yaml` also keeps a `.bak` of the previous
 document; one app instance runs at a time, though it may host many webviews.
+
+In `lib.rs`, `save_session_file`, `append_session_file`,
+`replace_session_file_if_unchanged` and `remove_session` serialize on
+`SESSION_IO_LOCK` and check `SessionTombstones` (process-local set keyed by
+`agent\0session`, seeded in the builder and empty again after a restart).
+Because `SESSION_IO_LOCK` lives in the shared Rust process, all chat
+webviews' native session appends, saves, CAS replacements and deletes
+serialize against one another; only transcript flushes from different
+sessions run in parallel.
+`remove_session` inserts the tombstone under the lock before `remove_dir_all`
+and keeps it even if removal fails (returning a descriptive `Err`); missing
+folders count as deleted. Tombstoned sessions refuse every append/save/CAS
+with `"session was deleted"` before `create_dir_all`/`atomic_write` can
+recreate the folder, while other sessions are unaffected. Load and delete are
+reads, not blocked by tombstones.
 
 The data directory follows the bundle identifier: `com.katcpt.desktop` for
 release, `com.katcpt.desktop.dev` for dev (`src-tauri/tauri.dev.conf.json`,
@@ -53,15 +81,54 @@ dev starts fresh.
 Each session may also carry a `workspace/` directory: the files its Python
 runs and its git history, plus the text files its file tools read and edit.
 It is created on the first Python, git or file-tool call, so sessions that
-never use the sandbox stay small. Session delete is immediate, with no
-confirmation dialog, and removes the workspace with it; only agent delete
-asks for confirmation. The single-file export carries settings and
+never use the sandbox stay small. Deleting an empty session (or unmaterialized
+draft) is immediate; deleting a non-empty session opens a confirmation
+`AlertDialog` (`thread-list.aui.tsx`, rendered outside the menus so menu close
+never unmounts it) with message count and size, keeping the dialog open with
+the error if deletion fails. Session delete removes the workspace with it.
+Deleting a message offers a 15-second Undo bar above the composer
+(`message-undo.ts` / `message-undo-bar.tsx`): Undo persists the merged
+repository via `writeSessionMessages` (replayed as `append` re-adding the
+deleted id and `update` relinking children) and calls `aui.thread.import` to
+clear runtime tombstones in memory, without dropping turns added meanwhile. The single-file export carries settings and
 transcripts, not workspace bytes or API keys; the folder is the durable copy
 of workspaces. `exportUserData` ensures the session index is loaded, flushes
 pending session writes (failing export rather than shipping stale logs), and
 reads with `compact: false` so exporting never compacts or rewrites a log.
 Duplicating a session or forking from a message copies only the transcript;
 the new session references the original session's workspace files.
+
+Transcript persistence (`session-log.ts`) and sidecars (`session-index.ts`)
+follow disk truth over optimistic memory. `readSessionMessages` returns a
+cached repository immediately; otherwise `loadFromDisk` replays
+`messages.jsonl` into `messageCache` and `persistedMessages` (the last-known
+disk baseline) and compacts a bloated log with
+`replace_session_file_if_unchanged` passing the exact `raw` string read. If a
+local write filled cache during load, that cache wins and compaction is
+skipped. CAS `false` (or failure) reloads disk once without compacting again
+so new lines and the baseline match disk, unless a local write replaced the
+cache meanwhile; `compact: false` never writes. `writeSessionMessages` diffs
+against `persistedMessages` and queues one flush at a time per session:
+settled flushes cancel timers and await `queueFlush`, rejecting with the
+session id on failure (so `compactConversation` reports failure instead of
+success), while update-only streaming diffs coalesce on a timer and retry in
+the background. A flush updates `persistedMessages` only after
+`append_session_file` succeeds, and catches failure of its trailing
+`updatedAt` `writeSessionMeta` (flagging `saveFailed` only) so a landed
+transcript is never re-appended. `invalidateSessionLogCache(id)` drops only
+`messageCache` and `persistedMessages` for `id` (timers and flush chains
+untouched) for use only while this window is idle for that session.
+
+`writeSessionMeta` chains writes per session id, awaits `save_session_file`
+before `sessions.set` (never leaving unsaved meta in the map), and on failure
+calls `setSaveFailed(true)` + `emit()` and rethrows; the returned promise also
+has a `.catch` attached so `void writeSessionMeta(...)` callers never cause an
+unhandled rejection (same for `rememberSessionModel`). `removeSession`
+optimistically deletes from `sessions` and calls native `remove_session`; on
+failure it restores the prior meta, sets `saveFailed`, emits and rejects, and
+only on success broadcasts `notifySessionMetaChanged`. In `compact.ts`, the
+live-thread path exports `aui.thread.export()` after `thread.append` and
+awaits `writeSessionMessages(sessionId, ...)` before returning `ok: true`.
 
 The sidebar orders sessions by last activity (`updatedAt`, falling back to
 `createdAt`). Because assistant-ui keeps the metadata it loaded, the chat
@@ -90,7 +157,9 @@ Provider keys live in `secrets.enc` in the data directory: an AES-256-GCM
 encrypted JSON map of reference → secret, written atomically (temp file +
 rename) with a fresh random nonce per write. One random 32-byte master key
 in the OS keychain unlocks it — service `katcpt`, account `master-key`, or
-`katcpt-dev` in dev — and both the key and the decrypted map stay cached in
+`katcpt-dev` when the bundle identifier ends in `.dev` (chosen by identifier,
+not build profile, so `tauri dev --release` uses `katcpt-dev`) — and both the
+key and the decrypted map stay cached in
 process memory, so one keychain grant per run covers every request instead
 of one prompt per item. The YAML holds references only and the key field
 shows a masked prefix and last two characters, never the full key. On macOS
@@ -210,30 +279,42 @@ per-session run lease lets only one window send at a time: `claim_session_run`
 returns an unguessable process token, a 30s heartbeat renews its 5min TTL, and
 heartbeat/release must match key + window label + token so an expired or
 replaced owner cannot release the new owner's lock (`session_runs.rs`). The second send
-shows a visible error. Message flushes broadcast the session id and the idle
-copy reloads the main thread, so the two views stay together. Session
-sidecars broadcast structural changes (new session, rename, model, no-memory
-mode) and other windows rescan the session index. The thread-list adapter only deletes
+shows a visible error. Message flushes broadcast the session id;
+`SessionMessagesSync` in a window that is not running (`!thread.isRunning`)
+calls `invalidateSessionLogCache(id)` first, then leaves delivery to
+`MirrorSync` when the mirror is mounted, or otherwise reloads via
+`aui.threads.reloadMainThread()` (never a blind cache read). Session sidecars
+broadcast structural changes (new session, rename, model, custom metadata) and
+other windows rescan the session index via `loadSessionIndex`.
+`loadSessionIndex` scans into a local map, skips individual folders whose
+sidecar fails `load_session_file` or `JSON.parse` (or fails shape validation),
+and only then swaps the live `sessions` map contents —
+so readers never observe a cleared map mid-scan and a `list_sessions` failure
+rejects without altering the old map. The thread-list adapter only deletes
 sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.
 
-`MirrorSync` (`src/app/window-mirror.tsx`, mounted in the viewport) makes two
-windows on the same session a real-time mirror: the active window broadcasts
-throttled repository state, composer draft and scroll offset. A run starts with
-a full `thread.export()`, then sends only the changing tail message while the
-active branch is unchanged; periodic full snapshots recover a window that joined
-mid-run. The follower merges a delta into its local repository before
-`thread.import()` (Dates revived), because import validation requires all
-parents. It skips parsing/importing an unchanged repository, and the publisher
-reuses the last serialization when only draft or scroll changed. Import neither
-persists nor cancels a run, so the mirror is a view over the leader's runtime.
-The scroll offset is read live from the viewport at publish time, not cached from
-the last scroll event: a run-state/draft-triggered publish can fire before any
-scroll event (fresh window) or right after a session switch, and a stale/zero
-offset would yank the other window to the top. Applying a snapshot suppresses
-local publishing briefly to avoid an echo loop; while the mirror is mounted the
-disk-reload sync (`SessionMessagesSync`) and the per-session scroll restore stand
-down so they do not remount the runtime or fight the mirrored scroll.
+`MirrorSync` (`src/app/window-mirror.tsx`, mounted in the viewport) mirrors
+messages and run state for windows on the same session, never composer drafts
+or scroll offsets: drafts and scroll positions belong to each window. Payloads
+carry `source`, `sessionId`, `seq`, `repo` (serialized repository), `delta`
+and `running` only — no `draft` or `scroll` fields. The publisher schedules a
+debounced publish on every `messages` or `isRunning` change (so non-running
+compact, delete and edit propagate too), throttling running publishes to the
+stream interval and keeping the 5s full refresh. While the active-branch ids
+match, a running publish sends only the tail message as a delta; otherwise it
+sends `aui.thread.export()` (reusing `lastRepo` serialization when the message
+array reference is unchanged). Snapshots deduplicate by comparing `repo` and
+`delta` directly against `lastSnapshotRepo`/`lastSnapshotDelta` (never by
+concatenating the repo string). The follower merges deltas via
+`mergeMirrorDelta` into its local repository before `thread.import()` (Dates
+revived via `revive`), skips parsing/importing when the repo, delta flag and
+local messages array are unchanged, and never touches composer text or scroll.
+Import neither persists nor cancels a run; applying a snapshot updates the
+snapshot refs and suppresses publishing briefly so applied state never echoes
+back. While the mirror is mounted (`isMirrorEnabled`), `SessionMessagesSync`
+skips `reloadMainThread` (it still invalidates log caches on cross-window
+disk notifications).
 
 Sidebar activity is shared too: `session-activity.ts` publishes the active
 session's running/waiting state (its own entry locally, other windows' via

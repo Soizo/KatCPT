@@ -38,6 +38,8 @@ import { forkSession } from "@/app/session-duplicate";
 import { interruptSessionRun } from "@/app/run-control";
 import { copyTail, waitForHeadChange } from "@/app/thread-wait";
 import { hasUserMessageBody } from "@/app/user-edit";
+import { publishMessageUndo } from "@/app/message-undo";
+import { MessageUndoBar } from "@/app/message-undo-bar";
 import {
   parseMessageSource,
   serializeMessageSource,
@@ -67,8 +69,14 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { field, mono } from "./surfaces";
+import { field, floating, mono } from "./surfaces";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { isScrollToBottomVisible } from "@/app/scroll-to-bottom";
@@ -101,6 +109,7 @@ import {
   ArrowUpIcon,
   AudioLinesIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CodeXmlIcon,
@@ -122,6 +131,7 @@ import {
   Volume2Icon,
   XIcon,
 } from "lucide-react";
+import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import {
   createContext,
   useContext,
@@ -423,6 +433,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           )}
         >
           <ThreadFollowupSuggestions />
+          <MessageUndoBar />
           <Composer autoFocus={autoFocus} />
           {/* Keep the suggestions slot mounted while typing (invisible, not
               unmounted) so its flex gap stays and the centered column
@@ -943,8 +954,25 @@ const ComposerAction: FC = () => {
  *  action row (right) — send when idle, stop while a run or compaction is going,
  *  resume on a stale run. Queuing mid-run is implicit (Enter sends into the
  *  native queue), so there is no separate queue button. */
+/** One-shot send config attached to this composer submission only. The base
+ * composer captures runConfig synchronously in send(), so restoring immediately
+ * cannot leak to later sends even when the message is queued. */
+const sendOnceWithoutHistory = (aui: ReturnType<typeof useAui>) => () => {
+  const previous = aui.composer.getState().runConfig ?? {};
+  aui.composer.setRunConfig({
+    ...previous,
+    custom: { ...(previous.custom ?? {}), omitHistory: true },
+  });
+  try {
+    aui.composer.send();
+  } finally {
+    aui.composer.setRunConfig(previous);
+  }
+};
+
 const ComposerSendStop: FC = () => {
   const { t } = useTranslation();
+  const aui = useAui();
   const commands = useComposerCommandController();
   const compacting = commands?.compacting ?? false;
   const hasCommand = commands?.hasCommand ?? false;
@@ -999,9 +1027,57 @@ const ComposerSendStop: FC = () => {
             <ArrowUpIcon className="aui-composer-send-icon size-4" />
           </TooltipIconButton>
         ) : (
-          <ComposerPrimitive.Send
-            render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
-          ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
+          <div className="flex items-center gap-0.5">
+            <ContextMenuPrimitive.Root>
+              <ContextMenuPrimitive.Trigger asChild>
+                <span className="inline-flex">
+                  <ComposerPrimitive.Send
+                    render={<TooltipIconButton tooltip={sendLabel} side="bottom" type="button" variant="default" size="icon" className="aui-composer-send size-7 rounded-full" aria-label={sendLabel} />}
+                  ><ArrowUpIcon className="aui-composer-send-icon size-4" /></ComposerPrimitive.Send>
+                </span>
+              </ContextMenuPrimitive.Trigger>
+              <ContextMenuPrimitive.Portal>
+                <ContextMenuPrimitive.Content
+                  className={cn(
+                    floating,
+                    "z-50 min-w-48 rounded-xl p-1 shadow-lg",
+                  )}
+                >
+                  <ContextMenuPrimitive.Item
+                    className="focus:bg-foreground/[0.06] flex cursor-default items-center rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                    onSelect={sendOnceWithoutHistory(aui)}
+                    data-slot="aui_composer-send-without-history-context"
+                  >
+                    {t("composer.sendWithoutHistory")}
+                  </ContextMenuPrimitive.Item>
+                </ContextMenuPrimitive.Content>
+              </ContextMenuPrimitive.Portal>
+            </ContextMenuPrimitive.Root>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-6 rounded-full text-muted-foreground"
+                    aria-label={t("composer.sendOptions")}
+                    data-slot="aui_composer-send-options"
+                  />
+                }
+              >
+                <ChevronDownIcon className="size-3" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end">
+                <DropdownMenuItem
+                  onClick={sendOnceWithoutHistory(aui)}
+                  data-slot="aui_composer-send-without-history-menu"
+                >
+                  {t("composer.sendWithoutHistory")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}
       </AuiIf>
     </div>
@@ -1058,15 +1134,19 @@ const CopyMessageSourceMenuItem: FC = () => {
   );
 };
 
-/** Deletes the message the action bar belongs to, with no extra step. */
+/** Deletes the message the action bar belongs to and offers a short Undo. */
 const DeleteMessageMenuItem: FC = () => {
   const { t } = useTranslation();
   const aui = useAui();
   const messageId = useAuiState((s) => s.message.id);
 
   const deleteMessage = async () => {
+    const before = aui.thread.export();
+    const sessionId = aui.threadListItem.getState().remoteId;
     try {
       await aui.thread.deleteMessage(messageId);
+      const after = aui.thread.export();
+      publishMessageUndo({ sessionId, messageId, before, after });
     } catch (deleteError) {
       console.error("[message-delete] delete failed", deleteError);
     }

@@ -2,16 +2,24 @@
 
 /** Mirror repository roundtrip and streaming-delta merge regressions. */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, StrictMode, useEffect } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import {
   AssistantRuntimeProvider,
   useAui,
+  useAuiState,
   useLocalRuntime,
   type ChatModelAdapter,
 } from "@assistant-ui/react";
+import { emit, listen } from "@tauri-apps/api/event";
 import { mergeMirrorDelta } from "./mirror-repository";
+import { MirrorSync } from "./window-mirror";
+
+vi.mock("@tauri-apps/api/event", () => ({
+  emit: vi.fn(async () => {}),
+  listen: vi.fn(async () => () => {}),
+}));
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -24,11 +32,16 @@ const stubModel: ChatModelAdapter = {
 };
 
 let captured: ReturnType<typeof useAui> | undefined;
+let capturedSessionId: string | undefined;
 const Capture = () => {
   const aui = useAui();
+  const sessionId = useAuiState(
+    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
+  );
   useEffect(() => {
     captured = aui;
-  }, [aui]);
+    capturedSessionId = sessionId;
+  }, [aui, sessionId]);
   return null;
 };
 
@@ -130,5 +143,142 @@ describe("mirror roundtrip", () => {
     ).toEqual([{ type: "text", text: "hello" }]);
     expect(after.headId).toBe("a1");
     expect(after.messages).toHaveLength(current.messages.length);
+  });
+});
+
+describe("mirror publishing scope", () => {
+  let root: Root | undefined;
+  let host: HTMLDivElement | undefined;
+
+  afterEach(async () => {
+    if (root) {
+      const current = root;
+      await act(async () => {
+        current.unmount();
+      });
+      root = undefined;
+    }
+    host?.remove();
+    host = undefined;
+    vi.useRealTimers();
+    vi.mocked(emit).mockClear();
+  });
+
+  const mountMirror = async () => {
+    vi.useFakeTimers();
+    const MirrorHarness = () => {
+      const runtime = useLocalRuntime(stubModel, {
+        initialMessages: [
+          {
+            id: "u1",
+            role: "user" as const,
+            content: [{ type: "text" as const, text: "hello" }],
+          },
+          {
+            id: "a1",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "world" }],
+          },
+        ],
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <MirrorSync />
+          <Capture />
+        </AssistantRuntimeProvider>
+      );
+    };
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    const currentRoot = createRoot(host);
+    root = currentRoot;
+    await act(async () => {
+      currentRoot.render(<MirrorHarness />);
+    });
+    // Let the initial mount publish settle so assertions see only new emits.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    vi.mocked(emit).mockClear();
+  };
+
+  it("publishes non-running repository changes and keeps draft and scroll local", async () => {
+    await mountMirror();
+    const aui = captured!;
+    const sessionId = capturedSessionId!;
+    const mockEmit = vi.mocked(emit);
+
+    // Non-running append (the compact startRun:false shape) must publish.
+    expect(aui.thread.getState().isRunning).toBe(false);
+    await act(async () => {
+      aui.thread.append({
+        role: "user",
+        content: [{ type: "text", text: "settled edit without run" }],
+        startRun: false,
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(mockEmit).toHaveBeenCalled();
+    const payloads = mockEmit.mock.calls.map(
+      (call) => call[1] as Record<string, unknown>,
+    );
+    for (const payload of payloads) {
+      expect(payload).not.toHaveProperty("draft");
+      expect(payload).not.toHaveProperty("scroll");
+    }
+    const last = payloads.at(-1)!;
+    expect(last.sessionId).toBe(sessionId);
+    expect(last.running).toBe(false);
+    expect(String(last.repo)).toContain("settled edit without run");
+
+    // Typing a draft alone never broadcasts.
+    mockEmit.mockClear();
+    await act(async () => {
+      aui.composer.setText("my own draft");
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(mockEmit).not.toHaveBeenCalled();
+
+    // Incoming snapshots import messages only: local draft is untouched even
+    // when a payload carries legacy draft/scroll fields, and no echo is sent.
+    const listenMock = vi.mocked(listen);
+    const handler = listenMock.mock.calls
+      .filter(([event]) => event === "katcpt:mirror-state")
+      .at(-1)?.[1] as unknown as
+      ((event: { payload: unknown }) => void) | undefined;
+    expect(handler).toBeDefined();
+    const remoteRepo = aui.thread.export();
+    const target = remoteRepo.messages.find(
+      (item) => item.message.id === "a1",
+    )!;
+    target.message = {
+      ...target.message,
+      content: [{ type: "text", text: "remote repository change" }],
+    };
+    await act(async () => {
+      handler!({
+        payload: {
+          source: "another-window",
+          sessionId,
+          seq: 1,
+          repo: JSON.stringify(remoteRepo),
+          delta: false,
+          running: false,
+          draft: "remote draft that must not apply",
+          scroll: 500,
+        },
+      });
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    const textOfA1 = aui.thread
+      .getState()
+      .messages.find((m) => m.id === "a1")?.content;
+    expect(textOfA1).toEqual([
+      { type: "text", text: "remote repository change" },
+    ]);
+    expect(aui.composer.getState().text).toBe("my own draft");
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 });

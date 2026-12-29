@@ -136,7 +136,8 @@ uses the `aui_app-*` component name. Semantic tags where natural: `<header>`,
 
 ## Product rules (current conclusions)
 
-Mode belongs to a run, not a session. Renaming a session materializes it before
+Omitting earlier turns is a one-send choice carried in runConfig, never a
+session flag. Renaming a session materializes it before
 its first message. The last active session of an agent reopens on launch; each
 chat window owns its agent. Picking an agent always switches the current
 window. Agent Edit targets an explicit agent selected in Preferences. A user

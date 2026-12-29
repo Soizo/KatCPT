@@ -32,6 +32,26 @@ its diffs after a registry install.
 
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
   stock item.
+- `ComposerSendStop` in `thread.aui.tsx` wraps the stock Send button in a radix
+  `ContextMenu` (inside a `<span>` trigger wrapper) plus an adjacent chevron
+  `DropdownMenu` (`aria-label` from `composer.sendOptions`). Both call
+  `sendOnceWithoutHistory(aui)`, which snapshots `composer.runConfig`, sets
+  `custom.omitHistory: true`, calls `aui.composer.send()` and restores the
+  previous `runConfig` synchronously in `finally` (base composer captures
+  `runConfig` synchronously at `send()`, so queued submissions keep it and
+  later sends never inherit it). No session flag is written.
+- `DeleteMessageMenuItem` in `thread.aui.tsx` captures `aui.thread.export()`
+  before and after `aui.thread.deleteMessage` and publishes a `MessageUndoBar`
+  offer (`src/app/message-undo.ts`) rendered above `<Composer />` in the docked
+  footer.
+- `ThreadListItem` session Remove/Delete entries in More and Context menu are
+  plain stock menu items calling `onRequestRemove` (not
+  `ThreadListItemPrimitive.Delete`), so non-empty sessions open a controlled
+  `AlertDialog` rendered as a sibling of `ContextMenuPrimitive.Root` (outside
+  menu content that unmounts on close). Empty/unmaterialized sessions call
+  `aui.threadListItem.delete()` directly; delete errors render inside the
+  dialog and keep it open. Both session menus also gate their `Dev` submenu
+  behind `readPrefs().devMode` (Developer Tools toggle).
 - `ThreadListItem`'s working indicator combines `threadListItem.isRunning`
   with `useCommandRunActive(remoteId ?? id)` from `src/app/command-runs.ts`,
   so a compaction shows the spinner even though no chat run is active.
@@ -137,7 +157,7 @@ its diffs after a registry install.
   large centered image) instead of `AttachmentPreviewDialog`, which stays for
   non-image attachments; the lone-image `size-24` selector reaches one level
   deeper through the zoom trigger. Pinning is model-driven (media tool
-  `pin`/`unpin`, see [tools.md](tools.md)); pinned attachments skip the diet.
+  `pin`/`unpin`, see [tools.md](tools.md)); pinned attachments carry across compaction checkpoints.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
@@ -156,16 +176,17 @@ its diffs after a registry install.
 - `MarkdownText`'s remark/rehype plugin lists live in
   `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
   pipeline and a registry upgrade keeps the lists.
-- `CodeInput` (`src/app/code-input.tsx`) renders the settings code fields
-  (Variables script as TypeScript, Pattern as regex): a native textarea/input
-  over a Shiki mirror that shares `defaultCodeTheme` with markdown code
-  blocks. The native control owns selection, IME and undo; the mirror only
-  paints tokens (hidden during IME composition). The Variables field's action
-  opens the script in the OS default editor as a temp file under
-  `katcpt-external-edit` and applies the result when the editor is closed
-  (terminal-style: `open -W -n` opens a new editor instance and waits for it to
-  exit, then reads the file back); while it is open the in-app field is
-  read-only, and Done cancels and removes the temp file.
+- `CodeInput` (`src/app/code-input.tsx`) renders settings code fields such as
+  Agent Edit's System Prompt and Additional System Prompt (both Markdown):
+  a native textarea/input over a Shiki mirror that shares `defaultCodeTheme`
+  with markdown code blocks. The native control owns selection, IME and undo;
+  the mirror only paints tokens (hidden during IME composition). The System
+  Prompt section's action opens `system.txt` in the OS default editor as a
+  temp file under `katcpt-external-edit` and applies the result when the
+  editor is closed (terminal-style: `open -W -n` opens a new editor instance
+  and waits for it to exit, then reads the file back); while it is open the
+  prompt `CodeInput`s are read-only, and Done cancels and removes the temp
+  file. The section carries `SettingHelp helpKey="externalEditor"`.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
 workspace file in Finder; the rest of that file stays copy-only.
@@ -175,15 +196,16 @@ workspace file in Finder; the rest of that file stays copy-only.
 These ride along in the copies and have to be re-applied after a registry
 upgrade:
 
-- `ThreadListItem` opens the same session menu on right-click. Its `Dev >
-No Memory Mode` checkbox (persisted through `src/app/session-memory.ts` and
-  subscribed through `subscribeUserData`), `Dev > Copy Session ID` and `Dev >
-Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
-  command) items share both menus; the three-dot submenu has to reuse the
-  primitive's composed Radix scope, or opening it throws when the submenu
-  mounts. The item also carries the search extensions: the `requestReveal`
-  import, the snippet context read and the trigger's `onClickCapture` reveal
-  request.
+- `ThreadListItem` opens the same session menu on right-click. Its `Dev` submenu
+  (shown only while `prefs.devMode` is on, the Developer Tools toggle) holds
+  `Copy Session ID` and `Open Session Folder` (`revealSessionFolder` → the
+  `reveal_session_folder` command), shared between More and Context menus; the
+  three-dot submenu has to reuse the primitive's composed Radix scope, or
+  opening it throws when the submenu mounts. Persistent `No Memory Mode` was
+  removed (`src/app/session-memory.ts` deleted, legacy `noMemory` sidecar flags
+  stripped on index load). The item also carries the search extensions: the
+  `requestReveal` import, the snippet context read and the trigger's
+  `onClickCapture` reveal request.
 - The session menu's `THREAD_MENU_*` classes mirror the stock Base UI
   `ui/dropdown-menu` look (ring surface, foreground-opacity highlight,
   fade-only 100ms motion, `›` on submenu triggers) because they ride raw
@@ -473,7 +495,7 @@ following and external-editor apply timing.
 `field-history.ts` gives the settings text fields undo/redo (⌘Z / ⌘⇧Z,
 Ctrl+Z / Ctrl+Y): controlled inputs write every keystroke to the store, which
 breaks the browser's native undo stack. Stacks live in module memory keyed by
-field (`agent:<id>:systemPrompt`, `fonts:<slot>`, `provider:<id>:baseUrl`, …),
+field (`agent:<id>:name`, `fonts:<slot>`, `provider:<id>:baseUrl`, …),
 so blur, focus and section switches keep the steps; closing Preferences hides
 the webview while chat windows remain, and its stacks live for that webview's
 lifetime. Typing groups into bursts (a
@@ -487,4 +509,5 @@ and spread the returned handlers in place of its onChange; merge any existing
 onKeyDown after the spread. `CodeInput` never uses `field-history`; its stock
 Input/Textarea uses native browser undo and only borrows a Shiki mirror.
 The agent id field stays out: a rename migrates session data that text undo
-cannot reverse.
+cannot reverse. Placeholder Left/Right Symbol fields also stay out: they keep
+local drafts and commit on blur/Enter.

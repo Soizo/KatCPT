@@ -13,6 +13,7 @@ import {
   getProviderKey,
   hasProviderKey,
   initUserData,
+  invalidateSessionLogCache,
   providerKeyRef,
   readAgents,
   readPrefs,
@@ -22,9 +23,11 @@ import {
   readSessionMeta,
   readSessions,
   readUserData,
+  refreshSessionIndex,
   rememberAgentModel,
   rememberSessionModel,
   removeAgent,
+  removeSession,
   reloadUserData,
   removeProviderKey,
   renameAgentId,
@@ -37,10 +40,13 @@ import {
   writeAgents,
   writePrefs,
   writeProviders,
+  writeSessionMeta,
   writeSessionMessages,
   type Provider,
+  type SessionMeta,
   type SessionRepository,
 } from "./user-data";
+import { loadSessionIndex } from "./session-index";
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -52,8 +58,11 @@ const sessionFiles = new Map<string, string>();
 /** Pre-layout flat folders: `sessions/<session>/<file>` → contents. */
 const legacyFiles = new Map<string, string>();
 const keychain = new Map<string, string>();
+/** Session folders deleted in this simulated process; later writes refuse. */
+const deletedSessions = new Set<string>();
 let appendFailures = 0;
 let saveSessionFailures = 0;
+let removeSessionFailures = 0;
 const calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
 const saves = () => calls.filter((c) => c.cmd === "save_user_data");
@@ -135,13 +144,31 @@ const mockBackend = async (cmd: string, args?: unknown): Promise<unknown> => {
     case "load_session_file":
       return sessionFiles.get(key) ?? null;
     case "save_session_file":
+      if (deletedSessions.has(`${agent}/${session}`))
+        throw new Error("session was deleted");
       if (saveSessionFailures > 0) {
         saveSessionFailures--;
         throw new Error("disk full");
       }
       sessionFiles.set(key, a.contents as string);
       return null;
+    case "replace_session_file_if_unchanged":
+      if (deletedSessions.has(`${agent}/${session}`))
+        throw new Error("session was deleted");
+      if (
+        sessionFiles.get(key) === undefined ||
+        sessionFiles.get(key) !== (a.expected as string)
+      )
+        return false;
+      if (saveSessionFailures > 0) {
+        saveSessionFailures--;
+        throw new Error("disk full");
+      }
+      sessionFiles.set(key, a.contents as string);
+      return true;
     case "append_session_file":
+      if (deletedSessions.has(`${agent}/${session}`))
+        throw new Error("session was deleted");
       if (appendFailures > 0) {
         appendFailures--;
         throw new Error("disk full");
@@ -152,6 +179,11 @@ const mockBackend = async (cmd: string, args?: unknown): Promise<unknown> => {
       sessionFiles.delete(key);
       return null;
     case "remove_session":
+      if (removeSessionFailures > 0) {
+        removeSessionFailures--;
+        throw new Error("permission denied removing session");
+      }
+      deletedSessions.add(`${agent}/${session}`);
       for (const k of [...sessionFiles.keys()])
         if (k.startsWith(`${agent}/${session}/`)) sessionFiles.delete(k);
       return null;
@@ -192,8 +224,10 @@ beforeEach(async () => {
   sessionFiles.clear();
   legacyFiles.clear();
   keychain.clear();
+  deletedSessions.clear();
   appendFailures = 0;
   saveSessionFailures = 0;
+  removeSessionFailures = 0;
   calls.length = 0;
   mockInvoke.mockImplementation(mockBackend);
   await initUserData();
@@ -296,7 +330,7 @@ describe("agent folders", () => {
     );
   });
 
-  it("writes the reminder, script and template beside the persona", async () => {
+  it("writes reminder and delimiters beside persona and archives legacy variables", async () => {
     const state = readAgents();
     writeAgents({
       ...state,
@@ -304,27 +338,24 @@ describe("agent folders", () => {
         a.id === "kat"
           ? {
               ...a,
-              systemPrompt: "You are {{name}}.",
-              reminder: "Stay as {{name}}.",
+              systemPrompt: "You are [[name]].",
+              reminder: "Stay as [[name]].",
               variables: "return { name: ctx.agent.name };",
-              template: { pattern: "\\[\\[(\\w+)\\]\\]", flags: "g" },
+              delimiters: { open: "[[", close: "]]" },
             }
           : a,
       ),
     });
     await vi.waitFor(() => {
-      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay as {{name}}.");
+      expect(agentFiles.get("kat/reminders.txt")).toBe("Stay as [[name]].");
       expect(agentFiles.get("kat/variables.ts")).toContain("ctx.agent.name");
-      expect(agentFiles.get("kat/agent.yaml")).toContain("pattern:");
+      expect(agentFiles.get("kat/agent.yaml")).toContain("delimiters:");
     });
     await initUserData();
     const agent = readAgents().agents.find((a) => a.id === "kat");
-    expect(agent?.reminder).toBe("Stay as {{name}}.");
+    expect(agent?.reminder).toBe("Stay as [[name]].");
     expect(agent?.variables).toContain("ctx.agent.name");
-    expect(agent?.template).toEqual({
-      pattern: "\\[\\[(\\w+)\\]\\]",
-      flags: "g",
-    });
+    expect(agent?.delimiters).toEqual({ open: "[[", close: "]]" });
   });
 
   it("wraps a legacy inner-only reminder once and records the marker", async () => {
@@ -406,7 +437,10 @@ describe("agent folders", () => {
           websearch: true,
           fetch: true,
           python: true,
-          files: true,
+          git: true,
+          filesRead: true,
+          filesWrite: true,
+          filesDelete: true,
           recall: true,
           media: true,
           question: true,
@@ -417,24 +451,23 @@ describe("agent folders", () => {
   });
 
   it("round-trips the agent tools switches through agent.yaml", async () => {
+    const switches = {
+      websearch: false,
+      fetch: true,
+      python: false,
+      git: true,
+      filesRead: false,
+      filesWrite: true,
+      filesDelete: false,
+      recall: false,
+      media: true,
+      question: false,
+    };
     const state = readAgents();
     writeAgents({
       ...state,
       agents: state.agents.map((a) =>
-        a.id === "kat"
-          ? {
-              ...a,
-              tools: {
-                websearch: false,
-                fetch: true,
-                python: false,
-                files: false,
-                recall: false,
-                media: false,
-                question: false,
-              },
-            }
-          : a,
+        a.id === "kat" ? { ...a, tools: { ...switches } } : a,
       ),
     });
     await vi.waitFor(() =>
@@ -442,15 +475,9 @@ describe("agent folders", () => {
     );
 
     await initUserData();
-    expect(readAgents().agents.find((a) => a.id === "kat")?.tools).toEqual({
-      websearch: false,
-      fetch: true,
-      python: false,
-      files: false,
-      recall: false,
-      media: false,
-      question: false,
-    });
+    expect(readAgents().agents.find((a) => a.id === "kat")?.tools).toEqual(
+      switches,
+    );
   });
 
   it("round-trips the agent connector switches through agent.yaml", async () => {
@@ -514,7 +541,10 @@ describe("agent folders", () => {
       websearch: true,
       fetch: true,
       python: true,
-      files: true,
+      git: true,
+      filesRead: true,
+      filesWrite: true,
+      filesDelete: true,
       recall: true,
       media: true,
       question: true,
@@ -539,7 +569,10 @@ describe("agent folders", () => {
       websearch: true,
       fetch: false,
       python: true,
-      files: true,
+      git: true,
+      filesRead: true,
+      filesWrite: true,
+      filesDelete: true,
       recall: true,
       media: true,
       question: true,
@@ -568,7 +601,10 @@ describe("agent folders", () => {
           websearch: true,
           fetch: true,
           python: true,
-          files: true,
+          git: true,
+          filesRead: true,
+          filesWrite: true,
+          filesDelete: true,
           recall: true,
           media: true,
           question: true,
@@ -626,7 +662,15 @@ describe("agent folders", () => {
   });
 
   it("removes an agent together with its sessions", async () => {
+    writeAgents({
+      ...readAgents(),
+      agents: [...readAgents().agents, { id: "scholar", name: "Scholar" }],
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.has("scholar/agent.yaml")).toBe(true),
+    );
     putSession("scholar", "s9");
+    await refreshSessionIndex();
     await initUserData();
     await removeAgent("scholar");
     expect(readAgents().agents.some((a) => a.id === "scholar")).toBe(false);
@@ -1099,6 +1143,13 @@ describe("agent id rename", () => {
   });
 
   it("refuses an id another agent already holds", async () => {
+    writeAgents({
+      ...readAgents(),
+      agents: [...readAgents().agents, { id: "scholar", name: "Scholar" }],
+    });
+    await vi.waitFor(() =>
+      expect(agentFiles.has("scholar/agent.yaml")).toBe(true),
+    );
     await initUserData();
     await expect(renameAgentId("kat", "scholar")).rejects.toThrow("taken");
     expect(readAgents().activeAgentId).toBe("kat");
@@ -1317,6 +1368,142 @@ describe("transcript log", () => {
     expect(message.metadata.custom.summary).toBe("the summary");
   });
 
+  it("reloads disk when compaction CAS loses to another window's append", async () => {
+    const itemWithId = (
+      id: string,
+      text: string,
+      parentId: string | null = null,
+    ) => ({
+      message: { id, role: "user", content: [{ type: "text", text }] },
+      parentId,
+    });
+    const bloated = [
+      JSON.stringify({ op: "append", item: itemWithId("m1", "v0") }),
+    ];
+    for (let i = 1; i <= 40; i++)
+      bloated.push(
+        JSON.stringify({ op: "update", item: itemWithId("m1", `v${i}`) }),
+      );
+    sessionFiles.set("kat/s1/messages.jsonl", `${bloated.join("\n")}\n`);
+    await initUserData();
+
+    let releaseCas!: () => void;
+    const casGate = new Promise<void>((resolve) => {
+      releaseCas = resolve;
+    });
+    let markCasStarted!: () => void;
+    const casReached = new Promise<void>((resolve) => {
+      markCasStarted = resolve;
+    });
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      if (cmd === "replace_session_file_if_unchanged") {
+        markCasStarted();
+        await casGate;
+      }
+      return mockBackend(cmd, args);
+    });
+
+    const reading = readSessionMessages("s1");
+    await casReached;
+    // Another window appends a new message while CAS is in flight.
+    const external = itemWithId("m2", "from-other-window", "m1");
+    sessionFiles.set(
+      "kat/s1/messages.jsonl",
+      `${sessionFiles.get("kat/s1/messages.jsonl")!}${JSON.stringify({ op: "append", item: external })}\n`,
+    );
+    releaseCas();
+    const loaded = await reading;
+    expect(loaded?.messages.map((entry) => entry.message.id)).toEqual([
+      "m1",
+      "m2",
+    ]);
+
+    // A later local write diffs against the reloaded baseline: no duplicate
+    // append of the other window's message and nothing dropped.
+    await writeSessionMessages("s1", {
+      ...loaded!,
+      messages: [...loaded!.messages, itemWithId("m3", "local-next", "m2")],
+    });
+    invalidateSessionLogCache("s1");
+    const reread = await readSessionMessages("s1", { compact: false });
+    expect(reread?.messages.map((entry) => entry.message.id)).toEqual([
+      "m1",
+      "m2",
+      "m3",
+    ]);
+    const lines = sessionFiles
+      .get("kat/s1/messages.jsonl")!
+      .split("\n")
+      .filter(Boolean);
+    const appendedIds = lines
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            op?: string;
+            item?: { message?: { id?: string } };
+          },
+      )
+      .filter((entry) => entry.op === "append")
+      .map((entry) => entry.item?.message?.id);
+    expect(appendedIds.filter((id) => id === "m2")).toHaveLength(1);
+  });
+
+  it("does not overwrite or compact a local write that landed during load", async () => {
+    const itemWithId = (text: string) => ({
+      message: { id: "m1", role: "user", content: [{ type: "text", text }] },
+      parentId: null,
+    });
+    const bloated = [
+      JSON.stringify({ op: "append", item: itemWithId("seed") }),
+    ];
+    for (let i = 0; i < 40; i++)
+      bloated.push(JSON.stringify({ op: "update", item: itemWithId(`u${i}`) }));
+    sessionFiles.set("kat/s1/messages.jsonl", `${bloated.join("\n")}\n`);
+    await initUserData();
+
+    let releaseLoad!: () => void;
+    const loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    let markLoadStarted!: () => void;
+    const loadReached = new Promise<void>((resolve) => {
+      markLoadStarted = resolve;
+    });
+    let heldFirstLoad = false;
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      if (
+        cmd === "load_session_file" &&
+        (args as { name?: string } | undefined)?.name === "messages.jsonl" &&
+        !heldFirstLoad
+      ) {
+        heldFirstLoad = true;
+        markLoadStarted();
+        await loadGate;
+      }
+      return mockBackend(cmd, args);
+    });
+
+    const reading = readSessionMessages("s1");
+    await loadReached;
+    const localRepo: SessionRepository = {
+      headId: "m1",
+      messages: [itemWithId("local-wins")],
+    };
+    const localWrite = writeSessionMessages("s1", localRepo);
+    releaseLoad();
+    await localWrite;
+    const result = await reading;
+    expect(result?.messages[0]?.message.content).toEqual([
+      { type: "text", text: "local-wins" },
+    ]);
+    expect(
+      calls.some((c) => c.cmd === "replace_session_file_if_unchanged"),
+    ).toBe(false);
+    expect(
+      sessionFiles.get("kat/s1/messages.jsonl")?.split("\n").filter(Boolean),
+    ).toHaveLength(41);
+  });
+
   it("flushes settled appends now and coalesces streaming updates", async () => {
     vi.useFakeTimers();
     try {
@@ -1337,16 +1524,49 @@ describe("transcript log", () => {
     }
   });
 
-  it("keeps the disk baseline on failure and retries the missing events", async () => {
+  it("keeps the disk baseline on failure, rejects settled writes and retries", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await initUserData();
+      appendFailures = 1;
+      await expect(writeSessionMessages("s1", repo("a"))).rejects.toThrow("s1");
+      expect(userDataSaveFailed()).toBe(true);
+      expect(sessionFiles.get("kat/s1/messages.jsonl")).toBeUndefined();
+      await writeSessionMessages("s1", repo("a"));
+      expect(appends()).toHaveLength(2);
+      expect(userDataSaveFailed()).toBe(false);
+      expect(sessionFiles.get("kat/s1/messages.jsonl")).toContain('"append"');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("replays a new append after a delete as a re-add and ignores late updates", async () => {
+    const item = (id: string, text: string) => ({
+      message: { id, role: "user", content: [{ type: "text", text }] },
+      parentId: id === "m2" ? "m1" : null,
+    });
+    sessionFiles.set(
+      "kat/s1/messages.jsonl",
+      [
+        JSON.stringify({ op: "append", item: item("m1", "one") }),
+        JSON.stringify({ op: "append", item: item("m2", "two") }),
+        JSON.stringify({ op: "head", id: "m2" }),
+        JSON.stringify({ op: "delete", id: "m2" }),
+        JSON.stringify({ op: "update", item: item("m2", "late-update") }),
+        JSON.stringify({ op: "append", item: item("m2", "restored") }),
+      ].join("\n"),
+    );
     await initUserData();
-    appendFailures = 1;
-    await writeSessionMessages("s1", repo("a"));
-    expect(userDataSaveFailed()).toBe(true);
-    expect(sessionFiles.get("kat/s1/messages.jsonl")).toBeUndefined();
-    await writeSessionMessages("s1", repo("a"));
-    expect(appends()).toHaveLength(2);
-    expect(userDataSaveFailed()).toBe(false);
-    expect(sessionFiles.get("kat/s1/messages.jsonl")).toContain('"append"');
+    const stored = await readSessionMessages("s1", { compact: false });
+    expect(stored?.messages.map((entry) => entry.message.id)).toEqual([
+      "m1",
+      "m2",
+    ]);
+    expect(stored?.messages[1]?.message.content).toEqual([
+      { type: "text", text: "restored" },
+    ]);
+    expect(stored?.headId).toBe("m2");
   });
 
   it("compacts a log bloated by superseded updates on load", async () => {
@@ -1683,5 +1903,218 @@ describe("backup export and restore", () => {
     ).toHaveLength(1);
     expect(textOf(sessions.find((s) => s.id === "s1"))).toBe("grow-59");
     expect(textOf(sessions.find((s) => s.id === "s2"))).toBe("pending-stream");
+  });
+});
+
+describe("session sidecars, removal and index scan", () => {
+  it("rejects a failed writeSessionMeta without keeping unsaved meta in the map", async () => {
+    putSession("kat", "s1");
+    await initUserData();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveSessionFailures = 1;
+    try {
+      await expect(
+        writeSessionMeta({
+          id: "s1",
+          agentId: "kat",
+          title: "Unsaved",
+          createdAt: 1,
+        }),
+      ).rejects.toThrow("disk full");
+    } finally {
+      saveSessionFailures = 0;
+      errorSpy.mockRestore();
+    }
+    expect(readSessionMeta("s1")?.title).toBe("T");
+    expect(JSON.parse(sessionFiles.get("kat/s1/session.json")!).title).toBe(
+      "T",
+    );
+    expect(userDataSaveFailed()).toBe(true);
+  });
+
+  it("does not report a landed transcript append as failed when updatedAt save fails", async () => {
+    putSession("kat", "s1");
+    await initUserData();
+    const item = (id: string, text: string, parentId: string | null) => ({
+      message: { id, role: "user", content: [{ type: "text", text }] },
+      parentId,
+    });
+    await writeSessionMessages("s1", {
+      headId: "m1",
+      messages: [item("m1", "first", null)],
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveSessionFailures = 1;
+    try {
+      await expect(
+        writeSessionMessages("s1", {
+          headId: "m2",
+          messages: [item("m1", "first", null), item("m2", "second", "m1")],
+        }),
+      ).resolves.toBeUndefined();
+    } finally {
+      saveSessionFailures = 0;
+      errorSpy.mockRestore();
+    }
+    expect(userDataSaveFailed()).toBe(true);
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toContain("second");
+    expect(appends()).toHaveLength(2);
+  });
+
+  it("restores the index entry and rejects when native removeSession fails", async () => {
+    putSession("kat", "s1");
+    await initUserData();
+    removeSessionFailures = 1;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(removeSession("s1")).rejects.toThrow("permission denied");
+    } finally {
+      removeSessionFailures = 0;
+      errorSpy.mockRestore();
+    }
+    expect(readSessionMeta("s1")?.id).toBe("s1");
+    expect(sessionFiles.has("kat/s1/session.json")).toBe(true);
+    expect(userDataSaveFailed()).toBe(true);
+  });
+
+  it("tombstones a deleted session against late writes while others keep writing", async () => {
+    putSession("kat", "s1");
+    putSession("kat", "s2");
+    await initUserData();
+    await writeSessionMessages("s1", repo("before-delete"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await removeSession("s1");
+      expect(readSessionMeta("s1")).toBeUndefined();
+      expect(
+        [...sessionFiles.keys()].some((k) => k.startsWith("kat/s1/")),
+      ).toBe(false);
+
+      await expect(
+        writeSessionMessages("s1", repo("late-append")),
+      ).rejects.toThrow("s1");
+      await expect(
+        writeSessionMeta({
+          id: "s1",
+          agentId: "kat",
+          title: "late-meta",
+          createdAt: 2,
+        }),
+      ).rejects.toThrow("session was deleted");
+      expect(
+        [...sessionFiles.keys()].some((k) => k.startsWith("kat/s1/")),
+      ).toBe(false);
+
+      await writeSessionMessages("s2", repo("still-alive"));
+      expect(sessionFiles.get("kat/s2/messages.jsonl")).toContain(
+        "still-alive",
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("keeps the old session map readable mid-scan and skips broken folders", async () => {
+    putSession(
+      "kat",
+      "s1",
+      JSON.stringify({
+        id: "s1",
+        agentId: "kat",
+        title: "Old one",
+        createdAt: 1,
+      }),
+    );
+    putSession(
+      "kat",
+      "s2",
+      JSON.stringify({
+        id: "s2",
+        agentId: "kat",
+        title: "Old two",
+        createdAt: 2,
+      }),
+    );
+    await initUserData();
+
+    putSession(
+      "kat",
+      "s1",
+      JSON.stringify({
+        id: "s1",
+        agentId: "kat",
+        title: "New one",
+        createdAt: 1,
+      }),
+    );
+    putSession(
+      "kat",
+      "s2",
+      JSON.stringify({
+        id: "s2",
+        agentId: "kat",
+        title: "New two",
+        createdAt: 2,
+      }),
+    );
+    sessionFiles.set("kat/s3/session.json", "{not json");
+    sessionFiles.set(
+      "kat/s4/session.json",
+      JSON.stringify({
+        id: "s4",
+        agentId: "kat",
+        title: "Unreadable",
+        createdAt: 4,
+      }),
+    );
+
+    let releaseRead!: () => void;
+    const readGate = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let markReadStarted!: () => void;
+    const readReached = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      const session = (args as { session?: string } | undefined)?.session;
+      if (cmd === "load_session_file" && session === "s1") {
+        markReadStarted();
+        await readGate;
+      }
+      if (cmd === "load_session_file" && session === "s4") {
+        throw new Error("EACCES");
+      }
+      return mockBackend(cmd, args);
+    });
+
+    const scanning = loadSessionIndex();
+    await readReached;
+    expect(readSessionMeta("s1")?.title).toBe("Old one");
+    expect(readSessionMeta("s2")?.title).toBe("Old two");
+    releaseRead();
+    await scanning;
+
+    expect(readSessionMeta("s1")?.title).toBe("New one");
+    expect(readSessionMeta("s2")?.title).toBe("New two");
+    expect(readSessionMeta("s3")).toBeUndefined();
+    expect(readSessionMeta("s4")).toBeUndefined();
+    expect(
+      readSessions("kat")
+        .map((m: SessionMeta) => m.id)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
+  });
+
+  it("leaves the previous session map untouched when list_sessions fails", async () => {
+    putSession("kat", "s1");
+    await initUserData();
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      if (cmd === "list_sessions") throw new Error("index unreadable");
+      return mockBackend(cmd, args);
+    });
+    await expect(loadSessionIndex()).rejects.toThrow("index unreadable");
+    expect(readSessionMeta("s1")?.title).toBe("T");
+    expect(readSessions("kat")).toHaveLength(1);
   });
 });

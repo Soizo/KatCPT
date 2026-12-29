@@ -50,6 +50,7 @@ import { isMirrorEnabled } from "./window-mirror";
 import { useWindowEffects } from "./window-effects";
 import { readWindowParams } from "./window-params";
 import {
+  invalidateSessionLogCache,
   readActiveSessionId,
   readAgents,
   readPrefs,
@@ -131,8 +132,10 @@ const SessionOrderSync = ({ agentId }: { agentId: string }) => {
   return null;
 };
 
-/** A duplicated window follows the same session: when the running window
- * lands a message, reload the idle copy instead of showing a stale transcript. */
+/** A duplicated window follows the same session: when another window writes
+ * the transcript, drop stale cached baselines and either hand the update to
+ * the live mirror (which imports repositories in place, including non-run
+ * changes) or reload the idle main thread from disk. */
 const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
   const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning);
@@ -142,8 +145,7 @@ const SessionMessagesSync = ({ sessionId }: { sessionId?: string }) => {
     let unlisten = () => {};
     void onOtherWindowSessionMessagesChange((id) => {
       if (disposed || id !== sessionId || running) return;
-      // The live mirror imports snapshots in place; a disk reload would remount
-      // the runtime and clobber the mirrored state and draft.
+      invalidateSessionLogCache(id);
       if (isMirrorEnabled()) return;
       void aui.threads.reloadMainThread().catch(() => {});
     }).then((stop) => {

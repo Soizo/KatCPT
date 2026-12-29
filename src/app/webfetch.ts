@@ -172,7 +172,7 @@ export const condensePage = async (
   // Demo replies are canned; keeping the page beats replacing it with one.
   if (provider.format === "demo") return page.markdown;
   const { text } = await generateText({
-    model: modelFor(provider, modelId, key),
+    model: await modelFor(provider, modelId, key),
     system: WEB_EXCERPT_SYSTEM,
     prompt: `Page: ${escapeUserText(page.title)}\nURL: ${escapeUserText(page.url)}\n\nQuestion: ${escapeUserText(focus)}\n\n<page>\n${escapeUserText(page.markdown)}\n</page>`,
     maxOutputTokens: 800,

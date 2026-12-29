@@ -471,8 +471,8 @@ export const createMediaTool = ({
               {
                 type: "text" as const,
                 text: pinned
-                  ? `Pinned ${name} (attachment:${parsed.id}); it stays in your prompt after its turn leaves the newest-turn window.`
-                  : `Unpinned ${name} (attachment:${parsed.id}); it follows the normal history diet again.`,
+                  ? `Pinned ${name} (attachment:${parsed.id}); pinned attachments stay in your prompt across compaction checkpoints.`
+                  : `Unpinned ${name} (attachment:${parsed.id}); it still replays with its own message until compaction.`,
               },
             ],
             agent,

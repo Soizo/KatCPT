@@ -4,12 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
-import {
-  DEFAULT_REMINDER,
-  isDefaultTemplate,
-  normalizeTemplate,
-  type PromptTemplate,
-} from "./prompt-template";
+import { DEFAULT_REMINDER, type PromptDelimiters } from "./prompt-template";
 import {
   normalizeAgentTools as cleanAgentTools,
   type AgentTools,
@@ -18,6 +13,7 @@ import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import {
   cleanSelection,
   normalizeAgentConnectors,
+  normalizeAgentPlaceholders,
   type Agent,
   type AgentConnectors,
   type ModelSelection,
@@ -31,7 +27,8 @@ import {
  * The id is the folder name. */
 type AgentDoc = {
   name: string;
-  template?: PromptTemplate;
+  delimiters?: PromptDelimiters;
+  legacyPattern?: string;
   /** True when `reminders.txt` is the full text, tags included. Absent on
    * folders written before the tag became editable; those are wrapped once. */
   reminderTagged?: boolean;
@@ -48,8 +45,9 @@ const AGENT_PROMPT_EXTRA_FILE = "system-extra.txt";
 const AGENT_REMINDER_FILE = "reminders.txt";
 const AGENT_VARIABLES_FILE = "variables.ts";
 
-/** The default reminder written by the previous single-brace build. Folders
- * that still hold it are moved to the double-brace default on load. */
+/** The default reminder written automatically by older builds (and its
+ * single-brace predecessor). Only used at the legacy migration boundary to
+ * recognize auto-written reminders; never injected at runtime. */
 const LEGACY_DEFAULT_REMINDER = `<system-reminder>
 You are {name}. Follow the system instructions.
 Reply in the user's language.
@@ -112,9 +110,8 @@ const agentDoc = (agent: Agent): AgentDoc => {
     name: agent.name,
     tools: { ...(agent.tools ?? DEFAULT_AGENT_TOOLS) },
     connectors: { ...(agent.connectors ?? DEFAULT_AGENT_CONNECTORS) },
+    ...normalizeAgentPlaceholders(agent),
   };
-  if (agent.template && !isDefaultTemplate(agent.template))
-    doc.template = agent.template;
   if (agent.reminder !== undefined) doc.reminderTagged = true;
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.lastModel) doc.lastModel = agent.lastModel;
@@ -131,7 +128,8 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.systemPromptExtra ?? "",
     agent.reminder ?? null,
     agent.variables ?? "",
-    agent.template ?? null,
+    agent.delimiters ?? null,
+    agent.legacyPattern ?? "",
     agent.defaultModel ?? null,
     agent.lastModel ?? null,
     agent.tools ?? null,
@@ -235,7 +233,9 @@ export const syncAgentFolders = async (data: UserData): Promise<void> => {
 
 /** `agent.yaml` is hand-editable, so a broken one falls back to the folder
  * id instead of dropping the agent the YAML still lists. */
-const readAgentDoc = (raw: string | null): AgentDoc | null => {
+const readAgentDoc = (
+  raw: string | null,
+): { doc: AgentDoc; migrated: boolean } | null => {
   if (raw === null) return null;
   let parsed: unknown;
   try {
@@ -244,17 +244,19 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const doc = parsed as Partial<AgentDoc>;
+  const doc = parsed as Partial<AgentDoc> & { template?: unknown };
   if (typeof doc.name !== "string") return null;
+  const placeholders = normalizeAgentPlaceholders({
+    delimiters: doc.delimiters,
+    legacyPattern: doc.legacyPattern,
+    template: doc.template,
+  });
   const next: AgentDoc = {
     name: doc.name,
     tools: cleanAgentTools(doc.tools),
     connectors: normalizeAgentConnectors(doc.connectors),
+    ...placeholders,
   };
-  if (doc.template) {
-    const template = normalizeTemplate(doc.template);
-    if (!isDefaultTemplate(template)) next.template = template;
-  }
   if (typeof doc.reminderTagged === "boolean")
     next.reminderTagged = doc.reminderTagged;
   const model = cleanSelection(doc.defaultModel);
@@ -263,7 +265,14 @@ const readAgentDoc = (raw: string | null): AgentDoc | null => {
   if (lastModel) next.lastModel = lastModel;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
     next.activeSessionId = doc.activeSessionId;
-  return next;
+  const migrated =
+    doc.template !== undefined ||
+    (doc.delimiters !== undefined &&
+      JSON.stringify(doc.delimiters) !==
+        JSON.stringify(placeholders.delimiters)) ||
+    (doc.legacyPattern !== undefined &&
+      doc.legacyPattern !== placeholders.legacyPattern);
+  return { doc: next, migrated };
 };
 
 /** Load each agent's folder. The single-file era's inline agents come back
@@ -287,8 +296,14 @@ export const hydrateAgents = async (
               agent.reminder = entry.reminder;
             if (typeof entry.variables === "string")
               agent.variables = entry.variables;
-            const template = normalizeTemplate(entry.template);
-            if (!isDefaultTemplate(template)) agent.template = template;
+            Object.assign(
+              agent,
+              normalizeAgentPlaceholders({
+                delimiters: entry.delimiters,
+                legacyPattern: entry.legacyPattern,
+                template: entry.template,
+              }),
+            );
             const model = cleanSelection(entry.defaultModel);
             if (model) agent.defaultModel = model;
             const lastModel = cleanSelection(entry.lastModel);
@@ -323,9 +338,12 @@ export const hydrateAgents = async (
                 name: AGENT_VARIABLES_FILE,
               }),
             ]);
-          const doc = readAgentDoc(rawDoc);
+          const docResult = readAgentDoc(rawDoc);
+          const doc = docResult?.doc ?? null;
+          if (docResult?.migrated) rewrite = true;
           const agent: Agent = { id: entry, name: doc?.name ?? entry };
-          if (doc?.template) agent.template = doc.template;
+          if (doc?.delimiters) agent.delimiters = { ...doc.delimiters };
+          if (doc?.legacyPattern) agent.legacyPattern = doc.legacyPattern;
           if (doc?.defaultModel) agent.defaultModel = doc.defaultModel;
           if (doc?.lastModel) agent.lastModel = doc.lastModel;
           if (doc?.tools) agent.tools = doc.tools;
@@ -335,32 +353,46 @@ export const hydrateAgents = async (
           if (promptExtra) agent.systemPromptExtra = promptExtra;
           let migratedReminder = false;
           if (reminder !== null) {
-            const source =
-              reminder === LEGACY_DEFAULT_REMINDER
-                ? DEFAULT_REMINDER
-                : reminder;
-            if (source !== reminder) {
-              migratedReminder = true;
-              rewrite = true;
-            }
             if (doc?.reminderTagged === true) {
+              const source =
+                reminder === LEGACY_DEFAULT_REMINDER
+                  ? DEFAULT_REMINDER
+                  : reminder;
               agent.reminder = source;
+              if (source !== reminder) {
+                migratedReminder = true;
+                rewrite = true;
+              }
+            } else if (
+              reminder === LEGACY_DEFAULT_REMINDER ||
+              reminder === DEFAULT_REMINDER
+            ) {
+              // Older builds auto-wrote this block without the marker. Turn it
+              // off by leaving reminder unset; keeping the disk baseline in
+              // persistedReminders lets syncAgentFolders remove reminders.txt.
+              // Explicitly tagged reminders above never take this branch.
+              rewrite = true;
             } else {
               // Folders written before the tag became editable hold inner text
               // only. Wrap once, then persist the marker so a later edit that
               // removes the tags is not wrapped again.
-              if (source && !/<system-reminder\b/i.test(source)) {
-                agent.reminder = `<system-reminder>\n${source}\n</system-reminder>`;
-                migratedReminder = true;
+              if (reminder && !/<system-reminder\b/i.test(reminder)) {
+                agent.reminder = `<system-reminder>\n${reminder}\n</system-reminder>`;
               } else {
-                agent.reminder = source;
+                agent.reminder = reminder;
               }
+              migratedReminder = true;
               rewrite = true;
             }
           }
           if (variables) agent.variables = variables;
           if (doc) {
-            persistedAgentDocs.set(entry, stringify(doc));
+            // A migrated doc is already canonical in memory while disk still
+            // holds legacy keys: seed the raw baseline so sync rewrites it.
+            persistedAgentDocs.set(
+              entry,
+              docResult?.migrated ? (rawDoc ?? "") : stringify(doc),
+            );
             persistedPrompts.set(entry, prompt ?? "");
             if (promptExtra !== null)
               persistedPromptExtras.set(entry, promptExtra);

@@ -9,6 +9,7 @@ import {
   type Attachment,
   type AttachmentAdapter,
 } from "@assistant-ui/react";
+import i18n from "./i18n";
 import {
   attachmentAccept,
   imageMimeType,
@@ -18,6 +19,10 @@ import {
 
 const image = new SimpleImageAttachmentAdapter();
 const text = new SimpleTextAttachmentAdapter();
+
+/** Checked before FileReader creates a multi-megabyte base64 string. */
+export const MAX_IMAGE_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+export const MAX_TEXT_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 
 /** OS surfaces can hand over a File with an empty or generic MIME type; the
  * name's extension decides what it is, and the guessed type keeps the image
@@ -41,10 +46,21 @@ export const attachmentsAdapter: AttachmentAdapter = {
   get accept() {
     return attachmentAccept();
   },
-  add: (state) =>
-    modelAcceptsImages() && isImageFile(state.file)
+  add: async (state) => {
+    const asImage = modelAcceptsImages() && isImageFile(state.file);
+    const limit = asImage
+      ? MAX_IMAGE_ATTACHMENT_BYTES
+      : MAX_TEXT_ATTACHMENT_BYTES;
+    if (state.file.size > limit)
+      throw new Error(
+        i18n.t("attachment.fileTooLarge", {
+          mb: Math.round(limit / (1024 * 1024)),
+        }),
+      );
+    return asImage
       ? image.add({ file: withImageType(state.file) })
-      : text.add(state),
+      : text.add(state);
+  },
   send: (attachment, options) => {
     if (!isImageAttachment(attachment)) return text.send(attachment, options);
     const file = attachment.file ? withImageType(attachment.file) : undefined;

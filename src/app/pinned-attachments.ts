@@ -1,6 +1,7 @@
 /** Pinned attachment ids live in the session sidecar's free-form `custom`
- * record. Pinned media skips the history diet, so an image or file can stay
- * in the model's prompt after its turn leaves the newest-two window. */
+ * record. Attachments already replay on their own message in post-checkpoint
+ * history; pinning additionally carries the attachment across compaction
+ * checkpoints so it stays in the prompt until unpinned. */
 
 import { readSessionMeta, writeSessionMeta } from "./user-data";
 

@@ -14,6 +14,7 @@ import {
   comboFromEvent,
 } from "./shortcuts";
 import { useDevtoolsShortcut } from "./devtools";
+import { setDetailedErrorLogging } from "./error-log";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
@@ -44,6 +45,10 @@ export const useWindowEffects = (prefs: Prefs) => {
   }, [prefs]);
 
   useDevtoolsShortcut(prefs.devMode);
+  useEffect(() => {
+    setDetailedErrorLogging(prefs.devMode);
+    return () => setDetailedErrorLogging(false);
+  }, [prefs.devMode]);
 
   // Restore only the local catalog cache. Refreshing models.dev is triggered
   // on demand when Models opens or the person presses Refresh.

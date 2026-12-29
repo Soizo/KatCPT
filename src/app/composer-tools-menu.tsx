@@ -25,6 +25,7 @@ import {
   DEFAULT_TOOLS,
   effectiveTools,
   normalizeToolOverrides,
+  normalizeToolOverridesV2,
   TOOL_DEFINITIONS,
   type ToolId,
   type ToolOverrides,
@@ -59,13 +60,23 @@ export function ComposerToolsMenu() {
   }, [custom, threadId]);
 
   const defaults = agent?.tools ?? DEFAULT_TOOLS;
-  const stored = normalizeToolOverrides(custom?.tools);
+  const stored =
+    custom?.toolOverridesV2 !== undefined
+      ? normalizeToolOverridesV2(custom.toolOverridesV2)
+      : normalizeToolOverrides(custom?.tools);
   const overrides = local ?? stored;
   const effective = effectiveTools(defaults, overrides);
   const disabled = !toolCall;
 
   const setTool = (id: ToolId, value: boolean) => {
-    const next = { ...overrides };
+    // Re-base legacy-expanded or stored entries on current agent defaults so
+    // the V2 map only carries real differences and never loses overrides.
+    const next: ToolOverrides = {};
+    for (const [key, entry] of Object.entries(overrides)) {
+      const toolId = key as ToolId;
+      if (typeof entry === "boolean" && entry !== defaults[toolId])
+        next[toolId] = entry;
+    }
     if (value === defaults[id]) delete next[id];
     else next[id] = value;
     setLocal(next);
@@ -73,8 +84,9 @@ export function ComposerToolsMenu() {
 
     rememberSessionToolOverrides(threadId, next);
     const nextCustom: Record<string, unknown> = { ...(custom ?? {}) };
-    if (Object.keys(next).length) nextCustom.tools = next;
-    else delete nextCustom.tools;
+    delete nextCustom.tools;
+    if (Object.keys(next).length) nextCustom.toolOverridesV2 = next;
+    else delete nextCustom.toolOverridesV2;
     // The client wrapper handles a failed write; the custom effect above
     // drops the in-memory bridge once the stored value catches up.
     aui.threads.item("main").updateCustom(nextCustom);

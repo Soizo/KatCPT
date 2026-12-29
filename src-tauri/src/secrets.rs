@@ -21,13 +21,18 @@ const MASTER_ACCOUNT: &str = "master-key";
 /// The old per-item store used this service; release adopts its items once.
 const LEGACY_SERVICE: &str = "katcpt";
 
-fn service() -> &'static str {
-  // Dev keeps its own service so a dev run never reads or writes release keys.
-  if cfg!(debug_assertions) {
+fn service_for_identifier(identifier: &str) -> &'static str {
+  // Match data_dir's identifier boundary so `tauri dev --release` (dev
+  // identifier, release profile) never uses the release master key.
+  if identifier.ends_with(".dev") {
     "katcpt-dev"
   } else {
     LEGACY_SERVICE
   }
+}
+
+fn service(app: &tauri::AppHandle) -> &'static str {
+  service_for_identifier(&app.config().identifier)
 }
 
 /// The keychain only holds the master key now; the trait lets tests swap a
@@ -398,11 +403,12 @@ fn ensure_loaded(
   dir: &Path,
   kc: &dyn Keychain,
   migrate_legacy: bool,
+  service_name: &str,
 ) -> Result<(), String> {
   if store.key.is_none() {
-    let (key, fresh) = master_key(kc.get(service(), MASTER_ACCOUNT)?)?;
+    let (key, fresh) = master_key(kc.get(service_name, MASTER_ACCOUNT)?)?;
     if fresh {
-      kc.set(service(), MASTER_ACCOUNT, &BASE64.encode(key))?;
+      kc.set(service_name, MASTER_ACCOUNT, &BASE64.encode(key))?;
     }
     store.key = Some(key);
   }
@@ -488,7 +494,7 @@ fn with_store<T>(
   // key cannot both miss and prompt the user.
   let mut store = store().lock().map_err(|e| e.to_string())?;
   let kc = keychain();
-  ensure_loaded(&mut store, &dir, kc, legacy_enabled(app))?;
+  ensure_loaded(&mut store, &dir, kc, legacy_enabled(app), service(app))?;
   f(&mut store, &dir, kc)
 }
 
@@ -525,9 +531,8 @@ pub(crate) fn set_secret(
   })
 }
 
-/// A stored key never leaves Rust in full. The settings field gets a hint that
-/// keeps a recognizable prefix and the last two characters; short secrets
-/// expose nothing.
+/// Settings fields only request this masked hint (prefix + last two); runtime
+/// request paths resolve full keys through get_secret in the webview.
 fn mask_secret(secret: &str) -> String {
   let chars: Vec<char> = secret.chars().collect();
   if chars.len() < 11 {
@@ -600,7 +605,11 @@ mod keychain_selftest {
   #[ignore]
   fn item_acl_survives_a_new_binary_identity() {
     let kc = super::keychain();
-    let service = super::service();
+    let service = if cfg!(debug_assertions) {
+      "katcpt-dev"
+    } else {
+      super::LEGACY_SERVICE
+    };
     match std::env::var("KATCPT_KEYCHAIN_SELFTEST").as_deref() {
       Ok("write") => {
         kc.set(service, REF, "selftest-secret").expect("set");
@@ -624,6 +633,8 @@ mod keychain_selftest {
 #[cfg(test)]
 mod tests {
   use super::*;
+  const TEST_SERVICE: &str = "katcpt-test-release-master";
+  const DEV_TEST_SERVICE: &str = "katcpt-test-dev-master";
   use std::sync::atomic::{AtomicUsize, Ordering};
 
   #[test]
@@ -678,6 +689,13 @@ mod tests {
     // A corrupt item must error, not mint a key that orphans the file.
     assert!(master_key(Some("not base64!!".to_string())).is_err());
     assert!(master_key(Some(BASE64.encode([0u8; 16]))).is_err());
+  }
+
+  #[test]
+  fn master_service_follows_bundle_identifier_not_compilation_profile() {
+    assert_eq!(service_for_identifier("com.katcpt.desktop"), "katcpt");
+    assert_eq!(service_for_identifier("com.katcpt.desktop.dev"), "katcpt-dev");
+    assert_eq!(service_for_identifier("com.example.other"), "katcpt");
   }
 
   #[test]
@@ -754,21 +772,21 @@ mod tests {
     kc.set(LEGACY_SERVICE, "provider-default-openai", "sk-old-1").unwrap();
     kc.set(LEGACY_SERVICE, "connect-default-github", "ghp_old").unwrap();
     let mut store = Store::default();
-    ensure_loaded(&mut store, dir.path(), &kc, true).unwrap();
+    ensure_loaded(&mut store, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     let map = store.secrets.as_ref().unwrap();
     assert_eq!(map.get("provider-default-openai").unwrap(), "sk-old-1");
     assert_eq!(map.get("connect-default-github").unwrap(), "ghp_old");
     // The old items go only after the file holds them; the master stays.
     assert!(kc.get(LEGACY_SERVICE, "provider-default-openai").unwrap().is_none());
-    assert!(kc.get(service(), MASTER_ACCOUNT).unwrap().is_some());
+    assert!(kc.get(TEST_SERVICE, MASTER_ACCOUNT).unwrap().is_some());
     assert!(dir.path().join(SECRETS_FILE).exists());
     let gets = kc.gets.load(Ordering::SeqCst);
     // A second command in the same run never touches the keychain again.
-    ensure_loaded(&mut store, dir.path(), &kc, true).unwrap();
+    ensure_loaded(&mut store, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     assert_eq!(kc.gets.load(Ordering::SeqCst), gets);
     // A restart reads the master key once and decrypts the migrated file.
     let mut restarted = Store::default();
-    ensure_loaded(&mut restarted, dir.path(), &kc, true).unwrap();
+    ensure_loaded(&mut restarted, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     assert_eq!(kc.gets.load(Ordering::SeqCst), gets + 1);
     assert_eq!(restarted.secrets, store.secrets);
   }
@@ -782,7 +800,7 @@ mod tests {
     };
     kc.set(LEGACY_SERVICE, "provider-default-openai", "sk-old-1").unwrap();
     let mut store = Store::default();
-    assert!(ensure_loaded(&mut store, dir.path(), &kc, true).is_err());
+    assert!(ensure_loaded(&mut store, dir.path(), &kc, true, TEST_SERVICE).is_err());
     assert!(!dir.path().join(SECRETS_FILE).exists());
     assert_eq!(
       kc.get(LEGACY_SERVICE, "provider-default-openai").unwrap(),
@@ -800,7 +818,7 @@ mod tests {
     kc.set(LEGACY_SERVICE, "search-default-exa", "exa-old").unwrap();
     kc.set(LEGACY_SERVICE, "connect-default-github", "ghp_old").unwrap();
     let mut store = Store::default();
-    ensure_loaded(&mut store, dir.path(), &kc, true).unwrap();
+    ensure_loaded(&mut store, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     assert!(store.secrets.as_ref().unwrap().is_empty());
     let adopted = adopt_legacy(&mut store, dir.path(), &kc, "search-default-exa", true)
       .unwrap();
@@ -808,16 +826,17 @@ mod tests {
     assert!(kc.get(LEGACY_SERVICE, "search-default-exa").unwrap().is_none());
     // The file now carries it; a restart finds it without the legacy item.
     let mut restarted = Store::default();
-    ensure_loaded(&mut restarted, dir.path(), &kc, true).unwrap();
+    ensure_loaded(&mut restarted, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     assert_eq!(
       restarted.secrets.as_ref().unwrap().get("search-default-exa").unwrap(),
       "exa-old"
     );
-    // Dev never adopts from the release service: the item stays untouched.
+    // Dev uses its own service and data dir and never adopts release items.
+    let dev_dir = tempfile::tempdir().unwrap();
     let mut dev = Store::default();
-    ensure_loaded(&mut dev, dir.path(), &kc, false).unwrap();
+    ensure_loaded(&mut dev, dev_dir.path(), &kc, false, DEV_TEST_SERVICE).unwrap();
     assert!(
-      adopt_legacy(&mut dev, dir.path(), &kc, "connect-default-github", false)
+      adopt_legacy(&mut dev, dev_dir.path(), &kc, "connect-default-github", false)
         .unwrap()
         .is_none()
     );

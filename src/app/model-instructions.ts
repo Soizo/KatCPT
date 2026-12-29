@@ -1,0 +1,11 @@
+/** Model-facing tool contracts. Kept separate from UI i18n so changing UI
+ * language never changes tool instructions or cached schemas. */
+
+export const RECALL_TOOL_DESCRIPTION =
+  "Recall content the model can no longer see in its current context: messages compacted into an earlier checkpoint, or the original text of an oversized tool result replayed as a placeholder (looked up by toolCallId). Content still present in the context is excluded; reasoning is never recalled, and tool calls appear only as name, args summary and result size. Work in three steps: (1) action=search with query words and/or dateStart/dateEnd (local time, inclusive; YYYY-MM-DD spans the whole day, YYYY-MM-DDTHH:mm is exact), optional role, orderBy (relevance|date_desc|date_asc), page and limit — rows carry id, localTime, chars, a snippet and matchOffset; (2) action=timeline browses chronologically without words: position=first|last, an anchor (a message id or local time) with depthBefore/depthAfter, or a date range with page/limit; (3) action=read takes a row's id and offset=matchOffset to jump straight to the match, following nextOffset only when the whole entry matters. Keep limits small; prefer targeted calls over large reads. Omitted tool-result placeholders carry a toolCallId; pass action=read with toolCallId (no id) to read that original result's text in bounded chunks (image/base64 bytes are omitted).";
+
+export const recallInContextMessage = (id: string): string =>
+  `Message ${id} is still in the model's context; recall only covers compacted messages and original tool results by toolCallId.`;
+
+export const QUESTION_TOOL_DESCRIPTION =
+  "Ask the user one or more questions during execution and pause until they answer. Use it to gather preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices about direction. Each question has a short header, the full question, and 2-6 options (label plus optional description); set multiple=true to allow more than one choice. A free-form answer is always available, so do not add an 'Other' option. Put a recommended choice first and append '(Recommended)' to its label. Answers return as arrays of labels; continue with the user's answers in mind.";

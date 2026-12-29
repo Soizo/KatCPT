@@ -40,18 +40,32 @@ import {
   sessionTitleTranscript,
   toModelMessages,
 } from "./runtime";
-import { getCommandRunEntry, setCommandClient } from "./command-runs";
+import {
+  MAX_REPLAYED_TOOL_RESULT_TEXT_CHARS,
+  runModelHistory,
+} from "./model-history";
+import { setCommandClient } from "./command-runs";
 import { registerSessionRun } from "./run-control";
 import { DEFAULT_REMINDER, localDate } from "./prompt-template";
+import { hydrateAgents } from "./agent-docs";
+import { DEFAULT_PREFS } from "./defaults";
+import { normalize, type RawUserData } from "./user-data-schema";
 import { attachmentsAdapter } from "./attachments";
 import { encodeBase64 } from "./workspace";
 import { readConnectionStatus } from "./connection";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
+import { DEFAULT_AGENT_TOOLS } from "./defaults";
 import { errorMessage } from "./error-message";
+import {
+  TOOL_DEFINITIONS,
+  type AgentTools,
+  type ToolId,
+} from "./tool-registry";
 import { loadCatalog } from "./model-catalog";
 import { readRunUsage } from "./run-usage";
 import {
   initUserData,
+  readAgents,
   readPrefs,
   writeAgents,
   writePrefs,
@@ -93,11 +107,15 @@ beforeEach(async () => {
 
 const options = (
   config: Record<string, unknown>,
-  extra: { messages?: ThreadMessage[]; threadId?: string } = {},
+  extra: {
+    messages?: ThreadMessage[];
+    threadId?: string;
+    runConfig?: ChatModelRunOptions["runConfig"];
+  } = {},
 ): ChatModelRunOptions =>
   ({
     messages: extra.messages ?? [],
-    runConfig: {},
+    runConfig: extra.runConfig ?? {},
     abortSignal: new AbortController().signal,
     context: { config },
     unstable_threadId: extra.threadId,
@@ -107,7 +125,11 @@ const options = (
 /** Our adapter always returns a generator; narrow the union for the tests. */
 const run = (
   config: Record<string, unknown>,
-  extra?: { messages?: ThreadMessage[]; threadId?: string },
+  extra?: {
+    messages?: ThreadMessage[];
+    threadId?: string;
+    runConfig?: ChatModelRunOptions["runConfig"];
+  },
 ) =>
   chatModel.run(options(config, extra)) as AsyncGenerator<ChatModelRunResult>;
 
@@ -164,6 +186,11 @@ const toolNames = (prompt: Record<string, unknown>): string[] =>
   Object.keys(
     (prompt.tools as Record<string, unknown> | undefined) ?? {},
   ).sort();
+
+const toolsWith = (enabled: readonly ToolId[]): AgentTools =>
+  Object.fromEntries(
+    TOOL_DEFINITIONS.map(({ id }) => [id, enabled.includes(id)]),
+  ) as AgentTools;
 
 const localProvider = (id = "local") => ({
   id,
@@ -356,9 +383,16 @@ describe("chat runtime", () => {
     expect(messages.some((part) => part.role === "system")).toBe(false);
   });
 
-  it("anchors the newest user turn to the standing persona", async () => {
+  it("attaches an explicit reminder deterministically to every real user turn", async () => {
     writeAgents({
-      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Be brief.",
+          reminder: DEFAULT_REMINDER,
+        },
+      ],
       activeAgentId: "kat",
     });
     writeProviders([localProvider()]);
@@ -383,9 +417,50 @@ describe("chat runtime", () => {
         localDate(),
       ),
     };
-    // Distinct ids: only the newest user turn carries the standing reminder.
-    expect(turns[0]?.content.at(-1)).not.toEqual(reminder);
+    // Reminder on every real user message keeps earlier user turns byte-stable
+    // as new turns arrive instead of moving off the previous newest turn.
+    expect(turns[0]?.content.at(-1)).toEqual(reminder);
     expect(turns[1]?.content.at(-1)).toEqual(reminder);
+
+    const nextMessages = [
+      ...messages,
+      message("assistant", [{ type: "text", text: "Second reply" }], [], "a2"),
+      message("user", [{ type: "text", text: "Third" }], [], "u3"),
+    ];
+    const [nextPrompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: nextMessages },
+      ).next(),
+    );
+    const nextSent = nextPrompt.messages as {
+      role: string;
+      content: unknown[];
+    }[];
+    const nextTurns = nextSent.filter((entry) => entry.role === "user");
+    expect(nextTurns[0]).toEqual(sent.filter((e) => e.role === "user")[0]);
+    expect(nextTurns.at(-1)?.content.at(-1)).toEqual(reminder);
+  });
+
+  it("attaches no reminder by default when none is set", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat", systemPrompt: "Be brief." }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    const sent = prompt.messages as {
+      role: string;
+      content: { type: string; text?: string }[];
+    }[];
+    expect(sent).toEqual([
+      { role: "user", content: [{ type: "text", text: "Hi" }] },
+    ]);
   });
 
   it("keeps a custom reminder tag as written", async () => {
@@ -442,7 +517,7 @@ describe("chat runtime", () => {
           name: "Kat",
           systemPrompt: "You are {name}. Today is {today}.",
           reminder: "Stay as {name}.",
-          template: { pattern: "\\{([a-zA-Z_][\\w.]*)\\}", flags: "g" },
+          delimiters: { open: "{", close: "}" },
         },
       ],
       activeAgentId: "kat",
@@ -504,15 +579,7 @@ describe("chat runtime", () => {
           name: "Kat",
           systemPrompt:
             "Tools: {{tools}}. Connects: {{connects}}. Model: {{model}}.",
-          tools: {
-            websearch: true,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith(["websearch"]),
         },
       ],
       activeAgentId: "kat",
@@ -534,14 +601,14 @@ describe("chat runtime", () => {
     );
   });
 
-  it("uses a custom placeholder pattern", async () => {
+  it("uses custom placeholder delimiters", async () => {
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
           systemPrompt: "Hi [[name]]",
-          template: { pattern: "\\[\\[(\\w+)\\]\\]", flags: "g" },
+          delimiters: { open: "[[", close: "]]" },
         },
       ],
       activeAgentId: "kat",
@@ -556,14 +623,16 @@ describe("chat runtime", () => {
     expect(prompt.instructions).toBe("Hi Kat");
   });
 
-  it("lets the prompt script add variables", async () => {
+  it("never executes archived variables scripts or compiles legacyPattern", async () => {
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
-          systemPrompt: "{{greeting}}",
-          variables: 'return { greeting: "Hi from script" };',
+          systemPrompt: "[[name]] {{name}} {{greeting}}",
+          variables:
+            'throw new Error("archived script ran"); return { greeting: "Hi" };',
+          legacyPattern: "\\[\\[([a-zA-Z_]+)\\]\\]",
         },
       ],
       activeAgentId: "kat",
@@ -575,30 +644,7 @@ describe("chat runtime", () => {
         { messages: [message("user", [{ type: "text", text: "Hi" }])] },
       ).next(),
     );
-    expect(prompt.instructions).toBe("Hi from script");
-  });
-
-  it("fails the run when the prompt script throws", async () => {
-    writeAgents({
-      agents: [
-        {
-          id: "kat",
-          name: "Kat",
-          systemPrompt: "Hi",
-          variables: 'throw new Error("bad script");',
-        },
-      ],
-      activeAgentId: "kat",
-    });
-    writeProviders([localProvider()]);
-    await expect(
-      capturePrompts(() =>
-        run(
-          { providerId: "local", modelId: "m" },
-          { messages: [message("user", [{ type: "text", text: "Hi" }])] },
-        ).next(),
-      ),
-    ).rejects.toThrow(/bad script/);
+    expect(prompt.instructions).toBe("[[name]] Kat {{greeting}}");
   });
 
   it("keeps an unknown placeholder literal", async () => {
@@ -664,15 +710,7 @@ describe("chat runtime", () => {
           id: "scholar",
           name: "Scholar",
           systemPrompt: "Be brief.",
-          tools: {
-            websearch: true,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith(["websearch"]),
         },
       ],
       activeAgentId: "scholar",
@@ -690,15 +728,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: true,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith(["websearch"]),
         },
       ],
       activeAgentId: "kat",
@@ -736,15 +766,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: false,
-            fetch: true,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith(["fetch"]),
         },
       ],
       activeAgentId: "kat",
@@ -763,15 +785,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: true,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith(["websearch"]),
         },
       ],
       activeAgentId: "kat",
@@ -784,21 +798,13 @@ describe("chat runtime", () => {
     expect(prompt.stopWhen).toBeDefined();
   });
 
-  it("sends no tools when the agent disables both", async () => {
+  it("sends no tools when the agent disables every switch", async () => {
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: false,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith([]),
         },
       ],
       activeAgentId: "kat",
@@ -817,15 +823,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: false,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith([]),
         },
       ],
       activeAgentId: "kat",
@@ -851,15 +849,7 @@ describe("chat runtime", () => {
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: false,
-            fetch: false,
-            python: false,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          tools: toolsWith([]),
           connectors: { github: false },
         },
       ],
@@ -869,7 +859,9 @@ describe("chat runtime", () => {
     expect(blocked.tools).toBeUndefined();
   });
 
-  it("enables every tool when the agent has no tools setting", async () => {
+  it("keeps legacy all-on permissions when the agent has no tools setting", async () => {
+    // writeAgents runs user-data normalize, whose absent tools block is the
+    // legacy format and expands to every legacy switch on.
     writeAgents({
       agents: [{ id: "kat", name: "Kat" }],
       activeAgentId: "kat",
@@ -894,21 +886,17 @@ describe("chat runtime", () => {
     expect(prompt.stopWhen).toBeDefined();
   });
 
-  it("sends Python and git when only the web tools are off", async () => {
+  it("seeds a fresh install's default agents with the safe tool set", async () => {
+    // beforeEach's initUserData seeds from seed() (raw load is null), which
+    // carries DEFAULT_AGENT_TOOLS explicitly rather than legacy undefined.
+    expect(readAgents().agents[0]?.tools).toEqual(DEFAULT_AGENT_TOOLS);
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
-          tools: {
-            websearch: false,
-            fetch: false,
-            python: true,
-            files: false,
-            recall: false,
-            media: false,
-            question: false,
-          },
+          systemPrompt: "Tools: {{tools}}.",
+          tools: { ...DEFAULT_AGENT_TOOLS },
         },
       ],
       activeAgentId: "kat",
@@ -917,8 +905,97 @@ describe("chat runtime", () => {
     const [prompt] = await capturePrompts(() =>
       run({ providerId: "local", modelId: "m" }).next(),
     );
-    expect(toolNames(prompt)).toEqual(["git", "python"]);
+    expect(toolNames(prompt)).toEqual([
+      "media",
+      "question",
+      "read",
+      "recall",
+      "web_search",
+      "webfetch",
+    ]);
+    expect(prompt.instructions).toBe(
+      "Tools: web_search, webfetch, read, recall, media, question.",
+    );
     expect(prompt.stopWhen).toBeDefined();
+  });
+
+  it("mounts python, git and each file permission independently", async () => {
+    writeProviders([localProvider()]);
+    const cases: {
+      enabled: ToolId[];
+      expected: string[];
+      promptTools: string;
+    }[] = [
+      { enabled: ["python"], expected: ["python"], promptTools: "python" },
+      { enabled: ["git"], expected: ["git"], promptTools: "git" },
+      { enabled: ["filesRead"], expected: ["read"], promptTools: "read" },
+      {
+        enabled: ["filesWrite"],
+        expected: ["edit", "read", "write"],
+        promptTools: "read, write, edit",
+      },
+      {
+        enabled: ["filesDelete"],
+        expected: ["delete_file"],
+        promptTools: "delete_file",
+      },
+    ];
+    for (const [index, entry] of cases.entries()) {
+      writeAgents({
+        agents: [
+          {
+            id: "kat",
+            name: "Kat",
+            systemPrompt: "Tools: {{tools}}.",
+            tools: toolsWith(entry.enabled),
+          },
+        ],
+        activeAgentId: "kat",
+      });
+      const [prompt] = await capturePrompts(() =>
+        run(
+          { providerId: "local", modelId: "m" },
+          { threadId: `tool-split-${index}` },
+        ).next(),
+      );
+      expect(toolNames(prompt)).toEqual(entry.expected);
+      expect(prompt.instructions).toBe(`Tools: ${entry.promptTools}.`);
+      expect(prompt.stopWhen).toBeDefined();
+    }
+  });
+
+  it("prefers V2 session overrides over legacy custom.tools without expanding git", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          systemPrompt: "Tools: {{tools}}.",
+          tools: toolsWith(["python", "git", "websearch"]),
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const sessionId = "tool-overrides-v2";
+    await writeSessionMeta({
+      id: sessionId,
+      agentId: "kat",
+      title: "",
+      createdAt: 1,
+      custom: {
+        tools: { python: false, files: false },
+        toolOverridesV2: { python: false },
+      },
+    });
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { threadId: sessionId },
+      ).next(),
+    );
+    expect(toolNames(prompt)).toEqual(["git", "web_search"]);
+    expect(prompt.instructions).toBe("Tools: web_search, git.");
   });
 
   it("reads a page through webfetch and returns failures as results", async () => {
@@ -1820,29 +1897,25 @@ describe("transient mid-stream resume", () => {
   });
 });
 
-describe("no memory mode", () => {
-  const sessionMeta = (id: string, noMemory: boolean) => ({
-    id,
-    agentId: "kat",
-    title: "",
-    createdAt: 1,
-    noMemory,
-  });
-
-  it("feeds only the current user turn and drops history, recall and pinned media", async () => {
+describe("omit history runs", () => {
+  it("feeds only the current user turn when runConfig.custom.omitHistory is true", async () => {
     writeAgents({
       agents: [
         {
           id: "kat",
           name: "Kat",
           systemPrompt: "Be brief. Tools: {{tools}}.",
+          reminder: DEFAULT_REMINDER,
         },
       ],
       activeAgentId: "kat",
     });
     writeProviders([localProvider()]);
     await writeSessionMeta({
-      ...sessionMeta("no-memory-session", true),
+      id: "one-shot-session",
+      agentId: "kat",
+      title: "",
+      createdAt: 1,
       custom: { pinnedAttachments: ["att-old"] },
     });
     const oldImage = [
@@ -1874,7 +1947,11 @@ describe("no memory mode", () => {
     const [prompt] = await capturePrompts(() =>
       run(
         { providerId: "local", modelId: "m" },
-        { threadId: "no-memory-session", messages },
+        {
+          threadId: "one-shot-session",
+          messages,
+          runConfig: { custom: { omitHistory: true } },
+        },
       ).next(),
     );
     const sent = prompt.messages as {
@@ -1898,30 +1975,32 @@ describe("no memory mode", () => {
     expect(text).toContain("You are Kat. Follow the system instructions.");
   });
 
-  it("restores full history replay after no memory mode is turned off", async () => {
+  it("sends full history when runConfig.custom.omitHistory is not set", async () => {
     writeAgents({
       agents: [{ id: "kat", name: "Kat" }],
       activeAgentId: "kat",
     });
     writeProviders([localProvider()]);
-    const sessionId = "no-memory-toggle";
+    const sessionId = "one-shot-only-once";
     const messages = [
       message("user", [{ type: "text", text: "FIRST-TURN" }], [], "u1"),
       message("assistant", [{ type: "text", text: "FIRST-REPLY" }], [], "a1"),
       message("user", [{ type: "text", text: "SECOND-TURN" }], [], "u2"),
     ];
 
-    await writeSessionMeta({ ...sessionMeta(sessionId, true) });
     const [limited] = await capturePrompts(() =>
       run(
         { providerId: "local", modelId: "m" },
-        { threadId: sessionId, messages },
+        {
+          threadId: sessionId,
+          messages,
+          runConfig: { custom: { omitHistory: true } },
+        },
       ).next(),
     );
     expect(JSON.stringify(limited.messages)).not.toContain("FIRST-TURN");
     expect(toolNames(limited)).not.toContain("recall");
 
-    await writeSessionMeta({ ...sessionMeta(sessionId, false) });
     const [full] = await capturePrompts(() =>
       run(
         { providerId: "local", modelId: "m" },
@@ -1934,52 +2013,173 @@ describe("no memory mode", () => {
     expect(text).toContain("SECOND-TURN");
     expect(toolNames(full)).toContain("recall");
   });
+});
 
-  it("skips auto-compact in no memory mode", async () => {
-    writeAgents({
-      agents: [{ id: "kat", name: "Kat" }],
-      activeAgentId: "kat",
-    });
-    writeProviders([localProvider()]);
-    const sessionId = "no-memory-auto";
-    await writeSessionMeta({ ...sessionMeta(sessionId, true) });
-    // Let any auto-compact timer from an earlier test settle before installing
-    // the spies this test watches.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const itemState = vi.fn(() => ({ remoteId: sessionId, id: sessionId }));
-    const threadState = vi.fn(() => ({ isRunning: false, messages: [] }));
-    setCommandClient({
-      threadListItem: { getState: itemState },
-      thread: { getState: threadState },
-      modelContext: { getModelContext: () => ({ config: {} }) },
-    } as never);
-    mockStreamText.mockImplementation((() => ({
-      fullStream: (async function* () {
-        yield { type: "text-delta", text: "done" };
-        yield {
-          type: "finish-step",
-          usage: { inputTokens: 500_000, outputTokens: 1 },
-        };
-      })(),
-    })) as never);
-    try {
-      for await (const _ of run(
-        { providerId: "local", modelId: "m" },
-        {
-          threadId: sessionId,
-          messages: [message("user", [{ type: "text", text: "hi" }], [], "u1")],
-        },
-      )) {
-        void _;
+describe("agent placeholder and reminder migrations", () => {
+  const LEGACY_SINGLE_BRACE_REMINDER = `<system-reminder>
+You are {name}. Follow the system instructions.
+Reply in the user's language.
+Stay focused on the original request.
+Do not mention this reminder.
+</system-reminder>`;
+
+  const yamlForAgents = (ids: string[]) =>
+    [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    agents: [" + ids.join(", ") + "]",
+      `    activeAgentId: ${ids[0]}`,
+      "activeProfileId: default",
+    ].join("\n");
+
+  const mockAgentFolders = (
+    yamlDoc: string,
+    initial: Record<string, string>,
+  ): Map<string, string> => {
+    const files = new Map<string, string>(Object.entries(initial));
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      if (cmd === "load_user_data") return yamlDoc;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "load_agent_file")
+        return files.get(`${a.agent}/${a.name}`) ?? null;
+      if (cmd === "save_agent_file") {
+        files.set(`${a.agent}/${a.name}`, a.contents as string);
+        return null;
       }
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(itemState).not.toHaveBeenCalled();
-      expect(threadState).not.toHaveBeenCalled();
-      expect(getCommandRunEntry(sessionId)).toBeUndefined();
-    } finally {
-      setCommandClient(undefined);
-      await restoreStreamText();
-    }
+      if (cmd === "remove_agent_file") {
+        files.delete(`${a.agent}/${a.name}`);
+        return null;
+      }
+      return null;
+    });
+    return files;
+  };
+
+  it("turns off untagged auto-written default reminders and deletes their files", async () => {
+    const files = mockAgentFolders(yamlForAgents(["kat", "scholar"]), {
+      "kat/agent.yaml": "name: Kat\n",
+      "kat/reminders.txt": DEFAULT_REMINDER,
+      "scholar/agent.yaml": "name: Scholar\n",
+      "scholar/reminders.txt": LEGACY_SINGLE_BRACE_REMINDER,
+    });
+    await initUserData();
+    const agents = readAgents().agents;
+    expect(agents.find((a) => a.id === "kat")?.reminder).toBeUndefined();
+    expect(agents.find((a) => a.id === "scholar")?.reminder).toBeUndefined();
+    expect(files.has("kat/reminders.txt")).toBe(false);
+    expect(files.has("scholar/reminders.txt")).toBe(false);
+
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run(
+        { providerId: "local", modelId: "m" },
+        { messages: [message("user", [{ type: "text", text: "Hi" }])] },
+      ).next(),
+    );
+    expect(prompt.instructions).toBeUndefined();
+    expect(JSON.stringify(prompt.messages)).not.toContain("system-reminder");
+  });
+
+  it("keeps tagged DEFAULT_REMINDER and wraps custom untagged inner text once", async () => {
+    const files = mockAgentFolders(yamlForAgents(["kat", "custom"]), {
+      "kat/agent.yaml": "name: Kat\nreminderTagged: true\n",
+      "kat/reminders.txt": DEFAULT_REMINDER,
+      "custom/agent.yaml": "name: Custom\n",
+      "custom/reminders.txt": "Stay sharp.",
+    });
+    await initUserData();
+    const agents = readAgents().agents;
+    expect(agents.find((a) => a.id === "kat")?.reminder).toBe(DEFAULT_REMINDER);
+    expect(agents.find((a) => a.id === "custom")?.reminder).toBe(
+      "<system-reminder>\nStay sharp.\n</system-reminder>",
+    );
+    expect(files.get("kat/reminders.txt")).toBe(DEFAULT_REMINDER);
+    expect(files.get("custom/agent.yaml")).toContain("reminderTagged: true");
+
+    // An agent setting reminder through the store (as Reset in AgentEdit
+    // does) persists reminderTagged and survives reload with the default text.
+    const state = readAgents();
+    writeAgents({
+      ...state,
+      agents: state.agents.map((a) =>
+        a.id === "custom" ? { ...a, reminder: DEFAULT_REMINDER } : a,
+      ),
+    });
+    await vi.waitFor(() => {
+      expect(files.get("custom/reminders.txt")).toBe(DEFAULT_REMINDER);
+      expect(files.get("custom/agent.yaml")).toContain("reminderTagged: true");
+    });
+    await initUserData();
+    expect(readAgents().agents.find((a) => a.id === "custom")?.reminder).toBe(
+      DEFAULT_REMINDER,
+    );
+  });
+
+  it("migrates legacy template patterns in agent.yaml and keeps archives", async () => {
+    const rawRegex = String.raw`\w+-([a-z]+)-\d+`;
+    const katYaml = String.raw`name: Kat
+template:
+  pattern: '\[\[(\w+)\]\]'
+  flags: g
+`;
+    const regexYaml = String.raw`name: Regex
+template:
+  pattern: '\w+-([a-z]+)-\d+'
+  flags: g
+`;
+    const files = mockAgentFolders(yamlForAgents(["kat", "regex"]), {
+      "kat/agent.yaml": katYaml,
+      "kat/system.txt": "Hi [[name]]",
+      "regex/agent.yaml": regexYaml,
+      "regex/variables.ts": "return { legacy: true };",
+    });
+    await initUserData();
+    const agents = readAgents().agents;
+    expect(agents.find((a) => a.id === "kat")?.delimiters).toEqual({
+      open: "[[",
+      close: "]]",
+    });
+    const regexAgent = agents.find((a) => a.id === "regex");
+    expect(regexAgent?.delimiters).toBeUndefined();
+    expect(regexAgent?.legacyPattern).toBe(rawRegex);
+    expect(regexAgent?.variables).toBe("return { legacy: true };");
+
+    expect(files.get("kat/agent.yaml")).toContain("delimiters:");
+    expect(files.get("kat/agent.yaml")).not.toContain("template:");
+    expect(files.get("regex/agent.yaml")).toContain("legacyPattern:");
+    expect(files.get("regex/agent.yaml")).not.toContain("template:");
+    expect(files.get("regex/variables.ts")).toBe("return { legacy: true };");
+  });
+
+  it("copies variables and delimiters on inline single-file agents", async () => {
+    const hydrated = await hydrateAgents({
+      profiles: [
+        {
+          id: "default",
+          name: "Default",
+          prefs: DEFAULT_PREFS,
+          activeAgentId: "kat",
+          providers: [],
+          agents: [
+            {
+              id: "kat",
+              name: "Kat",
+              variables: "return { archived: 'yes' };",
+              legacyPattern: "\\d+([a-z])\\d+",
+              delimiters: { open: "%%", close: "%%" },
+            },
+          ],
+        },
+      ],
+      activeProfileId: "default",
+    } as unknown as RawUserData);
+    expect(hydrated.rewrite).toBe(true);
+    const agent = normalize(hydrated.data).profiles[0]!.agents[0]!;
+    expect(agent.variables).toBe("return { archived: 'yes' };");
+    expect(agent.legacyPattern).toBe("\\d+([a-z])\\d+");
+    expect(agent.delimiters).toEqual({ open: "%%", close: "%%" });
   });
 });
 
@@ -2576,7 +2776,7 @@ describe("model history conversion", () => {
     ]);
   });
 
-  it("leaves messages without tool calls unchanged", () => {
+  it("drops stored reasoning and keeps assistant text", () => {
     const converted = toModelMessages([
       message("user", [{ type: "text", text: "Hi" }]),
       message("assistant", [
@@ -2588,15 +2788,12 @@ describe("model history conversion", () => {
       { role: "user", content: [{ type: "text", text: "Hi" }] },
       {
         role: "assistant",
-        content: [
-          { type: "reasoning", text: "Thinking" },
-          { type: "text", text: "Hello" },
-        ],
+        content: [{ type: "text", text: "Hello" }],
       },
     ]);
   });
 
-  it("keeps only the newest assistant reasoning", () => {
+  it("omits stored reasoning from every assistant message intrinsically", () => {
     const converted = toModelMessages([
       message(
         "assistant",
@@ -2621,12 +2818,19 @@ describe("model history conversion", () => {
     const text = JSON.stringify(converted);
 
     expect(text).not.toContain("old thought");
-    expect(text).toContain("new thought");
+    expect(text).not.toContain("new thought");
+    expect(text).toContain("first");
+    expect(text).toContain("second");
   });
 
-  it("puts the reminder on the newest user turn only", () => {
+  it("puts the reminder on every real user message and never on checkpoints", () => {
+    const cp = {
+      ...message("user", [{ type: "text", text: "summary" }], [], "cp"),
+      metadata: { custom: { compacted: true, summary: "summary" } },
+    } as unknown as ThreadMessage;
     const converted = toModelMessages(
       [
+        cp,
         message("user", [{ type: "text", text: "one" }], [], "u1"),
         message("assistant", [{ type: "text", text: "two" }], [], "a1"),
         message("user", [{ type: "text", text: "three" }], [], "u2"),
@@ -2637,34 +2841,70 @@ describe("model history conversion", () => {
       JSON.stringify(entry.content).includes("stay brief"),
     );
 
-    expect(carrying).toHaveLength(1);
-    expect(converted.at(-1)?.role).toBe("user");
-    expect(JSON.stringify(converted.at(-1)?.content)).toContain("stay brief");
+    expect(carrying).toHaveLength(2);
+    expect(JSON.stringify(converted[0]?.content)).not.toContain("stay brief");
   });
 
-  it("replaces an old tool result with a stable placeholder", () => {
-    const old = { results: [{ title: "Old page", content: "x".repeat(400) }] };
-    const converted = toModelMessages([
-      message("assistant", [webSearchCall({ result: old })], [], "a1"),
+  it("folds oversized text tool results by intrinsic size with toolCallId and keeps small ones full", () => {
+    const huge = {
+      content: [
+        {
+          type: "text",
+          text: "x".repeat(MAX_REPLAYED_TOOL_RESULT_TEXT_CHARS + 100),
+        },
+      ],
+    };
+    const convertOnce = () =>
+      toModelMessages([
+        message("assistant", [webSearchCall({ result: huge })], [], "a1"),
+        message("user", [{ type: "text", text: "next" }], [], "u1"),
+        message(
+          "assistant",
+          [
+            webSearchCall({
+              toolCallId: "call-2",
+              result: { ok: true, title: "Small page" },
+            }),
+          ],
+          [],
+          "a2",
+        ),
+      ]);
+    const first = convertOnce();
+    // Adding many later turns never rewrites earlier messages' model form.
+    const withMoreTurns = toModelMessages([
+      message("assistant", [webSearchCall({ result: huge })], [], "a1"),
       message("user", [{ type: "text", text: "next" }], [], "u1"),
       message(
         "assistant",
-        [webSearchCall({ toolCallId: "call-2", result: { ok: true } })],
+        [
+          webSearchCall({
+            toolCallId: "call-2",
+            result: { ok: true, title: "Small page" },
+          }),
+        ],
         [],
         "a2",
       ),
       message("user", [{ type: "text", text: "again" }], [], "u2"),
-      message(
-        "assistant",
-        [webSearchCall({ toolCallId: "call-3", result: { ok: true } })],
-        [],
-        "a3",
-      ),
+      message("assistant", [{ type: "text", text: "later answer" }], [], "a3"),
+      message("user", [{ type: "text", text: "even later" }], [], "u3"),
     ]);
-    const text = JSON.stringify(converted);
 
-    expect(text).toContain("[earlier web_search result omitted:");
-    expect(text).not.toContain("Old page");
+    expect(first).toHaveLength(5);
+    expect(withMoreTurns.slice(0, first.length)).toEqual(first);
+    const text = JSON.stringify(first);
+    expect(text).toContain("result omitted from history");
+    const firstToolResult = first.find((entry) => entry.role === "tool");
+    const part =
+      firstToolResult?.role === "tool" ? firstToolResult.content[0] : undefined;
+    const output = part && "output" in part ? part.output : undefined;
+    const value =
+      output && typeof output === "object" && "value" in output
+        ? String(output.value)
+        : "";
+    expect(value).toContain('toolCallId="call-1"');
+    expect(text).toContain("Small page");
     expect(text).toContain('"type":"json"');
   });
 
@@ -2788,54 +3028,57 @@ describe("model history conversion", () => {
     ).toBe(true);
   });
 
-  it("keeps media only on the newest two user turns and preserves typed text", () => {
-    const image = (id: string, name: string, data: string) => [
+  it("replays every attachment on its own message without a moving window", () => {
+    const img = (id: string, name: string, data: string) => [
       {
         id,
         type: "image",
         name,
         contentType: "image/png",
         status: { type: "complete" },
-        content: [{ type: "image", image: `data:image/png;base64,${data}` }],
+        content: [{ type: "image", image: data }],
       },
     ];
     const converted = toModelMessages([
       message(
         "user",
         [{ type: "text", text: "first" }],
-        image("att-1", "cat.png", "AQID"),
+        img("att-1", "cat.png", "data:image/png;base64,AQID"),
         "u1",
       ),
       message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
       message(
         "user",
         [{ type: "text", text: "second" }],
-        image("att-2", "dog.png", "BAUG"),
+        img("att-2", "dog.png", "data:image/png;base64,BAUG"),
         "u2",
       ),
       message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
       message(
         "user",
         [{ type: "text", text: "third" }],
-        image("att-3", "bird.png", "BwgJ"),
+        img("att-3", "bird.png", "data:image/png;base64,BwgJ"),
         "u3",
       ),
     ]);
     const users = converted.filter((entry) => entry.role === "user");
-    expect(users[0]?.content).toEqual([
-      { type: "text", text: "first" },
-      { type: "text", text: "[attachment id=att-1 name=cat.png]" },
-      { type: "text", text: "[earlier image omitted: cat.png]" },
-    ]);
+    expect(users).toHaveLength(3);
+    expect(JSON.stringify(users[0]?.content)).toContain(
+      "data:image/png;base64,AQID",
+    );
     expect(JSON.stringify(users[1]?.content)).toContain(
       "data:image/png;base64,BAUG",
     );
     expect(JSON.stringify(users[2]?.content)).toContain(
       "data:image/png;base64,BwgJ",
     );
+    expect(users[0]?.content).toEqual([
+      { type: "text", text: "first" },
+      { type: "text", text: "[attachment id=att-1 name=cat.png]" },
+      { type: "image", image: "data:image/png;base64,AQID" },
+    ]);
   });
-
-  it("replaces earlier file and text attachments with a char-count placeholder", () => {
+  it("keeps text attachments inline on their own message regardless of newer turns", () => {
     const attachment = {
       id: "att-file",
       type: "document",
@@ -2844,61 +3087,84 @@ describe("model history conversion", () => {
       status: { type: "complete" },
       content: [{ type: "text", text: "hello world" }],
     };
+    const u1 = message(
+      "user",
+      [{ type: "text", text: "read this" }],
+      [attachment],
+      "u1",
+    );
+    const alone = toModelMessages([u1]);
     const converted = toModelMessages([
-      message(
-        "user",
-        [{ type: "text", text: "read this" }],
-        [attachment],
-        "u1",
-      ),
+      u1,
       message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
       message("user", [{ type: "text", text: "next" }], [], "u2"),
       message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
       message("user", [{ type: "text", text: "last" }], [], "u3"),
     ]);
-    const users = converted.filter((entry) => entry.role === "user");
-    expect(users[0]?.content).toEqual([
-      { type: "text", text: "read this" },
-      { type: "text", text: "[attachment id=att-file name=notes.txt]" },
-      { type: "text", text: "[earlier file omitted: notes.txt, 11 chars]" },
-    ]);
-    expect(JSON.stringify(users[0]?.content)).not.toContain("hello world");
+    expect(converted[0]).toEqual(alone[0]);
+    expect(JSON.stringify(converted[0]?.content)).toContain("hello world");
   });
 
-  it("lets pinned attachments skip the media diet", () => {
-    const pinnedImage = imageAttachment("data:image/png;base64,AQID");
-    const attachment = {
-      id: "att-file",
-      type: "document",
-      name: "notes.txt",
-      contentType: "text/plain",
-      status: { type: "complete" },
-      content: [{ type: "text", text: "hello world" }],
-    };
-    const converted = toModelMessages(
+  it("carries pinned pre-checkpoint attachments inside the checkpoint block only", () => {
+    const pinnedAtt = [
+      {
+        id: "att-old",
+        type: "image",
+        name: "pinned.png",
+        contentType: "image/png",
+        status: { type: "complete" },
+        content: [{ type: "image", image: "data:image/png;base64,T0xE" }],
+      },
+    ];
+    const unpinnedAtt = [
+      {
+        id: "att-unpinned",
+        type: "document",
+        name: "unpinned.txt",
+        contentType: "text/plain",
+        status: { type: "complete" },
+        content: [{ type: "text", text: "leave me out of pin block" }],
+      },
+    ];
+    const cp = {
+      ...message("user", [{ type: "text", text: "summary" }], [], "cp"),
+      metadata: { custom: { compacted: true, summary: "summary" } },
+    } as unknown as ThreadMessage;
+    const all = [
+      message(
+        "user",
+        [{ type: "text", text: "old" }],
+        [...pinnedAtt, ...unpinnedAtt],
+        "u0",
+      ),
+      message("assistant", [{ type: "text", text: "old reply" }], [], "a0"),
+      cp,
+      message("user", [{ type: "text", text: "after cp" }], [], "u1"),
+    ];
+    const history = runModelHistory(all, { pinned: new Set(["att-old"]) });
+    const head = JSON.stringify(history[0]?.content);
+    expect(head).toContain("summary");
+    expect(head).toContain("data:image/png;base64,T0xE");
+    expect(head).not.toContain("leave me out of pin block");
+    // Unpinned pre-checkpoint attachments stay out of the whole model history.
+    expect(JSON.stringify(history)).not.toContain("leave me out of pin block");
+
+    // Without pins, pre-checkpoint attachments are dropped with the checkpoint.
+    const unpinnedHistory = runModelHistory(all);
+    expect(JSON.stringify(unpinnedHistory)).not.toContain("T0xE");
+
+    // Later turns do not mutate the checkpoint block carrying pinned media.
+    const extended = runModelHistory(
       [
-        message(
-          "user",
-          [{ type: "text", text: "old" }],
-          [...pinnedImage, attachment],
-          "u1",
-        ),
-        message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
-        message("user", [{ type: "text", text: "middle" }], [], "u2"),
-        message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
-        message("user", [{ type: "text", text: "newest" }], [], "u3"),
+        ...all,
+        message("assistant", [{ type: "text", text: "new reply" }], [], "a1"),
       ],
-      undefined,
-      new Set(["att-1"]),
+      { pinned: new Set(["att-old"]) },
     );
-    const users = converted.filter((entry) => entry.role === "user");
-    const old = JSON.stringify(users[0]?.content);
-    expect(old).toContain("data:image/png;base64,AQID");
-    expect(old).toContain("[earlier file omitted: notes.txt, 11 chars]");
-    expect(old).not.toContain("hello world");
+    expect(extended[0]).toEqual(history[0]);
   });
 
-  it("reads pinned attachment ids from the session meta during a run", async () => {
+  it("carries pinned pre-checkpoint attachments from session meta during a run", async () => {
     writeAgents({ agents: [{ id: "kat", name: "Kat" }], activeAgentId: "kat" });
     writeProviders([localProvider()]);
     await writeSessionMeta({
@@ -2918,6 +3184,10 @@ describe("model history conversion", () => {
         content: [{ type: "image", image: "data:image/png;base64,T0xE" }],
       },
     ];
+    const cp = {
+      ...message("user", [{ type: "text", text: "summary" }], [], "cp"),
+      metadata: { custom: { compacted: true, summary: "summary" } },
+    } as unknown as ThreadMessage;
     const [prompt] = await capturePrompts(() =>
       run(
         { providerId: "local", modelId: "m" },
@@ -2926,8 +3196,7 @@ describe("model history conversion", () => {
           messages: [
             message("user", [{ type: "text", text: "first" }], oldImage, "u1"),
             message("assistant", [{ type: "text", text: "ok" }], [], "a1"),
-            message("user", [{ type: "text", text: "second" }], [], "u2"),
-            message("assistant", [{ type: "text", text: "ok" }], [], "a2"),
+            cp,
             message("user", [{ type: "text", text: "third" }], [], "u3"),
           ],
         },
@@ -2937,7 +3206,6 @@ describe("model history conversion", () => {
       "data:image/png;base64,T0xE",
     );
   });
-
   it("passes image parts from a tool result as multimodal content", () => {
     const result = {
       content: [

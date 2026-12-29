@@ -103,7 +103,7 @@ export const generateSessionTitle = async (
     ...(selection.effort ? { reasoningEffort: selection.effort } : {}),
   });
   const { text } = await generateText({
-    model: modelFor(provider, modelId, key),
+    model: await modelFor(provider, modelId, key),
     system: NAMER_SYSTEM,
     prompt: `Conversation:\n\n${sessionTitleTranscript(messages)}\n\nTitle:`,
     ...(signal ? { abortSignal: signal } : {}),

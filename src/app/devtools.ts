@@ -1,10 +1,8 @@
-/** The webview inspector shortcut. Dev mode (or any dev build) arms it; the
- * Rust `toggle_devtools` command opens the native inspector, available in
- * release through the `devtools` Cargo feature. */
+/** Webview inspector shortcut, armed only when Developer Tools is enabled.
+ * In a development build the preference seeds on by default. */
 
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { DEV_BUILD } from "./defaults";
 import type { KeyEventLike } from "./shortcuts";
 
 /** Cmd/Ctrl+Alt+I or F12. F12 carries no primary modifier, so it lives here
@@ -25,9 +23,9 @@ export const toggleDevtools = (): void => {
   });
 };
 
-/** Arm the inspector shortcut while Dev mode is on (always in a dev build). */
+/** Arm the inspector shortcut while Developer Tools is on. */
 export const useDevtoolsShortcut = (devMode: boolean): void => {
-  const enabled = devMode || DEV_BUILD;
+  const enabled = devMode;
   useEffect(() => {
     if (!enabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {

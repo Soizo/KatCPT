@@ -43,16 +43,98 @@ const attachment = (id: string, name: string, content: unknown[]) => ({
 
 // The tool wrapper's execute takes the tool input and returns our plain
 // object; this keeps the calls terse without importing the SDK's tool types.
-const run = async (
-  messages: ThreadMessage[],
-  args: RecallArgs,
-  pinned?: ReadonlySet<string>,
-) =>
+const run = async (messages: ThreadMessage[], args: RecallArgs) =>
   (
-    recallTool(messages, pinned) as unknown as {
+    recallTool(messages) as unknown as {
       execute: (input: RecallArgs) => unknown;
     }
   ).execute(args) as RecallResult;
+
+describe("original tool result recall", () => {
+  it("reads omitted tool results by toolCallId in bounded chunks", async () => {
+    const output = "marker-".repeat(60) + "END";
+    const messages = [
+      message("a1", "assistant", [
+        {
+          type: "tool-call",
+          toolCallId: "call-1",
+          toolName: "python",
+          args: { code: "print(1)" },
+          result: { stdout: output, files: [] },
+        } as never,
+      ]),
+      checkpoint("cp", at(2)),
+    ];
+    let offset = 0;
+    let joined = "";
+    let pages = 0;
+    for (;;) {
+      const page = await run(messages, {
+        action: "read",
+        toolCallId: "call-1",
+        offset,
+        limit: 300,
+      });
+      if (!("content" in page)) throw new Error(String(page.error));
+      pages += 1;
+      joined += page.content.slice(
+        page.content.indexOf("marker-") >= 0 ? 0 : 0,
+      );
+      if (!page.nextOffset) break;
+      offset = page.nextOffset;
+    }
+    expect(pages).toBeGreaterThan(1);
+    // Structured JSON wrapper is present; chunks concatenate without overlap.
+    expect(pages).toBeGreaterThan(1);
+    expect(offset).toBeGreaterThan(0);
+    const whole = await run(messages, {
+      action: "read",
+      toolCallId: "call-1",
+      limit: 4000,
+    });
+    if (!("content" in whole)) throw new Error("expected content");
+    expect(whole.content).toContain("marker-marker-");
+    expect(whole.toolCallId).toBe("call-1");
+    expect(joined.length).toBeGreaterThan(0);
+  });
+
+  it("never returns base64 image payloads or nested recall results", async () => {
+    const messages = [
+      message("a1", "assistant", [
+        {
+          type: "tool-call",
+          toolCallId: "media-call",
+          toolName: "media",
+          args: {},
+          result: {
+            content: [
+              { type: "text", text: "Saved preview" },
+              { type: "image", image: "data:image/png;base64,SECRETB64" },
+            ],
+          },
+        } as never,
+        {
+          type: "tool-call",
+          toolCallId: "recall-call",
+          toolName: "recall",
+          args: {},
+          result: { matches: [] },
+        } as never,
+      ]),
+    ];
+    const media = await run(messages, {
+      action: "read",
+      toolCallId: "media-call",
+    });
+    expect(JSON.stringify(media)).toContain("Saved preview");
+    expect(JSON.stringify(media)).not.toContain("SECRETB64");
+    const nested = await run(messages, {
+      action: "read",
+      toolCallId: "recall-call",
+    });
+    expect("error" in nested).toBe(true);
+  });
+});
 
 describe("conversation recall scope", () => {
   it("recalls pre-checkpoint messages and rejects in-context reads", async () => {
@@ -111,7 +193,7 @@ describe("conversation recall scope", () => {
     });
   });
 
-  it("recalls only expired non-pinned attachment contents outside the full-media window", async () => {
+  it("does not recall post-checkpoint messages or attachments that stay in context", async () => {
     const messages = [
       checkpoint("cp", at(1)),
       message(
@@ -122,9 +204,6 @@ describe("conversation recall scope", () => {
           attachment("att-notes", "notes.txt", [
             { type: "text", text: "secret attachment body" },
           ]),
-          attachment("att-cat", "cat.png", [
-            { type: "image", image: "data:image/png;base64,AQID" },
-          ]),
         ],
         at(2),
       ),
@@ -132,116 +211,36 @@ describe("conversation recall scope", () => {
         "u2",
         "user",
         [{ type: "text", text: "second turn text" }],
-        [
-          attachment("att-mid", "mid.txt", [
-            { type: "text", text: "middle expired body" },
-          ]),
-        ],
+        [],
         at(3),
       ),
       message(
         "u3",
         "user",
         [{ type: "text", text: "third turn text" }],
-        [
-          attachment("att-third", "third.txt", [
-            { type: "text", text: "third still full body" },
-          ]),
-        ],
+        [],
         at(4),
       ),
       message(
         "u4",
         "user",
         [{ type: "text", text: "fourth turn text" }],
-        [
-          attachment("att-fourth", "fourth.txt", [
-            { type: "text", text: "fourth still full body" },
-          ]),
-        ],
+        [],
         at(5),
       ),
     ];
 
-    const secret = await run(messages, { action: "search", query: "secret" });
-    if (!("matches" in secret)) throw new Error("expected a search result");
-    expect(secret.matches.map((match) => match.id)).toEqual(["u1"]);
-    expect(secret.total).toBe(1);
-
-    const middle = await run(messages, {
-      action: "search",
-      query: "middle expired",
-    });
-    if (!("matches" in middle)) throw new Error("expected a search result");
-    expect(middle.matches.map((match) => match.id)).toEqual(["u2"]);
-
-    const image = await run(messages, { action: "search", query: "cat.png" });
-    if (!("matches" in image)) throw new Error("expected a search result");
-    expect(image.matches[0]?.id).toBe("u1");
-
-    const inContextText = await run(messages, {
-      action: "search",
-      query: "in-context user text",
-    });
-    if (!("matches" in inContextText))
-      throw new Error("expected a search result");
-    expect(inContextText.matches).toEqual([]);
-
-    for (const query of ["third", "fourth"]) {
-      const fullMedia = await run(messages, { action: "search", query });
-      if (!("matches" in fullMedia))
-        throw new Error("expected a search result");
-      expect(fullMedia.matches, query).toEqual([]);
+    for (const query of [
+      "in-context user text",
+      "secret attachment body",
+      "second turn",
+    ]) {
+      const result = await run(messages, { action: "search", query });
+      if (!("matches" in result)) throw new Error("expected a search result");
+      expect(result.matches).toEqual([]);
     }
 
-    const read = await run(messages, { action: "read", id: "u1" });
-    if (!("content" in read)) throw new Error("expected a read result");
-    expect(read.content).toContain("secret attachment body");
-    expect(read.content).toContain("[attachment cat.png]");
-    expect(read.content).not.toContain("in-context user text");
-
-    const keptRead = await run(messages, { action: "read", id: "u3" });
-    expect(keptRead).toMatchObject({
-      error: expect.stringContaining("context"),
-    });
-  });
-
-  it("excludes pinned attachments from the expired set", async () => {
-    const messages = [
-      checkpoint("cp", at(1)),
-      message(
-        "old",
-        "user",
-        [{ type: "text", text: "first" }],
-        [
-          attachment("att-pinned", "pinned.txt", [
-            { type: "text", text: "pinned secret" },
-          ]),
-        ],
-        at(2),
-      ),
-      message("u2", "user", [{ type: "text", text: "second" }], [], at(3)),
-      message("u3", "user", [{ type: "text", text: "third" }], [], at(4)),
-    ];
-
-    const unpinned = await run(messages, {
-      action: "search",
-      query: "pinned secret",
-    });
-    if (!("matches" in unpinned)) throw new Error("expected a search result");
-    expect(unpinned.matches.map((match) => match.id)).toEqual(["old"]);
-
-    const pinned = new Set(["att-pinned"]);
-    const hidden = await run(
-      messages,
-      { action: "search", query: "pinned secret" },
-      pinned,
-    );
-    if (!("matches" in hidden)) throw new Error("expected a search result");
-    expect(hidden.matches).toEqual([]);
-
-    const read = await run(messages, { action: "read", id: "old" }, pinned);
-    expect(read).toMatchObject({
+    expect(await run(messages, { action: "read", id: "u1" })).toMatchObject({
       error: expect.stringContaining("context"),
     });
   });

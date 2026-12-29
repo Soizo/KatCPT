@@ -15,12 +15,6 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Field,
   FieldGroup,
   FieldLabel,
@@ -29,11 +23,6 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-} from "@/components/ui/input-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { mono, field } from "@/components/assistant-ui/elements/surfaces";
@@ -53,19 +42,17 @@ import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
 import { buildModelGroups, ModelPicker } from "./model-selector";
 import { PreferencesSection } from "./preferences-section";
 import { PreviewBlock } from "./preview-block";
+import { SettingHelp } from "./setting-help";
 import {
+  DEFAULT_DELIMITERS,
   DEFAULT_PERSONA,
   DEFAULT_REMINDER,
-  DEFAULT_VARIABLES_SCRIPT,
+  isValidDelimiters,
   joinSystemPrompt,
   localDate,
-  localDateTime,
-  normalizeTemplate,
-  resolvePromptSegments,
-  templateError,
+  resolveAgentPrompts,
   type PromptSegment,
 } from "./prompt-template";
-import { resolveAgentPrompts } from "./prompt-worker-client";
 import {
   enabledConnectors,
   modelToolNames,
@@ -84,16 +71,6 @@ import {
 
 /** Ids ride in session sidecars and YAML; keep them path-safe and unique. */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
-/** The flags the template accepts, in the order they are written. Global
- * replacement is required, so `g` is always on. */
-const FLAG_OPTIONS = [
-  { id: "g", labelKey: "agent.flag.global" },
-  { id: "i", labelKey: "agent.flag.ignoreCase" },
-  { id: "m", labelKey: "agent.flag.multiline" },
-  { id: "s", labelKey: "agent.flag.dotAll" },
-  { id: "u", labelKey: "agent.flag.unicode" },
-] as const;
 
 /** Text fields carry the user's field font by default; the important variant
  * keeps editable code on the Mono slot. */
@@ -119,21 +96,30 @@ export function AgentEditSection({
     agents.find((agent) => agent.id === activeAgentId) ?? agents[0];
   const tools = current.tools ?? DEFAULT_AGENT_TOOLS;
   const connectors = current.connectors ?? DEFAULT_AGENT_CONNECTORS;
-  const template = normalizeTemplate(current.template);
-  const templateIssue = templateError(template);
-  const [preview, setPreview] = useState<{
-    agentId: string;
-    system: string;
-    reminder: string;
-    systemSegments: PromptSegment[];
-    reminderSegments: PromptSegment[];
-    vars: Record<string, string>;
-    unknown: string[];
-  } | null>(null);
-  const [previewError, setPreviewError] = useState<{
-    agentId: string;
-    message: string;
-  } | null>(null);
+  const delimiters = current.delimiters ?? DEFAULT_DELIMITERS;
+  const delimiterSource = `${current.id}\n${delimiters.open}\n${delimiters.close}`;
+  const [storedDraft, setStoredDraft] = useState({
+    source: delimiterSource,
+    open: delimiters.open,
+    close: delimiters.close,
+    invalid: false,
+  });
+  // Switching agents or an outside delimiter edit derives fresh drafts on
+  // render without an effect; typing writes a draft stamped with its source.
+  const draft =
+    storedDraft.source === delimiterSource
+      ? storedDraft
+      : {
+          source: delimiterSource,
+          open: delimiters.open,
+          close: delimiters.close,
+          invalid: false,
+        };
+  const [copiedAgentId, setCopiedAgentId] = useState<string | null>(null);
+  const archivedCopied = copiedAgentId === current.id;
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Sample the clock once per mount so the preview stays pure during render.
+  const [previewNow] = useState(() => new Date());
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
   const providers = useSyncExternalStore(subscribeUserData, readProviders);
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
@@ -142,11 +128,18 @@ export function AgentEditSection({
     [providers, catalog, t],
   );
 
-  // The id field commits on blur/Enter, never per keystroke: a rename
-  // migrates session sidecars, so half-typed ids must not land.
+  // The id and delimiter fields commit on blur/Enter, never per keystroke:
+  // half-typed symbols or ids must not land in the store.
   useEffect(() => {
     setIdDraft(current.id);
   }, [current.id]);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   // Read the live store so a write never lands on a stale render.
   const updateAgent = (id: string, patch: Partial<Agent>) => {
@@ -165,20 +158,10 @@ export function AgentEditSection({
     current.name,
     (v) => updateAgent(current.id, { name: v }),
   );
-  const promptHistory = useFieldHistory(
-    `agent:${current.id}:systemPrompt`,
-    current.systemPrompt ?? "",
-    (v) => updateAgent(current.id, { systemPrompt: v || undefined }),
-  );
-  const promptExtraHistory = useFieldHistory(
-    `agent:${current.id}:systemPromptExtra`,
-    current.systemPromptExtra ?? "",
-    (v) => updateAgent(current.id, { systemPromptExtra: v || undefined }),
-  );
 
-  // External editing of the Variables script: one session per field, stopped
-  // when the agent switches or the view unmounts. Closing the editor applies
-  // the result; a failed open surfaces as an error line under the field.
+  // External editing of system.txt: one session per field, stopped when the
+  // agent switches or the view unmounts. Closing the editor applies the result;
+  // a failed open surfaces as an error line under the field.
   const externalEdit = useRef<ExternalEditHandle | null>(null);
   const [externalEditing, setExternalEditing] = useState(false);
   const [externalStarting, setExternalStarting] = useState(false);
@@ -192,7 +175,7 @@ export function AgentEditSection({
     };
   }, [current.id]);
 
-  const toggleVariablesExternal = async () => {
+  const togglePromptExternal = async () => {
     if (externalEdit.current) {
       externalEdit.current.stop();
       externalEdit.current = null;
@@ -205,10 +188,10 @@ export function AgentEditSection({
     let handle: ExternalEditHandle;
     try {
       handle = startExternalEdit({
-        name: "variables.ts",
-        value: current.variables ?? "",
+        name: "system.txt",
+        value: current.systemPrompt ?? "",
         onApply: (contents) =>
-          updateAgent(current.id, { variables: contents || undefined }),
+          updateAgent(current.id, { systemPrompt: contents || undefined }),
       });
     } catch (error: unknown) {
       setExternalError(errorMessage(error));
@@ -232,92 +215,81 @@ export function AgentEditSection({
     }
   };
 
-  // Live preview: any prompt-shaping edit re-resolves after a short quiet
-  // period, so the variable table and the folded previews always match the
-  // form. The preview shows the agent's configuration; session overrides and
-  // the picker's model only apply on a real run.
-  useEffect(() => {
-    let active = true;
-    const handle = setTimeout(() => {
-      const now = new Date();
-      const template = normalizeTemplate(current.template);
-      const connects = enabledConnectors(connectors, prefs.connect);
-      // Model ids may contain slashes (openrouter).
-      const [modelProvider, ...modelRest] = (
-        current.defaultModel?.value ?? ""
-      ).split("/");
-      const systemText = joinSystemPrompt(
-        current.systemPrompt,
-        current.systemPromptExtra,
-      );
-      const reminder =
-        current.reminder !== undefined
-          ? current.reminder
-          : systemText
-            ? DEFAULT_REMINDER
-            : undefined;
-      resolveAgentPrompts({
-        ...(current.variables ? { script: current.variables } : {}),
+  const commitDelimiters = () => {
+    const next = { open: draft.open, close: draft.close };
+    if (!isValidDelimiters(next)) {
+      setStoredDraft({ ...draft, invalid: true });
+      return;
+    }
+    setStoredDraft({ ...draft, invalid: false });
+    if (next.open !== delimiters.open || next.close !== delimiters.close) {
+      updateAgent(current.id, { delimiters: next });
+    }
+  };
+
+  const copyArchivedScript = async () => {
+    const script = current.variables;
+    if (!script) return;
+    try {
+      await navigator.clipboard.writeText(script);
+      setCopiedAgentId(current.id);
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = null;
+        setCopiedAgentId(null);
+      }, 1500);
+    } catch {
+      // Clipboard unavailable or denied: leave the label unchanged.
+    }
+  };
+
+  // Live preview: pure literal substitution from built-in variables, derived
+  // synchronously so it never lags behind the form or runs archived scripts.
+  // Session tool overrides and the picker's model only apply on a real run.
+  const preview = useMemo(() => {
+    const enabled = enabledConnectors(connectors, prefs.connect);
+    // Model ids may contain slashes (openrouter).
+    const [modelProvider, ...modelRest] = (
+      current.defaultModel?.value ?? ""
+    ).split("/");
+    const systemText = joinSystemPrompt(
+      current.systemPrompt,
+      current.systemPromptExtra,
+    );
+    return {
+      ...resolveAgentPrompts({
         context: {
           name: current.name,
           agentId: current.id,
-          today: localDate(now),
-          now: now.toISOString(),
-          localDateTime: localDateTime(now),
+          today: localDate(previewNow),
+          now: previewNow.toISOString(),
           language: prefs.language,
-          tools: modelToolNames(tools, connects.includes("github")),
-          connects,
+          tools: modelToolNames(tools, enabled.includes("github")),
+          connects: enabled,
           model: current.defaultModel
             ? modelName(modelProvider, modelRest.join("/"))
             : "",
         },
-        template,
+        delimiters,
         system: systemText,
-        ...(reminder !== undefined ? { reminder } : {}),
-      })
-        .then((result) => {
-          if (!active) return;
-          setPreview({
-            agentId: current.id,
-            ...result,
-            systemSegments: resolvePromptSegments(
-              systemText,
-              result.vars,
-              template,
-            ),
-            reminderSegments:
-              reminder !== undefined
-                ? resolvePromptSegments(reminder, result.vars, template, true)
-                : [],
-          });
-          setPreviewError(null);
-        })
-        .catch((error: unknown) => {
-          if (!active) return;
-          setPreview(null);
-          setPreviewError({
-            agentId: current.id,
-            message: errorMessage(error),
-          });
-        });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(handle);
+        ...(current.reminder !== undefined
+          ? { reminder: current.reminder }
+          : {}),
+      }),
     };
   }, [
     current.id,
     current.name,
-    current.variables,
     current.systemPrompt,
     current.systemPromptExtra,
     current.reminder,
     current.defaultModel,
-    current.template,
+    delimiters,
     tools,
     connectors,
     prefs.language,
     prefs.connect,
+    previewNow,
   ]);
 
   const commitId = async () => {
@@ -489,199 +461,154 @@ export function AgentEditSection({
         </FieldGroup>
       </FieldSet>
 
-      <PreferencesSection
-        title={t("preferences.section.variables")}
-        action={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() =>
-                updateAgent(current.id, {
-                  variables: DEFAULT_VARIABLES_SCRIPT,
-                })
-              }
-              data-slot="aui_agent-variables-reset"
-            >
-              {t("agent.reset")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={externalStarting}
-              onClick={() => void toggleVariablesExternal()}
-              data-slot="aui_agent-variables-external"
-            >
-              {t(externalEditing ? "agent.doneEditing" : "agent.openInEditor")}
-            </Button>
-          </div>
-        }
-      >
+      <PreferencesSection title={t("agent.delimiters")}>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-pattern">
-              {t("agent.pattern")}
+            <FieldLabel htmlFor="aui-agent-delimiter-open">
+              {t("agent.delimiterOpen")}
             </FieldLabel>
-            <InputGroup className="w-full max-w-sm">
-              <CodeInput
-                id="aui-agent-pattern"
-                value={template.pattern}
-                onChange={(value) =>
-                  updateAgent(current.id, {
-                    template: { ...template, pattern: value },
-                  })
-                }
-                language="regex"
-                className={cn(monoField, "text-xs")}
-                data-slot="aui_agent-pattern"
-              />
-              <InputGroupAddon align="inline-end">
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <InputGroupButton
-                        size="sm"
-                        className={monoField}
-                        aria-label={t("agent.flags")}
-                        data-slot="aui_agent-flags"
-                      />
-                    }
-                  >
-                    <span>{template.flags}</span>
-                    <ChevronDown className="text-muted-foreground shrink-0" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {FLAG_OPTIONS.map((flag) => (
-                      <DropdownMenuCheckboxItem
-                        key={flag.id}
-                        checked={template.flags.includes(flag.id)}
-                        disabled={flag.id === "g"}
-                        onCheckedChange={(checked) => {
-                          const next = new Set(template.flags);
-                          if (flag.id === "g") next.add("g");
-                          else if (checked) next.add(flag.id);
-                          else next.delete(flag.id);
-                          updateAgent(current.id, {
-                            template: {
-                              ...template,
-                              flags: FLAG_OPTIONS.filter((option) =>
-                                next.has(option.id),
-                              )
-                                .map((option) => option.id)
-                                .join(""),
-                            },
-                          });
-                        }}
-                      >
-                        <span className={mono}>{flag.id}</span>
-                        <span className="text-muted-foreground">
-                          {t(flag.labelKey)}
-                        </span>
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </InputGroupAddon>
-            </InputGroup>
-          </Field>
-          <Field>
-            <CodeInput
-              id="aui-agent-variables"
-              aria-label={t("agent.variables")}
-              value={current.variables ?? ""}
-              onChange={(value) =>
-                updateAgent(current.id, {
-                  variables: value || undefined,
-                })
+            <Input
+              id="aui-agent-delimiter-open"
+              value={draft.open}
+              onChange={(e) =>
+                setStoredDraft({ ...draft, open: e.target.value })
               }
-              language="typescript"
-              multiline
-              spellCheck={false}
-              readOnly={externalEditing}
-              className={cn(
-                monoField,
-                "field-sizing-fixed min-h-32 resize-y text-xs",
-              )}
-              data-slot="aui_agent-variables"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitDelimiters();
+                if (e.key === "Escape") {
+                  setStoredDraft({
+                    source: delimiterSource,
+                    open: delimiters.open,
+                    close: delimiters.close,
+                    invalid: false,
+                  });
+                }
+              }}
+              onBlur={commitDelimiters}
+              className={cn(monoField, "w-full max-w-sm text-xs")}
+              data-slot="aui_agent-delimiter-open"
             />
           </Field>
-          {externalError && (
-            <p className="text-destructive text-sm">{externalError}</p>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="aui-agent-delimiter-close">
+              {t("agent.delimiterClose")}
+            </FieldLabel>
+            <Input
+              id="aui-agent-delimiter-close"
+              value={draft.close}
+              onChange={(e) =>
+                setStoredDraft({ ...draft, close: e.target.value })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitDelimiters();
+                if (e.key === "Escape") {
+                  setStoredDraft({
+                    source: delimiterSource,
+                    open: delimiters.open,
+                    close: delimiters.close,
+                    invalid: false,
+                  });
+                }
+              }}
+              onBlur={commitDelimiters}
+              className={cn(monoField, "w-full max-w-sm text-xs")}
+              data-slot="aui_agent-delimiter-close"
+            />
+          </Field>
+          {draft.invalid && (
+            <p role="alert" className="text-destructive text-sm">
+              {t("agent.delimitersInvalid")}
+            </p>
           )}
-          {templateIssue && (
-            <p className="text-destructive text-sm">{templateIssue}</p>
+          {current.legacyPattern && (
+            <Field orientation="horizontal">
+              <FieldLabel htmlFor="aui-agent-legacy-pattern">
+                {t("agent.legacyPattern")}
+              </FieldLabel>
+              <Input
+                id="aui-agent-legacy-pattern"
+                value={current.legacyPattern}
+                readOnly
+                className={cn(monoField, "w-full max-w-sm text-xs")}
+                data-slot="aui_agent-legacy-pattern"
+              />
+            </Field>
           )}
-          {previewError?.agentId === current.id && (
-            <p className="text-destructive text-sm">{previewError.message}</p>
-          )}
-          {preview?.agentId === current.id && (
-            <>
-              <div
-                className={cn(
-                  field,
-                  "flex flex-col gap-1 rounded-xl px-3 py-2",
-                )}
-                data-slot="aui_agent-variables-table"
-              >
-                {Object.entries(preview.vars).map(([name, value]) => (
-                  <div key={name} className="flex items-baseline gap-3 text-xs">
-                    <span
-                      className={cn(mono, "text-muted-foreground shrink-0")}
-                    >
-                      {name}
-                    </span>
-                    <span className={cn(mono, "font-mono! break-all")}>
-                      {value || "—"}
-                    </span>
-                  </div>
-                ))}
-                {preview.unknown.map((name) => (
-                  <p key={name} className="text-destructive text-xs">
-                    {t("agent.unknownVariable", { name })}
-                  </p>
-                ))}
+          <div
+            className={cn(field, "flex flex-col gap-1 rounded-xl px-3 py-2")}
+            data-slot="aui_agent-variables-table"
+          >
+            {Object.entries(preview.vars).map(([name, value]) => (
+              <div key={name} className="flex items-baseline gap-3 text-xs">
+                <span className={cn(mono, "text-muted-foreground shrink-0")}>
+                  {name}
+                </span>
+                <span className={cn(mono, "font-mono! break-all")}>
+                  {value || "—"}
+                </span>
               </div>
-              <PreviewCollapsible label={t("agent.previewSystem")}>
-                {preview.systemSegments.length ? (
-                  <PromptSegments segments={preview.systemSegments} />
-                ) : (
-                  "—"
-                )}
-              </PreviewCollapsible>
-              <PreviewCollapsible label={t("agent.previewReminder")}>
-                {preview.reminderSegments.length ? (
-                  <PromptSegments segments={preview.reminderSegments} />
-                ) : (
-                  "—"
-                )}
-              </PreviewCollapsible>
-            </>
-          )}
+            ))}
+            {preview.unknown.map((name) => (
+              <p key={name} className="text-destructive text-xs">
+                {t("agent.unknownVariable", { name })}
+              </p>
+            ))}
+          </div>
+          <PreviewCollapsible label={t("agent.previewSystem")}>
+            {preview.systemSegments.length ? (
+              <PromptSegments segments={preview.systemSegments} />
+            ) : (
+              "—"
+            )}
+          </PreviewCollapsible>
+          <PreviewCollapsible label={t("agent.previewReminder")}>
+            {preview.reminderSegments.length ? (
+              <PromptSegments segments={preview.reminderSegments} />
+            ) : (
+              "—"
+            )}
+          </PreviewCollapsible>
         </FieldGroup>
       </PreferencesSection>
 
       <PreferencesSection
         title={t("preferences.section.persona")}
         action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              updateAgent(current.id, { systemPrompt: DEFAULT_PERSONA })
-            }
-            data-slot="aui_agent-prompt-reset"
-          >
-            {t("agent.reset")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={externalStarting}
+              onClick={() => void togglePromptExternal()}
+              data-slot="aui_agent-prompt-external"
+            >
+              {t(externalEditing ? "agent.doneEditing" : "agent.openInEditor")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                updateAgent(current.id, { systemPrompt: DEFAULT_PERSONA })
+              }
+              data-slot="aui_agent-prompt-reset"
+            >
+              {t("agent.reset")}
+            </Button>
+          </div>
         }
       >
         <FieldGroup className="gap-3">
           <Field>
-            <Textarea
+            <CodeInput
               id="aui-agent-prompt"
               aria-label={t("agent.prompt")}
               value={current.systemPrompt ?? ""}
-              {...promptHistory}
+              onChange={(value) =>
+                updateAgent(current.id, { systemPrompt: value || undefined })
+              }
+              language="markdown"
+              multiline
+              readOnly={externalEditing}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-96 resize-y text-xs",
@@ -692,11 +619,18 @@ export function AgentEditSection({
           <Field>
             {/* The user's own addition: appended to the persona verbatim at
                 send time, untouched by Reset, and empty without a placeholder. */}
-            <Textarea
+            <CodeInput
               id="aui-agent-prompt-extra"
               aria-label={t("agent.promptExtra")}
               value={current.systemPromptExtra ?? ""}
-              {...promptExtraHistory}
+              onChange={(value) =>
+                updateAgent(current.id, {
+                  systemPromptExtra: value || undefined,
+                })
+              }
+              language="markdown"
+              multiline
+              readOnly={externalEditing}
               className={cn(
                 monoField,
                 "field-sizing-fixed min-h-32 resize-y text-xs",
@@ -704,6 +638,10 @@ export function AgentEditSection({
               data-slot="aui_agent-prompt-extra"
             />
           </Field>
+          {externalError && (
+            <p className="text-destructive text-sm">{externalError}</p>
+          )}
+          <SettingHelp helpKey="externalEditor" />
         </FieldGroup>
       </PreferencesSection>
 
@@ -742,12 +680,43 @@ export function AgentEditSection({
           </Field>
         </FieldGroup>
       </PreferencesSection>
+
+      {current.variables?.trim() ? (
+        <FieldSet className="gap-3">
+          <FieldLegend className="flex items-center justify-between gap-2">
+            {t("agent.archivedScript")}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => void copyArchivedScript()}
+              data-slot="aui_agent-archived-script-copy"
+            >
+              {archivedCopied
+                ? t("preferences.licenses.copied")
+                : t("agent.copyScript")}
+            </Button>
+          </FieldLegend>
+          <FieldGroup className="gap-3">
+            <Field>
+              <Textarea
+                value={current.variables}
+                readOnly
+                aria-label={t("agent.archivedScript")}
+                className={cn(
+                  monoField,
+                  "field-sizing-fixed min-h-32 resize-y text-xs",
+                )}
+                data-slot="aui_agent-archived-script"
+              />
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      ) : null}
     </div>
   );
 }
 
-/** A resolved preview folds under its label so the variable table stays the
- *  open summary; the motion mirrors the registry collapsible elsewhere. */
 /** Resolved prompt text with the variable-substituted runs underlined, so the
  *  preview shows exactly what each placeholder replaced. */
 const PromptSegments: FC<{ segments: PromptSegment[] }> = ({ segments }) => (
@@ -767,6 +736,8 @@ const PromptSegments: FC<{ segments: PromptSegment[] }> = ({ segments }) => (
   </>
 );
 
+/** A resolved preview folds under its label so the variable table stays the
+ *  open summary; the motion mirrors the registry collapsible elsewhere. */
 const PreviewCollapsible: FC<{ label: string; children: ReactNode }> = ({
   label,
   children,
