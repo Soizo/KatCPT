@@ -191,8 +191,9 @@ Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
   implementations (three-dot and right-click) on the shared constants.
 - `WebSearch` reserves its result height only while searching and results are
   still landing (`searching && results.length > 0`), keys result rows by index
-  because real providers repeat domains, and shows each source's real favicon
-  from Yandex with an initial fallback. The query pill's `SearchIcon` carries
+  because real providers repeat domains, and shows a local domain-initial
+  badge (never a third-party favicon request that leaks searched domains).
+  The query pill's `SearchIcon` carries
   `shrink-0` so a long query never squishes it off `size-3`.
 - `ModelSelectorEffort` makes the Thinking label a two-state button. On shows
   the level radios, with no radio selected meaning the model default; off
@@ -467,8 +468,9 @@ after a registry install.
 Ctrl+Z / Ctrl+Y): controlled inputs write every keystroke to the store, which
 breaks the browser's native undo stack. Stacks live in module memory keyed by
 field (`agent:<id>:systemPrompt`, `fonts:<slot>`, `provider:<id>:baseUrl`, …),
-so blur, focus and section switches keep the steps; closing the settings
-window destroys the webview and clears them. Typing groups into bursts (a
+so blur, focus and section switches keep the steps; closing Preferences hides
+the webview while chat windows remain, and its stacks live for that webview's
+lifetime. Typing groups into bursts (a
 quiet gap over 500ms starts a new step), blur ends a burst, an outside value
 change (Reset, external editor apply, cross-window sync) is one step, an IME
 composition is one step, and a fresh edit clears redo. Snapshots carry the
@@ -476,6 +478,7 @@ caret; stacks cap at 200 steps.
 
 Wire a controlled input/textarea with `useFieldHistory(key, value, commit)`
 and spread the returned handlers in place of its onChange; merge any existing
-onKeyDown after the spread. `CodeInput` takes a `historyKey` prop instead.
+onKeyDown after the spread. `CodeInput` never uses `field-history`; its stock
+Input/Textarea uses native browser undo and only borrows a Shiki mirror.
 The agent id field stays out: a rename migrates session data that text undo
 cannot reverse.

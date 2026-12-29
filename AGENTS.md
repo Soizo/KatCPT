@@ -20,8 +20,9 @@ directly instead of asking.
 
 ## Must
 
-- Verify with `npm run build`, `npm test`, and `cargo check` for Rust changes.
-  Then commit; do not wait to be asked.
+- Verify with `npm run build`, `npm test`, and for Rust changes both
+  `cargo test` and `cargo check`. Then commit coherent verified batches
+  locally; do not push.
 - Conventional Commits, coherent batches, whole files. Keep commits local;
   never push unless asked.
 - All user state through `src/app/user-data.ts`; never localStorage.
@@ -35,9 +36,12 @@ directly instead of asking.
 ## Never
 
 - Hand-edit registry files under `src/components/`, `src/hooks/`,
-  `src/lib/utils.ts` or `src/index.css`. The maintained i18n copies listed in
-  [docs/ui.md](docs/ui.md) are the only exception; their diffs stay copy-only
-  plus hooks.
+  `src/lib/utils.ts` or `src/index.css` unless the exact file and modification
+  are in the maintained allowlist in [docs/ui.md](docs/ui.md). Unlisted files
+  stay byte-identical to upstream; never add to the allowlist without asking.
+- Give settings rows free-text explanations. Row descriptions use only the
+  typed `helpKey` whitelist in `src/app/setting-help.ts`; adding a key requires
+  the person's explicit approval.
 - Duplicate logic or styling that already exists.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.
@@ -55,14 +59,16 @@ directly instead of asking.
 | `npm run lint`                                     | oxlint                                       |
 | `npm run format`                                   | prettier on project files                    |
 | `npm run format:check`                             | prettier check                               |
-| `cargo check --manifest-path src-tauri/Cargo.toml` | Rust changes                                 |
+| `cargo check --manifest-path src-tauri/Cargo.toml` | Rust type-check                              |
+| `cargo test --manifest-path src-tauri/Cargo.toml`  | Rust unit tests                              |
 
 ## Tests
 
 Keep only tests that pin a real regression, a security or data-loss boundary,
-or non-obvious logic with several branches. Extend an existing test file before
-adding another. Do not test trivial wiring, constants, type shapes or duplicate
-coverage.
+or non-obvious logic with several branches. Extend an existing suite when its
+setup matches; create a focused test file when a subsystem's setup or
+lifecycle differs. Do not test trivial wiring, constants, type shapes or
+duplicate coverage.
 
 ## Docs
 
@@ -71,10 +77,11 @@ English; tables for enumerations. Each fact lives in one doc; others
 cross-reference. Update a doc in the same commit as the feature it describes.
 Write current rules, landmines and mechanics only — no changelog narrative
 (history lives in git and releases) and no volatile census (hardcoded counts
-or line numbers that drift). A doc's opening line names every topic it covers;
-the Read-when table is the only routing source. Do not create new .md files
-without the person's approval; new topics join the existing five. Topic docs
-aim for ~250 lines; trim fat before splitting.
+or line numbers that drift). A doc's opening line summarizes its scope (not an exhaustive heading list);
+the Read-when table below is the only task-routing source. Do not create new
+.md files without the person's approval; new topics join the existing five.
+Keep topic docs lean by removing duplicate facts, never by dropping active
+landmines to hit a line count.
 
 ## Read when
 

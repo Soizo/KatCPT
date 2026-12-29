@@ -115,8 +115,9 @@ readable measure and scroll sideways. Mermaid renders through the registry
 Project looks live in `src/app/overrides.css` (after `index.css`): inverted
 `::selection`, ghost-text inline rename, the shared header height token, the
 clipped document surface, user-select guards, quiet-row opacity, sidebar scroll
-pinning and the user-message grid gutter. Behavior overrides belong in
-`src/app/` wrappers and props, not registry copies.
+pinning and the user-message grid gutter. New behavior overrides belong in
+`src/app/` wrappers and props; the only registry-file exceptions are the
+explicit maintained entries in [docs/ui.md](docs/ui.md).
 
 ## Motion
 
