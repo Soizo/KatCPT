@@ -348,7 +348,6 @@ export function PreferencesPage({
                       }}
                     />
                   </Field>
-                  <SettingHelp helpKey="appearanceFollow" />
                   <fieldset
                     disabled={isFollowingAppearance}
                     className={cn(

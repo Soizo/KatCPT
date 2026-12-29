@@ -273,8 +273,7 @@ self-links and dangling targets are refused on write and sanitized on
 `normalize`; unlinking copies current resolved values; deleting a source
 (`detachFollowersOf`) detaches followers while retaining their current
 resolved appearance. Settings General shows the Appearance Follow
-`ChoicePicker` (cyclic options excluded) with `<SettingHelp helpKey="appearanceFollow" />`
-and disables linked appearance controls.
+`ChoicePicker` (cyclic options excluded) and disables linked appearance controls.
 
 ## Keychain and signing
 

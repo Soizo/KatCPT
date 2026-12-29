@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
-import { ChevronUpIcon, LayersIcon } from "lucide-react";
+import { UserIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,11 +61,10 @@ export function ProfileSwitcher({
               />
             }
           >
-            <LayersIcon className="text-muted-foreground size-3.5 shrink-0" />
+            <UserIcon className="text-muted-foreground size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate text-start">
               {current?.name ?? ""}
             </span>
-            <ChevronUpIcon className="text-muted-foreground size-3 shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="min-w-48">
             <DropdownMenuRadioGroup
