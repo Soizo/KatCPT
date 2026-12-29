@@ -98,8 +98,8 @@ const connectMcp = async (url: string): Promise<Client> => {
     import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
   ]);
   const transport = new StreamableHTTPClientTransport(new URL(url), {
-    // Same resilient transport as the keyless Exa default: offline waits and
-    // transient retries apply to a custom MCP source too.
+    // Same resilient transport as the keyless Exa default: initial offline
+    // waits apply, while an already-sent POST is never replayed.
     fetch: resilientFetch as unknown as (
       url: string | URL,
       init?: RequestInit,

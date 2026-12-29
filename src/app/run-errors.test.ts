@@ -7,6 +7,7 @@ import {
   contentFilterReason,
   isContentFilterError,
   isTransientError,
+  isTransportDropError,
 } from "./run-errors";
 
 describe("run error classification", () => {
@@ -80,6 +81,43 @@ describe("run error classification", () => {
       isTransientError(
         Object.assign(new Error("data_inspection_failed"), { statusCode: 500 }),
       ),
+    ).toBe(false);
+  });
+
+  it("matches pure transport drops but excludes every HTTP status signal", () => {
+    for (const message of [
+      "socket reset",
+      "Socket closed by remote host",
+      "socket hang up",
+      "connection reset by peer",
+      "connection closed before message completed",
+      "broken pipe",
+      "read ECONNRESET",
+      "fetch failed",
+      "request network failure",
+      "network request failed",
+      "error sending request for url (https://api.example.com/v1/chat)",
+    ])
+      expect(isTransportDropError(new Error(message))).toBe(true);
+
+    for (const status of [400, 408, 429, 500, 502, 503, 504]) {
+      expect(
+        isTransportDropError(
+          Object.assign(new Error("connection reset"), { statusCode: status }),
+        ),
+      ).toBe(false);
+      expect(
+        isTransportDropError(new Error(`HTTP ${status} Service Unavailable`)),
+      ).toBe(false);
+      expect(
+        isTransportDropError(new Error(`status code ${status}: fetch failed`)),
+      ).toBe(false);
+    }
+    const abort = new Error("fetch failed");
+    abort.name = "AbortError";
+    expect(isTransportDropError(abort)).toBe(false);
+    expect(
+      isTransportDropError(new Error("inappropriate content: fetch failed")),
     ).toBe(false);
   });
 

@@ -13,6 +13,15 @@ const TRANSIENT_TRANSPORT =
 const TRANSIENT_STATUS = /\b(408|429|500|502|503|504)\b/;
 const TRANSIENT_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 
+/** Pure mid-stream transport drops that never carried an HTTP response.
+ * Socket/connection resets and drops, plus Tauri's native send failure. */
+const TRANSPORT_DROP =
+  /socket (?:reset|closed|hang up)|connection (?:reset|closed)|broken pipe|fetch failed|ECONNRESET|EPIPE|network request failed|network connection (?:was )?(?:lost|closed|reset)|(?:request )?network failure|error sending request/i;
+
+/** HTTP status evidence in a message: never a pure transport drop. */
+const HTTP_STATUS_IN_MESSAGE =
+  /\bHTTP(?:\/\d(?:\.\d)?)?\s+\d{3}\b|\bstatus(?:\s+code)?\s*[:=]?\s*\d{3}\b|\b(?:408|429|5\d\d)\b/i;
+
 /** Provider safety systems name themselves many ways; one list covers the
  * signals seen from Alibaba, OpenAI, Azure and Google alike. */
 const CONTENT_FILTER =
@@ -42,6 +51,18 @@ export const isTransientError = (error: unknown): boolean => {
   if (status !== undefined) return TRANSIENT_STATUS_CODES.has(status);
   const message = errorMessage(error);
   return TRANSIENT_TRANSPORT.test(message) || TRANSIENT_STATUS.test(message);
+};
+
+/** A mid-stream connection drop with no HTTP status behind it. HTTP 408/429/
+ * 5xx belong to the AI SDK's HTTP retry owner (`maxRetries`), never a run-layer
+ * resume, so numeric status fields and status codes in messages exclude it. */
+export const isTransportDropError = (error: unknown): boolean => {
+  if (isContentFilterError(error)) return false;
+  if (error instanceof Error && error.name === "AbortError") return false;
+  if (statusCodeOf(error) !== undefined) return false;
+  const message = errorMessage(error);
+  if (HTTP_STATUS_IN_MESSAGE.test(message)) return false;
+  return TRANSPORT_DROP.test(message);
 };
 
 /** The provider's core reason, verbatim, with any "AI_StreamProviderError: "

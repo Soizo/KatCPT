@@ -75,7 +75,8 @@ const connect = async (): Promise<Client> => {
     ]);
     const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
       // The transport expects the standard fetch shape; resilientFetch rides
-      // Tauri's IPC (bypassing the page CSP) and waits out a network drop.
+      // Tauri's IPC (bypassing the page CSP) and waits for an initial offline
+      // connection without replaying an already-sent POST.
       // A 429 arrives as a response, so the quota cooldown below still owns it.
       fetch: resilientFetch as unknown as (
         url: string | URL,

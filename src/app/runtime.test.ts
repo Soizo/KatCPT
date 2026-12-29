@@ -46,6 +46,7 @@ import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
 import { readConnectionStatus } from "./connection";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
+import { errorMessage } from "./error-message";
 import { loadCatalog } from "./model-catalog";
 import { readRunUsage } from "./run-usage";
 import {
@@ -1394,6 +1395,43 @@ describe("content-filter continuation", () => {
     }
   });
 
+  it("sets maxRetries: 2 on streamText so the AI SDK owns HTTP retries", async () => {
+    writeProviders([localProvider()]);
+    const [prompt] = await capturePrompts(() =>
+      run({ providerId: "local", modelId: "m" }).next(),
+    );
+    expect(prompt?.maxRetries).toBe(2);
+  });
+
+  it("never continues a content filter once a tool call appeared", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield {
+            type: "tool-call",
+            toolCallId: "t-filter",
+            toolName: "web_search",
+            input: { query: "x" },
+          };
+          throw filterError();
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).resolves.toMatchObject({
+        value: { content: [{ type: "tool-call", toolCallId: "t-filter" }] },
+      });
+      await expect(gen.next()).rejects.toThrow(/inappropriate content/);
+      expect(calls).toBe(1);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
   it("flushes coalesced text before a permanent stream error", async () => {
     writeProviders([localProvider()]);
     vi.useFakeTimers();
@@ -1467,7 +1505,7 @@ describe("transient mid-stream resume", () => {
     mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
   });
 
-  it("resumes a stream dropped mid-iteration and regenerates the reply", async () => {
+  it("resumes a stream dropped before any output and regenerates the reply", async () => {
     writeProviders([localProvider()]);
     const prompts: Record<string, unknown>[] = [];
     mockStreamText.mockImplementation(((options: Record<string, unknown>) => {
@@ -1476,12 +1514,7 @@ describe("transient mid-stream resume", () => {
       return {
         fullStream: (async function* () {
           if (first) {
-            yield { type: "reasoning-delta", text: "thinking" };
-            yield { type: "text-delta", text: "partial" };
-            yield {
-              type: "finish-step",
-              usage: { inputTokens: 100, outputTokens: 5 },
-            };
+            yield { type: "start" };
             throw transientError();
           }
           yield { type: "text-delta", text: "fresh reply" };
@@ -1507,7 +1540,7 @@ describe("transient mid-stream resume", () => {
       ))
         updates.push(update);
       expect(prompts).toHaveLength(2);
-      // The dropped attempt's parts never reach the transcript.
+      // The empty dropped attempt leaves nothing to discard from the reply.
       expect(updates.at(-1)?.content).toEqual([
         { type: "text", text: "fresh reply" },
       ]);
@@ -1518,6 +1551,135 @@ describe("transient mid-stream resume", () => {
         inputTokens: 200,
         outputTokens: 10,
       });
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("never replays a drop after visible output and preserves partial content", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "text-delta", text: "hello" };
+          // Second delta is coalesced; the catch path must flush it before
+          // letting the drop fail the run.
+          yield { type: "text-delta", text: " world" };
+          throw new Error("fetch failed");
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).resolves.toMatchObject({
+        value: { content: [{ type: "text", text: "hello" }] },
+      });
+      await expect(gen.next()).resolves.toMatchObject({
+        value: { content: [{ type: "text", text: "hello world" }] },
+      });
+      await expect(gen.next()).rejects.toThrow("fetch failed");
+      expect(calls).toBe(1);
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("never replays a drop after reasoning or an executed tool result", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "reasoning-delta", text: "thinking" };
+          yield {
+            type: "tool-call",
+            toolCallId: "t1",
+            toolName: "web_search",
+            input: { query: "x" },
+          };
+          yield {
+            type: "tool-result",
+            toolCallId: "t1",
+            toolName: "web_search",
+            output: { results: [] },
+          };
+          throw new Error("connection closed");
+        })(),
+      };
+    }) as never);
+    try {
+      const updates: ChatModelRunResult[] = [];
+      const gen = run({ providerId: "local", modelId: "m" });
+      for (;;) {
+        try {
+          const next = await gen.next();
+          if (next.done) break;
+          updates.push(next.value);
+        } catch (error) {
+          expect(errorMessage(error)).toBe("connection closed");
+          break;
+        }
+      }
+      expect(calls).toBe(1);
+      const last = updates.at(-1)?.content ?? [];
+      expect(last.map((part) => part.type)).toEqual(["reasoning", "tool-call"]);
+      expect(last[1]).toMatchObject({
+        type: "tool-call",
+        result: { results: [] },
+      });
+    } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it.each([429, 503])(
+    "never resumes an HTTP %i status through the runtime",
+    async (status) => {
+      writeProviders([localProvider()]);
+      let calls = 0;
+      mockStreamText.mockImplementation((() => {
+        calls++;
+        return {
+          fullStream: (async function* () {
+            yield {
+              type: "error",
+              error: Object.assign(new Error("provider unavailable"), {
+                statusCode: status,
+              }),
+            };
+          })(),
+        };
+      }) as never);
+      try {
+        const gen = run({ providerId: "local", modelId: "m" });
+        await expect(gen.next()).rejects.toThrow("provider unavailable");
+        expect(calls).toBe(1);
+        expect(mockFetch).not.toHaveBeenCalled();
+      } finally {
+        await restoreStreamText();
+      }
+    },
+  );
+
+  it("never resumes a 5xx status even when the message also mentions connection reset", async () => {
+    writeProviders([localProvider()]);
+    let calls = 0;
+    mockStreamText.mockImplementation((() => {
+      calls++;
+      return {
+        fullStream: (async function* () {
+          yield { type: "start" };
+          throw new Error("HTTP 503 connection reset");
+        })(),
+      };
+    }) as never);
+    try {
+      const gen = run({ providerId: "local", modelId: "m" });
+      await expect(gen.next()).rejects.toThrow("HTTP 503");
+      expect(calls).toBe(1);
     } finally {
       await restoreStreamText();
     }

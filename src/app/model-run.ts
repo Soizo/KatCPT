@@ -13,6 +13,7 @@ import { demoModel } from "./demo-provider";
 import i18n from "./i18n";
 import { isTransientError } from "./run-errors";
 import { modelCapabilities } from "./model-catalog";
+import { providerBaseUrl } from "./provider-endpoints";
 import {
   getProviderKey,
   readProviders,
@@ -97,79 +98,115 @@ const backoff = (ms: number, signal?: AbortSignal | null): Promise<void> =>
   });
 
 /** A probe gets its own short deadline so one hung socket cannot stall the
- * shared wait loop; the caller's abort still wins over the deadline. */
+ * shared wait loop; the caller's abort still wins over the deadline. Probes
+ * are always side-effect-free HEAD requests against the target origin, never
+ * the caller's business request, and their response is never returned. */
 const PROBE_TIMEOUT_MS = 10_000;
 const probeFetch = async (
-  input: RequestInfo | URL,
-  init?: RequestInit,
+  url: string,
+  signal?: AbortSignal | null,
 ): Promise<Response> => {
   const controller = new AbortController();
-  if (init?.signal?.aborted) controller.abort();
+  if (signal?.aborted) controller.abort();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   const onAbort = () => controller.abort();
-  init?.signal?.addEventListener("abort", onAbort, { once: true });
+  signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    return await tauriFetch(
-      input as string,
-      {
-        ...init,
-        signal: controller.signal,
-      } as Parameters<typeof tauriFetch>[1],
-    );
+    return await tauriFetch(url, {
+      method: "HEAD",
+      signal: controller.signal,
+    } as Parameters<typeof tauriFetch>[1]);
   } finally {
     clearTimeout(timer);
-    init?.signal?.removeEventListener("abort", onAbort);
+    signal?.removeEventListener("abort", onAbort);
   }
 };
 
-/** Transient send failures retry a few times with a short backoff; after that
- * the request itself becomes the probe on the shared connection loop, so a
- * stale navigator.onLine cannot skip the wait — only a real answer resumes
- * the run. An abort is the user's choice and never retries or waits. */
+const requestOrigin = (input: RequestInfo | URL): string => {
+  const raw =
+    typeof Request !== "undefined" && input instanceof Request
+      ? input.url
+      : String(input);
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw;
+  }
+};
+
+const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === "AbortError";
+
+/** Single fetch owner for HTTP status retries is the AI SDK. GET/HEAD may
+ * retry transport failures a few times; non-idempotent POST never replays a
+ * request that may have reached the server. Only when offline BEFORE the
+ * first send do we probe with HEAD and then send once. A probe response never
+ * substitutes for the business response. */
 export const resilientFetch = (async (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => {
-  let probeResponse: Response | undefined;
+  const origin = requestOrigin(input);
+  const method = (
+    init?.method ??
+    (typeof Request !== "undefined" && input instanceof Request
+      ? input.method
+      : "GET")
+  ).toUpperCase();
+  const idempotent = method === "GET" || method === "HEAD";
+  const sendOriginal = () =>
+    tauriFetch(input as string, init as Parameters<typeof tauriFetch>[1]);
+
   const probe = async (): Promise<boolean> => {
     try {
-      probeResponse = await probeFetch(input, init);
+      await probeFetch(origin, init?.signal);
       return true;
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       // The probe's own deadline is a transient failure, not a user abort.
-      if (error instanceof Error && error.name === "AbortError") return false;
+      if (isAbortError(error)) return false;
       if (!isTransientError(error)) throw error;
       return false;
     }
   };
-  const waitForConnection = async (): Promise<Response> => {
+  const recover = async (): Promise<Response> => {
     setActivity("waiting");
     try {
       await waitForOnline(init?.signal, probe);
     } finally {
       setActivity("idle");
     }
-    return probeResponse as Response;
+    // Outside any retry loop: exactly one business send per recovery.
+    return sendOriginal();
   };
+
+  if (!isOnline()) return recover();
+  if (!idempotent) {
+    // Once sent, a POST transport failure is ambiguous: the server may still
+    // be generating and billing. Never replay it here; surface the error.
+    return sendOriginal();
+  }
+
   for (let attempt = 0; ; attempt++) {
+    if (!isOnline()) return recover();
+    let failure: unknown;
     try {
-      if (!isOnline()) return await waitForConnection();
-      return await tauriFetch(
-        input as string,
-        init as Parameters<typeof tauriFetch>[1],
-      );
+      return await sendOriginal();
     } catch (error) {
-      if (init?.signal?.aborted) throw error;
-      if (error instanceof Error && error.name === "AbortError") throw error;
-      if (!isTransientError(error)) throw error;
-      if (attempt >= 2) return await waitForConnection();
-      setActivity("retrying");
-      try {
-        await backoff(400 * (attempt + 1), init?.signal);
-      } finally {
-        setActivity("idle");
-      }
+      failure = error;
+    }
+    if (
+      init?.signal?.aborted ||
+      isAbortError(failure) ||
+      !isTransientError(failure)
+    )
+      throw failure;
+    if (attempt >= 2) return recover();
+    setActivity("retrying");
+    try {
+      await backoff(400 * (attempt + 1), init?.signal);
+    } finally {
+      setActivity("idle");
     }
   }
 }) as typeof globalThis.fetch;
@@ -206,7 +243,7 @@ export const providerConnectionProbe =
     const origin = providerOrigin(provider);
     if (!origin) return true;
     try {
-      await probeFetch(origin, { method: "HEAD" });
+      await probeFetch(origin);
       return true;
     } catch {
       return false;
@@ -222,7 +259,7 @@ export const modelFor = (
   key: string | undefined,
 ) => {
   const fetch = resilientFetch;
-  const baseURL = provider.baseUrl;
+  const baseURL = providerBaseUrl(provider);
   switch (provider.format) {
     case "openai":
       return createOpenAI({

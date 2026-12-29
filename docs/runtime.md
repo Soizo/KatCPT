@@ -13,10 +13,15 @@ the encrypted secrets store unlocked by the keychain master key
 preferences key field shows only a masked prefix and the last two characters,
 never the full key.
 
-The catalog is app state, not user data: fetched on demand from models.dev's
-open API, cached beside the sessions directory, with a hand-curated seed in
+The catalog is app state, not user data: fetched from models.dev's open API,
+cached beside the sessions directory, with a hand-curated seed in
 `defaults.ts` as the offline fallback. Authentication is API keys only — no
-OAuth or account linking.
+OAuth or account linking. Provider model-list requests (`fetchProviderModels`)
+use `provider-endpoints.ts`, the same versioned base-URL normalization as
+`modelFor`: custom `baseUrl` is already a version root, so `/models` is
+appended once (no `/v1/v1`). Google uses the configured `baseUrl` (never
+silently sends a custom endpoint's key to Google) with `x-goog-api-key` in a
+header rather than the query string.
 
 Requests run through Vercel AI SDK provider packages in the webview, HTTP
 via Tauri's HTTP plugin so CORS never applies, wired into assistant-ui's AI
@@ -53,33 +58,28 @@ OpenCode does. Native OpenAI providers also route the cache by
 `promptCacheKey` set to the thread id, merged into the same options bag as
 the effort choice.
 
-Connection resilience lives in two layers, and neither trusts
-`navigator.onLine` alone: WKWebView may never fire the online/offline events
-when WiFi toggles. `resilientFetch` (`model-run.ts`) retries a transient
-transport failure or retryable HTTP status (408, 429, 5xx) up to three
-attempts with a short backoff; after that, or while the machine reports
-offline, the request itself becomes the probe on one shared loop in
-`connection.ts` (`waitForOnline` with a probe). The loop re-attempts each
-waiter's request every three seconds for at most forty rounds, a real online
-event triggers an immediate verification, and a confirmed answer flips the
-store online even if the navigator flag stayed stale. Each probe carries a
-ten-second deadline so one hung socket cannot stall the loop; an abort ends
-every wait and backoff immediately, and an exhausted wait fails with
-`connection.lost`. A non-2xx response passes through untouched, so a provider
-429 stays the caller's quota answer, never a connection wait.
+Connection outage handling never replays an ambiguous model POST. HTTP
+retries belong to AI SDK `streamText` alone (`maxRetries: 2`, honoring
+Retry-After). `resilientFetch` (`model-run.ts`) only bridges offline waits:
+connectivity probes on the shared `connection.ts` loop are side-effect-free
+`HEAD` requests to the request origin, never the caller's method/body, and a
+probe `Response` is never returned as the business response. GET/HEAD can
+retry up to three quick transport attempts with abort-aware backoff; a POST
+that was sent while online and fails in transport rejects immediately. Only
+when offline before the first send does a request wait for HEAD connectivity
+and then send once. Probes carry a ten-second deadline, at most forty rounds,
+and abort rejects at once. A non-2xx response passes through untouched, so a
+provider 429 reaches the HTTP retry owner rather than the connection loop.
 
-A transient error that kills an already-open stream (a drop mid-reasoning or
-mid-output) is the run layer's job: `chatModel.run` resets the attempt's
-parts, waits for the provider's own origin to answer a HEAD probe again
-(`providerConnectionProbe`), and restarts the run, up to three resumes. The
-retry regenerates the reply, the dropped parts never reach the transcript,
-and the resumed attempt's last step is the run's usage. A content-filtered
-reply still gets its single graceful continuation: the stream restarts with
-the provider's own reason as a factual `Provider notice:` note appended to
-the history, and a later resume keeps that note. A second filter, a permanent
-error (e.g. 400), an exhausted resume budget, or an abort fails or ends the
-run for the red bar and a manual Retry. The shared classification
-(`run-errors.ts`) keeps content-filter errors out of every retry path.
+`chatModel.run` resumes at most three times only for a pure transport drop
+(`isTransportDropError` in `run-errors.ts`, no HTTP status evidence) that
+occurs before any text, reasoning, or tool activity in the current attempt.
+Once output or a tool call has appeared, `resetAttempt` is never called for a
+drop: buffered partial content is flushed and the error fails explicitly, so
+side effects and delivered text are not replayed/discarded. Content-filter
+continuation likewise requires no tool call in that attempt; when allowed it
+restarts once with the provider's reason as a `Provider notice:` user note and
+a later pure pre-output resume keeps that note. An abort never resumes.
 
 Web search and page reads ride the same fetch: Exa's MCP transport (keyless
 and custom), the keyed REST adapters through `requestJson`, and webfetch's

@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { DEFAULT_CATALOG } from "./defaults";
+import { modelListRequest } from "./provider-endpoints";
 import type { Provider, ProviderFormat } from "./user-data";
 import { notifyCatalogChanged } from "./window-sync";
 
@@ -254,31 +255,7 @@ export const fetchProviderModels = async (
   provider: Provider,
   key: string,
 ): Promise<string[]> => {
-  let url: string;
-  let headers: Record<string, string>;
-  switch (provider.format) {
-    case "anthropic":
-      url = `${provider.baseUrl ?? "https://api.anthropic.com"}/v1/models`;
-      headers = { "x-api-key": key, "anthropic-version": "2023-06-01" };
-      break;
-    case "google":
-      url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
-      headers = {};
-      break;
-    case "azure":
-    case "bedrock":
-      throw new Error("no model list for this format");
-    default: {
-      const base =
-        provider.baseUrl ??
-        (provider.format === "openai"
-          ? "https://api.openai.com/v1"
-          : undefined);
-      if (!base) throw new Error("base URL required");
-      url = `${base.replace(/\/$/, "")}/models`;
-      headers = { Authorization: `Bearer ${key}` };
-    }
-  }
+  const { url, headers } = modelListRequest(provider, key);
   const res = await tauriFetch(url, { headers });
   if (!res.ok) throw new Error(`model list failed: ${res.status}`);
   const body = (await res.json()) as {

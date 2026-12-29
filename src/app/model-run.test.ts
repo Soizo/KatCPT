@@ -77,6 +77,43 @@ describe("openai-compatible model requests", () => {
       { type: "image_url", image_url: { url: "data:image/png;base64,AQID" } },
     ]);
   });
+
+  it("normalizes chat base URLs with the shared version-root helper", () => {
+    const baseUrlOf = (provider: Parameters<typeof modelFor>[0]) =>
+      (
+        modelFor(provider, "m", "k") as unknown as {
+          config: { baseURL: string };
+        }
+      ).config.baseURL;
+    expect(
+      baseUrlOf({
+        id: "openai",
+        name: "OpenAI",
+        format: "openai",
+        baseUrl: "https://proxy.test/v1/",
+        enabled: true,
+        models: [],
+      }),
+    ).toBe("https://proxy.test/v1");
+    expect(
+      baseUrlOf({
+        id: "anthropic",
+        name: "Anthropic",
+        format: "anthropic",
+        enabled: true,
+        models: [],
+      }),
+    ).toBe("https://api.anthropic.com/v1");
+    expect(
+      baseUrlOf({
+        id: "google",
+        name: "Google",
+        format: "google",
+        enabled: true,
+        models: [],
+      }),
+    ).toBe("https://generativelanguage.googleapis.com/v1beta");
+  });
 });
 
 describe("resilientFetch", () => {
@@ -125,31 +162,48 @@ describe("resilientFetch", () => {
     const assertion = expect(promise).rejects.toThrow(
       "connection did not return",
     );
-    // Three quick attempts, then one probe per round up to the bound.
+    // Three quick attempts, then one HEAD probe per round up to the bound.
     await vi.advanceTimersByTimeAsync(200_000);
     await assertion;
     expect(mockFetch).toHaveBeenCalledTimes(3 + 40);
+    for (const [, init] of mockFetch.mock.calls.slice(3))
+      expect(init?.method).toBe("HEAD");
     expect(readConnectionStatus().activity).toBe("idle");
   });
 
-  it("verifies a stale online flag by re-attempting the request", async () => {
-    // navigator.onLine stays true the whole time, as WKWebView can leave it.
-    const ok = new Response("ok");
-    mockFetch
-      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
-      .mockRejectedValueOnce(new Error("connection reset"))
-      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
-      .mockRejectedValueOnce(new Error("network is unreachable"))
-      .mockResolvedValueOnce(ok);
-    const promise = resilientFetch("https://x", {});
-    await vi.advanceTimersByTimeAsync(1201);
-    // Quick retries are spent; the wait phase probes instead of erroring.
-    expect(readConnectionStatus().activity).toBe("waiting");
-    expect(mockFetch).toHaveBeenCalledTimes(4);
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(await promise).toBe(ok);
-    expect(mockFetch).toHaveBeenCalledTimes(5);
+  it("never replays an online POST after an ambiguous transport failure", async () => {
+    const failure = new Error("error sending request for url (x)");
+    mockFetch.mockRejectedValue(failure);
+    await expect(
+      resilientFetch("https://api.example.test/v1/chat", {
+        method: "POST",
+        body: "payload",
+      }),
+    ).rejects.toBe(failure);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(readConnectionStatus().activity).toBe("idle");
+  });
+
+  it("never substitutes a HEAD probe response for an offline POST", async () => {
+    setNavigatorOnline(false);
+    const probeAnswer = new Response("probe", { status: 405 });
+    const business = new Response("business");
+    mockFetch
+      .mockResolvedValueOnce(probeAnswer)
+      .mockResolvedValueOnce(business);
+    const promise = resilientFetch("https://api.example.test/v1/chat", {
+      method: "POST",
+      body: "payload",
+    });
+    setNavigatorOnline(true);
+    expect(await promise).toBe(business);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe("HEAD");
+    expect(mockFetch.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+      body: "payload",
+    });
   });
 
   it("an abort cancels the probe wait at once", async () => {
@@ -180,17 +234,26 @@ describe("resilientFetch", () => {
     expect(readConnectionStatus().activity).toBe("idle");
   });
 
-  it("waits for the connection while offline and sends when it returns", async () => {
+  it("waits for a HEAD probe while offline and sends the original request once", async () => {
     setNavigatorOnline(false);
+    const probeAnswer = new Response("probe");
     const ok = new Response("ok");
-    mockFetch.mockResolvedValue(ok);
-    const promise = resilientFetch("https://x", {});
+    mockFetch.mockResolvedValueOnce(probeAnswer).mockResolvedValueOnce(ok);
+    const promise = resilientFetch("https://x/v1/chat", {
+      method: "POST",
+      body: "hi",
+    });
     await vi.advanceTimersByTimeAsync(0);
     expect(mockFetch).not.toHaveBeenCalled();
     expect(readConnectionStatus().activity).toBe("waiting");
     setNavigatorOnline(true);
     expect(await promise).toBe(ok);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0]?.[1]?.method).toBe("HEAD");
+    expect(mockFetch.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+      body: "hi",
+    });
     expect(readConnectionStatus().activity).toBe("idle");
   });
 

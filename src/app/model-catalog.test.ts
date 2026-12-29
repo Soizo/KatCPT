@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import type { Provider } from "./user-data";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
@@ -214,5 +215,134 @@ describe("model catalog", () => {
     expect(modelName("openai", "gpt-4o-mini")).toBe("GPT-4o mini");
     expect(modelName("openai", "ghost")).toBe("ghost");
     expect(modelName("ghost", "m")).toBe("m");
+  });
+});
+
+describe("fetchProviderModels", () => {
+  const provider = (overrides: Partial<Provider>): Provider => ({
+    id: "p",
+    name: "P",
+    format: "google",
+    enabled: true,
+    models: [],
+    ...overrides,
+  });
+
+  it("uses the official default version roots with header auth", async () => {
+    const { fetchProviderModels } = await import("./model-catalog");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: "m" }] }),
+    } as unknown as Response);
+
+    await fetchProviderModels(provider({ format: "openai" }), "sk-test");
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      "https://api.openai.com/v1/models",
+      { headers: { Authorization: "Bearer sk-test" } },
+    );
+
+    await fetchProviderModels(provider({ format: "anthropic" }), "sk-ant");
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      "https://api.anthropic.com/v1/models",
+      {
+        headers: {
+          "x-api-key": "sk-ant",
+          "anthropic-version": "2023-06-01",
+        },
+      },
+    );
+  });
+
+  it("sends a Google key in x-goog-api-key at the custom base URL, never official Google", async () => {
+    const { fetchProviderModels } = await import("./model-catalog");
+    const key = "AIza-secret-key";
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ models: [{ name: "models/gemini-custom" }] }),
+    } as unknown as Response);
+
+    const ids = await fetchProviderModels(
+      provider({
+        format: "google",
+        baseUrl: "https://proxy.example.test/gemini/v1beta/",
+      }),
+      key,
+    );
+    expect(ids).toEqual(["gemini-custom"]);
+    const [url, init] = mockFetch.mock.calls[0] ?? [];
+    expect(url).toBe("https://proxy.example.test/gemini/v1beta/models");
+    expect(String(url)).not.toContain(key);
+    expect(String(url)).not.toContain("key=");
+    expect(String(url)).not.toContain("generativelanguage.googleapis.com");
+    expect(init?.headers).toEqual({ "x-goog-api-key": key });
+  });
+
+  it("uses Google's default version root without putting the key in the query", async () => {
+    const { fetchProviderModels } = await import("./model-catalog");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ models: [{ name: "models/gemini-x" }] }),
+    } as unknown as Response);
+    await expect(
+      fetchProviderModels(provider({ format: "google" }), "AIza-default"),
+    ).resolves.toEqual(["gemini-x"]);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://generativelanguage.googleapis.com/v1beta/models",
+      { headers: { "x-goog-api-key": "AIza-default" } },
+    );
+  });
+
+  it("never doubles /v1 when an Anthropic custom base already includes it", async () => {
+    const { fetchProviderModels } = await import("./model-catalog");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: "claude-x" }] }),
+    } as unknown as Response);
+    await expect(
+      fetchProviderModels(
+        provider({
+          format: "anthropic",
+          baseUrl: "https://proxy.example.test/anthropic/v1/",
+        }),
+        "sk-custom",
+      ),
+    ).resolves.toEqual(["claude-x"]);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://proxy.example.test/anthropic/v1/models",
+      {
+        headers: {
+          "x-api-key": "sk-custom",
+          "anthropic-version": "2023-06-01",
+        },
+      },
+    );
+  });
+
+  it("keeps Bearer auth for OpenAI-compatible bases and rejects azure/bedrock", async () => {
+    const { fetchProviderModels } = await import("./model-catalog");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: "m" }] }),
+    } as unknown as Response);
+    await fetchProviderModels(
+      provider({
+        format: "openai-compatible",
+        baseUrl: "https://proxy.example.test/v1/",
+      }),
+      "sk-compat",
+    );
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://proxy.example.test/v1/models",
+      { headers: { Authorization: "Bearer sk-compat" } },
+    );
+
+    mockFetch.mockClear();
+    await expect(
+      fetchProviderModels(provider({ format: "azure" }), "k"),
+    ).rejects.toThrow("no model list for this format");
+    await expect(
+      fetchProviderModels(provider({ format: "bedrock" }), "k"),
+    ).rejects.toThrow("no model list for this format");
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

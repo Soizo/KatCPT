@@ -101,7 +101,7 @@ import {
 import {
   contentFilterReason,
   isContentFilterError,
-  isTransientError,
+  isTransportDropError,
 } from "./run-errors";
 import { abortKind, traceRun } from "./run-trace";
 import { interruptSessionRun, registerSessionRun } from "./run-control";
@@ -472,8 +472,9 @@ export const currentUserTurn = (
  * ending silently. */
 export const MAX_TOOL_STEPS = 40;
 
-/** A mid-stream network drop resumes the run a bounded number of times; each
- * resume waits for the connection first, and an abort always ends the wait. */
+/** A pre-output mid-stream transport drop resumes the run a bounded number of
+ * times; each resume waits for the connection first, and an abort always ends
+ * the wait. HTTP statuses are the AI SDK's retry owner, never this resume. */
 const MAX_TRANSIENT_RESUMES = 3;
 /** Coalesce token deltas before assistant-ui re-renders and reparses Markdown.
  * Structural events and the final buffered text still flush immediately. */
@@ -743,13 +744,15 @@ export const chatModel: ChatModelAdapter = {
       // a long tool loop can multiply that by an order of magnitude.
       let lastStepUsage: LanguageModelUsage | undefined;
 
-      // One graceful continuation per run: a content-filtered reply restarts
-      // with the provider's reason as context. A transient mid-stream drop
-      // (WiFi toggled while reasoning or streaming) waits for the connection
-      // and resumes a bounded number of times; the retry regenerates the
-      // reply, so the dropped attempt's parts are discarded. An abort is the
-      // user's choice and never resumes. A second filter, a permanent error,
-      // or an exhausted resume budget fails the run for the red bar.
+      // One graceful continuation per run for a content filter with no tool
+      // calls yet: the reply restarts with the provider's reason as context.
+      // Only a pure transport drop before any visible output or tool activity
+      // waits for the connection and resumes a bounded number of times. Once
+      // text, reasoning or a tool call has arrived, replaying from scratch
+      // would duplicate tool side effects or discard delivered output, so the
+      // partial content stays and the error fails explicitly. HTTP statuses
+      // (408, 429, 5xx) belong to the AI SDK's own retry policy. An abort is
+      // the user's choice and never resumes.
       let continued = false;
       let continuationReason: string | undefined;
       let resumes = 0;
@@ -766,6 +769,8 @@ export const chatModel: ChatModelAdapter = {
               ? withCacheBreakpoint(history)
               : history,
           abortSignal,
+          // HTTP request retries (and Retry-After) belong to the AI SDK alone.
+          maxRetries: 2,
           providerOptions: providerOptionsFor(
             provider,
             config?.reasoningEffort,
@@ -874,12 +879,18 @@ export const chatModel: ChatModelAdapter = {
         lastStepUsage = undefined;
         stoppedAtStepLimit = false;
       };
-      const canResume = (error: unknown): boolean =>
-        !abortSignal.aborted &&
-        resumes < MAX_TRANSIENT_RESUMES &&
-        isTransientError(error);
-
       for (;;) {
+        // Reset per attempt: output or tool activity in THIS attempt blocks
+        // any from-scratch replay of it.
+        let attemptHadOutput = false;
+        let attemptHadTool = false;
+        const canResume = (error: unknown): boolean =>
+          !abortSignal.aborted &&
+          !attemptHadOutput &&
+          !attemptHadTool &&
+          resumes < MAX_TRANSIENT_RESUMES &&
+          isTransportDropError(error);
+
         const result = makeStream(continuationReason);
         let filtered: string | undefined;
         let dropped: { error: unknown } | undefined;
@@ -901,6 +912,7 @@ export const chatModel: ChatModelAdapter = {
               return;
             }
             if (part.type === "text-delta") {
+              attemptHadOutput = true;
               const last = parts[parts.length - 1];
               if (last?.type === "text")
                 parts[parts.length - 1] = {
@@ -909,6 +921,7 @@ export const chatModel: ChatModelAdapter = {
                 };
               else parts.push({ type: "text", text: part.text });
             } else if (part.type === "reasoning-delta") {
+              attemptHadOutput = true;
               const last = parts[parts.length - 1];
               if (last?.type === "reasoning")
                 parts[parts.length - 1] = {
@@ -917,9 +930,13 @@ export const chatModel: ChatModelAdapter = {
                 };
               else parts.push({ type: "reasoning", text: part.text });
             } else if (part.type === "error") {
-              // A filter gets one continuation, a transient drop one bounded
-              // resume; anything else fails as before.
-              if (!continued && isContentFilterError(part.error)) {
+              // A filter with no tool calls gets one continuation; a pure
+              // pre-output transport drop gets a bounded resume.
+              if (
+                !continued &&
+                !attemptHadTool &&
+                isContentFilterError(part.error)
+              ) {
                 filtered = contentFilterReason(part.error);
                 break;
               }
@@ -927,8 +944,10 @@ export const chatModel: ChatModelAdapter = {
                 dropped = { error: part.error };
                 break;
               }
-              throw new Error(`${provider.name}: ${String(part.error)}`);
+              throw new Error(`${provider.name}: ${errorMessage(part.error)}`);
             } else if (part.type === "tool-call") {
+              attemptHadOutput = true;
+              attemptHadTool = true;
               const known = toolIndex.get(part.toolCallId);
               const call: ToolCallMessagePart = {
                 type: "tool-call",
@@ -945,6 +964,8 @@ export const chatModel: ChatModelAdapter = {
               part.type === "tool-result" ||
               part.type === "tool-error"
             ) {
+              attemptHadOutput = true;
+              attemptHadTool = true;
               const at = toolIndex.get(part.toolCallId);
               const call = at === undefined ? undefined : parts[at];
               if (at !== undefined && call?.type === "tool-call")
@@ -997,10 +1018,15 @@ export const chatModel: ChatModelAdapter = {
             contentPending = false;
             yield { content: snapshot() };
           }
-          // A filter can also arrive as a thrown provider error before any
-          // part lands; it gets the same single continuation. A thrown
-          // transient error (the stream died mid-iteration) resumes too.
-          if (!continued && !abortSignal.aborted && isContentFilterError(error))
+          // A filter can also arrive as a thrown provider error; it gets the
+          // single continuation only when no tool ran in this attempt. A
+          // thrown transport drop resumes only before any output or tool.
+          if (
+            !continued &&
+            !attemptHadTool &&
+            !abortSignal.aborted &&
+            isContentFilterError(error)
+          )
             filtered = contentFilterReason(error);
           else if (canResume(error)) dropped = { error };
           else throw error;

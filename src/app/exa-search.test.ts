@@ -254,15 +254,14 @@ describe("searchWeb", () => {
       init?: RequestInit,
     ) => Promise<Response>;
     expect(transportFetch).toBeTypeOf("function");
-    // A transient send failure retries instead of reaching the model as an error.
-    mocks.fetch
-      .mockRejectedValueOnce(new Error("error sending request for url (x)"))
-      .mockResolvedValueOnce(new Response("ok"));
-    const res = await transportFetch("https://mcp.exa.ai/mcp", {
-      method: "POST",
-    });
-    expect(await res.text()).toBe("ok");
-    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    // An already-sent POST with a transport failure is never replayed below
+    // the MCP layer; the caller decides whether a new tool call is warranted.
+    const failure = new Error("error sending request for url (x)");
+    mocks.fetch.mockRejectedValueOnce(failure);
+    await expect(
+      transportFetch("https://mcp.exa.ai/mcp", { method: "POST" }),
+    ).rejects.toBe(failure);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 });
 
