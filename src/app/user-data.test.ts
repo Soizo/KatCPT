@@ -4,10 +4,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { parse } from "yaml";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 import { DEFAULT_PREFS, DEMO_PROVIDER } from "./defaults";
 import {
+  exportUserData,
   getProviderKey,
   hasProviderKey,
   initUserData,
@@ -15,6 +17,7 @@ import {
   readAgents,
   readPrefs,
   readProviders,
+  readSessionFormatted,
   readSessionMessages,
   readSessionMeta,
   readSessions,
@@ -22,6 +25,7 @@ import {
   rememberAgentModel,
   rememberSessionModel,
   removeAgent,
+  reloadUserData,
   removeProviderKey,
   renameAgentId,
   setProviderKey,
@@ -49,6 +53,7 @@ const sessionFiles = new Map<string, string>();
 const legacyFiles = new Map<string, string>();
 const keychain = new Map<string, string>();
 let appendFailures = 0;
+let saveSessionFailures = 0;
 const calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
 const saves = () => calls.filter((c) => c.cmd === "save_user_data");
@@ -80,6 +85,107 @@ const legacyIds = () => [
 const within = (dir: string) =>
   [...sessionFiles.entries()].filter(([key]) => key.startsWith(`${dir}/`));
 
+const mockBackend = async (cmd: string, args?: unknown): Promise<unknown> => {
+  const a = (args ?? {}) as Record<string, unknown>;
+  calls.push({ cmd, args: a });
+  const agent = a.agent as string;
+  const session = a.session as string;
+  const name = a.name as string;
+  const key = `${agent}/${session}/${name}`;
+  switch (cmd) {
+    case "load_user_data":
+      return yamlDoc;
+    case "save_user_data":
+      yamlDoc = a.contents as string;
+      return null;
+    case "load_agent_file":
+      return agentFiles.get(`${agent}/${name}`) ?? null;
+    case "save_agent_file":
+      agentFiles.set(`${agent}/${name}`, a.contents as string);
+      return null;
+    case "remove_agent_file":
+      agentFiles.delete(`${agent}/${name}`);
+      return null;
+    case "remove_agent":
+      for (const k of [...agentFiles.keys()])
+        if (k.startsWith(`${agent}/`)) agentFiles.delete(k);
+      for (const k of [...sessionFiles.keys()])
+        if (k.startsWith(`${agent}/`)) sessionFiles.delete(k);
+      return null;
+    case "rename_agent": {
+      const from = a.from as string;
+      const to = a.to as string;
+      for (const k of [...agentFiles.keys()])
+        if (k.startsWith(`${from}/`)) {
+          agentFiles.set(k.replace(`${from}/`, `${to}/`), agentFiles.get(k)!);
+          agentFiles.delete(k);
+        }
+      for (const k of [...sessionFiles.keys()])
+        if (k.startsWith(`${from}/`)) {
+          sessionFiles.set(
+            k.replace(`${from}/`, `${to}/`),
+            sessionFiles.get(k)!,
+          );
+          sessionFiles.delete(k);
+        }
+      return null;
+    }
+    case "list_sessions":
+      return pairs();
+    case "load_session_file":
+      return sessionFiles.get(key) ?? null;
+    case "save_session_file":
+      if (saveSessionFailures > 0) {
+        saveSessionFailures--;
+        throw new Error("disk full");
+      }
+      sessionFiles.set(key, a.contents as string);
+      return null;
+    case "append_session_file":
+      if (appendFailures > 0) {
+        appendFailures--;
+        throw new Error("disk full");
+      }
+      sessionFiles.set(key, (sessionFiles.get(key) ?? "") + a.contents);
+      return null;
+    case "remove_session_file":
+      sessionFiles.delete(key);
+      return null;
+    case "remove_session":
+      for (const k of [...sessionFiles.keys()])
+        if (k.startsWith(`${agent}/${session}/`)) sessionFiles.delete(k);
+      return null;
+    case "sessions_size":
+      return within(`${agent}/${session}`).reduce(
+        (total, [, contents]) => total + contents.length,
+        0,
+      );
+    case "list_legacy_sessions":
+      return legacyIds();
+    case "load_legacy_session_file":
+      return legacyFiles.get(`${session}/${name}`) ?? null;
+    case "move_legacy_session":
+      for (const k of [...legacyFiles.keys()])
+        if (k.startsWith(`${session}/`)) {
+          sessionFiles.set(`${agent}/${k}`, legacyFiles.get(k)!);
+          legacyFiles.delete(k);
+        }
+      return null;
+    case "set_secret":
+      keychain.set(a.reference as string, a.secret as string);
+      return null;
+    case "has_secret":
+      return keychain.has(a.reference as string);
+    case "get_secret":
+      return keychain.get(a.reference as string) ?? null;
+    case "remove_secret":
+      keychain.delete(a.reference as string);
+      return null;
+    default:
+      return null;
+  }
+};
+
 beforeEach(async () => {
   yamlDoc = null;
   agentFiles.clear();
@@ -87,103 +193,9 @@ beforeEach(async () => {
   legacyFiles.clear();
   keychain.clear();
   appendFailures = 0;
+  saveSessionFailures = 0;
   calls.length = 0;
-  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
-    const a = (args ?? {}) as Record<string, unknown>;
-    calls.push({ cmd, args: a });
-    const agent = a.agent as string;
-    const session = a.session as string;
-    const name = a.name as string;
-    const key = `${agent}/${session}/${name}`;
-    switch (cmd) {
-      case "load_user_data":
-        return yamlDoc;
-      case "save_user_data":
-        yamlDoc = a.contents as string;
-        return null;
-      case "load_agent_file":
-        return agentFiles.get(`${agent}/${name}`) ?? null;
-      case "save_agent_file":
-        agentFiles.set(`${agent}/${name}`, a.contents as string);
-        return null;
-      case "remove_agent_file":
-        agentFiles.delete(`${agent}/${name}`);
-        return null;
-      case "remove_agent":
-        for (const k of [...agentFiles.keys()])
-          if (k.startsWith(`${agent}/`)) agentFiles.delete(k);
-        for (const k of [...sessionFiles.keys()])
-          if (k.startsWith(`${agent}/`)) sessionFiles.delete(k);
-        return null;
-      case "rename_agent": {
-        const from = a.from as string;
-        const to = a.to as string;
-        for (const k of [...agentFiles.keys()])
-          if (k.startsWith(`${from}/`)) {
-            agentFiles.set(k.replace(`${from}/`, `${to}/`), agentFiles.get(k)!);
-            agentFiles.delete(k);
-          }
-        for (const k of [...sessionFiles.keys()])
-          if (k.startsWith(`${from}/`)) {
-            sessionFiles.set(
-              k.replace(`${from}/`, `${to}/`),
-              sessionFiles.get(k)!,
-            );
-            sessionFiles.delete(k);
-          }
-        return null;
-      }
-      case "list_sessions":
-        return pairs();
-      case "load_session_file":
-        return sessionFiles.get(key) ?? null;
-      case "save_session_file":
-        sessionFiles.set(key, a.contents as string);
-        return null;
-      case "append_session_file":
-        if (appendFailures > 0) {
-          appendFailures--;
-          throw new Error("disk full");
-        }
-        sessionFiles.set(key, (sessionFiles.get(key) ?? "") + a.contents);
-        return null;
-      case "remove_session_file":
-        sessionFiles.delete(key);
-        return null;
-      case "remove_session":
-        for (const k of [...sessionFiles.keys()])
-          if (k.startsWith(`${agent}/${session}/`)) sessionFiles.delete(k);
-        return null;
-      case "sessions_size":
-        return within(`${agent}/${session}`).reduce(
-          (total, [, contents]) => total + contents.length,
-          0,
-        );
-      case "list_legacy_sessions":
-        return legacyIds();
-      case "load_legacy_session_file":
-        return legacyFiles.get(`${session}/${name}`) ?? null;
-      case "move_legacy_session":
-        for (const k of [...legacyFiles.keys()])
-          if (k.startsWith(`${session}/`)) {
-            sessionFiles.set(`${agent}/${k}`, legacyFiles.get(k)!);
-            legacyFiles.delete(k);
-          }
-        return null;
-      case "set_secret":
-        keychain.set(a.reference as string, a.secret as string);
-        return null;
-      case "has_secret":
-        return keychain.has(a.reference as string);
-      case "get_secret":
-        return keychain.get(a.reference as string) ?? null;
-      case "remove_secret":
-        keychain.delete(a.reference as string);
-        return null;
-      default:
-        return null;
-    }
-  });
+  mockInvoke.mockImplementation(mockBackend);
   await initUserData();
 });
 
@@ -1405,4 +1417,271 @@ const repo = (text: string): SessionRepository => ({
       parentId: null,
     },
   ],
+});
+
+type ExportedSession = {
+  id: string;
+  messages?: SessionRepository;
+  formatted?: Record<string, unknown>;
+};
+
+const exportedSessions = (
+  yamlText: string,
+  agentId = "kat",
+): ExportedSession[] => {
+  const doc = parse(yamlText) as {
+    profiles: {
+      agents: ({ id: string; sessions?: ExportedSession[] } | string)[];
+    }[];
+  };
+  const agent = doc.profiles[0].agents.find(
+    (a) => typeof a !== "string" && a.id === agentId,
+  );
+  return typeof agent === "object" ? (agent.sessions ?? []) : [];
+};
+
+const expectFolderLayoutYaml = () => {
+  const doc = parse(yamlDoc!) as { profiles: { agents: unknown[] }[] };
+  expect(doc.profiles[0].agents.every((a) => typeof a === "string")).toBe(true);
+};
+
+const seedRichSessions = async () => {
+  putSession(
+    "kat",
+    "s1",
+    JSON.stringify({
+      id: "s1",
+      agentId: "kat",
+      title: "First chat",
+      createdAt: 11,
+      updatedAt: 30,
+    }),
+  );
+  putSession(
+    "kat",
+    "s2",
+    JSON.stringify({
+      id: "s2",
+      agentId: "kat",
+      title: "Second chat",
+      createdAt: 12,
+      updatedAt: 20,
+    }),
+  );
+  const items = ["a1", "a2", "b2"].map((id, index) => ({
+    message: {
+      id,
+      role: index === 1 || index === 2 ? "assistant" : "user",
+      content: [{ type: "text", text: `text-${id}` }],
+    },
+    parentId: index === 0 ? null : "a1",
+  }));
+  sessionFiles.set(
+    "kat/s1/messages.jsonl",
+    [
+      ...items.map((item) => JSON.stringify({ op: "append", item })),
+      JSON.stringify({ op: "head", id: "a2" }),
+      "",
+    ].join("\n"),
+  );
+  sessionFiles.set(
+    "kat/s1/formatted.json",
+    JSON.stringify({ a1: { text: "text-a1", html: "<p>text-a1</p>" } }),
+  );
+  sessionFiles.set(
+    "kat/s2/messages.jsonl",
+    `${JSON.stringify({ op: "append", item: repo("second").messages[0] })}\n`,
+  );
+  sessionFiles.set(
+    "kat/s2/formatted.json",
+    JSON.stringify({ m1: { text: "second" } }),
+  );
+  await initUserData();
+  return {
+    s1Messages: await readSessionMessages("s1"),
+    s1Formatted: await readSessionFormatted("s1"),
+    s2Messages: await readSessionMessages("s2"),
+    s2Formatted: await readSessionFormatted("s2"),
+  };
+};
+
+describe("backup export and restore", () => {
+  it("exports all sessions and transcripts from Preferences without preloading the session index", async () => {
+    const expected = await seedRichSessions();
+    // A fresh module graph is a real Preferences window: nothing has ever
+    // populated the module-level session index or its loaded flag in it.
+    vi.resetModules();
+    const freshCore = await import("@tauri-apps/api/core");
+    vi.mocked(freshCore.invoke).mockImplementation(mockBackend);
+    const prefsStore = await import("./user-data");
+
+    calls.length = 0;
+    await prefsStore.initUserData({ sessions: false });
+    expect(calls.some((c) => c.cmd === "list_sessions")).toBe(false);
+    expect(prefsStore.readSessions("kat")).toEqual([]);
+    expect(prefsStore.readSessionMeta("s1")).toBeUndefined();
+
+    const exported = await prefsStore.exportUserData();
+    const sessions = exportedSessions(exported);
+    expect(sessions.map((s) => s.id).sort()).toEqual(["s1", "s2"]);
+    const s1 = sessions.find((s) => s.id === "s1");
+    expect(s1?.messages).toEqual(expected.s1Messages);
+    expect(s1?.formatted).toEqual(expected.s1Formatted);
+  });
+
+  it("round-trips an exported backup into a clean data directory", async () => {
+    const expected = await seedRichSessions();
+    const backup = await exportUserData();
+    keychain.set("provider-default-keep", "secret-stays-in-keychain");
+
+    sessionFiles.clear();
+    agentFiles.clear();
+    yamlDoc = backup;
+
+    await initUserData();
+
+    expect(
+      readSessions("kat")
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
+    expect(JSON.parse(sessionFiles.get("kat/s1/session.json")!)).toMatchObject({
+      id: "s1",
+      agentId: "kat",
+      title: "First chat",
+      createdAt: 11,
+    });
+    expect(await readSessionMessages("s1")).toEqual(expected.s1Messages);
+    expect(await readSessionMessages("s2")).toEqual(expected.s2Messages);
+    expect(await readSessionFormatted("s1")).toEqual(expected.s1Formatted);
+    expect(await readSessionFormatted("s2")).toEqual(expected.s2Formatted);
+    expect(keychain.get("provider-default-keep")).toBe(
+      "secret-stays-in-keychain",
+    );
+    await vi.waitFor(expectFolderLayoutYaml);
+  });
+
+  it("does not overwrite an already materialized session folder on restore", async () => {
+    await seedRichSessions();
+    const backup = await exportUserData();
+    const diskTranscript = sessionFiles.get("kat/s1/messages.jsonl")!;
+    const diskSidecar = sessionFiles.get("kat/s1/session.json")!;
+
+    yamlDoc = backup;
+    await initUserData();
+
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toBe(diskTranscript);
+    expect(sessionFiles.get("kat/s1/session.json")).toBe(diskSidecar);
+  });
+
+  it("migrates inline backup sessions on reloadUserData", async () => {
+    const expected = await seedRichSessions();
+    const backup = await exportUserData();
+    sessionFiles.clear();
+    agentFiles.clear();
+    yamlDoc = backup;
+
+    await reloadUserData();
+
+    expect(
+      readSessions("kat")
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
+    expect(sessionFiles.get("kat/s1/session.json")).toContain('"id":"s1"');
+    expect(await readSessionMessages("s1")).toEqual(expected.s1Messages);
+    expect(await readSessionFormatted("s1")).toEqual(expected.s1Formatted);
+    await vi.waitFor(expectFolderLayoutYaml);
+  });
+
+  it("rejects init and reload when session files fail to write, leaving YAML untouched", async () => {
+    await seedRichSessions();
+    const backup = await exportUserData();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    yamlDoc = backup;
+    sessionFiles.clear();
+    const baselineSaves = saves().length;
+
+    saveSessionFailures = 50;
+    try {
+      await expect(initUserData()).rejects.toThrow("disk full");
+      await tick();
+      expect(saves()).toHaveLength(baselineSaves);
+      expect(yamlDoc).toBe(backup);
+
+      await expect(reloadUserData()).rejects.toThrow("disk full");
+      await tick();
+      expect(saves()).toHaveLength(baselineSaves);
+      expect(yamlDoc).toBe(backup);
+    } finally {
+      saveSessionFailures = 0;
+    }
+  });
+
+  it("rejects export when a pending session append fails to flush", async () => {
+    putSession("kat", "s1");
+    await initUserData();
+    await writeSessionMessages("s1", repo("original"));
+    await writeSessionMessages("s1", repo("unsaved-update"));
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).not.toContain(
+      "unsaved-update",
+    );
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      appendFailures = 1;
+      await expect(exportUserData()).rejects.toThrow(/flush session messages/);
+      expect(sessionFiles.get("kat/s1/messages.jsonl")).not.toContain(
+        "unsaved-update",
+      );
+    } finally {
+      appendFailures = 0;
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("flushes pending streaming writes on export without compacting transcript files", async () => {
+    putSession("kat", "s1");
+    putSession("kat", "s2");
+    const bloatedLines = [
+      JSON.stringify({ op: "append", item: repo("seed").messages[0] }),
+    ];
+    for (let i = 0; i < 60; i++)
+      bloatedLines.push(
+        JSON.stringify({ op: "update", item: repo(`grow-${i}`).messages[0] }),
+      );
+    sessionFiles.set("kat/s1/messages.jsonl", `${bloatedLines.join("\n")}\n`);
+    await initUserData();
+
+    await writeSessionMessages("s2", repo("committed"));
+    await writeSessionMessages("s2", repo("pending-stream"));
+
+    const bloatedBefore = sessionFiles.get("kat/s1/messages.jsonl");
+    const compactionWrites = () =>
+      calls.filter(
+        (c) =>
+          c.cmd === "save_session_file" && c.args.name === "messages.jsonl",
+      ).length;
+    const writesBefore = compactionWrites();
+
+    const exported = await exportUserData();
+
+    expect(sessionFiles.get("kat/s1/messages.jsonl")).toBe(bloatedBefore);
+    expect(compactionWrites()).toBe(writesBefore);
+    expect(sessionFiles.get("kat/s2/messages.jsonl")).toContain(
+      "pending-stream",
+    );
+
+    const sessions = exportedSessions(exported);
+    const textOf = (s: ExportedSession | undefined) => {
+      const parts = s?.messages?.messages[0]?.message.content as
+        { text: string }[] | undefined;
+      return parts?.[0]?.text;
+    };
+    expect(
+      sessions.find((s) => s.id === "s1")?.messages?.messages,
+    ).toHaveLength(1);
+    expect(textOf(sessions.find((s) => s.id === "s1"))).toBe("grow-59");
+    expect(textOf(sessions.find((s) => s.id === "s2"))).toBe("pending-stream");
+  });
 });

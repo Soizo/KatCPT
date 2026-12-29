@@ -47,6 +47,7 @@ import {
 } from "./agent-docs";
 import {
   agentFor,
+  ensureSessionIndex,
   loadSessionIndex,
   readSessionFormatted,
   readSessions,
@@ -54,11 +55,15 @@ import {
   writeSessionMeta,
 } from "./session-index";
 import {
+  flushSessionLogs,
   forgetSessionLog,
   readSessionMessages,
   resetSessionLogs,
 } from "./session-log";
-import { migrateSessionFolders, migrateSessions } from "./user-data-migrations";
+import {
+  migrateInlineSessions,
+  migrateSessionFolders,
+} from "./user-data-migrations";
 
 export type {
   Agent,
@@ -130,7 +135,7 @@ const documentOf = (data: UserData) => ({
  * queued write serializes the cache when it runs, not when it is queued, so a
  * cross-window sync that lands first is part of what gets saved. */
 let saving: Promise<unknown> = Promise.resolve();
-const persist = () => {
+const persist = (): Promise<void> => {
   saving = saving
     .then(() => syncAgentFolders(readUserData()))
     .then(() =>
@@ -146,6 +151,24 @@ const persist = () => {
       console.error("save_user_data failed", e);
       setSaveFailed(true);
     });
+  return saving.then(() => undefined);
+};
+
+/** Move embedded and flat sessions out of the raw document before hydration
+ * or any persist can rewrite the YAML and drop them. Only once every file
+ * migration has succeeded do we hydrate agents, update the cache, load the
+ * session index when needed, and rewrite a single-file layout into folders. */
+const loadAndMigrateUserData = async (
+  parsed: RawUserData,
+  withSessions: boolean,
+): Promise<void> => {
+  const inlineMigrated = await migrateInlineSessions(parsed);
+  const flatMigrated = await migrateSessionFolders(parsed);
+  const hydrated = await hydrateAgents(parsed);
+  setCache(normalize(hydrated.data));
+  setLoadFailed(false);
+  if (inlineMigrated || flatMigrated || withSessions) await loadSessionIndex();
+  if (hydrated.rewrite) await persist();
 };
 
 /** Load the YAML file once at startup; seed (or migrate) on first run. The
@@ -159,31 +182,24 @@ export const initUserData = async ({
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
     setCache(normalize(seed()));
-    persist();
-  } else {
-    let parsed: RawUserData | null = null;
-    try {
-      parsed = parse(raw) as RawUserData;
-    } catch {
-      // Hand-edited into invalid YAML; fall through to the seed below.
-    }
-    if (isValid(parsed)) {
-      const hydrated = await hydrateAgents(parsed);
-      setCache(normalize(hydrated.data));
-      setLoadFailed(false);
-      // Inline agents of the single-file era move into their folders.
-      if (hydrated.rewrite) persist();
-    } else {
-      // Leave a broken file untouched so the user can fix it; run on seeds
-      // until an explicit in-app change writes a valid document over it.
-      setLoadFailed(true);
-      setCache(seed());
-    }
+    void persist();
+    if (withSessions) await loadSessionIndex();
+    return;
   }
-  if (withSessions) {
-    if (await migrateSessions(readUserData())) persist();
-    if (await migrateSessionFolders(readUserData())) persist();
-    await loadSessionIndex();
+  let parsed: RawUserData | null = null;
+  try {
+    parsed = parse(raw) as RawUserData;
+  } catch {
+    // Hand-edited into invalid YAML; fall through to the seed below.
+  }
+  if (isValid(parsed)) {
+    await loadAndMigrateUserData(parsed, withSessions);
+  } else {
+    // Leave a broken file untouched so the user can fix it; run on seeds
+    // until an explicit in-app change writes a valid document over it.
+    setLoadFailed(true);
+    setCache(seed());
+    if (withSessions) await loadSessionIndex();
   }
 };
 
@@ -236,12 +252,8 @@ export const reloadUserData = async (): Promise<void> => {
     throw new Error("not a valid KatCPT data file");
   }
   resetAgentDocs();
-  const hydrated = await hydrateAgents(parsed);
-  setCache(normalize(hydrated.data));
-  setLoadFailed(false);
   resetSessionLogs();
-  if (hydrated.rewrite) persist();
-  await loadSessionIndex();
+  await loadAndMigrateUserData(parsed, true);
   emit();
 };
 
@@ -290,6 +302,8 @@ export const revealUserData = () => invoke<void>("reveal_user_data");
 /** YAML backup for the export save dialog: sessions fold back into one file
  * so a backup stays portable; the live store stays the source of truth. */
 export const exportUserData = async (): Promise<string> => {
+  await ensureSessionIndex();
+  await flushSessionLogs();
   const data = readUserData();
   const profiles = await Promise.all(
     data.profiles.map(async (profile) => ({
@@ -300,7 +314,9 @@ export const exportUserData = async (): Promise<string> => {
           sessions: await Promise.all(
             readSessions(agent.id).map(async (meta) => ({
               ...meta,
-              messages: (await readSessionMessages(meta.id)) ?? undefined,
+              messages:
+                (await readSessionMessages(meta.id, { compact: false })) ??
+                undefined,
               formatted: (await readSessionFormatted(meta.id)) ?? undefined,
             })),
           ),

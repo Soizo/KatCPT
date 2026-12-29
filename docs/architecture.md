@@ -55,10 +55,13 @@ runs and its git history, plus the text files its file tools read and edit.
 It is created on the first Python, git or file-tool call, so sessions that
 never use the sandbox stay small. Session delete is immediate, with no
 confirmation dialog, and removes the workspace with it; only agent delete
-asks for confirmation. The single-file export carries the transcript, not
-the workspace bytes; the folder is the durable copy. Duplicating a session or
-forking from a message copies only the transcript; the new session references
-the original session's workspace files (the workspace is not copied).
+asks for confirmation. The single-file export carries settings and
+transcripts, not workspace bytes or API keys; the folder is the durable copy
+of workspaces. `exportUserData` ensures the session index is loaded, flushes
+pending session writes (failing export rather than shipping stale logs), and
+reads with `compact: false` so exporting never compacts or rewrites a log.
+Duplicating a session or forking from a message copies only the transcript;
+the new session references the original session's workspace files.
 
 The sidebar orders sessions by last activity (`updatedAt`, falling back to
 `createdAt`). Because assistant-ui keeps the metadata it loaded, the chat
@@ -69,7 +72,12 @@ naming rules live in [runtime.md](runtime.md).
 
 Software owns only the seeds in `defaults.ts` — once seeded, the stored copy
 is the user's. Preferences → Data shows the path, reveals the file, reloads
-after external edits, and exports a single-file backup. Because the chat and
+after external edits, and exports a single-file backup. Startup and Reload
+share one raw migration path: embedded inline sessions are written to their
+session folders (sidecar last, after messages and formatted) before
+`hydrateAgents` or `persist` can rewrite the YAML into agent ID references.
+Existing valid sidecars win; migration failure rejects and leaves the YAML
+untouched. Because the chat and
 Preferences webviews keep separate caches, each write broadcasts
 `katcpt:user-data-changed`; the other window re-reads the document without
 touching session message caches or in-flight flushes. Catalog refreshes
@@ -231,8 +239,8 @@ The waiting flag derives from a running `question` tool-call in the messages, so
 a mirror window sees it; the thread indicator uses the same derivation.
 
 `openChatWindow` creates a fresh chat webview carrying `agent`, `new` or
-`session` URL parameters. Unadopted background chat instances do not exist, so
-only visible user-created windows participate in close handling.
+`session` URL parameters. Background chat instances do not exist, so
+only user-created windows participate in close handling.
 
 Chat windows start hidden so their blank first web frame never shows, and
 the native background follows the light/dark slot. `main` is revealed from

@@ -252,7 +252,16 @@ const isValidProvider = (p: Provider): boolean =>
 
 /** A YAML agent entry: an id in the folder layout, or the whole record from
  * the single-file era (rewritten into a folder on the next save). */
-type RawAgent = Partial<Agent> & { id: string; name?: unknown };
+type RawInlineSession = Partial<SessionMeta> & {
+  id: string;
+  messages?: SessionRepository;
+  formatted?: Record<string, unknown>;
+};
+type RawAgent = Partial<Agent> & {
+  id: string;
+  name?: unknown;
+  sessions?: RawInlineSession[];
+};
 type RawProfile = Omit<Profile, "agents"> & { agents: (string | RawAgent)[] };
 export type RawUserData = {
   profiles: RawProfile[];

@@ -20,7 +20,7 @@ const persistedMessages = new Map<string, SessionRepository>();
  * new messages and branch switches flush immediately. */
 const UPDATE_FLUSH_MS = 500;
 const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const flushChains = new Map<string, Promise<void>>();
+const flushChains = new Map<string, Promise<boolean>>();
 
 /** One line of a session transcript: the append-only log format agent CLIs
  * use for session history. `head` marks branch switches explicitly. */
@@ -155,6 +155,7 @@ const replayMessageLog = (raw: string): SessionRepository => {
 
 export const readSessionMessages = async (
   id: string,
+  options?: { compact?: boolean },
 ): Promise<SessionRepository | null> => {
   const cached = messageCache.get(id);
   if (cached) return cached;
@@ -170,7 +171,10 @@ export const readSessionMessages = async (
   // Compact a log bloated by superseded streaming updates: rewrite the
   // settled state once, as plain append lines plus the head marker.
   const lineCount = raw.split("\n").filter((line) => line.trim()).length;
-  if (lineCount > repository.messages.length * 3 + 20) {
+  if (
+    (options?.compact ?? true) &&
+    lineCount > repository.messages.length * 3 + 20
+  ) {
     const contents =
       repository.messages
         .map((item) => JSON.stringify({ op: "append", item }))
@@ -240,13 +244,14 @@ const clearFlushTimer = (id: string) => {
   flushTimers.delete(id);
 };
 
-/** One flush at a time per session, in arrival order. */
-const queueFlush = (id: string): Promise<void> => {
-  const prev = flushChains.get(id) ?? Promise.resolve();
+/** One flush at a time per session, in arrival order. Resolves with whether
+ * the flush landed on disk (or had nothing to write). */
+const queueFlush = (id: string): Promise<boolean> => {
+  const prev = flushChains.get(id) ?? Promise.resolve(true);
   const next = prev.then(() => flush(id));
   flushChains.set(
     id,
-    next.catch(() => {}),
+    next.catch(() => false),
   );
   return next;
 };
@@ -257,17 +262,17 @@ const scheduleFlush = (id: string) => {
     id,
     setTimeout(() => {
       flushTimers.delete(id);
-      void queueFlush(id);
+      void queueFlush(id).catch(() => {});
     }, UPDATE_FLUSH_MS),
   );
 };
 
-const flush = async (id: string): Promise<void> => {
+const flush = async (id: string): Promise<boolean> => {
   const repository = messageCache.get(id);
-  if (!repository) return;
+  if (!repository) return true;
   const previous = persistedMessages.get(id) ?? { messages: [] };
   const { lines } = diffLog(previous, repository);
-  if (!lines.length) return;
+  if (!lines.length) return true;
   try {
     await invoke("append_session_file", {
       agent: agentFor(id),
@@ -281,13 +286,24 @@ const flush = async (id: string): Promise<void> => {
     // events against what actually landed.
     console.error("append messages.jsonl failed", e);
     setSaveFailed(true);
-    return;
+    return false;
   }
   persistedMessages.set(id, repository);
   notifySessionMessagesChanged(id);
   const meta = sessions.get(id);
   if (meta) await writeSessionMeta({ ...meta, updatedAt: Date.now() });
   else emit();
+  return true;
+};
+
+/** Flush every cached transcript now, cancelling coalescing timers, and
+ * reject if any append failed so an export never ships stale transcripts. */
+export const flushSessionLogs = async (): Promise<void> => {
+  const ids = [...messageCache.keys()];
+  for (const id of ids) clearFlushTimer(id);
+  const results = await Promise.all(ids.map((id) => queueFlush(id)));
+  if (results.some((ok) => !ok))
+    throw new Error("failed to flush session messages before export");
 };
 
 /** Diff against what landed on disk and append only the missing events.
