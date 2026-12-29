@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+vi.mock("./model-fetch", () => ({ fetchModelResource: vi.fn() }));
 vi.mock("./search-provider", () => ({ resolveSearchChain: vi.fn() }));
 
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { fetchModelResource } from "./model-fetch";
 import { resolveSearchChain } from "./search-provider";
 import {
   fetchPage,
@@ -13,15 +13,17 @@ import {
   readPage,
 } from "./webfetch";
 
-const mockFetch = vi.mocked(tauriFetch);
+const mockFetchModel = vi.mocked(fetchModelResource);
 const mockResolve = vi.mocked(resolveSearchChain);
 const mockExtract = vi.fn();
 
-const respond = (body: string, contentType = "text/html") =>
-  new Response(body, {
-    status: 200,
-    headers: { "content-type": contentType },
-  });
+const respond = (body: string, contentType = "text/html", status = 200) => ({
+  status,
+  url: "https://example.com/",
+  contentType,
+  cfMitigated: null,
+  data: new TextEncoder().encode(body),
+});
 
 const article = (body: string, title = "Deep sea vents") => `<!doctype html>
 <html>
@@ -39,9 +41,10 @@ ${body}
 const prose = (word: string) => `<p>${`${word} `.repeat(40)}</p>`;
 
 const challenge = (status = 200) =>
-  new Response(
+  respond(
     `<html><head><title>Just a moment...</title></head><body>Performing security verification</body></html>`,
-    { status, headers: { "content-type": "text/html" } },
+    "text/html",
+    status,
   );
 
 const extractedPage = (markdown = "Thread body.") => ({
@@ -52,7 +55,7 @@ const extractedPage = (markdown = "Thread body.") => ({
 });
 
 beforeEach(() => {
-  mockFetch.mockReset();
+  mockFetchModel.mockReset();
   mockExtract.mockReset();
   mockResolve.mockReset();
   // The chain's crawlers are the fallback; tests that exercise it opt in.
@@ -64,7 +67,7 @@ beforeEach(() => {
 
 describe("fetchPage", () => {
   it("extracts the article and drops the surrounding navigation", async () => {
-    mockFetch.mockResolvedValue(
+    mockFetchModel.mockResolvedValue(
       respond(
         article(
           `${prose("hydrothermal")}${prose("chemosynthesis")}${prose("tubeworms")}`,
@@ -82,7 +85,7 @@ describe("fetchPage", () => {
   });
 
   it("resolves a relative link against the page URL", async () => {
-    mockFetch.mockResolvedValue(
+    mockFetchModel.mockResolvedValue(
       respond(
         article(
           `${prose("currents")}<p><a href="/docs/guide">Read the guide</a></p>`,
@@ -109,18 +112,18 @@ describe("fetchPage", () => {
       "http://0.0.0.0/page",
     ];
     for (const url of urls) await expect(fetchPage(url)).rejects.toThrow();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockFetchModel).not.toHaveBeenCalled();
   });
 
   it("rejects a response that is not text when extract also fails", async () => {
-    mockFetch.mockResolvedValueOnce(respond("binary", "image/png"));
+    mockFetchModel.mockResolvedValueOnce(respond("binary", "image/png"));
     await expect(fetchPage("https://example.com/image.png")).rejects.toThrow(
       "content type",
     );
   });
 
   it("truncates markdown at 8k characters", async () => {
-    mockFetch.mockResolvedValue(
+    mockFetchModel.mockResolvedValue(
       respond(article(prose("sediment").repeat(120))),
     );
     const page = await fetchPage("https://example.com/long");
@@ -132,7 +135,7 @@ describe("fetchPage", () => {
   });
 
   it("falls back to the body text when Readability finds no article", async () => {
-    mockFetch.mockResolvedValue(
+    mockFetchModel.mockResolvedValue(
       respond(
         `<html><head><title>Bare page</title></head><body><div>Just a short note.</div></body></html>`,
       ),
@@ -143,38 +146,61 @@ describe("fetchPage", () => {
     expect(page.markdown).toContain("Just a short note.");
   });
 
-  it("retries a transient direct read instead of falling back at once", async () => {
-    mockFetch
-      .mockRejectedValueOnce(new Error("connection reset"))
-      .mockResolvedValueOnce(respond(article(prose("currents"))));
+  it("passes the native byte cap and timeout to model fetch", async () => {
+    mockFetchModel.mockResolvedValueOnce(respond(article(prose("currents"))));
     const page = await fetchPage("https://example.com/notes");
 
     expect(page.markdown).toContain("currents");
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
+    expect(mockFetchModel).toHaveBeenCalledWith({
+      url: "https://example.com/notes",
+      maxBytes: 4 * 1024 * 1024,
+      timeoutMs: 30_000,
+    });
     expect(mockExtract).not.toHaveBeenCalled();
   });
 
+  it("rejects a non-2xx status instead of reading its body as a page", async () => {
+    mockFetchModel.mockResolvedValueOnce(
+      respond(article(prose("error page")), "text/html", 503),
+    );
+    await expect(fetchPage("https://example.com/down")).rejects.toThrow(
+      "direct: HTTP 503",
+    );
+  });
+
+  it("falls back to extract when native model fetch refuses an oversized body", async () => {
+    mockFetchModel.mockRejectedValueOnce(
+      new Error("response exceeds the 4194304 byte limit"),
+    );
+    mockExtract.mockResolvedValueOnce(extractedPage("Extracted content."));
+    const page = await fetchPage("https://example.com/oversized");
+
+    expect(page.markdown).toBe("Extracted content.");
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to the source extract when the direct fetch fails", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
     mockExtract.mockResolvedValueOnce(extractedPage("Extracted content."));
     const page = await fetchPage("https://example.com/forum");
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
     expect(mockExtract).toHaveBeenCalledWith("https://example.com/forum");
     expect(page.markdown).toBe("Extracted content.");
   });
 
   it("falls back to extract when the local read comes back empty", async () => {
-    mockFetch.mockResolvedValueOnce(respond("<html><body></body></html>"));
+    mockFetchModel.mockResolvedValueOnce(respond("<html><body></body></html>"));
     mockExtract.mockResolvedValueOnce(extractedPage("Extracted content."));
     const page = await fetchPage("https://example.com/empty");
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
     expect(page.markdown).toBe("Extracted content.");
   });
 
   it("names both failures when direct and extract attempts fail", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
     mockExtract.mockRejectedValueOnce(new Error("HTTP 429"));
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
       "Couldn't read the page (direct: direct down; Exa: HTTP 429)",
@@ -182,37 +208,32 @@ describe("fetchPage", () => {
   });
 
   it("reads through extract when the page is a challenge", async () => {
-    mockFetch.mockResolvedValueOnce(challenge());
+    mockFetchModel.mockResolvedValueOnce(challenge());
     mockExtract.mockResolvedValueOnce(extractedPage());
 
     const page = await fetchPage("https://example.com/forum");
 
     expect(page.markdown).toBe("Thread body.");
     // The direct read saw the challenge; the crawler is the next reader.
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
     expect(mockExtract).toHaveBeenCalledWith("https://example.com/forum");
   });
 
   it("treats a cf-mitigated response as a bot check", async () => {
-    mockFetch.mockResolvedValueOnce(
-      new Response("<html></html>", {
-        status: 403,
-        headers: {
-          "content-type": "text/html",
-          "cf-mitigated": "challenge",
-        },
-      }),
-    );
+    mockFetchModel.mockResolvedValueOnce({
+      ...respond("<html></html>", "text/html", 403),
+      cfMitigated: "challenge",
+    });
     mockExtract.mockResolvedValueOnce(extractedPage());
 
     const page = await fetchPage("https://example.com/forum");
 
     expect(page.markdown).toBe("Thread body.");
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetchModel).toHaveBeenCalledTimes(1);
   });
 
   it("does not return a challenge page from extract", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
     mockExtract.mockResolvedValueOnce({
       url: "https://example.com/forum",
       title: "Just a moment...",
@@ -226,7 +247,7 @@ describe("fetchPage", () => {
   });
 
   it("names the bot check when extract also fails", async () => {
-    mockFetch.mockResolvedValueOnce(challenge());
+    mockFetchModel.mockResolvedValueOnce(challenge());
     mockExtract.mockRejectedValueOnce(new Error("extract down"));
 
     await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
@@ -238,7 +259,7 @@ describe("fetchPage", () => {
     mockResolve.mockResolvedValueOnce([
       { label: "SearXNG", provider: { search: vi.fn() } },
     ]);
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
 
     await expect(fetchPage("https://example.com/page")).rejects.toThrow(
       "Couldn't read the page (direct: direct down; SearXNG: no extract)",
@@ -251,7 +272,7 @@ describe("fetchPage", () => {
       { label: "Exa", provider: { search: vi.fn(), extract: mockExtract } },
       { label: "Firecrawl", provider: { search: vi.fn(), extract: second } },
     ]);
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
 
     const page = await fetchPage("https://example.com/forum");
     expect(page.markdown).toBe("Second read.");
@@ -264,7 +285,7 @@ describe("fetchPage", () => {
       { label: "Exa", provider: { search: vi.fn(), extract: mockExtract } },
       { label: "Firecrawl", provider: null, reason: "needs an API key" },
     ]);
-    mockFetch.mockRejectedValueOnce(new Error("direct down"));
+    mockFetchModel.mockRejectedValueOnce(new Error("direct down"));
 
     await expect(fetchPage("https://example.com/forum")).rejects.toThrow(
       "Couldn't read the page (direct: direct down; Exa: extract down; Firecrawl: needs an API key)",
@@ -291,7 +312,7 @@ describe("readPage", () => {
   const longArticle = () => respond(article(prose("sediment").repeat(12)));
 
   it("replaces a long page with the passages selected for the focus", async () => {
-    mockFetch.mockResolvedValue(longArticle());
+    mockFetchModel.mockResolvedValue(longArticle());
     const condense = vi.fn(
       async (_page: { markdown: string }, _focus: string) =>
         "Only the relevant passage.",
@@ -310,7 +331,7 @@ describe("readPage", () => {
   });
 
   it("falls back to the full page when the model cannot condense", async () => {
-    mockFetch.mockResolvedValue(longArticle());
+    mockFetchModel.mockResolvedValue(longArticle());
     const condense = vi.fn(async () => {
       throw new Error("model down");
     });
@@ -326,7 +347,7 @@ describe("readPage", () => {
   });
 
   it("does not spend a model call on a short page or without a focus", async () => {
-    mockFetch.mockResolvedValue(respond(article(prose("currents"))));
+    mockFetchModel.mockResolvedValue(respond(article(prose("currents"))));
     const condense = vi.fn(async () => "unused");
 
     const focused = await readPage(
@@ -334,7 +355,7 @@ describe("readPage", () => {
       "currents",
       condense,
     );
-    mockFetch.mockResolvedValue(respond(article(prose("currents"))));
+    mockFetchModel.mockResolvedValue(respond(article(prose("currents"))));
     const whole = await readPage(
       "https://example.com/short",
       undefined,
@@ -347,7 +368,7 @@ describe("readPage", () => {
   });
 
   it("caps an oversized excerpt", async () => {
-    mockFetch.mockResolvedValue(longArticle());
+    mockFetchModel.mockResolvedValue(longArticle());
     const condense = vi.fn(async () => "x".repeat(MAX_EXCERPT_CHARS + 100));
 
     const page = await readPage(

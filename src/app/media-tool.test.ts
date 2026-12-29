@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import {
   collectedMediaPath,
   dataUrlMime,
@@ -8,6 +9,11 @@ import {
   parseMediaSource,
   urlHash,
 } from "./media-source";
+import { fetchModelResource } from "./model-fetch";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+const mockInvoke = vi.mocked(invoke);
 
 describe("media source parsing", () => {
   it("reads attachment references and trims their id", () => {
@@ -104,5 +110,69 @@ describe("media history placeholders", () => {
     expect(mediaPlaceholder("file", "notes.txt", 11)).toBe(
       "[earlier file omitted: notes.txt, 11 chars]",
     );
+  });
+});
+
+describe("fetchModelResource", () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+  });
+
+  it("invokes model_fetch_url with camelCase limits and decodes base64 bytes", async () => {
+    const raw = Uint8Array.from([0, 1, 2, 128, 254, 255]);
+    mockInvoke.mockResolvedValueOnce({
+      status: 200,
+      url: "https://cdn.example.com/a.png",
+      contentType: "image/png",
+      cfMitigated: null,
+      dataBase64: btoa(String.fromCharCode(...raw)),
+    });
+
+    const result = await fetchModelResource({
+      url: "https://cdn.example.com/a.png",
+      maxBytes: 1024,
+      timeoutMs: 5_000,
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith("model_fetch_url", {
+      url: "https://cdn.example.com/a.png",
+      maxBytes: 1024,
+      timeoutMs: 5_000,
+    });
+    expect(result.status).toBe(200);
+    expect(result.url).toBe("https://cdn.example.com/a.png");
+    expect(result.contentType).toBe("image/png");
+    expect(result.cfMitigated).toBeNull();
+    expect(Array.from(result.data)).toEqual(Array.from(raw));
+  });
+
+  it("returns non-2xx status and empty data without throwing, omitting an unset timeout", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      status: 404,
+      url: "https://example.com/missing",
+      contentType: null,
+      cfMitigated: null,
+      dataBase64: "",
+    });
+
+    const result = await fetchModelResource({
+      url: "https://example.com/missing",
+      maxBytes: 2048,
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith("model_fetch_url", {
+      url: "https://example.com/missing",
+      maxBytes: 2048,
+    });
+    expect(result.status).toBe(404);
+    expect(result.data.byteLength).toBe(0);
+    expect(result.contentType).toBeNull();
+  });
+
+  it("propagates native refusals such as byte-cap and SSRF rejections", async () => {
+    mockInvoke.mockRejectedValueOnce("response exceeds the 1024 byte limit");
+    await expect(
+      fetchModelResource({ url: "https://example.com/big", maxBytes: 1024 }),
+    ).rejects.toBe("response exceeds the 1024 byte limit");
   });
 });

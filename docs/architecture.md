@@ -109,8 +109,8 @@ rebuild as a new application, so dev builds pin one identity:
 `src-tauri/scripts/dev-cert.sh` creates a self-signed "KatCPT Dev"
 certificate once per machine, and the cargo runner (`dev-sign.sh`, wired in
 `src-tauri/.cargo/config.toml`) signs every dev build with it, keeping the
-keychain grant across rebuilds. Release builds need a real signing identity
-for the same reason.
+keychain grant across rebuilds. Published release bundles are unsigned by
+policy; fixed identity here applies to dev builds, not public DMGs.
 
 ## Code map
 
@@ -145,7 +145,8 @@ models.dev catalog cache, setup and the app builder) plus five modules:
 `git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
 encrypted secrets file, including the macOS Security-framework FFI), `gh.rs`
 (the GitHub CLI runner) and `session_runs.rs`
-(per-session run locks). The commands are registered in `lib.rs`.
+(per-session run leases) and `model_fetch.rs` (native model-URL egress and byte
+caps). The commands are registered in `lib.rs`.
 
 The larger frontend files are facades over focused modules. `runtime.ts` is
 just the chat adapter: title generation lives in `session-title.ts`,
@@ -193,7 +194,7 @@ window's pair and extra windows stay ephemeral.
 Each chat window owns its agent selection; choosing an agent in the sidebar
 always switches the current window. Agent Edit targets the agent selected in
 Preferences (chosen from the agent list or the editor's Agent selector).
-Rust keeps only per-session run claims in `session_runs.rs`, not a window-focus
+Rust keeps only per-session run leases in `session_runs.rs`, not a window-focus
 or window-agent registry. Extra windows never change the launch window's
 stored agent.
 
@@ -205,7 +206,10 @@ prewarmed in the background. Window creation lives in `src/app/windows.ts`;
 the cross-window broadcasts live in `src/app/window-sync.ts`.
 
 Duplicating a window opens the same session as a second view. A Rust
-per-session run lock lets only one window send at a time; the second send
+per-session run lease lets only one window send at a time: `claim_session_run`
+returns an unguessable process token, a 30s heartbeat renews its 5min TTL, and
+heartbeat/release must match key + window label + token so an expired or
+replaced owner cannot release the new owner's lock (`session_runs.rs`). The second send
 shows a visible error. Message flushes broadcast the session id and the idle
 copy reloads the main thread, so the two views stay together. Session
 sidecars broadcast structural changes (new session, rename, model, no-memory

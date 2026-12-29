@@ -7,6 +7,7 @@ import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("./model-fetch", () => ({ fetchModelResource: vi.fn() }));
 
 import {
   MediaToolUI,
@@ -14,6 +15,7 @@ import {
   type MediaArgs,
   type MediaToolResult,
 } from "./media-tool";
+import { fetchModelResource } from "./model-fetch";
 import { Image as PreviewImage } from "@/components/assistant-ui/elements/image";
 
 (
@@ -21,9 +23,11 @@ import { Image as PreviewImage } from "@/components/assistant-ui/elements/image"
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockInvoke = vi.mocked(invoke);
+const mockFetchModelResource = vi.mocked(fetchModelResource);
 
 beforeEach(() => {
   mockInvoke.mockReset();
+  mockFetchModelResource.mockReset();
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "workspace_read") return "iVBORw0KGgo=";
     return null;
@@ -108,6 +112,93 @@ describe("media tool model output", () => {
       ],
     });
     expect(JSON.stringify(output)).not.toContain("data:image/png;base64");
+  });
+});
+
+describe("media fetch action", () => {
+  const runFetch = async (url: string): Promise<MediaToolResult> => {
+    const mediaTool = createMediaTool({
+      agent: "kat",
+      session: "s",
+      vision: false,
+    }) as unknown as {
+      execute: (args: MediaArgs, options: never) => Promise<MediaToolResult>;
+    };
+    return mediaTool.execute({ action: "fetch", url }, {} as never);
+  };
+
+  it("passes MAX_FETCH_BYTES and the URL to model fetch and saves the bytes", async () => {
+    mockFetchModelResource.mockResolvedValueOnce({
+      status: 200,
+      url: "https://example.com/a.png",
+      contentType: "image/png; charset=binary",
+      cfMitigated: null,
+      data: Uint8Array.from([137, 80, 78, 71]),
+    });
+
+    const result = await runFetch("https://example.com/a.png");
+
+    expect(mockFetchModelResource).toHaveBeenCalledTimes(1);
+    expect(mockFetchModelResource).toHaveBeenCalledWith({
+      url: "https://example.com/a.png",
+      maxBytes: 10 * 1024 * 1024,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.path).toMatch(/^\.katcpt\/collected\/[0-9a-f]{8}\.png$/);
+    expect(mockInvoke).toHaveBeenCalledWith(
+      "workspace_write",
+      expect.objectContaining({
+        agent: "kat",
+        session: "s",
+        path: result.path,
+        data: "iVBORw==",
+      }),
+    );
+  });
+
+  it("reports non-2xx HTTP status and never writes the workspace", async () => {
+    mockFetchModelResource.mockResolvedValueOnce({
+      status: 403,
+      url: "https://example.com/a.png",
+      contentType: "text/html",
+      cfMitigated: null,
+      data: new Uint8Array(0),
+    });
+
+    const result = await runFetch("https://example.com/a.png");
+
+    expect(result.error).toContain("HTTP 403");
+    expect(result.path).toBeUndefined();
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "workspace_write",
+      expect.anything(),
+    );
+  });
+
+  it("never writes the workspace when native fetch rejects an oversized body", async () => {
+    mockFetchModelResource.mockRejectedValueOnce(
+      new Error("response exceeds the 10485760 byte limit"),
+    );
+
+    const result = await runFetch("https://example.com/huge.png");
+
+    expect(result.error).toContain("byte limit");
+    expect(result.path).toBeUndefined();
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "workspace_write",
+      expect.anything(),
+    );
+  });
+
+  it("refuses non-http URLs before calling model fetch", async () => {
+    const result = await runFetch("file:///etc/passwd");
+
+    expect(result.error).toBeTruthy();
+    expect(mockFetchModelResource).not.toHaveBeenCalled();
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "workspace_write",
+      expect.anything(),
+    );
   });
 });
 

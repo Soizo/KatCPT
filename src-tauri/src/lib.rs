@@ -10,6 +10,7 @@
 mod atomic;
 mod gh;
 mod git;
+mod model_fetch;
 mod secrets;
 mod session_runs;
 mod workspace;
@@ -746,6 +747,7 @@ pub fn run() {
       save_model_catalog,
       append_run_trace,
       session_runs::claim_session_run,
+      session_runs::heartbeat_session_run,
       session_runs::release_session_run,
       secrets::set_secret,
       secrets::has_secret,
@@ -754,6 +756,7 @@ pub fn run() {
       secrets::remove_secret,
       gh::github_cli_status,
       gh::github_cli_check,
+      model_fetch::model_fetch_url,
       gh::github_cli
     ])
     .manage(SessionRuns(Mutex::new(HashMap::new())))

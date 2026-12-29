@@ -23,7 +23,7 @@ import {
   mediaOutputPath,
   parseMediaSource,
 } from "./media-source";
-import { resilientFetch } from "./model-run";
+import { fetchModelResource } from "./model-fetch";
 import { setPinnedAttachment } from "./pinned-attachments";
 import { rasterizeSvgToPngResult } from "./svg-image";
 import { toolResultValue } from "./tool-output";
@@ -387,22 +387,17 @@ export const createMediaTool = ({
           }
           if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
             throw new Error("Only http(s) URLs can be fetched.");
-          const response = await resilientFetch(parsed.href);
-          if (!response.ok)
+          const response = await fetchModelResource({
+            url: parsed.href,
+            maxBytes: MAX_FETCH_BYTES,
+          });
+          if (response.status < 200 || response.status >= 300)
             throw new Error(`The download failed (HTTP ${response.status}).`);
-          const declared = Number(response.headers.get("content-length"));
-          if (Number.isFinite(declared) && declared > MAX_FETCH_BYTES)
-            throw new Error("The download is larger than 10 MB.");
-          const bytes = new Uint8Array(await response.arrayBuffer());
-          if (bytes.byteLength > MAX_FETCH_BYTES)
-            throw new Error("The download is larger than 10 MB.");
+          const bytes = response.data;
           const name = mediaNameFromUrl(parsed.href);
           const header =
-            response.headers
-              .get("content-type")
-              ?.split(";")[0]
-              ?.trim()
-              .toLowerCase() ?? "";
+            (response.contentType ?? "").split(";")[0]?.trim().toLowerCase() ??
+            "";
           const mime =
             header && header !== "application/octet-stream"
               ? header

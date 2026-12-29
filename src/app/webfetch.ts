@@ -4,12 +4,8 @@ import { generateText } from "ai";
 import TurndownService from "turndown";
 import { errorMessage } from "./error-message";
 import i18n from "./i18n";
-import {
-  modelFor,
-  resilientFetch,
-  resolveModel,
-  type ModelRunConfig,
-} from "./model-run";
+import { fetchModelResource } from "./model-fetch";
+import { modelFor, resolveModel, type ModelRunConfig } from "./model-run";
 import { resolveSearchChain } from "./search-provider";
 import { escapeUserText } from "./user-text";
 
@@ -26,6 +22,7 @@ export type FetchedPage = {
  * a page the model needs beyond this is better fetched section by section
  * than carried through every later turn. */
 const MAX_HTML_CHARS = 2_000_000;
+const MAX_FETCH_BYTES = 4 * 1024 * 1024;
 const MAX_MARKDOWN_CHARS = 8_000;
 const FETCH_TIMEOUT_MS = 30_000;
 const TRUNCATED = "\n\n[content truncated]";
@@ -112,51 +109,45 @@ const capMarkdown = (markdown: string): string =>
     ? markdown.slice(0, MAX_MARKDOWN_CHARS) + TRUNCATED
     : markdown;
 
-/** The direct read: Tauri's HTTP plugin avoids CORS, and Readability plus
- * Turndown turn the article into stable markdown. resilientFetch waits out a
- * network drop; the read's own timeout still bounds the whole attempt. */
+/** The direct read goes through the native SSRF-guarded model fetch, and
+ * Readability plus Turndown turn the article into stable markdown. */
 const readDirect = async (url: string, parsed: URL): Promise<FetchedPage> => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await resilientFetch(url, {
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    // A challenge can carry a 403 or a 200 with the page body; the header is
-    // the cheapest signal, so check it before the status.
-    if (res.headers.get("cf-mitigated") === "challenge")
-      throw new BotCheckError();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (
-      !contentType.startsWith("text/") &&
-      !contentType.startsWith("application/xhtml+xml") &&
-      !contentType.startsWith("application/json")
-    )
-      throw new Error(`Unsupported content type: ${contentType || "unknown"}`);
+  const res = await fetchModelResource({
+    url,
+    maxBytes: MAX_FETCH_BYTES,
+    timeoutMs: FETCH_TIMEOUT_MS,
+  });
+  // A challenge can carry a 403 or a 200 with the page body; the header is
+  // the cheapest signal, so check it before the status.
+  if (res.cfMitigated === "challenge") throw new BotCheckError();
+  if (res.status < 200 || res.status >= 300)
+    throw new Error(`HTTP ${res.status}`);
+  const contentType = (res.contentType ?? "").toLowerCase();
+  if (
+    !contentType.startsWith("text/") &&
+    !contentType.startsWith("application/xhtml+xml") &&
+    !contentType.startsWith("application/json")
+  )
+    throw new Error(`Unsupported content type: ${contentType || "unknown"}`);
 
-    const html = (await res.text()).slice(0, MAX_HTML_CHARS);
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    absolutizeUrls(doc, url);
+  const html = new TextDecoder().decode(res.data).slice(0, MAX_HTML_CHARS);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  absolutizeUrls(doc, url);
 
-    // Readability may strip the document while parsing, so keep the body for
-    // the non-article fallback before it runs.
-    const body = doc.body.innerHTML;
-    const article = new Readability(doc, { charThreshold: 250 }).parse();
-    const content = article?.content ?? body;
-    const title = article?.title?.trim() || doc.title.trim() || parsed.hostname;
-    const page: FetchedPage = {
-      url: parsed.href,
-      title,
-      domain: parsed.hostname,
-      markdown: capMarkdown(collapseBlankLines(turndown.turndown(content))),
-    };
-    if (isChallengePage(page)) throw new BotCheckError();
-    return page;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Readability may strip the document while parsing, so keep the body for
+  // the non-article fallback before it runs.
+  const body = doc.body.innerHTML;
+  const article = new Readability(doc, { charThreshold: 250 }).parse();
+  const content = article?.content ?? body;
+  const title = article?.title?.trim() || doc.title.trim() || parsed.hostname;
+  const page: FetchedPage = {
+    url: parsed.href,
+    title,
+    domain: parsed.hostname,
+    markdown: capMarkdown(collapseBlankLines(turndown.turndown(content))),
+  };
+  if (isChallengePage(page)) throw new BotCheckError();
+  return page;
 };
 
 /** One question about the page, answered by the caller's model so only the

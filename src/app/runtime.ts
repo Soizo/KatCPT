@@ -709,19 +709,38 @@ export const chatModel: ChatModelAdapter = {
     // may append; the second send gets a visible error instead of forking the
     // transcript.
     const runKey = sessionId ? `${agent?.id ?? agentId}:${sessionId}` : "";
-    let claimed = false;
+    let leaseToken: string | null = null;
+    let leaseLabel = "";
+    let heartbeatTimer: ReturnType<typeof globalThis.setInterval> | undefined;
     let partCount = 0;
     let settledSuccessfully = false;
     try {
       if (runKey) {
-        claimed = await invoke<boolean>("claim_session_run", {
+        leaseLabel = getCurrentWebviewWindow().label;
+        const token = await invoke<string | null>("claim_session_run", {
           key: runKey,
-          label: getCurrentWebviewWindow().label,
+          label: leaseLabel,
         });
-        if (!claimed) {
+        if (!token) {
           trace("busy", { ms: elapsed() });
           throw new Error(i18n.t("runtime.sessionBusy"));
         }
+        leaseToken = token;
+        // Keep the lease alive past its TTL while a run (or question tool)
+        // waits for a long time. A false reply means another owner took over.
+        heartbeatTimer = globalThis.setInterval(() => {
+          void invoke<boolean>("heartbeat_session_run", {
+            key: runKey,
+            label: leaseLabel,
+            token,
+          })
+            .then((ok) => {
+              if (ok === false && heartbeatTimer !== undefined) {
+                runAbort.abort(new Error("Session run lease lost."));
+              }
+            })
+            .catch(() => {});
+        }, 30_000);
       }
 
       let stoppedAtStepLimit = false;
@@ -1081,6 +1100,10 @@ export const chatModel: ChatModelAdapter = {
       });
       throw error;
     } finally {
+      if (heartbeatTimer !== undefined) {
+        globalThis.clearInterval(heartbeatTimer);
+        heartbeatTimer = undefined;
+      }
       options.abortSignal.removeEventListener("abort", forwardAbort);
       abortSignal.removeEventListener("abort", onAbort);
       unregisterRun();
@@ -1089,8 +1112,12 @@ export const chatModel: ChatModelAdapter = {
         parts: partCount,
         ms: elapsed(),
       });
-      if (claimed)
-        await invoke("release_session_run", { key: runKey }).catch(() => {});
+      if (leaseToken !== null)
+        await invoke("release_session_run", {
+          key: runKey,
+          label: leaseLabel,
+          token: leaseToken,
+        }).catch(() => {});
     }
     if (settledSuccessfully && !abortSignal.aborted && sessionId) {
       const autoConfig: ModelRunConfig = {

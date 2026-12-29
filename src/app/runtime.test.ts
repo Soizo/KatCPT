@@ -44,6 +44,7 @@ import { getCommandRunEntry, setCommandClient } from "./command-runs";
 import { registerSessionRun } from "./run-control";
 import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { attachmentsAdapter } from "./attachments";
+import { encodeBase64 } from "./workspace";
 import { readConnectionStatus } from "./connection";
 import { DEMO_SEARCH_RESULTS } from "./demo-provider";
 import { errorMessage } from "./error-message";
@@ -68,10 +69,23 @@ beforeEach(async () => {
   mockFetch.mockReset();
   mockSearch.mockReset();
   mockSearch.mockResolvedValue([]);
-  mockInvoke.mockImplementation(async (cmd: string) => {
+  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === "model_fetch_url") {
+      const url = (args as { url: string }).url;
+      const res = await mockFetch(url, {});
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return {
+        status: res.status,
+        url,
+        contentType: res.headers.get("content-type") ?? "text/html",
+        cfMitigated: res.headers.get("cf-mitigated"),
+        dataBase64: encodeBase64(bytes),
+      };
+    }
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
-    if (cmd === "claim_session_run") return true;
+    if (cmd === "claim_session_run") return "lease-token";
+    if (cmd === "heartbeat_session_run") return true;
     return null;
   });
   await initUserData();
@@ -169,7 +183,8 @@ const loadSyntheticCatalog = async (
   mockInvoke.mockImplementation(async (cmd: string) => {
     if (cmd === "load_user_data") return null;
     if (cmd === "list_sessions") return [];
-    if (cmd === "claim_session_run") return true;
+    if (cmd === "claim_session_run") return "lease-token";
+    if (cmd === "heartbeat_session_run") return true;
     if (cmd === "load_model_catalog")
       return JSON.stringify({
         fetchedAt: 1,
@@ -2106,16 +2121,19 @@ describe("session run interrupt", () => {
     });
     writeProviders([localProvider()]);
     const calls: string[] = [];
+    let claimCount = 0;
     mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
       const key = (args as { key?: unknown } | undefined)?.key;
+      const token = (args as { token?: unknown } | undefined)?.token;
       if (cmd === "load_user_data") return null;
       if (cmd === "list_sessions") return [];
       if (cmd === "claim_session_run") {
         calls.push(`claim:${String(key)}`);
-        return true;
+        return `lease-${++claimCount}`;
       }
+      if (cmd === "heartbeat_session_run") return true;
       if (cmd === "release_session_run") {
-        calls.push(`release:${String(key)}`);
+        calls.push(`release:${String(key)}:${String(token)}`);
         return null;
       }
       return null;
@@ -2152,7 +2170,7 @@ describe("session run interrupt", () => {
       await expect(pending).rejects.toMatchObject({ name: "AbortError" });
       expect(calls).toEqual([
         "claim:kat:lock-session",
-        "release:kat:lock-session",
+        "release:kat:lock-session:lease-1",
       ]);
       const second = run(
         { providerId: "local", modelId: "m" },
@@ -2161,11 +2179,232 @@ describe("session run interrupt", () => {
       await expect(second.next()).resolves.toMatchObject({ done: true });
       expect(calls).toEqual([
         "claim:kat:lock-session",
-        "release:kat:lock-session",
+        "release:kat:lock-session:lease-1",
         "claim:kat:lock-session",
-        "release:kat:lock-session",
+        "release:kat:lock-session:lease-2",
       ]);
     } finally {
+      await restoreStreamText();
+    }
+  });
+
+  it("refuses a busy session without a heartbeat timer or release", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const commands: string[] = [];
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      commands.push(cmd);
+      if (cmd === "load_user_data") return null;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "claim_session_run") return null;
+      if (cmd === "heartbeat_session_run") return true;
+      return null;
+    });
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    try {
+      const gen = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "busy-session" },
+      );
+      await expect(gen.next()).rejects.toThrow(
+        "This session is already running in another window.",
+      );
+      expect(commands).toContain("claim_session_run");
+      expect(commands).not.toContain("release_session_run");
+      expect(commands).not.toContain("heartbeat_session_run");
+      expect(setIntervalSpy).not.toHaveBeenCalled();
+    } finally {
+      setIntervalSpy.mockRestore();
+    }
+  });
+
+  it("heartbeats its token and releases only its own token when the lease is lost", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    type LeaseArgs = { key: string; label: string; token: string };
+    // Simulate a backend lease that a new owner later takes over: releases
+    // and heartbeats are token-checked, so the old run must not clear it.
+    let backendClaim: { label: string; token: string } | null = null;
+    let heartbeatError: Error | null = null;
+    let nextToken = 0;
+    const heartbeats: LeaseArgs[] = [];
+    const releases: LeaseArgs[] = [];
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "load_user_data") return null;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "claim_session_run") {
+        const { label } = args as { label: string };
+        backendClaim = { label, token: `lease-${++nextToken}` };
+        return backendClaim.token;
+      }
+      if (cmd === "heartbeat_session_run") {
+        const lease = args as LeaseArgs;
+        heartbeats.push(lease);
+        if (heartbeatError) throw heartbeatError;
+        return (
+          backendClaim?.label === lease.label &&
+          backendClaim.token === lease.token
+        );
+      }
+      if (cmd === "release_session_run") {
+        const lease = args as LeaseArgs;
+        releases.push(lease);
+        if (
+          backendClaim?.label === lease.label &&
+          backendClaim.token === lease.token
+        ) {
+          backendClaim = null;
+        }
+        return null;
+      }
+      return null;
+    });
+    const timers: Array<{ handler: () => void; ms?: number; id: number }> = [];
+    const setIntervalSpy = vi
+      .spyOn(globalThis, "setInterval")
+      .mockImplementation(((handler: () => void, ms?: number) => {
+        const id = timers.length + 700_000;
+        timers.push({ handler, ms, id });
+        return id as unknown as ReturnType<typeof globalThis.setInterval>;
+      }) as typeof globalThis.setInterval);
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    const streamSignals: AbortSignal[] = [];
+    mockStreamText.mockImplementation(((prompt: Record<string, unknown>) => {
+      const signal = prompt.abortSignal as AbortSignal;
+      streamSignals.push(signal);
+      return {
+        fullStream: (async function* () {
+          yield { type: "start" };
+          await new Promise<never>((_, reject) => {
+            const fail = () =>
+              reject(
+                signal.reason ?? new DOMException("aborted", "AbortError"),
+              );
+            if (signal.aborted) fail();
+            else signal.addEventListener("abort", fail, { once: true });
+          });
+        })(),
+      };
+    }) as never);
+    const flushIpc = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      const first = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "lease-session" },
+      );
+      const pending = first.next();
+      await vi.waitFor(() => expect(timers).toHaveLength(1));
+      expect(timers[0].ms).toBe(30_000);
+      const oldToken = backendClaim!.token;
+
+      // A matching heartbeat refreshes without aborting the run.
+      timers[0].handler();
+      await flushIpc();
+      expect(streamSignals[0].aborted).toBe(false);
+
+      // A transient IPC reject is ignored; the next heartbeat still runs.
+      heartbeatError = new Error("ipc down");
+      timers[0].handler();
+      await flushIpc();
+      expect(heartbeats).toHaveLength(2);
+      expect(streamSignals[0].aborted).toBe(false);
+      heartbeatError = null;
+
+      // A replacement owner takes the lease: heartbeat resolves false and
+      // aborts only this run, without the Run-now queue interrupt marker.
+      backendClaim = { label: "main", token: "lease-replacement" };
+      timers[0].handler();
+      await expect(pending).rejects.toThrow("Session run lease lost.");
+      expect(streamSignals[0].aborted).toBe(true);
+      expect(streamSignals[0].reason).toBeInstanceOf(Error);
+      expect(
+        (streamSignals[0].reason as { interrupt?: unknown }).interrupt,
+      ).toBeUndefined();
+      expect(heartbeats).toHaveLength(3);
+      expect(heartbeats[0]).toEqual({
+        key: "kat:lease-session",
+        label: "main",
+        token: oldToken,
+      });
+
+      // clearInterval runs before release, and release carries the old token.
+      const releaseIndex = mockInvoke.mock.calls.findIndex(
+        ([cmd]) => cmd === "release_session_run",
+      );
+      expect(clearIntervalSpy).toHaveBeenCalledWith(timers[0].id);
+      expect(clearIntervalSpy.mock.invocationCallOrder[0]).toBeLessThan(
+        mockInvoke.mock.invocationCallOrder[releaseIndex],
+      );
+      expect(releases).toEqual([
+        { key: "kat:lease-session", label: "main", token: oldToken },
+      ]);
+      // The replacement owner's claim was never deleted by the old run.
+      expect(backendClaim).toEqual({
+        label: "main",
+        token: "lease-replacement",
+      });
+    } finally {
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+      await restoreStreamText();
+    }
+  });
+
+  it("clears the lease heartbeat timer and releases its token on early return", async () => {
+    writeAgents({
+      agents: [{ id: "kat", name: "Kat" }],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    const releases: Array<{ key: string; label: string; token: string }> = [];
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "load_user_data") return null;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "claim_session_run") return "lease-early";
+      if (cmd === "heartbeat_session_run") return true;
+      if (cmd === "release_session_run") {
+        releases.push(args as { key: string; label: string; token: string });
+        return null;
+      }
+      return null;
+    });
+    const handles: number[] = [];
+    const setIntervalSpy = vi
+      .spyOn(globalThis, "setInterval")
+      .mockImplementation((() => {
+        handles.push(800_000);
+        return 800_000 as unknown as ReturnType<typeof globalThis.setInterval>;
+      }) as typeof globalThis.setInterval);
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    mockStreamText.mockImplementation((() => ({
+      fullStream: (async function* () {
+        yield { type: "start" };
+        yield { type: "text-delta", id: "t1", delta: "hello" };
+      })(),
+    })) as never);
+    try {
+      const gen = run(
+        { providerId: "local", modelId: "m" },
+        { threadId: "early-session" },
+      );
+      await gen.next();
+      await expect(gen.return({} as never)).resolves.toMatchObject({
+        done: true,
+      });
+      expect(handles).toHaveLength(1);
+      expect(clearIntervalSpy).toHaveBeenCalledWith(handles[0]);
+      expect(releases).toEqual([
+        { key: "kat:early-session", label: "main", token: "lease-early" },
+      ]);
+    } finally {
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
       await restoreStreamText();
     }
   });

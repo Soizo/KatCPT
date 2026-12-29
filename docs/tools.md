@@ -114,8 +114,16 @@ likewise off in that mode.
 
 ## Page reading
 
-`webfetch` runs in the app: `@mozilla/readability` finds the article and
-`turndown` converts it to markdown. When the local read fails, comes back
+`webfetch` downloads HTML through native `model_fetch_url` (`model_fetch.rs`)
+and converts it with `@mozilla/readability` and `turndown`. Model-directed
+downloads in both `webfetch` and `media fetch` share this native egress policy:
+only http/https without embedded credentials, localhost/`.local` refused,
+DNS answers checked for loopback/private/link-local/ULA/CGNAT/multicast and
+IPv4-mapped addresses, the connection pinned with `.resolve` to the verified
+IP (system proxy bypassed so pinning cannot be sidestepped), every redirect
+re-checked manually (max 5), and bytes streamed under a hard byte cap (4 MB
+for HTML, 10 MB for media) with a bounded total timeout. When the direct read
+fails, comes back
 empty, or hits a bot check, the page is retried through the search chain's
 `extract` capabilities in order — Exa's crawler (keyless MCP or keyed REST),
 Firecrawl's scrape or Tavily's extract. Sources without an extract are skipped
@@ -274,7 +282,8 @@ tool only while the connector and the agent's Connect switch are on.
 The `media` tool inspects and collects image media; one agent switch, on by
 default, mounts it. Actions: `view` returns a source image to the model as a
 multimodal tool result plus its dimensions/format/bytes; `fetch` downloads
-an http(s) URL (10 MB cap, declared and actual) into
+an http(s) URL through `fetchModelResource` (native SSRF policy and 10 MB
+streaming cap, never buffered before the limit) into
 `workspace/.katcpt/collected/` under a stable URL-hash name, so a repeat
 fetch overwrites instead of piling copies; `svg_png` rasterizes an SVG
 source to PNG under `.katcpt/media/`; `info` reports dimensions, format and
