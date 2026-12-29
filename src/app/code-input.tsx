@@ -1,9 +1,6 @@
-/** A settings code field: the native textarea/input stays the source of
- *  truth (selection, IME, undo, form semantics) while a Shiki mirror behind
- *  it paints the tokens — the same themes as markdown code blocks, from one
- *  shared constant. Prism-based editor dependencies cannot share the Shiki
- *  themes, so the mirror is a thin overlay on the existing highlighter
- *  instead. */
+/** A settings code field: the stock input/textarea stays the source of
+ * truth (selection, IME, native undo, form semantics) while a Shiki mirror
+ * behind it paints the tokens using markdown's shared code themes. */
 
 import { useRef, useState, type FC, type UIEvent } from "react";
 import { useShikiHighlighter } from "react-shiki/core";
@@ -12,11 +9,10 @@ import {
   defaultCodeTheme,
   useEngineHighlighter,
 } from "@/components/assistant-ui/elements/shiki-highlighter";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { useFieldHistory } from "./field-history";
 
-/** The highlighted tokens; mounted only once the engine's highlighter is
- *  ready so react-shiki/core never falls back to another engine. */
 const HighlightedMirror: FC<{
   code: string;
   language: string;
@@ -30,8 +26,6 @@ const HighlightedMirror: FC<{
   return <>{highlighted ?? code}</>;
 };
 
-/** Shiki's pre must inherit the field's metrics and lose its own chrome;
- *  wrapping matches the native control so tokens never drift off glyphs. */
 const mirrorChrome = cn(
   "pointer-events-none absolute inset-0 overflow-hidden",
   "[&_pre]:m-0! [&_pre]:bg-transparent! [&_pre]:p-0!",
@@ -43,21 +37,14 @@ const plainMirror = "whitespace-pre-wrap break-words font-[inherit]";
 export type CodeInputProps = {
   value: string;
   onChange: (value: string) => void;
-  /** A bundled Shiki language id, e.g. "typescript" or "regex". */
   language: string;
-  /** Multiline renders a textarea; single line an input (Enter never inserts
-   *  a newline, the native control keeps its form semantics). */
   multiline?: boolean;
-  /** Applied to the control AND the mirror so their metrics stay identical. */
   className?: string;
   id?: string;
   "aria-label"?: string;
   placeholder?: string;
   spellCheck?: boolean;
-  /** Locks the field (e.g. while an external editor owns the text). */
   readOnly?: boolean;
-  /** Enables undo/redo under this field key (see field-history.ts). */
-  historyKey?: string;
   "data-slot"?: string;
 };
 
@@ -72,14 +59,10 @@ export const CodeInput: FC<CodeInputProps> = ({
   placeholder,
   spellCheck = false,
   readOnly = false,
-  historyKey,
   "data-slot": dataSlot,
 }) => {
   const mirrorRef = useRef<HTMLDivElement>(null);
-  // During IME composition the composing text must be visible: the control
-  // paints it opaquely and the mirror steps out until composition ends.
   const [composing, setComposing] = useState(false);
-  const history = useFieldHistory(historyKey ?? null, value, onChange);
   const highlighter = useEngineHighlighter("javascript", {
     code: value,
     language,
@@ -91,9 +74,8 @@ export const CodeInput: FC<CodeInputProps> = ({
     event: UIEvent<HTMLTextAreaElement | HTMLInputElement>,
   ) => {
     const mirror = mirrorRef.current;
-    if (!mirror) return;
-    mirror.scrollTop = event.currentTarget.scrollTop;
-    mirror.scrollLeft = event.currentTarget.scrollLeft;
+    if (mirror) mirror.scrollTop = event.currentTarget.scrollTop;
+    if (mirror) mirror.scrollLeft = event.currentTarget.scrollLeft;
   };
 
   const mirror = (
@@ -122,28 +104,29 @@ export const CodeInput: FC<CodeInputProps> = ({
   );
 
   const controlClass = cn(
-    "bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground",
-    multiline ? "relative block w-full px-3 py-3" : "h-full w-full px-3",
+    "rounded-none! border-0! bg-transparent! text-transparent shadow-none focus-visible:border-0! focus-visible:ring-0! placeholder:text-muted-foreground",
+    multiline
+      ? "field-sizing-fixed relative block w-full px-3 py-3"
+      : "h-full w-full px-3",
     className,
   );
-  const controlStyle = composing
-    ? { color: "var(--color-foreground)" }
-    : undefined;
-  const composition = {
-    onCompositionStart: () => {
-      setComposing(true);
-      history.onCompositionStart();
-    },
-    onCompositionEnd: (
-      event: Parameters<typeof history.onCompositionEnd>[0],
-    ) => {
-      setComposing(false);
-      history.onCompositionEnd(event);
-    },
-    onBlur: () => {
-      setComposing(false);
-      history.onBlur();
-    },
+
+  const shared = {
+    id,
+    "aria-label": ariaLabel,
+    placeholder,
+    spellCheck,
+    readOnly,
+    disabled: readOnly,
+    value,
+    onChange: (
+      event: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>,
+    ) => onChange(event.currentTarget.value),
+    onScroll: syncScroll,
+    className: controlClass,
+    onCompositionStart: () => setComposing(true),
+    onCompositionEnd: () => setComposing(false),
+    onBlur: () => setComposing(false),
   };
 
   if (multiline) {
@@ -156,21 +139,7 @@ export const CodeInput: FC<CodeInputProps> = ({
         data-slot={dataSlot}
       >
         {mirror}
-        <textarea
-          id={id}
-          aria-label={ariaLabel}
-          placeholder={placeholder}
-          spellCheck={spellCheck}
-          readOnly={readOnly}
-          disabled={readOnly}
-          value={value}
-          onChange={history.onChange}
-          onKeyDown={history.onKeyDown}
-          onScroll={syncScroll}
-          className={controlClass}
-          style={controlStyle}
-          {...composition}
-        />
+        <Textarea {...shared} />
       </div>
     );
   }
@@ -184,23 +153,7 @@ export const CodeInput: FC<CodeInputProps> = ({
       data-slot={dataSlot}
     >
       {mirror}
-      {/* The group's focus ring keys off this slot, like InputGroupInput. */}
-      <input
-        id={id}
-        data-slot="input-group-control"
-        aria-label={ariaLabel}
-        placeholder={placeholder}
-        spellCheck={spellCheck}
-        readOnly={readOnly}
-        disabled={readOnly}
-        value={value}
-        onChange={history.onChange}
-        onKeyDown={history.onKeyDown}
-        onScroll={syncScroll}
-        className={controlClass}
-        style={controlStyle}
-        {...composition}
-      />
+      <Input {...shared} data-slot="input-group-control" />
     </div>
   );
 };

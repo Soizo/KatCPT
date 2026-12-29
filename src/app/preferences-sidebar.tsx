@@ -124,7 +124,10 @@ export function PreferencesSidebar({
           </SidebarGroup>
         ))}
       </SidebarContent>
-      <SidebarRail />
+      <SidebarRail
+        aria-label={t("sidebar.toggle")}
+        title={t("sidebar.toggle")}
+      />
     </Sidebar>
   );
 }

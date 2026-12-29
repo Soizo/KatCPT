@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
+import { SettingHelp } from "./setting-help";
 import { LOCALES } from "./i18n";
 import { AgentEditSection, AgentsSection } from "./agent-section";
 import { ConnectSection } from "./connect-section";
@@ -157,7 +158,10 @@ export function PreferencesPage({
           className="bg-background sticky top-0 z-10 flex h-(--aui-header-height) shrink-0 items-center gap-0 px-2"
         >
           <ToolbarTrafficLights />
-          <SidebarTrigger className="text-muted-foreground shrink-0" />
+          <SidebarTrigger
+            aria-label={t("sidebar.toggle")}
+            className="text-muted-foreground shrink-0"
+          />
           <h1 data-slot="aui_preferences-page-title" className="sr-only">
             {pagePath}
           </h1>
@@ -393,6 +397,7 @@ export function PreferencesPage({
                     </ItemActions>
                   </Item>
                 </ItemGroup>
+                <SettingHelp helpKey="backupScope" />
                 {exportError && (
                   <p className="text-destructive text-sm">{exportError}</p>
                 )}

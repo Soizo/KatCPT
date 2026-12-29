@@ -80,9 +80,9 @@ lights tuned to that band. Exact pixels live in code/config.
 
 ## Copy
 
-A title plus its control is the whole row; settings rows never add a second
-description line (only error lines may sit below). No hints, captions or
-explanatory prose under a control unless asked; examples belong in placeholders.
+A title plus its control is the whole row; settings rows add a second
+description line only through the explicitly approved `SettingHelp` `helpKey`
+whitelist (error lines may also sit below). Examples belong in placeholders.
 Sidebar group labels lowercase mono; page titles, legends, labels and actions
 Title Case; sentences and placeholders sentence case. Domain vocabulary:
 session (a conversation), preferences (the settings view); "thread" survives

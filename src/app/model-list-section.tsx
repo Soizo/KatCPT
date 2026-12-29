@@ -1,7 +1,7 @@
 /** Preferences → Models: lists configured providers and the add-provider
  * flow; a row action opens Model Edit for that provider. */
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pencil, Trash2 } from "lucide-react";
 import {
@@ -35,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
+  loadCatalog,
   readCatalog,
   refreshCatalog,
   subscribeCatalog,
@@ -65,6 +66,23 @@ export function ModelsSection({
   const [error, setError] = useState<string | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
+
+  // Opening Models refreshes only a missing or day-old catalog; ordinary
+  // startup only restores the cached file in window-effects.ts.
+  useEffect(() => {
+    let active = true;
+    void loadCatalog()
+      .then(() => {
+        if (!active) return;
+        const { fetchedAt } = readCatalog();
+        const stale = Date.now() - fetchedAt > 24 * 60 * 60 * 1000;
+        if (fetchedAt === 0 || stale) void refreshCatalog().catch(() => {});
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const update = (id: string, patch: Partial<Provider>) =>
     writeProviders(

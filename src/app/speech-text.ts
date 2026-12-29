@@ -1,8 +1,6 @@
-/** Prepare a message's text for read-aloud. Markdown is stripped to speakable
- * prose locally (any language, free); math becomes natural language — the
- * Speech Rule Engine for the languages it actually speaks (checked at runtime,
- * so a new SRE locale is picked up automatically), a helper model for the rest
- * in the conversation's own language. Fenced code, images, raw HTML and emoji
+/** Prepare a message's text for read-aloud locally. Markdown is stripped to
+ * prose; math uses the lazy Speech Rule Engine with an English SRE fallback
+ * when a detected locale has no rules. Fenced code, images, raw HTML and emoji
  * are dropped; punctuation is left to the TTS engine. */
 
 import { unified } from "unified";
@@ -10,11 +8,8 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import katex from "katex";
-import { generateText } from "ai";
 import { franc } from "franc";
 import { remarkInlineMath } from "./remark-inline-math";
-import { modelFor, resolveModel } from "./model-run";
-import { readPrefs, type ModelSelection } from "./user-data";
 
 type Node = { type: string; value?: string; children?: Node[] };
 type MathSpan = { latex: string; display: boolean };
@@ -90,7 +85,7 @@ const walk = (node: Node, segments: Segment[]) => {
 
 /** franc reports ISO 639-3; SRE locales are ISO 639-1. This only translates the
  * code — whether SRE actually speaks the locale is checked at runtime, so an
- * unmapped or unsupported language goes to the helper model instead. */
+ * unmapped or unsupported language falls back to SRE English. */
 const SRE_LOCALE: Record<string, string> = {
   eng: "en",
   afr: "af",
@@ -131,8 +126,7 @@ const loadSre = (): Promise<Sre> => {
 };
 
 /** KaTeX (already bundled) turns LaTeX into MathML; SRE speaks the MathML.
- * `supported` is false when SRE has no rules for the locale (it falls back to
- * English), so the caller can route to the helper model instead. */
+ * `supported` is false when SRE has no rules for the locale. */
 const mathViaSre = async (
   spans: readonly MathSpan[],
   locale: string,
@@ -158,42 +152,10 @@ const mathViaSre = async (
   return { supported: true, speech };
 };
 
-/** For languages SRE cannot speak, one batched model call converts every formula
- * to natural spoken language. A prose sample lets the model match the
- * conversation's language without a code-to-name table. */
-const mathViaModel = async (
-  spans: readonly MathSpan[],
-  proseSample: string,
-  selection: ModelSelection,
-  signal?: AbortSignal,
-): Promise<string[]> => {
-  const slash = selection.value.indexOf("/");
-  const { provider, modelId, key } = await resolveModel({
-    providerId: selection.value.slice(0, slash),
-    modelId: selection.value.slice(slash + 1),
-    ...(selection.effort ? { reasoningEffort: selection.effort } : {}),
-  });
-  const { text } = await generateText({
-    model: modelFor(provider, modelId, key),
-    system:
-      "You convert LaTeX math formulas into natural spoken language, matching the language of the given text sample. Reply with ONLY a JSON array of strings, one per formula, in the same order. No markdown, no explanation.",
-    prompt: `Text language sample:\n${proseSample}\n\nFormulas:\n${JSON.stringify(
-      spans.map((span) => span.latex),
-    )}`,
-    ...(signal ? { abortSignal: signal } : {}),
-  });
-  const parsed: unknown = JSON.parse(
-    text.replace(/^```(?:json)?\s*|\s*```$/g, "").trim(),
-  );
-  if (!Array.isArray(parsed)) throw new Error("Unexpected math speech reply");
-  return spans.map((span, index) => String(parsed[index] ?? span.latex));
-};
-
 const EMOJI =
   /\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200D|\uFE0F|\u20E3/gu;
 
-/** Prepared text cached by raw text + speech model, so re-reading a message
- * never re-runs the math model. Bounded; cleared with the audio cache. */
+/** Prepared text cached by raw text. Bounded; cleared with audio cache. */
 const textCache = new Map<string, string>();
 const TEXT_CACHE_MAX = 100;
 export const clearSpeechTextCache = (): void => {
@@ -201,13 +163,9 @@ export const clearSpeechTextCache = (): void => {
 };
 
 /** Strip markdown, speak the math, drop emoji, collapse whitespace. */
-export const prepareSpeechText = async (
-  raw: string,
-  signal?: AbortSignal,
-): Promise<string> => {
+export const prepareSpeechText = async (raw: string): Promise<string> => {
   if (!raw.trim()) return "";
-  const model = readPrefs().services.speech.model;
-  const cacheKey = `${model?.value ?? ""}|${model?.effort ?? ""}|${raw}`;
+  const cacheKey = raw;
   const cached = textCache.get(cacheKey);
   if (cached !== undefined) return cached;
   const segments: Segment[] = [];
@@ -224,24 +182,10 @@ export const prepareSpeechText = async (
       .replace(/\s+/g, " ")
       .trim();
     const locale = SRE_LOCALE[franc(prose)];
-    const selection = model;
     const sre = locale ? await mathViaSre(mathSpans, locale) : null;
-    if (sre?.supported) {
-      mathSpeech = sre.speech;
-    } else if (selection) {
-      try {
-        mathSpeech = await mathViaModel(
-          mathSpans,
-          prose.slice(0, 200),
-          selection,
-          signal,
-        );
-      } catch {
-        mathSpeech = (await mathViaSre(mathSpans, "en")).speech;
-      }
-    } else {
-      mathSpeech = (await mathViaSre(mathSpans, "en")).speech;
-    }
+    mathSpeech = sre?.supported
+      ? sre.speech
+      : (await mathViaSre(mathSpans, "en")).speech;
   }
 
   let index = 0;

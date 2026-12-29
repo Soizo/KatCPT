@@ -1,24 +1,7 @@
-/** Preferences → Shortcuts: every app action with one or more rebindable key
- * combos. A click records a replacement, Delete removes, the plus button
- * appends, and a key can be dragged onto another action's row to move it or
- * dropped anywhere outside every row to unbind it. Bindings live in the
- * profile's YAML and a shared listener matches them in every window. */
+/** Preferences → Shortcuts: explicit click-to-record, add, and remove controls.
+ * No drag-to-unbind gesture; bindings use stock buttons. */
 
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  pointerWithin,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type CollisionDetection,
-  type DragEndEvent,
-  type DragOverEvent,
-  type DragStartEvent,
-} from "@dnd-kit/core";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -35,37 +18,13 @@ import {
   comboFromEvent,
   conflictedActions,
   formatShortcutParts,
-  moveShortcut,
   SHORTCUT_ACTIONS,
+  shortcutRejectedReason,
   type ShortcutAction,
 } from "./shortcuts";
 import type { Prefs } from "./user-data";
 
-/** The combo being dragged and the action that currently owns it. */
-type DragBinding = { action: ShortcutAction; value: string };
-
-const rowId = (action: ShortcutAction) => `aui-shortcut-row-${action}`;
-const chipId = (action: ShortcutAction, value: string) =>
-  `aui-shortcut-chip-${action}-${value}`;
-
-/** Pixels a row accepts a drop above and below its own box, so the gaps
- * between rows count as the nearest row instead of delete space. */
-const ROW_HIT_SLOP = 16;
-
-/** A row only takes a drop under the pointer, but its box is inflated first;
- * releasing outside every inflated row still means unbind. */
-const rowCollision: CollisionDetection = (args) => {
-  const rects = new Map(args.droppableRects);
-  for (const [id, rect] of rects) {
-    rects.set(id, {
-      ...rect,
-      top: rect.top - ROW_HIT_SLOP,
-      bottom: rect.bottom + ROW_HIT_SLOP,
-      height: rect.height + ROW_HIT_SLOP * 2,
-    });
-  }
-  return pointerWithin({ ...args, droppableRects: rects });
-};
+type Recording = number | "new" | null;
 
 export function ShortcutsSection({
   prefs,
@@ -75,145 +34,68 @@ export function ShortcutsSection({
   onPrefsChange: (prefs: Prefs) => void;
 }) {
   const { t } = useTranslation();
-  const [active, setActive] = useState<DragBinding | null>(null);
-  const [overAction, setOverAction] = useState<ShortcutAction | null>(null);
-  const sensors = useSensors(
-    // Four pixels of travel keeps a plain click in record mode.
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-  );
-
-  const setBindings = (action: ShortcutAction, bindings: string[]) =>
-    onPrefsChange({
-      ...prefs,
-      shortcuts: { ...prefs.shortcuts, [action]: bindings },
-    });
-
-  const actionFromOver = (
-    over: DragEndEvent["over"],
-  ): ShortcutAction | null => {
-    const action = over?.data.current?.action;
-    return SHORTCUT_ACTIONS.find((candidate) => candidate === action) ?? null;
+  const commit = (
+    action: ShortcutAction,
+    bindings: string[],
+    claimedCombo?: string,
+  ) => {
+    const shortcuts = { ...prefs.shortcuts };
+    if (claimedCombo) {
+      for (const other of SHORTCUT_ACTIONS) {
+        if (other !== action)
+          shortcuts[other] = shortcuts[other].filter(
+            (value) => value !== claimedCombo,
+          );
+      }
+    }
+    shortcuts[action] = [...new Set(bindings)];
+    onPrefsChange({ ...prefs, shortcuts });
   };
-
-  const onDragStart = (event: DragStartEvent) =>
-    setActive((event.active.data.current as DragBinding | undefined) ?? null);
-
-  const onDragOver = (event: DragOverEvent) =>
-    setOverAction(actionFromOver(event.over));
-
-  const onDragEnd = (event: DragEndEvent) => {
-    const source = event.active.data.current as DragBinding | undefined;
-    const target = actionFromOver(event.over);
-    setActive(null);
-    setOverAction(null);
-    if (!source) return;
-    const next = moveShortcut(
-      prefs.shortcuts,
-      source.action,
-      source.value,
-      target,
-    );
-    if (next !== prefs.shortcuts) onPrefsChange({ ...prefs, shortcuts: next });
-  };
-
-  const onDragCancel = () => {
-    setActive(null);
-    setOverAction(null);
-  };
-
-  // No row under the pointer means the release unbinds the combo.
-  const deleting = active !== null && overAction === null;
 
   return (
     <FieldSet className="gap-3" data-slot="aui_shortcuts-section">
       <FieldLegend>{t("preferences.section.application")}</FieldLegend>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={rowCollision}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-      >
-        <FieldGroup className="gap-3">
-          {SHORTCUT_ACTIONS.map((action) => (
-            <ShortcutRow
-              key={action}
-              action={action}
-              values={prefs.shortcuts[action]}
-              conflicts={conflictedActions(prefs.shortcuts, action)}
-              highlight={
-                active !== null &&
-                active.action !== action &&
-                overAction === action
-              }
-              onChange={(bindings) => setBindings(action, bindings)}
-            />
-          ))}
-        </FieldGroup>
-        <DragOverlay dropAnimation={null}>
-          {active && (
-            <div
-              className={cn(
-                "inline-flex h-8 min-w-16 cursor-grabbing items-center justify-center rounded-lg border bg-background px-2 shadow-md",
-                deleting
-                  ? "border-destructive [&_[data-slot=kbd]]:text-destructive"
-                  : "border-border",
-              )}
-              data-slot="aui_preferences-shortcut-drag"
-            >
-              <ShortcutKeys value={active.value} />
-            </div>
-          )}
-        </DragOverlay>
-      </DndContext>
+      <FieldGroup className="gap-3">
+        {SHORTCUT_ACTIONS.map((action) => (
+          <ShortcutRow
+            key={action}
+            action={action}
+            values={prefs.shortcuts[action]}
+            conflicts={conflictedActions(prefs.shortcuts, action)}
+            onCommit={(bindings, claimed) => commit(action, bindings, claimed)}
+          />
+        ))}
+      </FieldGroup>
     </FieldSet>
   );
 }
-
-/** Keycap-sized pieces, one Kbd per part, shared by chips and the drag copy. */
-function ShortcutKeys({ value }: { value: string }) {
-  return (
-    <KbdGroup>
-      {formatShortcutParts(value).map((part, index) => (
-        <Kbd key={`${part}-${index}`}>{part}</Kbd>
-      ))}
-    </KbdGroup>
-  );
-}
-
-type Recording = number | "new" | null;
 
 function ShortcutRow({
   action,
   values,
   conflicts,
-  highlight,
-  onChange,
+  onCommit,
 }: {
   action: ShortcutAction;
   values: string[];
   conflicts: ShortcutAction[];
-  highlight: boolean;
-  onChange: (bindings: string[]) => void;
+  onCommit: (bindings: string[], claimedCombo?: string) => void;
 }) {
   const { t } = useTranslation();
   const [recording, setRecording] = useState<Recording>(null);
-  const actionLabel = t(`preferences.shortcut.${action}`);
+  const [rejected, setRejected] = useState(false);
   const labelId = `aui-shortcut-label-${action}`;
-  const { setNodeRef } = useDroppable({
-    id: rowId(action),
-    data: { action } satisfies { action: ShortcutAction },
-  });
+  const actionLabel = t(`preferences.shortcut.${action}`);
 
   const commit = (combo: string) => {
+    setRejected(false);
     const next =
       recording === "new"
         ? [...values, combo]
         : typeof recording === "number"
           ? values.map((value, index) => (index === recording ? combo : value))
           : values;
-    onChange([...new Set(next)]);
+    onCommit(next, combo);
     setRecording(null);
   };
 
@@ -225,27 +107,28 @@ function ShortcutRow({
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Escape") {
+      setRejected(false);
       setRecording(null);
       return;
     }
     if (event.key === "Backspace" || event.key === "Delete") {
+      setRejected(false);
       if (typeof recording === "number")
-        onChange(values.filter((_, index) => index !== recording));
+        onCommit(values.filter((_, index) => index !== recording));
       setRecording(null);
       return;
     }
     const combo = comboFromEvent(event.nativeEvent);
-    if (!combo) return;
-    commit(combo);
+    if (combo) {
+      commit(combo);
+      return;
+    }
+    if (shortcutRejectedReason(event.nativeEvent)) setRejected(true);
   };
 
   return (
     <div
-      ref={setNodeRef}
-      className={cn(
-        "flex flex-col gap-1 rounded-xl transition-colors",
-        highlight && "bg-foreground/5",
-      )}
+      className="flex flex-col gap-1 rounded-xl"
       data-slot={`aui_preferences-shortcut-${action}-row`}
     >
       <Field orientation="horizontal">
@@ -256,18 +139,52 @@ function ShortcutRow({
           className="flex flex-wrap items-center justify-end gap-1"
         >
           {values.map((value, index) => (
-            <ShortcutChip
-              key={`${value}-${index}`}
-              action={action}
-              actionLabel={actionLabel}
-              value={value}
-              recording={recording === index}
-              onRecord={() => setRecording(index)}
-              onBlur={() =>
-                setRecording((current) => (current === index ? null : current))
-              }
-              onKeyDown={(event) => onKeyDown(event, index)}
-            />
+            <div key={`${value}-${index}`} className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={t("preferences.shortcut.record", {
+                  action: actionLabel,
+                })}
+                data-recording={recording === index || undefined}
+                data-slot={`aui_preferences-shortcut-${action}`}
+                className={cn(
+                  "h-8 min-w-16 justify-center rounded-lg px-2 font-normal",
+                  recording === index && "border-ring",
+                )}
+                onClick={() => {
+                  setRejected(false);
+                  setRecording((current) => (current === index ? null : index));
+                }}
+                onBlur={() =>
+                  setRecording((current) =>
+                    current === index ? null : current,
+                  )
+                }
+                onKeyDown={(event) => onKeyDown(event, index)}
+              >
+                {recording === index ? (
+                  <span className="text-muted-foreground text-xs">
+                    {t("preferences.shortcut.recording")}
+                  </span>
+                ) : (
+                  <ShortcutKeys value={value} />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`${t("action.remove")}: ${actionLabel} ${formatShortcutParts(value).join("")}`}
+                data-slot={`aui_preferences-shortcut-remove-${action}-${index}`}
+                onClick={() =>
+                  onCommit(values.filter((_, item) => item !== index))
+                }
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
           ))}
           <Button
             type="button"
@@ -277,7 +194,10 @@ function ShortcutRow({
             data-recording={recording === "new" || undefined}
             data-slot={`aui_preferences-shortcut-add-${action}`}
             className="h-8 min-w-8 gap-1 px-2 font-normal"
-            onClick={() => setRecording("new")}
+            onClick={() => {
+              setRejected(false);
+              setRecording((current) => (current === "new" ? null : "new"));
+            }}
             onBlur={() =>
               setRecording((current) => (current === "new" ? null : current))
             }
@@ -305,62 +225,21 @@ function ShortcutRow({
           })}
         </p>
       )}
+      {rejected && (
+        <p className="text-destructive text-sm" role="alert">
+          {t("preferences.shortcut.invalid")}
+        </p>
+      )}
     </div>
   );
 }
 
-/** A bound combo: clicking it records, dragging it moves or unbinds it. */
-function ShortcutChip({
-  action,
-  actionLabel,
-  value,
-  recording,
-  onRecord,
-  onBlur,
-  onKeyDown,
-}: {
-  action: ShortcutAction;
-  actionLabel: string;
-  value: string;
-  recording: boolean;
-  onRecord: () => void;
-  onBlur: () => void;
-  onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
-}) {
-  const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: chipId(action, value),
-    data: { action, value } satisfies DragBinding,
-    // Recording must not turn a small pointer move into a drag.
-    disabled: recording,
-  });
-
+function ShortcutKeys({ value }: { value: string }) {
   return (
-    <Button
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-label={t("preferences.shortcut.record", { action: actionLabel })}
-      data-recording={recording || undefined}
-      data-slot={`aui_preferences-shortcut-${action}`}
-      className={cn(
-        "h-8 min-w-16 cursor-grab justify-center rounded-lg px-2 font-normal",
-        isDragging && "opacity-40",
-      )}
-      onClick={onRecord}
-      onBlur={onBlur}
-      onKeyDown={onKeyDown}
-    >
-      {recording ? (
-        <span className="text-muted-foreground text-xs">
-          {t("preferences.shortcut.recording")}
-        </span>
-      ) : (
-        <ShortcutKeys value={value} />
-      )}
-    </Button>
+    <KbdGroup>
+      {formatShortcutParts(value).map((part, index) => (
+        <Kbd key={`${part}-${index}`}>{part}</Kbd>
+      ))}
+    </KbdGroup>
   );
 }

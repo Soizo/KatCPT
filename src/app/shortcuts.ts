@@ -1,7 +1,6 @@
 /** App-wide keyboard shortcuts. Each action keeps a list of canonical
- * `meta+shift+k` strings, so the YAML stays hand-editable and one action can
- * answer to several keys. A binding needs a primary modifier (meta, ctrl or
- * alt): without one, ordinary typing would fire it. */
+ * `meta+shift+k` strings in YAML. Bindings require ⌘ or Ctrl; bare Option/Alt
+ * is reserved for typing special characters, and editing chords stay native. */
 
 export type ShortcutAction =
   | "newSession"
@@ -85,6 +84,34 @@ const normalizeKey = (key: string): string => {
 export const serializeShortcut = (combo: ShortcutCombo): string =>
   [...MODIFIERS.filter((m) => combo[m]), combo.key].join("+");
 
+const EDITING_RESERVED = new Set([
+  "meta+c",
+  "meta+x",
+  "meta+v",
+  "meta+shift+v",
+  "meta+a",
+  "meta+z",
+  "meta+shift+z",
+  "ctrl+c",
+  "ctrl+x",
+  "ctrl+v",
+  "ctrl+a",
+  "ctrl+z",
+  "ctrl+shift+z",
+  "ctrl+y",
+]);
+
+const bareAlt = (combo: ShortcutCombo) =>
+  combo.alt && !combo.meta && !combo.ctrl;
+
+export type ShortcutRejection = "bare-alt" | "editing-reserved" | null;
+
+export const rejectCombo = (combo: ShortcutCombo): ShortcutRejection => {
+  if (bareAlt(combo)) return "bare-alt";
+  if (EDITING_RESERVED.has(serializeShortcut(combo))) return "editing-reserved";
+  return null;
+};
+
 export const parseShortcut = (value: string): ShortcutCombo | null => {
   const parts = value.split("+");
   const combo: ShortcutCombo = {
@@ -104,8 +131,8 @@ export const parseShortcut = (value: string): ShortcutCombo | null => {
   if (combo.key.length === 1) combo.key = combo.key.toLowerCase();
   if (combo.key.toLowerCase() === "space") combo.key = "space";
   if (!combo.key || MODIFIER_KEYS.has(combo.key)) return null;
-  // Shift alone cannot separate a shortcut from ordinary capitalised typing.
-  if (!combo.meta && !combo.ctrl && !combo.alt) return null;
+  if (!combo.meta && !combo.ctrl) return null;
+  if (rejectCombo(combo)) return null;
   return combo;
 };
 
@@ -155,24 +182,6 @@ export const normalizeShortcuts = (value: unknown): Shortcuts => {
   return next;
 };
 
-/** Move one binding to another action; a null target unbinds it. A drop on the
- * owner itself, or a combo the owner does not hold, leaves the map untouched,
- * and a combo the target already answers to is not duplicated. */
-export const moveShortcut = (
-  shortcuts: Shortcuts,
-  source: ShortcutAction,
-  combo: string,
-  target: ShortcutAction | null,
-): Shortcuts => {
-  if (target === source || !shortcuts[source].includes(combo)) return shortcuts;
-  const next: Shortcuts = {
-    ...shortcuts,
-    [source]: shortcuts[source].filter((value) => value !== combo),
-  };
-  if (target) next[target] = [...new Set([...shortcuts[target], combo])];
-  return next;
-};
-
 export type ShortcutConflict = {
   combo: string;
   actions: ShortcutAction[];
@@ -208,13 +217,16 @@ export const conflictedActions = (
   return [...others];
 };
 
-/** The action a key press runs; the first in display order wins a duplicate. */
+/** The action a key press runs; ambiguous hand-edited duplicates run nothing. */
 export const actionForCombo = (
   shortcuts: Shortcuts,
   combo: string | null,
 ): ShortcutAction | undefined => {
   if (!combo) return undefined;
-  return SHORTCUT_ACTIONS.find((action) => shortcuts[action].includes(combo));
+  const owners = SHORTCUT_ACTIONS.filter((action) =>
+    shortcuts[action].includes(combo),
+  );
+  return owners.length === 1 ? owners[0] : undefined;
 };
 
 /** The canonical binding for a key event, or null while the event is a bare
@@ -222,17 +234,42 @@ export const actionForCombo = (
 export const comboFromEvent = (event: KeyEventLike): string | null => {
   if (event.isComposing) return null;
   if (MODIFIER_KEYS.has(event.key)) return null;
-  if (!event.metaKey && !event.ctrlKey && !event.altKey) return null;
+  if (!event.metaKey && !event.ctrlKey) return null;
   const key = normalizeKey(event.key);
   if (!key) return null;
-  return serializeShortcut({
+  const combo: ShortcutCombo = {
     meta: event.metaKey,
     ctrl: event.ctrlKey,
     alt: event.altKey,
     shift: event.shiftKey,
     key,
-  });
+  };
+  return rejectCombo(combo) ? null : serializeShortcut(combo);
 };
+
+export const shortcutRejectedReason = (
+  event: KeyEventLike,
+): Exclude<ShortcutRejection, null> | null => {
+  if (event.isComposing || MODIFIER_KEYS.has(event.key)) return null;
+  if (event.altKey && !event.metaKey && !event.ctrlKey) return "bare-alt";
+  const rawKey = normalizeKey(event.key);
+  const combo: ShortcutCombo = {
+    meta: event.metaKey,
+    ctrl: event.ctrlKey,
+    alt: event.altKey,
+    shift: event.shiftKey,
+    key: rawKey,
+  };
+  return rejectCombo(combo) === "editing-reserved" ? "editing-reserved" : null;
+};
+
+/** In editable fields only ⌘ app commands dispatch; Ctrl/Option chords keep
+ * native text-editing behavior. */
+export const canDispatchShortcut = (
+  event: KeyEventLike,
+  editableTarget: boolean,
+): boolean =>
+  comboFromEvent(event) !== null && (!editableTarget || event.metaKey);
 
 /** Keycap-sized pieces, in Apple's modifier order; the recorder renders one
  * Kbd per piece so a combo reads as separate keys. */

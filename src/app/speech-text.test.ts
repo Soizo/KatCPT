@@ -1,14 +1,9 @@
 // @vitest-environment node
 
-/** Read-aloud text prep: markdown stripped to prose, math spoken via SRE,
- * emoji dropped. The model path (CJK) needs a live provider and is exercised
- * manually; here a missing speech model falls back to SRE. */
+/** Read-aloud text prep: markdown stripped to prose, math spoken via SRE with
+ * English SRE fallback, and emoji dropped without any helper model. */
 
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("./user-data", () => ({
-  readPrefs: () => ({ services: { speech: {} } }),
-}));
+import { describe, expect, it } from "vitest";
 
 import { prepareSpeechText } from "./speech-text";
 

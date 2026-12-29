@@ -531,7 +531,6 @@ export function AgentEditSection({
                     template: { ...template, pattern: value },
                   })
                 }
-                historyKey={`agent:${current.id}:pattern`}
                 language="regex"
                 className={cn(monoField, "text-xs")}
                 data-slot="aui_agent-pattern"
@@ -595,7 +594,6 @@ export function AgentEditSection({
                   variables: value || undefined,
                 })
               }
-              historyKey={`agent:${current.id}:variables`}
               language="typescript"
               multiline
               spellCheck={false}

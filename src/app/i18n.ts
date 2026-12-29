@@ -9,6 +9,7 @@ export type Locale = (typeof LOCALES)[number]["id"];
 /** App-layer copy only; registry components own their strings. */
 const en = {
   "preferences.title": "Preferences",
+  "sidebar.toggle": "Toggle Sidebar",
   "preferences.breadcrumb": "Breadcrumb",
   "preferences.group.application": "application",
   "preferences.group.assistant": "assistant",
@@ -54,7 +55,6 @@ const en = {
   "preferences.devMode": "Dev Mode",
   "preferences.about.github": "GitHub",
   "preferences.service.namer": "Namer",
-  "preferences.service.speech": "Speech Text",
   "preferences.service.model": "Model",
   "preferences.service.namer.auto": "Auto Name New Sessions",
   "preferences.service.tts": "Read Aloud",
@@ -105,6 +105,8 @@ const en = {
   "preferences.shortcut.add": "Add {{action}} shortcut",
   "preferences.shortcut.recording": "Press Keys…",
   "preferences.shortcut.conflict": "Also used by {{actions}}.",
+  "preferences.shortcut.invalid":
+    "Use ⌘ or Ctrl (⌥ may accompany them), and keep Copy, Paste, Cut, Undo and Select All reserved.",
   "preferences.fonts.sans": "Sans",
   "preferences.fonts.mono": "Mono",
   "preferences.fonts.serif": "Serif",
@@ -124,6 +126,12 @@ const en = {
     "Couldn't save the last change; check disk space and permissions.",
   "preferences.data.exportFailed":
     "Couldn't write the backup; check disk space and permissions.",
+  "settings.help.backupScope":
+    "Includes settings and conversation transcripts. Workspace files and API keys are not included.",
+  "settings.help.appearanceFollow":
+    "Following uses another Profile's appearance. Unlinking copies its current values so you can edit independently.",
+  "settings.help.externalEditor":
+    "Edits are saved and applied when the external editor closes.",
   "session.search": "Search sessions",
   "find.placeholder": "Find in session",
   "find.title": "Find in Session",

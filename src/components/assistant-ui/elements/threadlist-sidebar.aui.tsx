@@ -70,7 +70,12 @@ export function ThreadListSidebar({
       <SidebarContent className="aui-sidebar-content px-2">
         <ThreadList />
       </SidebarContent>
-      {props.collapsible !== "none" && <SidebarRail />}
+      {props.collapsible !== "none" && (
+        <SidebarRail
+          aria-label={t("sidebar.toggle")}
+          title={t("sidebar.toggle")}
+        />
+      )}
       <SidebarFooter className="aui-sidebar-footer border-t">
         <SidebarMenu>
           <SidebarMenuItem>

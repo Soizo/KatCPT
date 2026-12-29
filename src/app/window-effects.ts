@@ -7,8 +7,12 @@ import { currentChatAgent } from "./chat-agents";
 import i18n from "./i18n";
 import { handleLinkActivation } from "./external-link";
 import { applyFonts } from "./fonts";
-import { loadCatalog, readCatalog, refreshCatalog } from "./model-catalog";
-import { actionForCombo, comboFromEvent } from "./shortcuts";
+import { loadCatalog } from "./model-catalog";
+import {
+  actionForCombo,
+  canDispatchShortcut,
+  comboFromEvent,
+} from "./shortcuts";
 import { useDevtoolsShortcut } from "./devtools";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
@@ -41,17 +45,10 @@ export const useWindowEffects = (prefs: Prefs) => {
 
   useDevtoolsShortcut(prefs.devMode);
 
-  // Restore the cached provider catalog, then refresh the full models.dev list
-  // in the background when it is missing or stale, so the picker offers every
-  // provider rather than only the curated offline seed.
+  // Restore only the local catalog cache. Refreshing models.dev is triggered
+  // on demand when Models opens or the person presses Refresh.
   useEffect(() => {
-    void loadCatalog()
-      .then(() => {
-        const { fetchedAt } = readCatalog();
-        const stale = Date.now() - fetchedAt > 24 * 60 * 60 * 1000;
-        if (fetchedAt === 0 || stale) return refreshCatalog().catch(() => {});
-      })
-      .catch(() => {});
+    void loadCatalog().catch(() => {});
   }, []);
 
   // Shortcuts are user preferences, so they are matched on the page rather
@@ -74,6 +71,15 @@ export const useWindowEffects = (prefs: Prefs) => {
       currentChatAgent() ?? readAgents().activeAgentId;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      const target = event.target;
+      const editable =
+        target instanceof HTMLElement &&
+        Boolean(
+          target.closest(
+            'input, textarea, select, [contenteditable=""], [contenteditable="true"]',
+          ),
+        );
+      if (!canDispatchShortcut(event, editable)) return;
       const action = actionForCombo(prefs.shortcuts, comboFromEvent(event));
       if (!action) return;
       event.preventDefault();

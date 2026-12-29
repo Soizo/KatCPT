@@ -751,12 +751,12 @@ describe("shortcut prefs", () => {
     const baseline = saves().length;
     writePrefs({
       ...readPrefs(),
-      shortcuts: { ...readPrefs().shortcuts, openPreferences: ["alt+space"] },
+      shortcuts: { ...readPrefs().shortcuts, openPreferences: ["ctrl+space"] },
     });
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
-    expect(yamlDoc).toContain("- alt+space");
+    expect(yamlDoc).toContain("- ctrl+space");
     await initUserData();
-    expect(readPrefs().shortcuts.openPreferences).toEqual(["alt+space"]);
+    expect(readPrefs().shortcuts.openPreferences).toEqual(["ctrl+space"]);
   });
 });
 

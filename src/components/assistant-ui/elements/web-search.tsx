@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type CSSProperties } from "react";
+import type { ComponentProps, CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDownIcon, SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,28 +18,12 @@ export interface WebSearchResult {
   url?: string;
 }
 
-/** A source's real favicon from Yandex, over its initial: the letter shows
- * until the image loads, and stays if it never does, so no broken image. */
+/** Local monogram badge: never asks a third-party favicon service for the
+ * domains a person searched. */
 function Favicon({ domain }: { domain: string }) {
-  const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
-    "loading",
-  );
   return (
-    <span className="bg-foreground/[0.06] text-muted-foreground relative flex size-4 shrink-0 items-center justify-center overflow-hidden rounded text-[9px] font-medium">
-      {status !== "loaded" && domain.charAt(0).toUpperCase()}
-      {status !== "failed" && (
-        <img
-          src={`https://favicon.yandex.net/favicon/${domain}`}
-          alt=""
-          loading="lazy"
-          onLoad={() => setStatus("loaded")}
-          onError={() => setStatus("failed")}
-          className={cn(
-            "absolute inset-0 size-4 object-contain",
-            status === "loading" && "opacity-0",
-          )}
-        />
-      )}
+    <span className="bg-foreground/[0.06] text-muted-foreground flex size-4 shrink-0 items-center justify-center overflow-hidden rounded text-[9px] font-medium">
+      {domain.charAt(0).toUpperCase() || "?"}
     </span>
   );
 }

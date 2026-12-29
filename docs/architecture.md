@@ -261,18 +261,18 @@ Native full screen is refused for every webview: `on_page_load` calls
 green light keeps its zoom role and no window can take over a Space. New
 windows inherit this because every page load goes through the same hook.
 
-Shortcuts are preferences, not a native menu: the profile's YAML stores each
-action as a list of canonical `meta+shift+k` strings, and both entries match
-them in the same keydown listener (`window-effects.ts`), so a rebind takes
-effect in every window. A scalar string from an older file is accepted as a
-one-binding list. A binding must include meta, ctrl or alt; without one,
-ordinary typing would fire it. Preferences → Shortcuts records the next key
-press, Escape cancels, Delete removes a binding and the plus button appends
-one. Duplicate combos are kept so the row can name both owners; dispatch
-takes the first action in display order. An unusable combo falls back to the
-seed. New Session switches the current chat window in place, New Window
-opens a fresh chat window, and Duplicate Window opens the current session as
-a second view. The seeds are ⌘⇧O, ⌘N and ⌘⇧N; Preferences stays on ⌘,.
+Shortcuts are stored per profile in YAML as canonical `meta+shift+k` lists and
+matched by `window-effects.ts`; bare Option/Alt without ⌘ or Ctrl is rejected
+so Option character input is never stolen, and standard Copy/Cut/Paste/Select
+All/Undo chords are reserved. Inside editable fields only ⌘ combinations
+dispatch (Ctrl/Option editing chords pass through). Preferences → Shortcuts
+uses explicit stock buttons: click a keycap to record, the trash button to
+remove, `+` to append; Escape cancels, Backspace/Delete removes a recording
+slot, and there is no drag-to-unbind. Recording a combo already held by another
+action removes it there; hand-edited YAML duplicates stay visible as conflicts
+and dispatch nothing until resolved (`actionForCombo`). An unusable stored
+entry falls back to the seed. Actions: New Session, New Window, Duplicate
+Window, Find in Session, Open Preferences.
 
 ## Branding
 

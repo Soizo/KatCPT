@@ -39,9 +39,10 @@ directly instead of asking.
   `src/lib/utils.ts` or `src/index.css` unless the exact file and modification
   are in the maintained allowlist in [docs/ui.md](docs/ui.md). Unlisted files
   stay byte-identical to upstream; never add to the allowlist without asking.
-- Give settings rows free-text explanations. Row descriptions use only the
-  typed `helpKey` whitelist in `src/app/setting-help.ts`; adding a key requires
-  the person's explicit approval.
+- Give settings rows free-text explanations. Row descriptions render only
+  through `SettingHelp` with a typed `helpKey` from
+  `src/app/setting-help.tsx`; adding a key requires the person's explicit
+  approval.
 - Duplicate logic or styling that already exists.
 - Build GUI automation for hover states, window chrome, drag and drop or
   native dialogs. Ask for a screenshot or a yes/no instead.

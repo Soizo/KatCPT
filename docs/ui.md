@@ -231,13 +231,12 @@ Open Session Folder` (`revealSessionFolder` → the `reveal_session_folder`
   (ClearSpeak, lazy-loaded) speaks it via KaTeX→MathML whenever SRE supports that
   locale — checked at runtime through SRE's own locale fallback, so a newly
   supported language (Korean included) is picked up without a hardcoded list.
-  Languages SRE cannot speak go to a helper model (`prefs.services.speech.model`,
-  the Speech Text picker in Service Agents), which matches the conversation
-  language from a prose sample; with no model set it falls back to SRE English.
-  Punctuation is left to the TTS engine. The Namer and Speech Text model pickers
-  set `allowDeselect`: a second click on the selected model clears the choice.
+  Languages SRE cannot speak fall back directly to SRE English; there is no
+  Speech Text helper model or settings slot (`services.speech` is dropped on
+  normalize). Punctuation is left to the TTS engine. The Namer model picker
+  sets `allowDeselect`: a second click on the selected model clears the choice.
   Prepared text and synthesized audio are cached in memory (bounded maps keyed
-  by text + model / endpoint settings) so re-reading a message spends no tokens
+  by raw text / endpoint settings) so re-reading a message spends no tokens
   and no TTS call; Service Agents' Clear TTS Cache button (`clearSpeechCache`)
   empties both. While a question awaits an answer, the running sidebar row shows
   the same breathing `HelpCircleIcon` as the thread indicator instead of the
@@ -461,6 +460,13 @@ a non-inline `@theme` block so `font-sans` resolves through the runtime slot;
 `@theme inline` would freeze the seeded Geist stack into the utility. The
 palette is plain sRGB instead of the registry's `oklch()`; keep it. Re-apply
 after a registry install.
+
+## Settings help whitelist
+
+Row descriptions render only via `SettingHelp` in `setting-help.tsx`. Its
+`HELP_KEYS` map is the complete approved allowlist; new keys require explicit
+user approval (AGENTS.md). Keys currently cover backup scope, appearance
+following and external-editor apply timing.
 
 ## Settings field history
 

@@ -285,7 +285,10 @@ function ChatShell({
           className="flex items-center gap-0 px-2"
         >
           <ToolbarTrafficLights />
-          <SidebarTrigger className="text-muted-foreground shrink-0" />
+          <SidebarTrigger
+            aria-label={t("sidebar.toggle")}
+            className="text-muted-foreground shrink-0"
+          />
           <SessionTitle />
           <TooltipIconButton
             tooltip={t("find.title")}
