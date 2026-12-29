@@ -1,7 +1,7 @@
 /* oxlint-disable react/only-export-components -- The renderer ships beside its toolkit entry. */
-/** The GitHub card for a `github` tool call: the gh command in the pill, the
- * text response folded underneath. The call runs through the Rust CLI runner
- * described in github.ts. */
+/** The GitHub card for a `github` tool call: the structured operation in the
+ * pill, the text response folded underneath. The call runs through the Rust
+ * CLI runner described in github.ts. */
 
 import { useTranslation } from "react-i18next";
 import {
@@ -27,7 +27,17 @@ function GithubToolUI({
 
   const running = status.type === "running";
   const failed = !running && Boolean(result?.error);
-  const command = (args.args ?? []).join(" ");
+  const legacy = (args as { args?: unknown }).args;
+  const command = Array.isArray(legacy)
+    ? legacy.map(String).join(" ")
+    : [
+        args.action,
+        args.repo,
+        args.number != null ? `#${args.number}` : undefined,
+        args.query,
+      ]
+        .filter(Boolean)
+        .join(" ");
   const output = result?.output ?? "";
 
   return (

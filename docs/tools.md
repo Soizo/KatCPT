@@ -204,8 +204,11 @@ The tools come from `@better-fs-tools/ai-sdk` and run over
 `src/app/workspace-fs.ts`, a `WritableFileSystem` that maps the virtual
 `/workspace` root onto `workspace_stat`, `workspace_list_dir`,
 `workspace_read`, `workspace_write` and `workspace_remove`. Rust keeps the
-real root, the `.git` denial, the 8 MB file cap and the symlink checks; the
-package owns bounded reads, exact and normalized edit matching,
+real root, case-insensitive `.git` and Windows alias denial, the 8 MB file cap
+(pre-checked before base64 decode) and symlink containment checked before
+parent creation. Writes use the shared unique-temp `atomic.rs` helper so an
+existing `<name>.tmp` is never overwritten. The package owns bounded reads,
+exact and normalized edit matching,
 read-before-write, strict schemas and result formatting. The delete tool is
 the one action the package does not ship, so `files.ts` adds it over the
 same backend. The package's `apply_patch` and `bash` tools stay off.
@@ -240,18 +243,22 @@ instead of reimplementing a provider API. GitHub runs `gh`. The Connect page
 links to a fine-grained token form; the token is stored in the encrypted
 secrets store under a profile-scoped reference and the YAML keeps only
 `prefs.connect.github.enabled`. The Rust runner (`gh.rs`) starts `gh` with
-that token in its environment, a private `GH_CONFIG_DIR` so user aliases and
-extensions never enter a model call, a neutral working directory, no
-interactive pager or editor, a 60 second ceiling and a 32 KB output cap.
+that token in its environment, a fresh per-call `GH_CONFIG_DIR` that is
+removed afterwards, a neutral working directory, no interactive pager or
+editor, a 60 second ceiling and a 32 KB output cap. Non-empty token text is
+redacted from stdout/stderr before truncation.
 
-The read-only boundary is the token's GitHub permissions, not an argv
-allowlist in the app: a fine-grained token with read metadata, contents,
-issues and pull requests lets `gh` read and makes GitHub itself reject
-writes. Chat therefore reads repositories, issues and pull requests but
-cannot create or change them. The model-facing `github` tool takes gh's
-arguments as an array, so no shell parses them; the runtime offers the tool
-only while the connector is on and the active agent's Connect switch allows
-it. The Connect switch sits in Agent Edit beside Tools and defaults on.
+The model-facing boundary is a fixed set of structured actions in Rust:
+`repo_view`, `issue_list`, `issue_view`, `pr_list`, `pr_view`, `pr_diff`,
+`search_repos` and `search_issues`. Rust validates `owner/name`, numeric
+issue/PR numbers, 1..100 limits and `open`/`closed`/`all` states and builds
+fixed argv and `--json` fields (`pr_diff` emits unified diff). Search queries
+sit after `--` so they cannot inject flags. Arbitrary gh argv, `api`, `auth`,
+`alias`, `config`, `extension`, write subcommands, persistent aliases and
+extensions are unavailable; a fine-grained read token remains account-level
+scoping, not the command sandbox. Historical transcript cards with legacy
+`args` arrays still render their stored command text. The runtime offers the
+tool only while the connector and the agent's Connect switch are on.
 
 ## Media
 
