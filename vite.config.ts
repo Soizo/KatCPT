@@ -88,6 +88,11 @@ export default defineConfig({
   // Tauri expects a fixed dev port and owns the terminal while it runs.
   clearScreen: false,
   server: { port: 5173, strictPort: true },
+  optimizeDeps: {
+    // Workers are discovered on their first request. Pre-bundle Pyodide up
+    // front so a Python run cannot trigger a full-page reload in development.
+    include: ["pyodide"],
+  },
   build: {
     // Two entries: the chat and the settings window. Settings must not pay
     // for the chat runtime, transcript elements or highlighter bundles.

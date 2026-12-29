@@ -155,8 +155,10 @@ once by `scripts/fetch-pyodide.mjs` into
 `node_modules/.cache/katcpt-pyodide` (`postinstall`) from the version's own
 lock file. `vite.config.ts` serves that directory at `/pyodide/` in dev and
 copies it into `dist/pyodide` for the bundle, so the installed app never
-reaches the CDN. The CSP therefore allows `'wasm-unsafe-eval'`: it permits
-WebAssembly compilation and does not re-enable JavaScript `eval`.
+reaches the CDN. Its `optimizeDeps.include` also pre-bundles `pyodide` before
+the worker's first request; late discovery during a Python run would reload
+the whole development page. The CSP therefore allows `'wasm-unsafe-eval'`:
+it permits WebAssembly compilation and does not re-enable JavaScript `eval`.
 
 A run copies the session's `workspace/` into the worker's in-memory
 `/workspace`, executes, and sends back only added, modified and deleted
