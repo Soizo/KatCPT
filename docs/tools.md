@@ -162,9 +162,14 @@ it permits WebAssembly compilation and does not re-enable JavaScript `eval`.
 
 A run copies the session's `workspace/` into the worker's in-memory
 `/workspace`, executes, and sends back only added, modified and deleted
-files; the main window writes them through Tauri. Python variables do not
-survive a run, so multi-step work travels through files, which is also what
-makes the git history useful. Limits: 8 MB per file, a 16 MB snapshot, a
+files; the main window attempts every write and deletion independently and
+reports only operations that actually landed (errors name each path that
+failed). Python globals, user modules from `/workspace` and environment
+mutations do not survive a run (`sys.path` is deduplicated to one
+`/workspace` entry), so multi-step state travels through files. A failed
+Pyodide boot clears the cached boot promise and marks the worker result
+`fatal`, so the client terminates it and the next run spawns a clean worker.
+Limits: 8 MB per file, a 16 MB snapshot, a
 30 second run, a 24 MB write-back, and 40,000 characters each for stdout,
 stderr and the result or error text; a file over the limit is reported to
 the model instead of silently dropped. Missing files, `..`, absolute paths,

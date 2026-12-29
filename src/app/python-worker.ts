@@ -29,6 +29,8 @@ type RunResult = {
   deleted: string[];
   skipped: string[];
   durationMs: number;
+  /** Interpreter setup failed; the client should replace this worker. */
+  fatal?: boolean;
 };
 
 type DoneMessage =
@@ -150,16 +152,24 @@ const boot = async (): Promise<PyodideInterface> => {
     },
   });
   instance.runPython(BOOTSTRAP);
+  instance.runPython("import os\n_KATCPT_ENV_BASE = dict(os.environ)");
   post({ type: "booted" });
   return instance;
 };
 
 const ensure = (): Promise<PyodideInterface> => {
   if (pyodide) return Promise.resolve(pyodide);
-  booting ??= boot().then((instance) => {
-    pyodide = instance;
-    return instance;
-  });
+  booting ??= boot().then(
+    (instance) => {
+      pyodide = instance;
+      return instance;
+    },
+    (cause: unknown) => {
+      booting = null;
+      pyodide = null;
+      throw cause;
+    },
+  );
   return booting;
 };
 
@@ -244,6 +254,27 @@ const tree = (instance: PyodideInterface): Map<string, Uint8Array> => {
   return files;
 };
 
+/** Drop modules and environment mutations originating in user workspace code. */
+const resetUserRuntime = (instance: PyodideInterface) => {
+  instance.runPython(`
+import os
+for _name, _module in list(sys.modules.items()):
+    _paths = []
+    _file = getattr(_module, "__file__", None)
+    if isinstance(_file, str):
+        _paths.append(_file)
+    for _path in (getattr(_module, "__path__", None) or []):
+        _paths.append(str(_path))
+    if any(_p == "/workspace" or _p.startswith("/workspace/") for _p in _paths):
+        sys.modules.pop(_name, None)
+for _key in list(os.environ):
+    if _key not in _KATCPT_ENV_BASE:
+        os.environ.pop(_key, None)
+os.environ.update(_KATCPT_ENV_BASE)
+sys.path[:] = ["/workspace"] + [p for p in sys.path if p != "/workspace"]
+`);
+};
+
 const restoreNetwork = () => {
   (globalThis as { fetch?: unknown }).fetch = realFetch;
   (globalThis as { WebSocket?: unknown }).WebSocket = realWebSocket;
@@ -274,6 +305,8 @@ const run = async (request: RunRequest): Promise<RunResult> => {
   outDecoder = new TextDecoder();
   errDecoder = new TextDecoder();
 
+  instance.FS.chdir("/");
+  resetUserRuntime(instance);
   resetWorkspace(instance);
   mount(instance, request.files);
   const before = new Map(
@@ -282,9 +315,7 @@ const run = async (request: RunRequest): Promise<RunResult> => {
 
   const FS = instance.FS;
   FS.chdir("/workspace");
-  instance.runPython(
-    `import sys\nsys.path.insert(0, "/workspace")\nsys.argv = ["<python>"]`,
-  );
+  instance.runPython(`sys.argv = ["<python>"]`);
 
   let error: string | undefined;
   let result: string | undefined;
@@ -383,6 +414,7 @@ self.onmessage = async (event: MessageEvent<RunRequest>) => {
         deleted: [],
         skipped: [],
         durationMs: 0,
+        fatal: true,
       },
     });
   }

@@ -6,13 +6,13 @@
  * card. A run that outlives its timeout terminates the worker, which starts
  * fresh (and reloads Pyodide) on the next call. */
 
+import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "./error-message";
 import {
   decodeBase64,
+  encodeBase64,
   mimeFor,
   readWorkspaceSnapshot,
-  removeWorkspaceFiles,
-  writeWorkspaceFiles,
   type WorkspaceFile,
 } from "./workspace";
 
@@ -38,6 +38,7 @@ type RemoteResult = {
   deleted: string[];
   skipped: string[];
   durationMs: number;
+  fatal?: boolean;
 };
 
 type ActiveRun = {
@@ -120,6 +121,7 @@ const spawn = (): Worker => {
     }
     if (data?.type !== "done" || !active || data.id !== active.id) return;
     const run = active;
+    if (data.result.fatal) stop();
     settle(run, data.result);
   };
 
@@ -187,33 +189,52 @@ const runOnce = async ({
   }));
   const remote = await send(code, files, signal);
 
-  let writeError: string | undefined;
-  try {
-    await writeWorkspaceFiles(agent, session, remote.files);
-    await removeWorkspaceFiles(agent, session, remote.deleted);
-  } catch (cause) {
-    writeError = errorMessage(cause);
+  const applied: WorkspaceFile[] = [];
+  const deleted: string[] = [];
+  const writeErrors: string[] = [];
+  // Apply every independent change so one bad path cannot make the reported
+  // file lists diverge from disk. Report only operations that actually landed.
+  for (const file of remote.files) {
+    try {
+      await invoke("workspace_write", {
+        agent,
+        session,
+        path: file.path,
+        data: encodeBase64(file.data),
+      });
+      applied.push({
+        path: file.path,
+        mime: mimeFor(file.path),
+        bytes: file.data.byteLength,
+      });
+    } catch (cause) {
+      writeErrors.push(`${file.path}: ${errorMessage(cause)}`);
+    }
+  }
+  for (const path of remote.deleted) {
+    try {
+      await invoke("workspace_remove", { agent, session, path });
+      deleted.push(path);
+    } catch (cause) {
+      writeErrors.push(`${path}: ${errorMessage(cause)}`);
+    }
   }
 
   const skipped = [...snapshot.skipped, ...remote.skipped];
+  const saveError = writeErrors.length
+    ? `Could not save all workspace changes: ${writeErrors.join("; ")}`
+    : undefined;
   return {
     stdout: remote.stdout,
     stderr: remote.stderr,
     ...(remote.result !== undefined ? { result: remote.result } : {}),
-    ...(remote.error !== undefined ? { error: remote.error } : {}),
-    ...(writeError !== undefined
+    ...((remote.error || saveError) !== undefined
       ? {
-          error: [remote.error, `Could not save workspace files: ${writeError}`]
-            .filter(Boolean)
-            .join("\n"),
+          error: [remote.error, saveError].filter(Boolean).join("\n"),
         }
       : {}),
-    files: remote.files.map((file) => ({
-      path: file.path,
-      mime: mimeFor(file.path),
-      bytes: file.data.byteLength,
-    })),
-    deleted: remote.deleted,
+    files: applied,
+    deleted,
     skipped,
     durationMs: remote.durationMs,
   };
