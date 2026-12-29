@@ -6,7 +6,13 @@ import { ErrorBoundary, ErrorFallback } from "./app/error-boundary";
 import { installErrorLog } from "./app/error-log";
 import i18n from "./app/i18n";
 import { PreferencesApp } from "./app/preferences-app";
-import { initUserData, readPrefs } from "./app/user-data";
+import {
+  initUserData,
+  readPrefs,
+  readUserData,
+  switchLocalProfile,
+} from "./app/user-data";
+import type { SectionId } from "./app/preferences-sidebar";
 import { WindowReady } from "./app/window-ready";
 import { applyDocumentPrefs } from "./app/window-effects";
 import { keepPreferencesLoaded, syncWindowBackground } from "./app/windows";
@@ -15,6 +21,9 @@ async function bootstrap() {
   installErrorLog();
   // The chat window already migrated sessions; settings never lists them.
   await initUserData({ sessions: false });
+  const params = new URLSearchParams(window.location.search);
+  switchLocalProfile(params.get("profile") ?? readUserData().activeProfileId);
+  const sectionParam = params.get("section") as SectionId | null;
   applyDocumentPrefs(readPrefs());
   syncWindowBackground();
   addEventListener("katcpt:theme", syncWindowBackground);
@@ -27,7 +36,7 @@ async function bootstrap() {
     <StrictMode>
       <WindowReady>
         <ErrorBoundary>
-          <PreferencesApp />
+          <PreferencesApp initialSection={sectionParam} />
         </ErrorBoundary>
       </WindowReady>
     </StrictMode>,

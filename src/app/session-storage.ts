@@ -21,7 +21,7 @@ import {
   readSessionMeta,
   readSessionMessages,
   readSessions,
-  readUserData,
+  currentProfileId,
   removeSession,
   removeSessionMessages,
   writeSessionFormatted,
@@ -224,6 +224,7 @@ const withoutMessages = (
  * makes the runtime reload the list when the picker switches agents. */
 export const createSessionAdapter = (
   agentId: string,
+  profileId: string = currentProfileId(),
 ): RemoteThreadListAdapter => {
   const storage = createSessionStorage(agentId);
   const base = createLocalStorageAdapter({
@@ -266,6 +267,6 @@ export const createSessionAdapter = (
     // Titles come from the Namer service, not the registry's truncation.
     generateTitle: (remoteId, messages) =>
       generateThreadTitle(remoteId, messages),
-    storeKey: `katcpt:${readUserData().activeProfileId}:${agentId}`,
+    storeKey: `katcpt:${profileId}:${agentId}`,
   };
 };

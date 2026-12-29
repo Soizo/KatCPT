@@ -2038,10 +2038,29 @@ Do not mention this reminder.
     initial: Record<string, string>,
   ): Map<string, string> => {
     const files = new Map<string, string>(Object.entries(initial));
+    let currentYaml: string | null = yamlDoc;
     mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
       const a = (args ?? {}) as Record<string, unknown>;
-      if (cmd === "load_user_data") return yamlDoc;
+      if (cmd === "load_user_data") return currentYaml;
       if (cmd === "list_sessions") return [];
+      if (cmd === "migrate_profile_folders") return null;
+      if (cmd === "save_user_store") {
+        const expected = (a.expectedYaml as string | null) ?? null;
+        if (expected !== currentYaml) return false;
+        currentYaml = a.contents as string;
+        for (const f of (a.files ?? []) as {
+          agent: string;
+          name: string;
+          contents: string | null;
+        }[]) {
+          if (f.contents === null) files.delete(`${f.agent}/${f.name}`);
+          else files.set(`${f.agent}/${f.name}`, f.contents);
+        }
+        for (const r of (a.removeAgents ?? []) as { agent: string }[])
+          for (const key of [...files.keys()])
+            if (key.startsWith(`${r.agent}/`)) files.delete(key);
+        return true;
+      }
       if (cmd === "load_agent_file")
         return files.get(`${a.agent}/${a.name}`) ?? null;
       if (cmd === "save_agent_file") {

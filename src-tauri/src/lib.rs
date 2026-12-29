@@ -26,6 +26,7 @@ use crate::session_runs::{SessionRuns, release_session_runs_for_label};
 
 const DATA_FILE: &str = "user-data.yaml";
 const AGENTS_DIR: &str = "agents";
+const TRASH_DIR: &str = "profile-trash";
 const SESSIONS_DIR: &str = "sessions";
 const PENDING_FILE: &str = "pending-deletions.json";
 const CATALOG_FILE: &str = "model-catalog.json";
@@ -68,7 +69,7 @@ fn move_legacy_data_dir(old: &Path, new: &Path) -> Result<(), String> {
   fs::rename(old, new).map_err(|e| e.to_string())
 }
 
-pub(crate) use atomic::atomic_write;
+pub(crate) use atomic::{atomic_write, sync_parent_dir};
 
 /// Folder and file names arrive from the web layer; keep them single path
 /// components so a crafted id cannot escape the data directory.
@@ -98,28 +99,57 @@ fn agents_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
   Ok(data_dir(app)?.join(AGENTS_DIR))
 }
 
-fn agent_path(app: &tauri::AppHandle, agent: &str) -> Result<PathBuf, String> {
+/// A Profile's agents root; `None` keeps the legacy `agents/` root for
+/// unmigrated callers and unit tests.
+fn profile_agents_root_at(
+  agents_root: &Path,
+  profile: &Option<String>,
+) -> Result<PathBuf, String> {
+  match profile.as_deref().filter(|p| !p.is_empty()) {
+    Some(pid) => {
+      safe_name(pid)?;
+      Ok(agents_root.join(pid))
+    }
+    None => Ok(agents_root.to_path_buf()),
+  }
+}
+
+fn agent_dir_at(
+  agents_root: &Path,
+  profile: &Option<String>,
+  agent: &str,
+) -> Result<PathBuf, String> {
   safe_name(agent)?;
-  Ok(agents_dir(app)?.join(agent))
+  Ok(profile_agents_root_at(agents_root, profile)?.join(agent))
+}
+
+fn agent_path(
+  app: &tauri::AppHandle,
+  profile: &Option<String>,
+  agent: &str,
+) -> Result<PathBuf, String> {
+  agent_dir_at(&agents_dir(app)?, profile, agent)
 }
 
 pub(crate) fn session_dir(
   app: &tauri::AppHandle,
+  profile: &Option<String>,
   agent: &str,
   session: &str,
 ) -> Result<PathBuf, String> {
   safe_name(session)?;
-  Ok(agent_path(app, agent)?.join(SESSIONS_DIR).join(session))
+  Ok(agent_path(app, profile, agent)?.join(SESSIONS_DIR).join(session))
 }
 
 fn session_path(
   app: &tauri::AppHandle,
+  profile: &Option<String>,
   agent: &str,
   session: &str,
   name: &str,
 ) -> Result<PathBuf, String> {
   safe_name(name)?;
-  Ok(session_dir(app, agent, session)?.join(name))
+  Ok(session_dir(app, profile, agent, session)?.join(name))
 }
 
 /// Process-local tombstones for deleted session folders: an in-flight run in
@@ -128,17 +158,21 @@ fn session_path(
 struct SessionTombstones(Mutex<HashSet<String>>);
 
 static SESSION_IO_LOCK: Mutex<()> = Mutex::new(());
+/// Serializes multi-file store write sets, folder moves and agent renames
+/// across every webview in this app process. Lock order: STORE -> SESSION.
+static STORE_IO_LOCK: Mutex<()> = Mutex::new(());
 
-fn tombstone_key(agent: &str, session: &str) -> String {
-  format!("{agent}\0{session}")
+fn tombstone_key(profile: &Option<String>, agent: &str, session: &str) -> String {
+  format!("{}\0{agent}\0{session}", profile.as_deref().unwrap_or(""))
 }
 
 fn ensure_not_tombstoned(
   tombstones: &HashSet<String>,
+  profile: &Option<String>,
   agent: &str,
   session: &str,
 ) -> Result<(), String> {
-  if tombstones.contains(&tombstone_key(agent, session)) {
+  if tombstones.contains(&tombstone_key(profile, agent, session)) {
     Err(format!("session was deleted: {agent}/{session}"))
   } else {
     Ok(())
@@ -151,18 +185,142 @@ fn matches_expected(current: Option<&str>, expected: &str) -> bool {
 
 #[tauri::command]
 fn load_user_data(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  let _guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
   read_optional(&data_path(&app)?)
+}
+
+fn write_yaml_with_bak(path: &Path, contents: &str) -> Result<(), String> {
+  if let Some(previous) = read_optional(path)? {
+    atomic_write(
+      &path.with_file_name(format!("{DATA_FILE}.bak")),
+      previous.as_bytes(),
+    )?;
+  }
+  atomic_write(path, contents.as_bytes())
 }
 
 #[tauri::command]
 fn save_user_data(app: tauri::AppHandle, contents: String) -> Result<(), String> {
-  let path = data_path(&app)?;
-  // Keep the previous version recoverable, even when the live file was
-  // hand-broken and the app is about to write a valid document over it.
-  if path.exists() {
-    let _ = fs::copy(&path, path.with_file_name("user-data.yaml.bak"));
+  let _guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  write_yaml_with_bak(&data_path(&app)?, &contents)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreFileWrite {
+  profile: Option<String>,
+  agent: String,
+  name: String,
+  /// `None` removes the file from the agent folder.
+  contents: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreAgentRef {
+  profile: Option<String>,
+  agent: String,
+}
+
+/// Apply a store write set under caller-held STORE and SESSION locks. Checks
+/// `user-data.yaml` CAS before touching any file so a stale webview write set
+/// mutates nothing at all and returns `Ok(false)`.
+fn apply_store_write_at(
+  data_root: &Path,
+  expected_yaml: Option<&str>,
+  contents: &str,
+  files: &[StoreFileWrite],
+  remove_agents: &[StoreAgentRef],
+  removed_session_keys: &mut Vec<String>,
+) -> Result<bool, String> {
+  let path = data_root.join(DATA_FILE);
+  let agents_root = data_root.join(AGENTS_DIR);
+  let current = read_optional(&path)?;
+  if current.as_deref() != expected_yaml {
+    return Ok(false);
   }
-  atomic_write(&path, contents.as_bytes())
+  // Validate every target before any write or removal happens.
+  for entry in files {
+    safe_name(&entry.name)?;
+    agent_dir_at(&agents_root, &entry.profile, &entry.agent)?;
+  }
+  for entry in remove_agents {
+    agent_dir_at(&agents_root, &entry.profile, &entry.agent)?;
+  }
+
+  for entry in files {
+    let dir = agent_dir_at(&agents_root, &entry.profile, &entry.agent)?;
+    let target = dir.join(&entry.name);
+    match &entry.contents {
+      Some(value) => atomic_write(&target, value.as_bytes())?,
+      None => match fs::remove_file(&target) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+      },
+    }
+  }
+  for entry in remove_agents {
+    let dir = agent_dir_at(&agents_root, &entry.profile, &entry.agent)?;
+    let sessions_dir = dir.join(SESSIONS_DIR);
+    if let Ok(entries) = fs::read_dir(&sessions_dir) {
+      for item in entries.flatten() {
+        if item.path().is_dir() {
+          let sid = item.file_name().to_string_lossy().into_owned();
+          removed_session_keys
+            .push(tombstone_key(&entry.profile, &entry.agent, &sid));
+        }
+      }
+    }
+    match fs::remove_dir_all(&dir) {
+      Ok(()) => {}
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+      Err(e) => return Err(e.to_string()),
+    }
+    sync_parent_dir(&dir);
+  }
+  write_yaml_with_bak(&path, contents)?;
+  Ok(true)
+}
+
+/// Cross-webview atomic store write: expected `user-data.yaml` string CAS plus
+/// every changed agent file and removed agent folder in one locked write set.
+#[tauri::command]
+fn save_user_store(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  expected_yaml: Option<String>,
+  contents: String,
+  files: Vec<StoreFileWrite>,
+  remove_agents: Vec<StoreAgentRef>,
+) -> Result<bool, String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  let mut removed_keys = Vec::new();
+  let committed = apply_store_write_at(
+    &data_dir(&app)?,
+    expected_yaml.as_deref(),
+    &contents,
+    &files,
+    &remove_agents,
+    &mut removed_keys,
+  )?;
+  if committed && !removed_keys.is_empty() {
+    let mut tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    tombstones.extend(removed_keys);
+  }
+  Ok(committed)
 }
 
 #[tauri::command]
@@ -184,8 +342,9 @@ fn reveal_session_folder(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
-  let dir = session_dir(&app, &agent, &session)?;
+  let dir = session_dir(&app, &profile, &agent, &session)?;
   if !dir.is_dir() {
     return Err("session folder does not exist".into());
   }
@@ -321,9 +480,10 @@ fn load_agent_file(
   app: tauri::AppHandle,
   agent: String,
   name: String,
+  profile: Option<String>,
 ) -> Result<Option<String>, String> {
   safe_name(&name)?;
-  read_optional(&agent_path(&app, &agent)?.join(&name))
+  read_optional(&agent_path(&app, &profile, &agent)?.join(&name))
 }
 
 #[tauri::command]
@@ -332,9 +492,13 @@ fn save_agent_file(
   agent: String,
   name: String,
   contents: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
   safe_name(&name)?;
-  atomic_write(&agent_path(&app, &agent)?.join(&name), contents.as_bytes())
+  atomic_write(
+    &agent_path(&app, &profile, &agent)?.join(&name),
+    contents.as_bytes(),
+  )
 }
 
 /// Remove one file from an agent folder; a missing one is already gone.
@@ -343,9 +507,10 @@ fn remove_agent_file(
   app: tauri::AppHandle,
   agent: String,
   name: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
   safe_name(&name)?;
-  match fs::remove_file(agent_path(&app, &agent)?.join(&name)) {
+  match fs::remove_file(agent_path(&app, &profile, &agent)?.join(&name)) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
@@ -354,37 +519,87 @@ fn remove_agent_file(
 
 /// Delete a whole agent folder, sessions included; a missing one is gone.
 #[tauri::command]
-fn remove_agent(app: tauri::AppHandle, agent: String) -> Result<(), String> {
-  match fs::remove_dir_all(agent_path(&app, &agent)?) {
-    Ok(()) => Ok(()),
-    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-    Err(e) => Err(e.to_string()),
+fn remove_agent(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  agent: String,
+  profile: Option<String>,
+) -> Result<(), String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  let dir = agent_path(&app, &profile, &agent)?;
+  let mut keys = Vec::new();
+  if let Ok(entries) = fs::read_dir(dir.join(SESSIONS_DIR)) {
+    for item in entries.flatten() {
+      if item.path().is_dir() {
+        keys.push(tombstone_key(
+          &profile,
+          &agent,
+          &item.file_name().to_string_lossy(),
+        ));
+      }
+    }
   }
+  match fs::remove_dir_all(&dir) {
+    Ok(()) => {}
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+    Err(e) => return Err(e.to_string()),
+  }
+  sync_parent_dir(&dir);
+  if !keys.is_empty() {
+    state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?
+      .extend(keys);
+  }
+  Ok(())
 }
 
 /// Move an agent folder when its id changes; its sessions travel with it.
 #[tauri::command]
-fn rename_agent(app: tauri::AppHandle, from: String, to: String) -> Result<(), String> {
-  let target = agent_path(&app, &to)?;
+fn rename_agent(
+  app: tauri::AppHandle,
+  from: String,
+  to: String,
+  profile: Option<String>,
+) -> Result<(), String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  let target = agent_path(&app, &profile, &to)?;
   if target.exists() {
     return Err(format!("agent folder already exists: {to}"));
   }
   if let Some(parent) = target.parent() {
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
   }
-  let source = agent_path(&app, &from)?;
+  let source = agent_path(&app, &profile, &from)?;
   match fs::rename(&source, &target) {
     Ok(()) => Ok(()),
     // No folder yet (a seeded agent the user renamed before its first save).
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
-  }
+  }?;
+  sync_parent_dir(&target);
+  Ok(())
 }
 
 /// Every session folder, as (agent id, session id); missing dirs mean none.
 #[tauri::command]
-fn list_sessions(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> {
-  let agents = match fs::read_dir(agents_dir(&app)?) {
+fn list_sessions(
+  app: tauri::AppHandle,
+  profile: Option<String>,
+) -> Result<Vec<(String, String)>, String> {
+  let root = profile_agents_root_at(&agents_dir(&app)?, &profile)?;
+  let agents = match fs::read_dir(root) {
     Ok(entries) => entries,
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
     Err(e) => return Err(e.to_string()),
@@ -419,8 +634,9 @@ fn load_session_file(
   agent: String,
   session: String,
   name: String,
+  profile: Option<String>,
 ) -> Result<Option<String>, String> {
-  read_optional(&session_path(&app, &agent, &session, &name)?)
+  read_optional(&session_path(&app, &profile, &agent, &session, &name)?)
 }
 
 #[tauri::command]
@@ -430,9 +646,10 @@ fn save_session_file(
   agent: String,
   session: String,
   name: String,
+  profile: Option<String>,
   contents: String,
 ) -> Result<(), String> {
-  let path = session_path(&app, &agent, &session, &name)?;
+  let path = session_path(&app, &profile, &agent, &session, &name)?;
   let _guard = SESSION_IO_LOCK
     .lock()
     .map_err(|_| "session I/O lock poisoned".to_string())?;
@@ -441,7 +658,7 @@ fn save_session_file(
       .0
       .lock()
       .map_err(|_| "session tombstones lock poisoned".to_string())?;
-    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+    ensure_not_tombstoned(&tombstones, &profile, &agent, &session)?;
   }
   atomic_write(&path, contents.as_bytes())
 }
@@ -456,10 +673,11 @@ fn replace_session_file_if_unchanged(
   agent: String,
   session: String,
   name: String,
+  profile: Option<String>,
   expected: String,
   contents: String,
 ) -> Result<bool, String> {
-  let path = session_path(&app, &agent, &session, &name)?;
+  let path = session_path(&app, &profile, &agent, &session, &name)?;
   let _guard = SESSION_IO_LOCK
     .lock()
     .map_err(|_| "session I/O lock poisoned".to_string())?;
@@ -468,7 +686,7 @@ fn replace_session_file_if_unchanged(
       .0
       .lock()
       .map_err(|_| "session tombstones lock poisoned".to_string())?;
-    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+    ensure_not_tombstoned(&tombstones, &profile, &agent, &session)?;
   }
   if !matches_expected(read_optional(&path)?.as_deref(), &expected) {
     return Ok(false);
@@ -486,10 +704,11 @@ fn append_session_file(
   agent: String,
   session: String,
   name: String,
+  profile: Option<String>,
   contents: String,
 ) -> Result<(), String> {
   use std::io::Write;
-  let path = session_path(&app, &agent, &session, &name)?;
+  let path = session_path(&app, &profile, &agent, &session, &name)?;
   let _guard = SESSION_IO_LOCK
     .lock()
     .map_err(|_| "session I/O lock poisoned".to_string())?;
@@ -498,7 +717,7 @@ fn append_session_file(
       .0
       .lock()
       .map_err(|_| "session tombstones lock poisoned".to_string())?;
-    ensure_not_tombstoned(&tombstones, &agent, &session)?;
+    ensure_not_tombstoned(&tombstones, &profile, &agent, &session)?;
   }
   if let Some(dir) = path.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -517,8 +736,9 @@ fn remove_session_file(
   agent: String,
   session: String,
   name: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
-  match fs::remove_file(session_path(&app, &agent, &session, &name)?) {
+  match fs::remove_file(session_path(&app, &profile, &agent, &session, &name)?) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
     Err(e) => Err(e.to_string()),
@@ -534,8 +754,9 @@ fn remove_session(
   state: tauri::State<SessionTombstones>,
   agent: String,
   session: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
-  let dir = session_dir(&app, &agent, &session)?;
+  let dir = session_dir(&app, &profile, &agent, &session)?;
   let _guard = SESSION_IO_LOCK
     .lock()
     .map_err(|_| "session I/O lock poisoned".to_string())?;
@@ -543,7 +764,7 @@ fn remove_session(
     .0
     .lock()
     .map_err(|_| "session tombstones lock poisoned".to_string())?
-    .insert(tombstone_key(&agent, &session));
+    .insert(tombstone_key(&profile, &agent, &session));
   match fs::remove_dir_all(dir) {
     Ok(()) => Ok(()),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -559,10 +780,11 @@ fn sessions_size(
   app: tauri::AppHandle,
   agent: String,
   sessions: Vec<String>,
+  profile: Option<String>,
 ) -> Result<u64, String> {
   let mut total = 0u64;
   for session in sessions {
-    let dir = match session_dir(&app, &agent, &session) {
+    let dir = match session_dir(&app, &profile, &agent, &session) {
       Ok(dir) => dir,
       Err(_) => continue,
     };
@@ -639,13 +861,14 @@ fn move_legacy_session(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
 ) -> Result<(), String> {
   safe_name(&session)?;
   let from = legacy_sessions_dir(&app)?.join(&session);
   if !from.is_dir() {
     return Ok(());
   }
-  let to = session_dir(&app, &agent, &session)?;
+  let to = session_dir(&app, &profile, &agent, &session)?;
   if to.exists() {
     return Ok(());
   }
@@ -803,6 +1026,10 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       load_user_data,
       save_user_data,
+      save_user_store,
+      migrate_profile_folders,
+      move_profile_folder,
+      remove_profile_folder,
       user_data_path,
       reveal_user_data,
       reveal_session_folder,
@@ -876,6 +1103,205 @@ pub fn run() {
     .run(|_, _| {});
 }
 
+/// Move legacy flat `agents/<agentId>` folders into `agents/<profileId>/<agentId>`
+/// for the owning profile. Idempotent: an existing destination or missing
+/// source is skipped, never merged or overwritten. Runs under caller locks.
+fn migrate_profile_folders_at(
+  data_root: &Path,
+  pairs: &[(String, String)],
+) -> Result<(), String> {
+  let agents_root = data_root.join(AGENTS_DIR);
+  for (profile, agent) in pairs {
+    safe_name(profile)?;
+    safe_name(agent)?;
+    let src = agent_dir_at(&agents_root, &None, agent)?;
+    let dst = agent_dir_at(&agents_root, &Some(profile.clone()), agent)?;
+    if src == dst || !src.is_dir() || dst.exists() {
+      continue;
+    }
+    if let Some(parent) = dst.parent() {
+      fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&src, &dst).map_err(|e| {
+      format!("could not move agent folder {agent} into profile {profile}: {e}")
+    })?;
+    sync_parent_dir(&dst);
+  }
+  Ok(())
+}
+
+#[tauri::command]
+fn migrate_profile_folders(
+  app: tauri::AppHandle,
+  pairs: Vec<(String, String)>,
+) -> Result<(), String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  migrate_profile_folders_at(&data_dir(&app)?, &pairs)
+}
+
+fn profile_folder_roots(
+  data_root: &Path,
+  profile: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+  safe_name(profile)?;
+  Ok((
+    data_root.join(AGENTS_DIR).join(profile),
+    data_root.join(TRASH_DIR).join(profile),
+  ))
+}
+
+fn move_profile_folder_at(
+  data_root: &Path,
+  profile: &str,
+  to_trash: bool,
+) -> Result<(), String> {
+  let (live, trashed) = profile_folder_roots(data_root, profile)?;
+  let (src, dst) = if to_trash {
+    (live, trashed)
+  } else {
+    (trashed, live)
+  };
+  if !src.is_dir() {
+    if to_trash {
+      // Live folder may never have been created; still create an empty trash
+      // folder so Restore always has a directory to bring back.
+      if dst.exists() {
+        return Err(format!("profile folder destination already exists: {profile}"));
+      }
+      fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+      return Ok(());
+    }
+    return Err(format!("profile folder is missing: {profile}"));
+  }
+  if dst.exists() {
+    return Err(format!("profile folder destination already exists: {profile}"));
+  }
+  if let Some(parent) = dst.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  fs::rename(&src, &dst).map_err(|e| e.to_string())?;
+  sync_parent_dir(&dst);
+  Ok(())
+}
+
+fn remove_profile_folder_at(
+  data_root: &Path,
+  profile: &str,
+  trash: bool,
+) -> Result<(), String> {
+  let (live, trashed) = profile_folder_roots(data_root, profile)?;
+  let target = if trash { trashed } else { live };
+  match fs::remove_dir_all(&target) {
+    Ok(()) => {}
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+    Err(e) => return Err(e.to_string()),
+  }
+  sync_parent_dir(&target);
+  Ok(())
+}
+
+/// Collect (agent id, session id) pairs under a profile root so permanent
+/// deletion can tombstone them before removing directories.
+fn sessions_under_profile(dir: &Path) -> Vec<(String, String)> {
+  let mut found = Vec::new();
+  if let Ok(agent_entries) = fs::read_dir(dir) {
+    for agent_entry in agent_entries.flatten() {
+      if !agent_entry.path().is_dir() {
+        continue;
+      }
+      let agent_id = agent_entry.file_name().to_string_lossy().into_owned();
+      if let Ok(sessions) = fs::read_dir(agent_entry.path().join(SESSIONS_DIR)) {
+        for s in sessions.flatten() {
+          if s.path().is_dir() {
+            found.push((
+              agent_id.clone(),
+              s.file_name().to_string_lossy().into_owned(),
+            ));
+          }
+        }
+      }
+    }
+  }
+  found
+}
+
+#[tauri::command]
+fn move_profile_folder(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  profile: String,
+  to_trash: bool,
+) -> Result<(), String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  let data_root = data_dir(&app)?;
+  let (live, trashed) = profile_folder_roots(&data_root, &profile)?;
+  // Sessions sit in the pre-move location right now; read their keys before
+  // moving so trash blocks in-flight appends and restore unblocks them.
+  let source = if to_trash { &live } else { &trashed };
+  let sessions = sessions_under_profile(source);
+  move_profile_folder_at(&data_root, &profile, to_trash)?;
+  {
+    let mut tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    for (agent_id, session_id) in sessions {
+      let key = tombstone_key(&Some(profile.clone()), &agent_id, &session_id);
+      if to_trash {
+        tombstones.insert(key);
+      } else {
+        tombstones.remove(&key);
+      }
+    }
+  }
+  Ok(())
+}
+
+#[tauri::command]
+fn remove_profile_folder(
+  app: tauri::AppHandle,
+  state: tauri::State<SessionTombstones>,
+  profile: String,
+  trash: bool,
+) -> Result<(), String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  let data_root = data_dir(&app)?;
+  let (live, trashed) = profile_folder_roots(&data_root, &profile)?;
+  let target = if trash { trashed } else { live };
+  let sessions = sessions_under_profile(&target);
+  // Tombstone before removal while SESSION_IO_LOCK is held, so no append can
+  // recreate any folder in this profile.
+  {
+    let mut tombstones = state
+      .0
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    for (agent_id, session_id) in sessions {
+      tombstones.insert(tombstone_key(
+        &Some(profile.clone()),
+        &agent_id,
+        &session_id,
+      ));
+    }
+  }
+  remove_profile_folder_at(&data_root, &profile, trash)
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -942,17 +1368,21 @@ mod tests {
   #[test]
   fn tombstones_refuse_only_the_deleted_session_until_restart() {
     let mut tombstones = HashSet::new();
-    assert!(ensure_not_tombstoned(&tombstones, "kat", "s1").is_ok());
-    tombstones.insert(tombstone_key("kat", "s1"));
-    let err = ensure_not_tombstoned(&tombstones, "kat", "s1").unwrap_err();
+    assert!(ensure_not_tombstoned(&tombstones, &None, "kat", "s1").is_ok());
+    tombstones.insert(tombstone_key(&None, "kat", "s1"));
+    let err =
+      ensure_not_tombstoned(&tombstones, &None, "kat", "s1").unwrap_err();
     assert!(err.contains("session was deleted"), "{err}");
-    assert!(ensure_not_tombstoned(&tombstones, "kat", "s2").is_ok());
-    assert!(ensure_not_tombstoned(&tombstones, "other", "s1").is_ok());
+    assert!(ensure_not_tombstoned(&tombstones, &None, "kat", "s2").is_ok());
+    assert!(ensure_not_tombstoned(&tombstones, &None, "other", "s1").is_ok());
     // Separators keep concatenation ambiguous-free for valid safe_names.
-    assert_ne!(tombstone_key("ab", "c"), tombstone_key("a", "bc"));
+    assert_ne!(
+      tombstone_key(&None, "ab", "c"),
+      tombstone_key(&None, "a", "bc")
+    );
     // A fresh process has an empty tombstone set and writes are allowed again.
     let restarted = HashSet::new();
-    assert!(ensure_not_tombstoned(&restarted, "kat", "s1").is_ok());
+    assert!(ensure_not_tombstoned(&restarted, &None, "kat", "s1").is_ok());
   }
 
   #[test]
@@ -963,5 +1393,136 @@ mod tests {
     // A missing file never matches, so CAS cannot recreate a deleted folder.
     assert!(!matches_expected(None, "raw lines"));
     assert!(!matches_expected(None, ""));
+  }
+  #[test]
+  fn store_write_cas_refuses_stale_write_set_without_touching_agent_files() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    fs::create_dir_all(base.join(AGENTS_DIR).join("p1").join("kat")).unwrap();
+    fs::write(base.join(DATA_FILE), "v1").unwrap();
+    fs::write(
+      base.join(AGENTS_DIR).join("p1").join("kat").join("agent.yaml"),
+      "disk agent",
+    )
+    .unwrap();
+
+    let files = vec![StoreFileWrite {
+      profile: Some("p1".into()),
+      agent: "kat".into(),
+      name: "agent.yaml".into(),
+      contents: Some("stale agent".into()),
+    }];
+    let mut removed = Vec::new();
+    assert!(!apply_store_write_at(
+      base,
+      Some("older"),
+      "v2",
+      &files,
+      &[],
+      &mut removed
+    )
+    .unwrap());
+    assert_eq!(fs::read_to_string(base.join(DATA_FILE)).unwrap(), "v1");
+    assert_eq!(
+      fs::read_to_string(
+        base.join(AGENTS_DIR).join("p1").join("kat").join("agent.yaml")
+      )
+      .unwrap(),
+      "disk agent"
+    );
+
+    assert!(apply_store_write_at(
+      base,
+      Some("v1"),
+      "v2",
+      &files,
+      &[],
+      &mut removed
+    )
+    .unwrap());
+    assert_eq!(fs::read_to_string(base.join(DATA_FILE)).unwrap(), "v2");
+    assert_eq!(
+      fs::read_to_string(base.join("user-data.yaml.bak")).unwrap(),
+      "v1"
+    );
+    // Agent isolated under profile p1; legacy root agent folder never created.
+    assert!(!base.join(AGENTS_DIR).join("kat").exists());
+    assert!(!apply_store_write_at(
+      base,
+      Some("v1"),
+      "v3",
+      &[],
+      &[],
+      &mut removed
+    )
+    .unwrap());
+  }
+
+  #[test]
+  fn profile_folder_migration_is_idempotent_and_never_overwrites() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    let legacy = base.join(AGENTS_DIR).join("kat").join("sessions").join("s1");
+    fs::create_dir_all(&legacy).unwrap();
+    fs::write(legacy.join("session.json"), "{\"id\":\"s1\"}").unwrap();
+
+    let pairs = vec![("default".to_string(), "kat".to_string())];
+    migrate_profile_folders_at(base, &pairs).unwrap();
+    assert!(!base.join(AGENTS_DIR).join("kat").exists());
+    assert!(base
+      .join(AGENTS_DIR)
+      .join("default")
+      .join("kat")
+      .join("sessions")
+      .join("s1")
+      .join("session.json")
+      .exists());
+
+    // Re-running or pre-existing destination leaves both sides untouched.
+    let pairs2 = vec![
+      ("default".to_string(), "kat".to_string()),
+      ("../bad".to_string(), "kat".to_string()),
+    ];
+    assert!(migrate_profile_folders_at(base, &pairs[0..1]).is_ok());
+    assert!(migrate_profile_folders_at(base, &pairs2).is_err());
+    assert!(base
+      .join(AGENTS_DIR)
+      .join("default")
+      .join("kat")
+      .join("sessions")
+      .join("s1")
+      .exists());
+  }
+
+  #[test]
+  fn profile_trash_move_restore_and_permanent_remove_preserve_files() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    let agent_dir = base.join(AGENTS_DIR).join("work");
+    fs::create_dir_all(agent_dir.join("sessions").join("s1")).unwrap();
+    fs::write(agent_dir.join("agent.yaml"), "name: Kat").unwrap();
+
+    move_profile_folder_at(base, "work", true).unwrap();
+    assert!(!base.join(AGENTS_DIR).join("work").exists());
+    assert!(base.join(TRASH_DIR).join("work").join("agent.yaml").exists());
+    // Second move to trash errors instead of overwriting the trash copy.
+    assert!(move_profile_folder_at(base, "work", true).is_err());
+    // Live folder recreated meanwhile blocks restore without losing trash.
+    fs::create_dir_all(base.join(AGENTS_DIR).join("work")).unwrap();
+    assert!(move_profile_folder_at(base, "work", false).is_err());
+    fs::remove_dir_all(base.join(AGENTS_DIR).join("work")).unwrap();
+
+    move_profile_folder_at(base, "work", false).unwrap();
+    assert!(base.join(AGENTS_DIR).join("work").join("agent.yaml").exists());
+    move_profile_folder_at(base, "work", true).unwrap();
+    remove_profile_folder_at(base, "work", true).unwrap();
+    assert!(!base.join(TRASH_DIR).join("work").exists());
+
+    // Tombstone keys include profile so deleting one profile's session never
+    // blocks another profile's session of the same id.
+    assert_ne!(
+      tombstone_key(&Some("a".into()), "kat", "s1"),
+      tombstone_key(&Some("b".into()), "kat", "s1")
+    );
   }
 }

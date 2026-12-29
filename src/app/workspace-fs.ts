@@ -23,6 +23,7 @@ import {
 } from "@better-fs-tools/fs";
 import { errorMessage } from "./error-message";
 import { decodeBase64, encodeBase64 } from "./workspace";
+import { profileForSession } from "./session-index";
 
 const ROOT = "/workspace";
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -134,6 +135,7 @@ export const workspaceFileSystem = ({
         agent,
         session,
         path: resolved.relative,
+        profile: profileForSession(session),
       });
     } catch (cause) {
       return { ok: false, error: io(cause) };
@@ -211,6 +213,7 @@ export const workspaceFileSystem = ({
         agent,
         session,
         path: resolved.relative,
+        profile: profileForSession(session),
       });
     } catch (cause) {
       return { ok: false, error: io(cause) };
@@ -270,6 +273,7 @@ export const workspaceFileSystem = ({
         session,
         path: resolved.relative,
         limit: options.limit,
+        profile: profileForSession(session),
       });
       return {
         ok: true,
@@ -347,6 +351,7 @@ export const workspaceFileSystem = ({
         session,
         path: resolved.relative,
         data: encodeBase64(bytes),
+        profile: profileForSession(session),
       });
     } catch (cause) {
       return { ok: false, error: io(cause) };
@@ -392,6 +397,7 @@ export const workspaceFileSystem = ({
         agent,
         session,
         path: resolved.relative,
+        profile: profileForSession(session),
       });
     } catch (cause) {
       return { ok: false, error: io(cause) };

@@ -32,6 +32,7 @@ export const migrateInlineSessions = async (
           agent: agent.id,
           session: session.id,
           name: META_FILE,
+          profile: profile.id,
         });
         if (existing !== null) {
           try {
@@ -65,6 +66,7 @@ export const migrateInlineSessions = async (
             );
           await invoke("save_session_file", {
             agent: agent.id,
+            profile: profile.id,
             session: session.id,
             name: MESSAGES_FILE,
             contents: lines.length ? `${lines.join("\n")}\n` : "",
@@ -73,12 +75,14 @@ export const migrateInlineSessions = async (
         if (formatted)
           await invoke("save_session_file", {
             agent: agent.id,
+            profile: profile.id,
             session: session.id,
             name: FORMATTED_FILE,
             contents: JSON.stringify(formatted),
           });
         await invoke("save_session_file", {
           agent: agent.id,
+          profile: profile.id,
           session: session.id,
           name: META_FILE,
           contents: JSON.stringify({
@@ -97,7 +101,7 @@ export const migrateInlineSessions = async (
 /** Flat `sessions/<id>` folders predate the agent folders; each one moves
  * under the agent its sidecar names, so history keeps its owner. */
 export const migrateSessionFolders = async (data: {
-  profiles: { agents: (string | { id: string })[] }[];
+  profiles: { id?: string; agents: (string | { id: string })[] }[];
 }): Promise<boolean> => {
   const legacy = (await invoke<string[] | null>("list_legacy_sessions")) ?? [];
   if (!legacy.length) return false;
@@ -120,7 +124,15 @@ export const migrateSessionFolders = async (data: {
       continue; // Hand-broken sidecar: leave it for the user to fix.
     }
     if (typeof agentId !== "string" || !known.has(agentId)) continue;
-    await invoke("move_legacy_session", { agent: agentId, session: id });
+    const ownerProfile =
+      data.profiles.find((p) =>
+        p.agents.some((a) => (typeof a === "string" ? a : a.id) === agentId),
+      )?.id ?? data.profiles[0]?.id;
+    await invoke("move_legacy_session", {
+      agent: agentId,
+      session: id,
+      profile: ownerProfile,
+    });
     moved = true;
   }
   return moved;

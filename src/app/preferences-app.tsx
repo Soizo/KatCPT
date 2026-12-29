@@ -3,12 +3,23 @@
 
 import { useSyncExternalStore } from "react";
 import { PreferencesPage } from "./preferences-page";
+import type { SectionId } from "./preferences-sidebar";
 import { useWindowEffects } from "./window-effects";
 import { readPrefs, subscribeUserData, writePrefs } from "./user-data";
 
-export function PreferencesApp() {
+export function PreferencesApp({
+  initialSection,
+}: {
+  initialSection?: SectionId | null;
+}) {
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
   useWindowEffects(prefs);
 
-  return <PreferencesPage prefs={prefs} onPrefsChange={writePrefs} />;
+  return (
+    <PreferencesPage
+      prefs={prefs}
+      onPrefsChange={writePrefs}
+      initialSection={initialSection ?? undefined}
+    />
+  );
 }

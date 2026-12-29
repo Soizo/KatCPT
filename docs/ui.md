@@ -159,6 +159,12 @@ its diffs after a registry install.
   deeper through the zoom trigger. Pinning is model-driven (media tool
   `pin`/`unpin`, see [tools.md](tools.md)); pinned attachments carry across compaction checkpoints.
 - `ThreadComponents.ComposerMenuExtra` feeds them from the app.
+- `ThreadListSidebar` (`threadlist-sidebar.aui.tsx`) accepts optional
+  `profileMenu?: React.ReactNode`. When provided, the footer renders
+  `profileMenu` beside a compact icon-only Settings `SidebarMenuButton`
+  (`aui_sidebar-footer-settings`) in one row; without it the original full
+  Settings row renders unchanged. `src/app/profile-switcher.tsx` supplies
+  `ProfileSwitcher` from `ChatShell` in `App.tsx`.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
 - `WebSearch` accepts an optional `error` string shown in place of its status

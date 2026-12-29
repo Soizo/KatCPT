@@ -49,7 +49,22 @@ pub(crate) fn atomic_write(path: &Path, contents: &[u8]) -> Result<(), String> {
     let _ = fs::remove_file(&temp);
     return Err(error.to_string());
   }
+  sync_parent_dir(path);
   Ok(())
+}
+
+/// Flush a directory entry after rename or move so a crash cannot lose the
+/// rename even when the file contents were already synced. Best effort on
+/// platforms/filesystems that refuse directory fsync.
+pub(crate) fn sync_parent_dir(path: &Path) {
+  if let Some(dir) = path.parent() {
+    #[cfg(unix)]
+    if let Ok(handle) = fs::File::open(dir) {
+      let _ = handle.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+  }
 }
 
 #[cfg(test)]

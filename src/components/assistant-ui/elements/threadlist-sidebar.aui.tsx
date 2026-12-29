@@ -16,12 +16,15 @@ import { ThreadList } from "@/components/assistant-ui/elements/thread-list.aui";
 export function ThreadListSidebar({
   header,
   onSettings,
+  profileMenu,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   /** Replaces the default brand header, e.g. an agent picker. */
   header?: React.ReactNode;
   /** Opens the standalone settings page. */
   onSettings?: () => void;
+  /** Profile switcher rendered beside Settings in the footer. */
+  profileMenu?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -77,24 +80,39 @@ export function ThreadListSidebar({
         />
       )}
       <SidebarFooter className="aui-sidebar-footer border-t">
-        <SidebarMenu>
-          <SidebarMenuItem>
+        {profileMenu ? (
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">{profileMenu}</div>
             <SidebarMenuButton
               tooltip={t("preferences.title")}
               data-slot="aui_sidebar-footer-settings"
-              className="aui-sidebar-footer-settings"
+              aria-label={t("preferences.title")}
               onClick={onSettings}
+              className="h-8 w-8 shrink-0 justify-center p-0"
             >
               <Settings className="aui-sidebar-footer-icon" />
-              <span
-                data-slot="aui_sidebar-footer-title"
-                className="aui-sidebar-footer-title"
-              >
-                {t("preferences.title")}
-              </span>
             </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+          </div>
+        ) : (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip={t("preferences.title")}
+                data-slot="aui_sidebar-footer-settings"
+                className="aui-sidebar-footer-settings"
+                onClick={onSettings}
+              >
+                <Settings className="aui-sidebar-footer-icon" />
+                <span
+                  data-slot="aui_sidebar-footer-title"
+                  className="aui-sidebar-footer-title"
+                >
+                  {t("preferences.title")}
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
       </SidebarFooter>
     </Sidebar>
   );

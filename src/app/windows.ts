@@ -2,6 +2,8 @@
  * no hidden chat or settings webview is prewarmed. */
 
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { emit } from "@tauri-apps/api/event";
+import { currentProfileId } from "./user-data";
 import {
   getAllWebviewWindows,
   getCurrentWebviewWindow,
@@ -59,9 +61,16 @@ const armRevealFallback = (window: WebviewWindow) => {
 
 /** Open a real chat window carrying its starting agent/session in the URL. */
 export const openChatWindow = (
-  options: { agentId?: string; sessionId?: string; fresh?: boolean } = {},
+  options: {
+    agentId?: string;
+    sessionId?: string;
+    fresh?: boolean;
+    profileId?: string;
+  } = {},
 ) => {
   const params = new URLSearchParams();
+  // New chat windows inherit the opening window's Profile.
+  params.set("profile", options.profileId ?? currentProfileId());
   if (options.agentId) params.set("agent", options.agentId);
   if (options.sessionId) params.set("session", options.sessionId);
   else params.set("new", "1");
@@ -92,13 +101,13 @@ export const openChatWindow = (
 
 let creating: Promise<WebviewWindow | null> | null = null;
 
-const createPreferences = (): Promise<WebviewWindow | null> => {
+const createPreferences = (url: string): Promise<WebviewWindow | null> => {
   if (creating) return creating;
   creating = (async () => {
     const existing = await WebviewWindow.getByLabel(PREFERENCES_WINDOW_LABEL);
     if (existing) return existing;
     const preferences = new WebviewWindow(PREFERENCES_WINDOW_LABEL, {
-      url: PREFERENCES_PAGE,
+      url,
       title: "Preferences",
       width: 900,
       height: 720,
@@ -171,9 +180,15 @@ export const closePreferencesWithLastChat = () => {
 
 let opening = false;
 
-export const openPreferencesWindow = () => {
+export const openPreferencesWindow = (options?: {
+  profileId?: string;
+  section?: string;
+}) => {
   if (opening) return;
   opening = true;
+  const profileId = options?.profileId ?? currentProfileId();
+  const params = new URLSearchParams({ profile: profileId });
+  if (options?.section) params.set("section", options.section);
   void (async () => {
     const windows = await getAllWebviewWindows().catch(
       () => [] as WebviewWindow[],
@@ -181,11 +196,19 @@ export const openPreferencesWindow = () => {
     if (!windows.some((window) => isChatWindowLabel(window.label))) return;
 
     const existing = await WebviewWindow.getByLabel(PREFERENCES_WINDOW_LABEL);
-    const target = existing ?? (await createPreferences());
+    const target =
+      existing ??
+      (await createPreferences(`${PREFERENCES_PAGE}?${params.toString()}`));
     if (!target) return;
     await target.show();
     await target.unminimize();
     await target.setFocus();
+    if (existing) {
+      await emit("katcpt:preferences-open", {
+        profileId,
+        ...(options?.section ? { section: options.section } : {}),
+      }).catch(() => {});
+    }
   })()
     .catch((error) => console.error("preferences window failed", error))
     .finally(() => {

@@ -5,6 +5,7 @@
  * validated in Rust before anything touches the disk. */
 
 import { invoke } from "@tauri-apps/api/core";
+import { profileForSession } from "./session-index";
 
 export type WorkspaceSnapshot = {
   files: { path: string; data: string }[];
@@ -99,6 +100,7 @@ export const readWorkspaceSnapshot = (
     agent,
     session,
     limit: 0,
+    profile: profileForSession(session),
   });
 
 export const writeWorkspaceFiles = async (
@@ -112,6 +114,7 @@ export const writeWorkspaceFiles = async (
       session,
       path: file.path,
       data: encodeBase64(file.data),
+      profile: profileForSession(session),
     });
   }
 };
@@ -122,7 +125,12 @@ export const removeWorkspaceFiles = async (
   paths: string[],
 ): Promise<void> => {
   for (const path of paths) {
-    await invoke("workspace_remove", { agent, session, path });
+    await invoke("workspace_remove", {
+      agent,
+      session,
+      path,
+      profile: profileForSession(session),
+    });
   }
 };
 
@@ -132,7 +140,12 @@ export const readWorkspaceFile = async (
   session: string,
   path: string,
 ): Promise<string | null> =>
-  invoke<string | null>("workspace_read", { agent, session, path });
+  invoke<string | null>("workspace_read", {
+    agent,
+    session,
+    path,
+    profile: profileForSession(session),
+  });
 
 /** Select the file in Finder (or the platform file manager). */
 export const revealWorkspaceFile = async (
@@ -140,5 +153,10 @@ export const revealWorkspaceFile = async (
   session: string,
   path: string,
 ): Promise<void> => {
-  await invoke("reveal_workspace_file", { agent, session, path });
+  await invoke("reveal_workspace_file", {
+    agent,
+    session,
+    path,
+    profile: profileForSession(session),
+  });
 };

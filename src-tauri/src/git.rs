@@ -296,8 +296,9 @@ pub(crate) fn workspace_git(
   staged: bool,
   limit: u32,
   revision: String,
+  profile: Option<String>,
 ) -> Result<String, String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   for path in &paths {
     workspace_relative(path)?;
   }

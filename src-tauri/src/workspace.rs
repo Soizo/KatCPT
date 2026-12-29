@@ -28,10 +28,11 @@ pub(crate) struct WorkspaceSnapshot {
 
 fn workspace_dir(
   app: &tauri::AppHandle,
+  profile: &Option<String>,
   agent: &str,
   session: &str,
 ) -> Result<PathBuf, String> {
-  Ok(session_dir(app, agent, session)?.join(WORKSPACE_DIR))
+  Ok(session_dir(app, profile, agent, session)?.join(WORKSPACE_DIR))
 }
 
 fn check_component(name: &OsStr) -> Result<(), String> {
@@ -207,10 +208,11 @@ fn workspace_missing_parents(dir: &Path, target: &Path) -> Result<Vec<String>, S
 
 pub(crate) fn ensure_workspace(
   app: &tauri::AppHandle,
+  profile: &Option<String>,
   agent: &str,
   session: &str,
 ) -> Result<PathBuf, String> {
-  let dir = workspace_dir(app, agent, session)?;
+  let dir = workspace_dir(app, profile, agent, session)?;
   fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
   let ignore = dir.join(".gitignore");
   if !ignore.exists() {
@@ -241,9 +243,10 @@ pub(crate) fn workspace_snapshot(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   limit: u64,
 ) -> Result<WorkspaceSnapshot, String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   let cap = if limit == 0 {
     WORKSPACE_SNAPSHOT_LIMIT
   } else {
@@ -348,10 +351,11 @@ pub(crate) fn workspace_write(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
   data: String,
 ) -> Result<(), String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   let relative = workspace_relative(&path)?;
   let bytes = decode_workspace_data(&data)?;
   write_workspace_bytes(&dir, &relative, &bytes)
@@ -362,9 +366,10 @@ pub(crate) fn workspace_remove(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
 ) -> Result<(), String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   let relative = workspace_relative(&path)?;
   let target = dir.join(&relative);
   let meta = match fs::symlink_metadata(&target) {
@@ -387,10 +392,11 @@ pub(crate) fn workspace_read(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
 ) -> Result<Option<String>, String> {
   use base64::Engine as _;
-  let dir = workspace_dir(&app, &agent, &session)?;
+  let dir = workspace_dir(&app, &profile, &agent, &session)?;
   let relative = workspace_relative(&path)?;
   let target = dir.join(&relative);
   let meta = match fs::symlink_metadata(&target) {
@@ -413,9 +419,10 @@ pub(crate) fn workspace_stat(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
 ) -> Result<WorkspaceStat, String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   let target = if path.is_empty() {
     dir.clone()
   } else {
@@ -479,10 +486,11 @@ pub(crate) fn workspace_list_dir(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
   limit: u64,
 ) -> Result<WorkspaceDirListing, String> {
-  let dir = ensure_workspace(&app, &agent, &session)?;
+  let dir = ensure_workspace(&app, &profile, &agent, &session)?;
   let target = if path.is_empty() {
     dir.clone()
   } else {
@@ -553,9 +561,10 @@ pub(crate) fn reveal_workspace_file(
   app: tauri::AppHandle,
   agent: String,
   session: String,
+  profile: Option<String>,
   path: String,
 ) -> Result<(), String> {
-  let dir = workspace_dir(&app, &agent, &session)?;
+  let dir = workspace_dir(&app, &profile, &agent, &session)?;
   let relative = workspace_relative(&path)?;
   let target = dir.join(&relative);
   let meta = fs::symlink_metadata(&target).map_err(|e| e.to_string())?;

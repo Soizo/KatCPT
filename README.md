@@ -49,6 +49,19 @@ npm run tauri build
 
 The DMG is written under `src-tauri/target/release/bundle/dmg/`.
 
+## Profiles
+
+A Profile is an independent workspace with its own providers and API keys,
+agents, search settings, appearance and chats. The Profile menu at the bottom
+of the sidebar (next to Settings) switches only the current window, so Work
+and Personal can stay open side by side; new chat windows inherit the
+Profile of the window that opened them. **Manage Profiles…** in that menu (or
+Settings → Profiles) creates, renames or deletes Profiles. Deleting a Profile
+moves it to Trash with API keys kept unless you check **Also delete API keys**;
+**Restore** brings its chats and keys back working, and permanent deletion
+from Trash removes its remaining keys. A Profile's appearance (theme, fonts,
+language, shortcuts) can optionally follow another Profile.
+
 ## Data and backups
 
 Release data lives in

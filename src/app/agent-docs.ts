@@ -1,4 +1,4 @@
-/** The agent folders: `agents/<id>/agent.yaml` beside the persona, its
+/** Per-profile agent folders: `agents/<profileId>/<id>/agent.yaml` beside the persona, its
  * free-form extra, reminder and variable script text files, hydrated on load
  * and synced on write. */
 
@@ -22,7 +22,7 @@ import {
   type UserData,
 } from "./user-data-schema";
 
-/** What `agents/<id>/agent.yaml` holds: everything but the persona, its
+/** What `<profile>/agents/<id>/agent.yaml` holds: everything but the persona, its
  * extra, reminder and optional script, which live beside it as text files.
  * The id is the folder name. */
 type AgentDoc = {
@@ -55,13 +55,26 @@ Stay focused on the original request.
 Do not mention this reminder.
 </system-reminder>`;
 
-/** What the agent folders already hold, so a write touches only the agents
- * that changed and never clobbers a hand-edited persona. */
+/** Store write-set types sent to native `save_user_store`. */
+export type StoreFileWrite = {
+  profile?: string;
+  agent: string;
+  name: string;
+  contents: string | null;
+};
+export type StoreAgentRef = { profile?: string; agent: string };
+
+/** What the agent folders already hold, keyed by `${profileId}:${agentId}`,
+ * so a write touches only the files that changed. */
+const cacheKey = (profileId: string, agentId: string) =>
+  `${profileId}:${agentId}`;
+
 const persistedAgentDocs = new Map<string, string>();
 const persistedPrompts = new Map<string, string>();
 const persistedPromptExtras = new Map<string, string>();
 const persistedReminders = new Map<string, string>();
 const persistedVariables = new Map<string, string>();
+const persistedOwners = new Map<string, { profile: string; agent: string }>();
 
 /** A fresh load forgets the folder baselines; hydrateAgents re-seeds them. */
 export const resetAgentDocs = () => {
@@ -70,41 +83,46 @@ export const resetAgentDocs = () => {
   persistedPromptExtras.clear();
   persistedReminders.clear();
   persistedVariables.clear();
+  persistedOwners.clear();
+};
+
+/** Drop folder baselines after an explicit native folder removal. */
+export const forgetAgentFolderDocs = (profileId: string, agentId: string) => {
+  const key = cacheKey(profileId, agentId);
+  persistedAgentDocs.delete(key);
+  persistedPrompts.delete(key);
+  persistedPromptExtras.delete(key);
+  persistedReminders.delete(key);
+  persistedVariables.delete(key);
+  persistedOwners.delete(key);
 };
 
 /** A renamed folder keeps its persisted baselines under the new id. */
-export const rekeyAgentDocs = (oldId: string, newId: string) => {
-  const doc = persistedAgentDocs.get(oldId);
-  if (doc !== undefined) {
-    persistedAgentDocs.delete(oldId);
-    persistedAgentDocs.set(newId, doc);
+export const rekeyAgentDocs = (
+  oldId: string,
+  newId: string,
+  profileId: string,
+) => {
+  const oldKey = cacheKey(profileId, oldId);
+  const newKey = cacheKey(profileId, newId);
+  for (const map of [
+    persistedAgentDocs,
+    persistedPrompts,
+    persistedPromptExtras,
+    persistedReminders,
+    persistedVariables,
+  ]) {
+    const value = map.get(oldKey);
+    if (value !== undefined) {
+      map.delete(oldKey);
+      map.set(newKey, value);
+    }
   }
-  const prompt = persistedPrompts.get(oldId);
-  if (prompt !== undefined) {
-    persistedPrompts.delete(oldId);
-    persistedPrompts.set(newId, prompt);
-  }
-  const promptExtra = persistedPromptExtras.get(oldId);
-  if (promptExtra !== undefined) {
-    persistedPromptExtras.delete(oldId);
-    persistedPromptExtras.set(newId, promptExtra);
-  }
-  const reminder = persistedReminders.get(oldId);
-  if (reminder !== undefined) {
-    persistedReminders.delete(oldId);
-    persistedReminders.set(newId, reminder);
-  }
-  const variables = persistedVariables.get(oldId);
-  if (variables !== undefined) {
-    persistedVariables.delete(oldId);
-    persistedVariables.set(newId, variables);
-  }
+  persistedOwners.delete(oldKey);
+  persistedOwners.set(newKey, { profile: profileId, agent: newId });
 };
 
-/** `agents/<id>/agent.yaml`: the id is the folder name, the persona lives in
- * `system.txt` next to it, its free-form extra in `system-extra.txt`, the
- * standing reminder in `reminders.txt`, and the optional variable script in
- * `variables.ts`. */
+/** `agents/<profileId>/<id>/agent.yaml` metadata doc. */
 const agentDoc = (agent: Agent): AgentDoc => {
   const doc: AgentDoc = {
     name: agent.name,
@@ -117,6 +135,168 @@ const agentDoc = (agent: Agent): AgentDoc => {
   if (agent.lastModel) doc.lastModel = agent.lastModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   return doc;
+};
+
+export const agentFolders = (data: UserData): Map<string, Agent> => {
+  const found = new Map<string, Agent>();
+  for (const profile of data.profiles)
+    for (const agent of profile.agents) found.set(agent.id, agent);
+  return found;
+};
+
+export type AgentStoreChanges = {
+  files: StoreFileWrite[];
+  removeAgents: StoreAgentRef[];
+  /** Advance folder baselines only after native CAS commit succeeds. */
+  commit: () => void;
+};
+
+/** Diff desired per-profile agent folders against persisted baselines into
+ * one atomic store write set; baselines advance only via `commit()`. */
+export const collectAgentStoreChanges = (data: UserData): AgentStoreChanges => {
+  const files: StoreFileWrite[] = [];
+  const removeAgents: StoreAgentRef[] = [];
+  const setDocKeys = new Set<string>();
+  const removeFileKeys = new Set<string>();
+  const touchedPromptKeys = new Set<string>();
+  const touchedExtraKeys = new Set<string>();
+  const touchedReminderKeys = new Set<string>();
+  const touchedVarKeys = new Set<string>();
+  const removedCacheKeys = new Set<string>();
+
+  const wantedCacheKeys = new Set<string>();
+  for (const profile of data.profiles) {
+    for (const agent of profile.agents) {
+      const key = cacheKey(profile.id, agent.id);
+      wantedCacheKeys.add(key);
+      persistedOwners.set(key, { profile: profile.id, agent: agent.id });
+      const base = { profile: profile.id, agent: agent.id };
+      const doc = stringify(agentDoc(agent));
+      if (persistedAgentDocs.get(key) !== doc) {
+        files.push({ ...base, name: AGENT_DOC_FILE, contents: doc });
+        setDocKeys.add(key);
+      }
+      const prompt = agent.systemPrompt ?? "";
+      if (persistedPrompts.get(key) !== prompt) {
+        files.push({ ...base, name: AGENT_PROMPT_FILE, contents: prompt });
+        touchedPromptKeys.add(key);
+      }
+      const promptExtra = agent.systemPromptExtra;
+      if (promptExtra === undefined) {
+        if (persistedPromptExtras.has(key)) {
+          files.push({
+            ...base,
+            name: AGENT_PROMPT_EXTRA_FILE,
+            contents: null,
+          });
+          removeFileKeys.add(`${key}:${AGENT_PROMPT_EXTRA_FILE}`);
+          touchedExtraKeys.add(key);
+        }
+      } else if (persistedPromptExtras.get(key) !== promptExtra) {
+        files.push({
+          ...base,
+          name: AGENT_PROMPT_EXTRA_FILE,
+          contents: promptExtra,
+        });
+        touchedExtraKeys.add(key);
+      }
+      const reminder = agent.reminder;
+      if (reminder === undefined) {
+        if (persistedReminders.has(key)) {
+          files.push({ ...base, name: AGENT_REMINDER_FILE, contents: null });
+          removeFileKeys.add(`${key}:${AGENT_REMINDER_FILE}`);
+          touchedReminderKeys.add(key);
+        }
+      } else if (persistedReminders.get(key) !== reminder) {
+        files.push({ ...base, name: AGENT_REMINDER_FILE, contents: reminder });
+        touchedReminderKeys.add(key);
+      }
+      const variables = agent.variables;
+      if (variables === undefined) {
+        if (persistedVariables.has(key)) {
+          files.push({ ...base, name: AGENT_VARIABLES_FILE, contents: null });
+          removeFileKeys.add(`${key}:${AGENT_VARIABLES_FILE}`);
+          touchedVarKeys.add(key);
+        }
+      } else if (persistedVariables.get(key) !== variables) {
+        files.push({
+          ...base,
+          name: AGENT_VARIABLES_FILE,
+          contents: variables,
+        });
+        touchedVarKeys.add(key);
+      }
+    }
+  }
+
+  for (const [key, owner] of [...persistedOwners.entries()]) {
+    if (wantedCacheKeys.has(key)) continue;
+    removeAgents.push({ profile: owner.profile, agent: owner.agent });
+    removedCacheKeys.add(key);
+  }
+
+  const docValues = new Map<string, string>();
+  const promptValues = new Map<string, string>();
+  const extraValues = new Map<string, string>();
+  const reminderValues = new Map<string, string>();
+  const varValues = new Map<string, string>();
+  for (const f of files) {
+    const k = cacheKey(f.profile ?? "", f.agent);
+    if (f.name === AGENT_DOC_FILE && f.contents !== null)
+      docValues.set(k, f.contents);
+    if (f.name === AGENT_PROMPT_FILE && f.contents !== null)
+      promptValues.set(k, f.contents);
+    if (f.name === AGENT_PROMPT_EXTRA_FILE && f.contents !== null)
+      extraValues.set(k, f.contents);
+    if (f.name === AGENT_REMINDER_FILE && f.contents !== null)
+      reminderValues.set(k, f.contents);
+    if (f.name === AGENT_VARIABLES_FILE && f.contents !== null)
+      varValues.set(k, f.contents);
+  }
+
+  return {
+    files,
+    removeAgents,
+    commit: () => {
+      for (const [k, owner] of [...persistedOwners.entries()]) {
+        if (removedCacheKeys.has(k)) {
+          forgetAgentFolderDocs(owner.profile, owner.agent);
+        }
+      }
+      for (const k of setDocKeys) {
+        const v = docValues.get(k);
+        if (v !== undefined) persistedAgentDocs.set(k, v);
+      }
+      for (const k of touchedPromptKeys) {
+        const v = promptValues.get(k);
+        if (v !== undefined) persistedPrompts.set(k, v);
+      }
+      for (const k of touchedExtraKeys) {
+        const fKey = `${k}:${AGENT_PROMPT_EXTRA_FILE}`;
+        if (removeFileKeys.has(fKey)) persistedPromptExtras.delete(k);
+        else {
+          const v = extraValues.get(k);
+          if (v !== undefined) persistedPromptExtras.set(k, v);
+        }
+      }
+      for (const k of touchedReminderKeys) {
+        const fKey = `${k}:${AGENT_REMINDER_FILE}`;
+        if (removeFileKeys.has(fKey)) persistedReminders.delete(k);
+        else {
+          const v = reminderValues.get(k);
+          if (v !== undefined) persistedReminders.set(k, v);
+        }
+      }
+      for (const k of touchedVarKeys) {
+        const fKey = `${k}:${AGENT_VARIABLES_FILE}`;
+        if (removeFileKeys.has(fKey)) persistedVariables.delete(k);
+        else {
+          const v = varValues.get(k);
+          if (v !== undefined) persistedVariables.set(k, v);
+        }
+      }
+    },
+  };
 };
 
 /** One line that captures everything an agent folder holds. */
@@ -136,13 +316,6 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.connectors ?? null,
     agent.activeSessionId ?? null,
   ]);
-
-export const agentFolders = (data: UserData): Map<string, Agent> => {
-  const found = new Map<string, Agent>();
-  for (const profile of data.profiles)
-    for (const agent of profile.agents) found.set(agent.id, agent);
-  return found;
-};
 
 /** Write only the agent files that changed, then drop folders for agents that
  * left the list. The persona is a separate file, so a rename never rewrites
@@ -315,27 +488,35 @@ export const hydrateAgents = async (
               agent.activeSessionId = entry.activeSessionId;
             return agent;
           }
+          const profileId = profile.id;
+          const key = cacheKey(profileId, entry);
+          persistedOwners.set(key, { profile: profileId, agent: entry });
           const [rawDoc, prompt, promptExtra, reminder, variables] =
             await Promise.all([
               invoke<string | null>("load_agent_file", {
                 agent: entry,
                 name: AGENT_DOC_FILE,
+                profile: profileId,
               }),
               invoke<string | null>("load_agent_file", {
                 agent: entry,
                 name: AGENT_PROMPT_FILE,
+                profile: profileId,
               }),
               invoke<string | null>("load_agent_file", {
                 agent: entry,
                 name: AGENT_PROMPT_EXTRA_FILE,
+                profile: profileId,
               }),
               invoke<string | null>("load_agent_file", {
                 agent: entry,
                 name: AGENT_REMINDER_FILE,
+                profile: profileId,
               }),
               invoke<string | null>("load_agent_file", {
                 agent: entry,
                 name: AGENT_VARIABLES_FILE,
+                profile: profileId,
               }),
             ]);
           const docResult = readAgentDoc(rawDoc);
@@ -369,7 +550,7 @@ export const hydrateAgents = async (
             ) {
               // Older builds auto-wrote this block without the marker. Turn it
               // off by leaving reminder unset; keeping the disk baseline in
-              // persistedReminders lets syncAgentFolders remove reminders.txt.
+              // persistedReminders lets collectAgentStoreChanges remove reminders.txt.
               // Explicitly tagged reminders above never take this branch.
               rewrite = true;
             } else {
@@ -387,18 +568,17 @@ export const hydrateAgents = async (
           }
           if (variables) agent.variables = variables;
           if (doc) {
-            // A migrated doc is already canonical in memory while disk still
-            // holds legacy keys: seed the raw baseline so sync rewrites it.
+            const key = cacheKey(profile.id, entry);
             persistedAgentDocs.set(
-              entry,
+              key,
               docResult?.migrated ? (rawDoc ?? "") : stringify(doc),
             );
-            persistedPrompts.set(entry, prompt ?? "");
+            persistedPrompts.set(key, prompt ?? "");
             if (promptExtra !== null)
-              persistedPromptExtras.set(entry, promptExtra);
+              persistedPromptExtras.set(key, promptExtra);
             if (reminder !== null && !migratedReminder)
-              persistedReminders.set(entry, reminder);
-            if (variables !== null) persistedVariables.set(entry, variables);
+              persistedReminders.set(key, reminder);
+            if (variables !== null) persistedVariables.set(key, variables);
           }
           return agent;
         }),

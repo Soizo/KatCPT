@@ -14,12 +14,15 @@ its own and never touches localStorage. Every read and write goes through
 validates, caches and writes, and `session-storage.ts` maps assistant-ui's
 thread-list adapter onto the folders.
 
-The store lives under the app data directory: `user-data.yaml` (profiles,
-prefs, agent order, provider entries) plus one folder per agent,
-`agents/<id>/`, holding its `agent.yaml` metadata, its `system.txt` persona,
-its optional `system-extra.txt` persona addition, its `reminders.txt` standing
-reminder, its optional non-executed `variables.ts` script archive,
-and its sessions under `sessions/<id>/` with a `session.json` sidecar (which
+The store lives under the app data directory: `user-data.yaml` (live
+`profiles` array with each Profile's `prefs` and `providers`, agent order per
+profile, `activeProfileId` as stored cold-start default, and optional
+`profileTrash` entries) plus one folder per agent inside its Profile's
+namespace, `agents/<profileId>/<agentId>/`, holding its `agent.yaml` metadata,
+its `system.txt` persona, its optional `system-extra.txt` persona addition,
+its `reminders.txt` standing reminder, its optional non-executed `variables.ts`
+script archive, and its sessions under `sessions/<id>/` with a `session.json`
+sidecar (which
 keeps the title and the last model; retired `noMemory` values are stripped and
 rewritten out on index load) and an
 append-only `messages.jsonl` transcript — settled messages append, a deleted
@@ -52,17 +55,47 @@ never read or executed by runtime.
 
 Writes go through `atomic.rs`: a unique sibling temporary file is created
 with `create_new`, flushed/synced and renamed over the target, never touching
-an existing `<name>.tmp`. `user-data.yaml` also keeps a `.bak` of the previous
-document; one app instance runs at a time, though it may host many webviews.
+an existing `<name>.tmp`, followed by `sync_parent_dir` (best-effort parent
+directory fsync). `user-data.yaml` keeps a `.bak` written atomically via
+`atomic_write` (never `fs::copy`); one app instance runs at a time, though it
+may host many webviews.
+
+Legacy flat `agents/<agentId>` folders migrate once per folder into
+`agents/<profileId>/<agentId>` on `initUserData`/`reloadUserData` via native
+`migrate_profile_folders` (idempotent: skips existing destinations, never
+merges or overwrites, validates `safe_name` on both components) under
+`STORE_IO_LOCK` + `SESSION_IO_LOCK`.
 
 In `lib.rs`, `save_session_file`, `append_session_file`,
 `replace_session_file_if_unchanged` and `remove_session` serialize on
 `SESSION_IO_LOCK` and check `SessionTombstones` (process-local set keyed by
-`agent\0session`, seeded in the builder and empty again after a restart).
+`profile\0agent\0session` where `profile` is `""` when omitted, seeded in
+the builder and empty again after a restart; session commands take optional
+`profile`, resolving `agents/<profile>/<agent>` when set and legacy
+`agents/<agent>` when absent, and workspace/`workspace_git` commands take the
+same optional `profile` so Python, git and file tools stay inside their
+session's Profile folder).
 Because `SESSION_IO_LOCK` lives in the shared Rust process, all chat
 webviews' native session appends, saves, CAS replacements and deletes
-serialize against one another; only transcript flushes from different
-sessions run in parallel.
+serialize against one another across every Profile.
+
+Store write sets go through native `save_user_store` under `STORE_IO_LOCK`
+(then `SESSION_IO_LOCK`): it checks `user-data.yaml` exact-string CAS
+(`expectedYaml`) BEFORE touching any file and returns `false` without side
+effects on mismatch; on match it writes all changed agent files (null content
+removes a file), removes `removeAgents` folders and writes `.bak` + YAML with
+`atomic_write` in one locked batch, returning `true`. In JS,
+`collectAgentStoreChanges(data)` in `agent-docs.ts` diffs per-profile folder
+baselines (keyed `${profileId}:${agentId}`) and advances those baselines only
+in `commit()` after native CAS returns `true`. `persist()` in `user-data.ts`
+queues per webview and, on CAS conflict, re-reads disk, re-hydrates with fresh
+baselines, runs `mergeUserDataThreeWay(base, local, disk)`
+(`user-data-merge.ts`, recursive per-key/per-`id` merge where edits win over
+stale deletes and unchanged-side local default `activeProfileId` yields to
+disk) and retries under the fresh `expectedYaml` (bounded 8 attempts; sets
+`saveFailed` on exhaustion). `syncUserDataFromDisk` skips unchanged raw YAML
+and updates `persistedYaml`/`persistedData` baselines when applying external
+writes.
 `remove_session` inserts the tombstone under the lock before `remove_dir_all`
 and keeps it even if removal fails (returning a descriptive `Err`); missing
 folders count as deleted. Tombstoned sessions refuse every append/save/CAS
@@ -150,6 +183,98 @@ Preferences webviews keep separate caches, each write broadcasts
 touching session message caches or in-flight flushes. Catalog refreshes
 broadcast `katcpt:catalog-changed` so the model picker in the chat window
 picks up new names and capabilities.
+
+## Profiles, per-window context and Trash
+
+A Profile is an independent workspace: own `prefs` (appearance, language,
+shortcuts, services, search sources, connect flags), `providers`, `agents`
+(and `activeAgentId`), and sessions stored under `agents/<profileId>/`.
+Provider/search/connect/TTS keychain references are scoped by `profile.id`
+(`providerKeyRef`, `searchKeyRef`, `githubConnectRef`, `ttsKeyRef` read
+`activeProfile(readUserData()).id`); new Profiles create fresh Kat (unique
+agent id when `kat` is taken), empty `providers`, `DEFAULT_AGENT_TOOLS` and
+cloned `DEFAULT_PREFS` — never another Profile's `keyRef`.
+
+Per-webview binding lives in `user-data-state.ts` as `localProfileId` (null
+falls back to stored `activeProfileId`). `activeProfile(data)` resolves
+`localProfileId ?? data.activeProfileId` so every existing `readPrefs`,
+`writePrefs`, `readAgents`, `writeAgents`, `readProviders` and keychain ref
+helper targets only that webview's bound Profile. `setLocalProfileId` is a
+silent setter; `switchLocalProfile(id)` sets and calls local `emit()` only
+(never cross-window Tauri notify and never writes `activeProfileId`).
+`main.tsx` binds `?profile=` (or stored default) before first paint;
+`openChatWindow` always puts `?profile=` in new window URLs defaulting to the
+opening window's `currentProfileId()`, so new windows inherit their opener's
+Profile while cold-start main uses stored `activeProfileId`. Switching Profile
+in a chat window (`ProfileSwitcher` at the bottom of the sidebar beside
+Settings) calls `switchLocalProfile` plus `setDefaultProfileId` when in
+`main`, and `ChatApp` swaps `agentId` to the Profile's `activeAgentId` and its
+last active session (`activeSessionId` if present in index, else most recent
+`readSessions`) while recreating `createSessionAdapter(agentId, profileId)`
+(`storeKey` includes `profileId`). `ProfileSwitcher` disables profile items
+while `thread.isRunning`, a session command run (compaction) is active, or
+`session-activity` reports `running`/`waiting` (pending question).
+
+Settings binds its own `localProfileId` to its target Profile (defaults to the
+opening chat window's Profile passed via `?profile=` in `openPreferencesWindow`
+URL, or `katcpt:preferences-open` Tauri event with `{ profileId, section }` when
+reusing an already-open Preferences window). The header `ChoicePicker`
+("Target Profile") calls `switchLocalProfile` and resets child editor ids, so
+Models/Agents/Search/Services/Appearance edit only that target Profile; because
+Settings changes emit only locally, changing target never moves chat windows
+and never writes `activeProfileId` (data edits do broadcast via
+`notifyUserDataChanged` on persist, syncing caches without changing bindings).
+`Manage Profiles…` opens Preferences on the `profiles` section (`Profiles`
+page in `profiles-section.tsx`, plus `Manage Profiles…` in bottom dropdown).
+
+Session index tracks `sessionProfiles` (`sessionId -> profileId`), rebuilt
+atomically by scanning `list_sessions({ profile })` for every live Profile
+and deduping by session id; `profileForSession(id)` (also re-exported from
+`user-data.ts`) supplies `profile` on every session/workspace invoke so a
+background session always writes to its own Profile's folder even while its
+window displays another Profile. `readSessions(agentId)` filters to this
+window's Profile for sidebars/adapters; `readProfileSessions(profileId,
+agentId)` serves export and management counts; `exportUserData` exports live
+Profiles only (never `profileTrash`).
+
+Trash and deletion (`deleteProfile`, `restoreProfileFromTrash`,
+`deleteTrashedProfileForever`, `profileKeysToDelete`):
+
+- Last live Profile cannot be deleted (`profiles.length > 1` required;
+  `isValid` requires non-empty `profiles`).
+- Delete dialog (`AlertDialog`) shows agent/provider/session counts and a
+  checkbox "Also delete API keys" defaulting unchecked.
+- `deleteKeys: false` (default): keys stay in keychain; native
+  `move_profile_folder({ to_trash: true })` moves `agents/<pid>` to
+  `profile-trash/<pid>` under locks and tombstones its sessions so in-flight
+  writes cannot recreate live folders; folder move happens before YAML
+  (`profileTrash` entry keeps full Profile metadata including `keyRef`s and
+  `sessionCount`), rolling folder back on CAS failure. Restore moves folder
+  back (`move_profile_folder({ to_trash: false })`, which also clears its
+  tombstones) and hydrates agents from the restored folder (seeding file
+  baselines) BEFORE writing YAML so stub Trash agent entries never overwrite
+  restored persona/reminder files. KeyRefs stay untouched throughout, so keys
+  work immediately after Restore.
+- `deleteKeys: true` (and Trash permanent delete): unshared Profile keys
+  (excluding any `keyRef` still referenced by other live or Trash Profiles)
+  must all be removed via `remove_secret` FIRST; any key failure throws and
+  leaves Profile/Trash entry and folders untouched. Only after key deletion
+  succeeds does YAML remove the entry (with followers detached) and native
+  `remove_profile_folder` remove the folder and tombstone its sessions.
+
+Appearance follow (`profile-appearance.ts`): `Prefs.appearanceSourceId` holds
+only the source Profile id; `prefsForYaml` omits `theme`, `fonts`, `language`
+and `shortcuts` from YAML for linked Profiles so values are never duplicated.
+`readPrefs()` returns `resolveProfilePrefs` and memoizes on the follow-chain
+`Profile` object references (referentially stable `useSyncExternalStore`
+snapshot!). `writePrefs` routes through `storedPrefsForWrite` so linked local
+appearance values are never overwritten by resolved source values. Cycles,
+self-links and dangling targets are refused on write and sanitized on
+`normalize`; unlinking copies current resolved values; deleting a source
+(`detachFollowersOf`) detaches followers while retaining their current
+resolved appearance. Settings General shows the Appearance Follow
+`ChoicePicker` (cyclic options excluded) with `<SettingHelp helpKey="appearanceFollow" />`
+and disables linked appearance controls.
 
 ## Keychain and signing
 

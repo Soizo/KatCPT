@@ -13,7 +13,24 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
-import { DEMO_PROVIDER, DEV_BUILD, seed } from "./defaults";
+import {
+  DEFAULT_AGENT_CONNECTORS,
+  DEFAULT_AGENT_TOOLS,
+  DEFAULT_PREFS,
+  DEMO_PROVIDER,
+  DEV_BUILD,
+  seed,
+} from "./defaults";
+import { DEFAULT_PERSONA } from "./prompt-template";
+import { removeProviderKey } from "./provider-keys";
+import {
+  detachFollowersOf,
+  isValidFollowTarget,
+  prefsForYaml,
+  resolveProfilePrefs,
+  storedPrefsForWrite,
+} from "./profile-appearance";
+import { mergeUserDataThreeWay } from "./user-data-merge";
 import { notifySessionMetaChanged, notifyUserDataChanged } from "./window-sync";
 import {
   isValid,
@@ -22,6 +39,7 @@ import {
   type ModelSelection,
   type Prefs,
   type Profile,
+  type ProfileTrashEntry,
   type Provider,
   type RawUserData,
   type SearchSource,
@@ -35,20 +53,26 @@ import {
   setCache,
   setLoadFailed,
   setSaveFailed,
+  setLocalProfileId,
+  currentLocalProfileId,
   updateActiveProfile,
 } from "./user-data-state";
 import {
   agentFingerprint,
   agentFolders,
+  collectAgentStoreChanges,
+  forgetAgentFolderDocs,
   hydrateAgents,
   rekeyAgentDocs,
   resetAgentDocs,
-  syncAgentFolders,
 } from "./agent-docs";
 import {
   agentFor,
   ensureSessionIndex,
+  forgetSessionProfile,
   loadSessionIndex,
+  profileForSession,
+  readProfileSessions,
   readSessionFormatted,
   readSessions,
   sessions,
@@ -72,6 +96,7 @@ export type {
   ModelSelection,
   Prefs,
   Profile,
+  ProfileTrashEntry,
   Provider,
   ProviderFormat,
   ProviderModel,
@@ -84,13 +109,17 @@ export type {
 } from "./user-data-schema";
 export { PROVIDER_FORMATS, SEARCH_PROVIDERS } from "./user-data-schema";
 export {
+  currentLocalProfileId,
   readUserData,
+  setLocalProfileId,
   subscribeUserData,
   userDataLoadFailed,
   userDataSaveFailed,
 } from "./user-data-state";
 export {
   ensureSessionIndex,
+  profileForSession,
+  readProfileSessions,
   readSessionFormatted,
   readSessionMeta,
   readSessions,
@@ -122,52 +151,168 @@ export {
   ttsKeyRef,
 } from "./provider-keys";
 
-/** The YAML keeps the profiles and the agent order; agent content and
- * sessions live in their folders. */
-const documentOf = (data: UserData) => ({
-  profiles: data.profiles.map(({ agents, ...profile }) => ({
-    ...profile,
+/** The YAML keeps live profiles (and Trash entries), the default profile id
+ * and agent id lists; agent content and sessions live in per-profile folders. */
+const profileYamlDoc = (profile: Profile) => {
+  const { agents, ...rest } = profile;
+  return {
+    ...rest,
+    prefs: prefsForYaml(profile.prefs),
     agents: agents.map((a) => a.id),
-  })),
+  };
+};
+
+const documentOf = (data: UserData) => ({
+  profiles: data.profiles.map(profileYamlDoc),
   activeProfileId: data.activeProfileId,
+  ...(data.profileTrash?.length
+    ? {
+        profileTrash: data.profileTrash.map((entry) => ({
+          profile: profileYamlDoc(entry.profile),
+          deletedAt: entry.deletedAt,
+          ...(entry.sessionCount !== undefined
+            ? { sessionCount: entry.sessionCount }
+            : {}),
+        })),
+      }
+    : {}),
 });
 
-/** Serialize writes so a burst of setting changes cannot race on disk. Each
- * queued write serializes the cache when it runs, not when it is queued, so a
- * cross-window sync that lands first is part of what gets saved. */
+/** Last YAML string believed to be on disk (read or committed) and the data
+ * snapshot that produced it; used as native `save_user_store` CAS expected
+ * value and three-way merge base across webviews. */
+let persistedYaml: string | null = null;
+let persistedData: UserData | null = null;
+
+const parseHydrateDisk = async (
+  raw: string | null,
+): Promise<UserData | null> => {
+  if (raw === null) return null;
+  let parsed: RawUserData | null = null;
+  try {
+    parsed = parse(raw) as RawUserData;
+  } catch {
+    return null;
+  }
+  if (!isValid(parsed)) return null;
+  await migrateInlineSessions(parsed);
+  await migrateSessionFolders(parsed);
+  resetAgentDocs();
+  const hydrated = await hydrateAgents(parsed);
+  return normalize(hydrated.data);
+};
+
+const applyAndPersist = async (data: UserData): Promise<boolean> => {
+  setCache(normalize(data));
+  setLoadFailed(false);
+  emit();
+  return persist();
+};
+
+/** Serialize writes per webview and coordinate across webviews with native
+ * write-set CAS. Each attempt writes the full agent-file diff and YAML in one
+ * Rust-locked operation; on CAS conflict we read fresh disk state, merge
+ * three ways (base, local, disk) and retry under the new expected string. */
 let saving: Promise<unknown> = Promise.resolve();
-const persist = (): Promise<void> => {
-  saving = saving
-    .then(() => syncAgentFolders(readUserData()))
-    .then(() =>
-      invoke("save_user_data", {
-        contents: stringify(documentOf(readUserData())),
-      }),
-    )
-    .then(() => {
+const persistNow = async (): Promise<boolean> => {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const local = readUserData();
+    const contents = stringify(documentOf(local));
+    const changes = collectAgentStoreChanges(local);
+    if (
+      contents === persistedYaml &&
+      changes.files.length === 0 &&
+      changes.removeAgents.length === 0
+    ) {
+      setSaveFailed(false);
+      return true;
+    }
+    const committed =
+      (await invoke<boolean>("save_user_store", {
+        expectedYaml: persistedYaml,
+        contents,
+        files: changes.files,
+        removeAgents: changes.removeAgents,
+      })) === true;
+    if (committed) {
+      changes.commit();
+      persistedYaml = contents;
+      persistedData = local;
       setSaveFailed(false);
       notifyUserDataChanged();
-    })
-    .catch((e) => {
-      console.error("save_user_data failed", e);
+      return true;
+    }
+
+    // Another webview committed between our baseline and write: merge onto
+    // what is actually on disk instead of clobbering its changes.
+    const raw = await invoke<string | null>("load_user_data");
+    resetAgentDocs();
+    const disk = await parseHydrateDisk(raw);
+    if (!disk) {
+      setLoadFailed(true);
       setSaveFailed(true);
+      emit();
+      return false;
+    }
+    const base = persistedData ?? disk;
+    const merged = mergeUserDataThreeWay(base, local, disk);
+    setCache(merged);
+    emit();
+    persistedYaml = raw;
+    persistedData = disk;
+  }
+  setSaveFailed(true);
+  emit();
+  return false;
+};
+
+const persist = (): Promise<boolean> => {
+  const task = saving
+    .then(() => persistNow())
+    .catch((e) => {
+      console.error("save_user_store failed", e);
+      setSaveFailed(true);
+      return false;
     });
-  return saving.then(() => undefined);
+  saving = task.then(() => undefined);
+  return task;
 };
 
 /** Move embedded and flat sessions out of the raw document before hydration
  * or any persist can rewrite the YAML and drop them. Only once every file
  * migration has succeeded do we hydrate agents, update the cache, load the
  * session index when needed, and rewrite a single-file layout into folders. */
+const migrateLegacyFoldersIntoProfiles = async (
+  profiles: { id: string; agents: { id: string }[] }[],
+): Promise<void> => {
+  const pairs: [string, string][] = [];
+  for (const profile of profiles)
+    for (const agent of profile.agents) pairs.push([profile.id, agent.id]);
+  await invoke("migrate_profile_folders", { pairs });
+};
+
 const loadAndMigrateUserData = async (
   parsed: RawUserData,
+  raw: string,
   withSessions: boolean,
 ): Promise<void> => {
   const inlineMigrated = await migrateInlineSessions(parsed);
   const flatMigrated = await migrateSessionFolders(parsed);
+  await migrateLegacyFoldersIntoProfiles(
+    parsed.profiles.map((p) => ({
+      id: p.id,
+      agents: p.agents.map((a) => ({
+        id: typeof a === "string" ? a : a.id,
+      })),
+    })),
+  );
+  resetAgentDocs();
   const hydrated = await hydrateAgents(parsed);
-  setCache(normalize(hydrated.data));
+  const next = normalize(hydrated.data);
+  setCache(next);
   setLoadFailed(false);
+  persistedData = next;
+  persistedYaml = raw;
   if (inlineMigrated || flatMigrated || withSessions) await loadSessionIndex();
   if (hydrated.rewrite) await persist();
 };
@@ -180,9 +325,13 @@ export const initUserData = async ({
 }: { sessions?: boolean } = {}): Promise<void> => {
   resetSessionLogs();
   resetAgentDocs();
+  persistedYaml = null;
+  persistedData = null;
   const raw = await invoke<string | null>("load_user_data");
   if (raw === null) {
-    setCache(normalize(seed()));
+    const seeded = normalize(seed());
+    setCache(seeded);
+    setLocalProfileId(null);
     void persist();
     if (withSessions) await loadSessionIndex();
     return;
@@ -194,12 +343,13 @@ export const initUserData = async ({
     // Hand-edited into invalid YAML; fall through to the seed below.
   }
   if (isValid(parsed)) {
-    await loadAndMigrateUserData(parsed, withSessions);
+    await loadAndMigrateUserData(parsed, raw, withSessions);
   } else {
     // Leave a broken file untouched so the user can fix it; run on seeds
     // until an explicit in-app change writes a valid document over it.
     setLoadFailed(true);
     setCache(seed());
+    setLocalProfileId(null);
     if (withSessions) await loadSessionIndex();
   }
 };
@@ -216,6 +366,21 @@ const agentsChanged = (a: UserData, b: UserData): boolean => {
   return false;
 };
 
+const pruneSessionsNotInDocument = (data: UserData): void => {
+  for (const [id, meta] of [...sessions.entries()]) {
+    const ownerPid = profileForSession(id);
+    const ownerProfile = data.profiles.find((p) => p.id === ownerPid);
+    if (
+      !ownerProfile ||
+      !ownerProfile.agents.some((a) => a.id === meta.agentId)
+    ) {
+      sessions.delete(id);
+      forgetSessionLog(id);
+      forgetSessionProfile(id);
+    }
+  }
+};
+
 export const writeUserData = (data: UserData) => {
   const next = normalize(data);
   // Skip no-op writes (e.g. the mount-time prefs echo) so a broken file is
@@ -227,23 +392,22 @@ export const writeUserData = (data: UserData) => {
     return;
   setCache(next);
   setLoadFailed(false);
-  // Agents that left the list take their session index entries with them.
-  const known = new Set([...agentFolders(next).keys()]);
-  for (const [id, meta] of sessions)
-    if (!known.has(meta.agentId)) {
-      sessions.delete(id);
-      forgetSessionLog(id);
-    }
-  persist();
+  pruneSessionsNotInDocument(next);
+  void persist();
   emit();
 };
 
 /** Re-read the file and folders after the user edits them externally. */
 export const reloadUserData = async (): Promise<void> => {
   const raw = await invoke<string | null>("load_user_data");
+  if (raw === null) {
+    setLoadFailed(true);
+    emit();
+    throw new Error("user-data.yaml is missing");
+  }
   let parsed: RawUserData | null = null;
   try {
-    parsed = raw ? (parse(raw) as RawUserData) : null;
+    parsed = parse(raw) as RawUserData;
   } catch {
     // Hand-edited into invalid YAML; flagged below, file left untouched.
   }
@@ -254,19 +418,19 @@ export const reloadUserData = async (): Promise<void> => {
   }
   resetAgentDocs();
   resetSessionLogs();
-  await loadAndMigrateUserData(parsed, true);
+  await loadAndMigrateUserData(parsed, raw, true);
   emit();
 };
 
 /** Re-read the YAML after the other window wrote it. This keeps session
  * message caches and in-flight flushes intact: the chat window may be
- * streaming while Preferences saves. It joins the write queue so a local
+ * streaming while Settings saves. It joins the write queue so a local
  * write is never overwritten by a read that started before it. */
 export const syncUserDataFromDisk = (): Promise<void> => {
   const task = saving
     .then(async () => {
       const raw = await invoke<string | null>("load_user_data");
-      if (raw === null) return;
+      if (raw === null || raw === persistedYaml) return;
       let parsed: RawUserData | null = null;
       try {
         parsed = parse(raw) as RawUserData;
@@ -278,15 +442,14 @@ export const syncUserDataFromDisk = (): Promise<void> => {
         emit();
         return;
       }
+      resetAgentDocs();
       const hydrated = await hydrateAgents(parsed);
-      setCache(normalize(hydrated.data));
+      const next = normalize(hydrated.data);
+      setCache(next);
       setLoadFailed(false);
-      const known = new Set([...agentFolders(readUserData()).keys()]);
-      for (const [id, meta] of sessions)
-        if (!known.has(meta.agentId)) {
-          sessions.delete(id);
-          forgetSessionLog(id);
-        }
+      persistedData = next;
+      persistedYaml = raw;
+      pruneSessionsNotInDocument(next);
       emit();
     })
     .catch((e) => {
@@ -305,7 +468,7 @@ export const revealUserData = () => invoke<void>("reveal_user_data");
 export const exportUserData = async (): Promise<string> => {
   await ensureSessionIndex();
   await flushSessionLogs();
-  const data = readUserData();
+  const { profileTrash: _trash, ...data } = readUserData();
   const profiles = await Promise.all(
     data.profiles.map(async (profile) => ({
       ...profile,
@@ -313,7 +476,7 @@ export const exportUserData = async (): Promise<string> => {
         profile.agents.map(async (agent) => ({
           ...agent,
           sessions: await Promise.all(
-            readSessions(agent.id).map(async (meta) => ({
+            readProfileSessions(profile.id, agent.id).map(async (meta) => ({
               ...meta,
               messages:
                 (await readSessionMessages(meta.id, { compact: false })) ??
@@ -328,10 +491,85 @@ export const exportUserData = async (): Promise<string> => {
   return stringify({ ...data, profiles });
 };
 
-export const readPrefs = (): Prefs => activeProfile(readUserData()).prefs;
+let prefsMemo: { chain: Profile[]; value: Prefs } | undefined;
+
+/** Effective prefs of this webview's active Profile (resolving appearance
+ * follow). Memoized on the follow-chain Profile object references so repeated
+ * `useSyncExternalStore` snapshots are referentially stable. */
+export const readPrefs = (): Prefs => {
+  const data = readUserData();
+  const profile = activeProfile(data);
+  const chain: Profile[] = [profile];
+  const seen = new Set<string>([profile.id]);
+  let cursor = profile.prefs.appearanceSourceId;
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const next = data.profiles.find((p) => p.id === cursor);
+    if (!next) break;
+    chain.push(next);
+    cursor = next.prefs.appearanceSourceId;
+  }
+  if (
+    prefsMemo &&
+    prefsMemo.chain.length === chain.length &&
+    prefsMemo.chain.every((item, index) => item === chain[index])
+  )
+    return prefsMemo.value;
+  const value = resolveProfilePrefs(profile, data.profiles);
+  prefsMemo = { chain, value };
+  return value;
+};
 
 export const writePrefs = (prefs: Prefs) => {
-  writeUserData(updateActiveProfile(readUserData(), (p) => ({ ...p, prefs })));
+  const data = readUserData();
+  writeUserData(
+    updateActiveProfile(data, (p) => ({
+      ...p,
+      prefs: storedPrefsForWrite(p, prefs, data.profiles),
+    })),
+  );
+};
+
+/** Set or clear one Profile's appearance follow link. Returns false when the
+ * link would point at a missing Profile or form a cycle. */
+export const setAppearanceFollow = (
+  profileId: string,
+  sourceId: string | null,
+): boolean => {
+  const data = readUserData();
+  const target = data.profiles.find((p) => p.id === profileId);
+  if (!target) return false;
+  if (sourceId === null) {
+    const resolved = resolveProfilePrefs(target, data.profiles);
+    const prefs: Prefs = {
+      ...target.prefs,
+      theme: resolved.theme,
+      fonts: resolved.fonts,
+      language: resolved.language,
+      shortcuts: resolved.shortcuts,
+    };
+    delete prefs.appearanceSourceId;
+    writeUserData({
+      ...data,
+      profiles: data.profiles.map((p) =>
+        p.id === profileId ? { ...p, prefs } : p,
+      ),
+    });
+    return true;
+  }
+  if (!isValidFollowTarget(data.profiles, profileId, sourceId)) return false;
+  const prefs = storedPrefsForWrite(
+    target,
+    { ...target.prefs, appearanceSourceId: sourceId },
+    data.profiles,
+  );
+  writeUserData({
+    ...data,
+    profiles: data.profiles.map((p) =>
+      p.id === profileId ? { ...p, prefs } : p,
+    ),
+  });
+  return true;
 };
 
 /** The active profile's fallback chain, in try order. */
@@ -404,8 +642,10 @@ export const removeAgent = async (id: string): Promise<void> => {
     activeAgentId:
       state.activeAgentId === id ? rest[0].id : state.activeAgentId,
   });
+  const profileId = activeProfile(readUserData()).id;
   try {
-    await invoke("remove_agent", { agent: id });
+    await invoke("remove_agent", { agent: id, profile: profileId });
+    forgetAgentFolderDocs(profileId, id);
   } catch (e) {
     console.error("remove agent folder failed", e);
     setSaveFailed(true);
@@ -424,8 +664,12 @@ export const renameAgentId = async (
     throw new Error("agent id already taken");
   // Move the folder first: its doc and sessions travel together, and the
   // state write below then points at the folder that exists.
-  await invoke("rename_agent", { from: oldId, to: newId });
-  rekeyAgentDocs(oldId, newId);
+  await invoke("rename_agent", {
+    from: oldId,
+    to: newId,
+    profile: profile.id,
+  });
+  rekeyAgentDocs(oldId, newId, profile.id);
   // Re-own the sessions before the state write, whose cleanup drops entries
   // whose agent no longer exists.
   const owned = readSessions(oldId);
@@ -482,11 +726,16 @@ export const writeProviders = (providers: Provider[]) => {
  * restores its entry (rejecting) if native removal fails. */
 export const removeSession = async (id: string): Promise<void> => {
   const agentId = agentFor(id);
+  const profileId = profileForSession(id);
   const previous = sessions.get(id);
   forgetSessionLog(id);
   sessions.delete(id);
   try {
-    await invoke("remove_session", { agent: agentId, session: id });
+    await invoke("remove_session", {
+      agent: agentId,
+      session: id,
+      profile: profileId,
+    });
   } catch (e) {
     console.error("remove session failed", e);
     setSaveFailed(true);
@@ -494,6 +743,7 @@ export const removeSession = async (id: string): Promise<void> => {
     emit();
     throw e;
   }
+  forgetSessionProfile(id);
   setSaveFailed(false);
   notifySessionMetaChanged();
   emit();
@@ -520,4 +770,340 @@ export const writeActiveSessionId = (
       }),
     })),
   );
+};
+
+/** Pure list of API key refs owned by `profile` that no other live Profile
+ * references. Used only when the person explicitly checks "also delete API
+ * keys" (or permanently empties Trash), so shared/custom refs are never
+ * deleted while another Profile still points at them. */
+export const profileKeysToDelete = (
+  profile: Profile,
+  otherProfiles: Profile[],
+): string[] => {
+  const own = new Set<string>();
+  const p = profile.id;
+  for (const provider of profile.providers) {
+    own.add(`provider-${p}-${provider.id}`);
+    if (provider.keyRef && provider.keyRef.startsWith(`provider-${p}-`))
+      own.add(provider.keyRef);
+  }
+  for (const source of profile.prefs.search.sources) {
+    own.add(`search-${p}-${source.id}`);
+    if (source.keyRef && source.keyRef.startsWith(`search-${p}-`))
+      own.add(source.keyRef);
+  }
+  own.add(`connect-${p}-github`);
+  own.add(`tts-${p}`);
+  if (
+    profile.prefs.services.tts.keyRef &&
+    profile.prefs.services.tts.keyRef === `tts-${p}`
+  )
+    own.add(profile.prefs.services.tts.keyRef);
+
+  const stillUsed = new Set<string>();
+  for (const other of otherProfiles) {
+    for (const provider of other.providers)
+      if (provider.keyRef) stillUsed.add(provider.keyRef);
+    for (const source of other.prefs.search.sources)
+      if (source.keyRef) stillUsed.add(source.keyRef);
+    for (const provider of other.providers)
+      stillUsed.add(`provider-${other.id}-${provider.id}`);
+    for (const source of other.prefs.search.sources)
+      stillUsed.add(`search-${other.id}-${source.id}`);
+    stillUsed.add(`connect-${other.id}-github`);
+    stillUsed.add(`tts-${other.id}`);
+  }
+  return [...own].filter((ref) => !stillUsed.has(ref));
+};
+
+const uniqueAgentIdFor = (profiles: Profile[], base: string): string => {
+  const taken = new Set(profiles.flatMap((p) => p.agents.map((a) => a.id)));
+  if (!taken.has(base)) return base;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const candidate = `${base}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  throw new Error("could not allocate a unique agent id");
+};
+
+export const listProfiles = (): Profile[] => readUserData().profiles;
+
+const EMPTY_PROFILE_TRASH: ProfileTrashEntry[] = [];
+
+export const readProfileTrash = (): ProfileTrashEntry[] =>
+  readUserData().profileTrash ?? EMPTY_PROFILE_TRASH;
+
+/** Create an independent Profile with fresh clean defaults: new Kat (unique
+ * agent id, default persona), empty providers, safe tool defaults and fresh
+ * prefs. Never copies another Profile's providers or keyRefs. */
+export const createProfile = async (rawName: string): Promise<Profile> => {
+  const name = rawName.trim();
+  if (!name) throw new Error("Profile name is required");
+  const data = readUserData();
+  const id = `p-${crypto.randomUUID()}`;
+  const katId = uniqueAgentIdFor(data.profiles, "kat");
+  const kat: Agent = {
+    id: katId,
+    name: "Kat",
+    systemPrompt: DEFAULT_PERSONA,
+    tools: { ...DEFAULT_AGENT_TOOLS },
+    connectors: { ...DEFAULT_AGENT_CONNECTORS },
+  };
+  const prefs = structuredClone(DEFAULT_PREFS);
+  const profile: Profile = {
+    id,
+    name,
+    prefs,
+    agents: [kat],
+    activeAgentId: katId,
+    providers: [],
+  };
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: [...data.profiles, profile],
+  });
+  if (!ok) throw new Error("could not save new Profile");
+  await loadSessionIndex();
+  return readUserData().profiles.find((p) => p.id === id) ?? profile;
+};
+
+export const renameProfile = async (
+  profileId: string,
+  rawName: string,
+): Promise<void> => {
+  const name = rawName.trim();
+  if (!name) throw new Error("Profile name is required");
+  const data = readUserData();
+  if (!data.profiles.some((p) => p.id === profileId))
+    throw new Error("Profile not found");
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: data.profiles.map((p) =>
+      p.id === profileId ? { ...p, name } : p,
+    ),
+  });
+  if (!ok) throw new Error("could not save Profile rename");
+};
+
+const dropProfileSessionsFromMemory = (profile: Profile): void => {
+  for (const agent of profile.agents)
+    forgetAgentFolderDocs(profile.id, agent.id);
+  const agentIds = new Set(profile.agents.map((a) => a.id));
+  for (const [id, meta] of [...sessions.entries()]) {
+    if (agentIds.has(meta.agentId) && profileForSession(id) === profile.id) {
+      sessions.delete(id);
+      forgetSessionLog(id);
+      forgetSessionProfile(id);
+    }
+  }
+};
+
+/** Delete a Profile. With `deleteKeys: true`, all of its unshared API keys
+ * must be deleted first; any key failure leaves the Profile and its folder
+ * untouched. Without `deleteKeys` (default), the Profile folder moves into
+ * Trash with keyRefs intact and the entry is recoverable via Restore. */
+export const deleteProfile = async (
+  profileId: string,
+  options: { deleteKeys: boolean },
+): Promise<void> => {
+  await ensureSessionIndex();
+  const data = readUserData();
+  const profile = data.profiles.find((p) => p.id === profileId);
+  if (!profile) throw new Error("Profile not found");
+  if (data.profiles.length <= 1)
+    throw new Error("Cannot delete the last Profile");
+
+  const sessionCount = profile.agents.reduce(
+    (sum, agent) => sum + readProfileSessions(profileId, agent.id).length,
+    0,
+  );
+
+  if (options.deleteKeys) {
+    const keys = profileKeysToDelete(
+      profile,
+      data.profiles.filter((p) => p.id !== profileId),
+    );
+    // Strict ordering: every key removal must succeed before Profile data moves.
+    for (const ref of keys) await removeProviderKey(ref);
+
+    const remaining = detachFollowersOf(data.profiles, profileId).filter(
+      (p) => p.id !== profileId,
+    );
+    const nextDefault = remaining.some((p) => p.id === data.activeProfileId)
+      ? data.activeProfileId
+      : remaining[0].id;
+    const localDeleted = activeProfile(data).id === profileId;
+    const prevLocal = currentLocalProfileId();
+    if (localDeleted) setLocalProfileId(nextDefault);
+    const ok = await applyAndPersist({
+      ...data,
+      profiles: remaining,
+      activeProfileId: nextDefault,
+    });
+    if (!ok) {
+      setLocalProfileId(prevLocal);
+      await syncUserDataFromDisk();
+      throw new Error("could not save Profile deletion");
+    }
+    await invoke("remove_profile_folder", {
+      profile: profileId,
+      trash: false,
+    });
+    dropProfileSessionsFromMemory(profile);
+    notifySessionMetaChanged();
+    emit();
+    return;
+  }
+
+  // Recoverable Trash: move folder first (rollback on CAS failure), keys stay.
+  await invoke("move_profile_folder", { profile: profileId, to_trash: true });
+  const detached = detachFollowersOf(data.profiles, profileId);
+  const trashedPrefs = { ...profile.prefs };
+  if (trashedPrefs.appearanceSourceId) {
+    const trashedResolved = resolveProfilePrefs(profile, data.profiles);
+    trashedPrefs.theme = trashedResolved.theme;
+    trashedPrefs.fonts = trashedResolved.fonts;
+    trashedPrefs.language = trashedResolved.language;
+    trashedPrefs.shortcuts = trashedResolved.shortcuts;
+    delete trashedPrefs.appearanceSourceId;
+  }
+  const remaining = detached.filter((p) => p.id !== profileId);
+  const nextDefault = remaining.some((p) => p.id === data.activeProfileId)
+    ? data.activeProfileId
+    : remaining[0].id;
+  const localDeleted = activeProfile(data).id === profileId;
+  const prevLocal = currentLocalProfileId();
+  const entry: ProfileTrashEntry = {
+    profile: { ...profile, prefs: trashedPrefs },
+    deletedAt: Date.now(),
+    sessionCount,
+  };
+  if (localDeleted) setLocalProfileId(nextDefault);
+  for (const agent of profile.agents)
+    forgetAgentFolderDocs(profile.id, agent.id);
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: remaining,
+    activeProfileId: nextDefault,
+    profileTrash: [...(data.profileTrash ?? []), entry],
+  });
+  if (!ok) {
+    setLocalProfileId(prevLocal);
+    await invoke("move_profile_folder", {
+      profile: profileId,
+      to_trash: false,
+    }).catch(() => {});
+    await reloadUserData().catch(() => {});
+    throw new Error("could not move Profile into Trash");
+  }
+  dropProfileSessionsFromMemory(profile);
+  notifySessionMetaChanged();
+  emit();
+};
+
+export const restoreProfileFromTrash = async (
+  profileId: string,
+): Promise<void> => {
+  const data = readUserData();
+  const entry = data.profileTrash?.find(
+    (item) => item.profile.id === profileId,
+  );
+  if (!entry) throw new Error("Profile is not in Trash");
+  // Restore folder first so disk location is ready before YAML points at it.
+  await invoke("move_profile_folder", {
+    profile: profileId,
+    to_trash: false,
+  });
+  // Hydrate agents from the restored folder (and seed their disk baselines)
+  // BEFORE persisting YAML so stub Trash agent entries never overwrite the
+  // restored persona, tools or reminder files.
+  const hydrated = await hydrateAgents({
+    activeProfileId: profileId,
+    profiles: [
+      {
+        ...entry.profile,
+        agents: entry.profile.agents.map((a) => a.id),
+      },
+    ],
+  } as unknown as RawUserData);
+  const restoredProfile = hydrated.data.profiles[0] ?? entry.profile;
+  const remainingTrash = (data.profileTrash ?? []).filter(
+    (item) => item.profile.id !== profileId,
+  );
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: [...data.profiles, restoredProfile],
+    profileTrash: remainingTrash,
+  });
+  if (!ok) {
+    await invoke("move_profile_folder", {
+      profile: profileId,
+      to_trash: true,
+    }).catch(() => {});
+    resetAgentDocs();
+    await reloadUserData().catch(() => {});
+    throw new Error("could not restore Profile from Trash");
+  }
+  await reloadUserData();
+  notifySessionMetaChanged();
+};
+
+/** Permanently remove a Trash entry and clean its remaining keys. Key removal
+ * runs first; failure leaves the Trash entry and folder untouched. */
+export const deleteTrashedProfileForever = async (
+  profileId: string,
+): Promise<void> => {
+  const data = readUserData();
+  const entry = data.profileTrash?.find(
+    (item) => item.profile.id === profileId,
+  );
+  if (!entry) throw new Error("Profile is not in Trash");
+  const otherTrashAsProfiles = (data.profileTrash ?? [])
+    .filter((item) => item.profile.id !== profileId)
+    .map((item) => item.profile);
+  const keys = profileKeysToDelete(entry.profile, [
+    ...data.profiles,
+    ...otherTrashAsProfiles,
+  ]);
+  for (const ref of keys) await removeProviderKey(ref);
+
+  await invoke("remove_profile_folder", { profile: profileId, trash: true });
+  const next = readUserData();
+  const ok = await applyAndPersist({
+    ...next,
+    profileTrash: (next.profileTrash ?? []).filter(
+      (item) => item.profile.id !== profileId,
+    ),
+  });
+  if (!ok) throw new Error("could not remove Profile from Trash");
+};
+
+/** This webview's active Profile id (respects window/Settings local binding,
+ * falling back to a live Profile if the stored one disappeared). */
+export const currentProfileId = (): string => activeProfile(readUserData()).id;
+
+/** Bind only this webview's active Profile and notify local subscribers.
+ * Never touches stored `activeProfileId` or other windows' Profile choice. */
+export const switchLocalProfile = (profileId: string): boolean => {
+  const data = readUserData();
+  if (!data.profiles.some((p) => p.id === profileId)) return false;
+  if (
+    activeProfile(data).id === profileId &&
+    currentLocalProfileId() === profileId
+  )
+    return true;
+  setLocalProfileId(profileId);
+  emit();
+  return true;
+};
+
+/** Store the default Profile used by a cold-start main window, without moving
+ * any open window's local Profile binding. */
+export const setDefaultProfileId = async (
+  profileId: string,
+): Promise<boolean> => {
+  const data = readUserData();
+  if (!data.profiles.some((p) => p.id === profileId)) return false;
+  if (data.activeProfileId === profileId) return true;
+  return applyAndPersist({ ...data, activeProfileId: profileId });
 };

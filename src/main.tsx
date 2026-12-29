@@ -6,7 +6,12 @@ import App from "./app/App.tsx";
 import { ErrorBoundary, ErrorFallback } from "./app/error-boundary";
 import { installErrorLog } from "./app/error-log";
 import i18n from "./app/i18n";
-import { initUserData, readPrefs } from "./app/user-data";
+import {
+  initUserData,
+  readUserData,
+  readPrefs,
+  switchLocalProfile,
+} from "./app/user-data";
 import { WindowReady } from "./app/window-ready";
 import { applyDocumentPrefs } from "./app/window-effects";
 import {
@@ -19,6 +24,11 @@ import {
 async function bootstrap() {
   installErrorLog();
   await initUserData();
+  // A window opened with ?profile= binds to that Profile before first paint.
+  const requestedProfile = new URLSearchParams(window.location.search).get(
+    "profile",
+  );
+  switchLocalProfile(requestedProfile ?? readUserData().activeProfileId);
   applyDocumentPrefs(readPrefs());
   syncWindowBackground();
   addEventListener("katcpt:theme", syncWindowBackground);

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,14 @@ import { ChoicePicker } from "./choice-picker";
 import { SettingHelp } from "./setting-help";
 import { LOCALES } from "./i18n";
 import { AgentsSection } from "./agent-list-section";
+import { ProfilesSection } from "./profiles-section";
+import {
+  currentProfileId,
+  readUserData,
+  setAppearanceFollow,
+  switchLocalProfile,
+} from "./user-data";
+import { wouldFollowCycle } from "./profile-appearance";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./model-list-section";
@@ -96,6 +105,8 @@ const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   licenses: "preferences.item.licenses",
 };
 
+const INDEPENDENT_APPEARANCE = "__independent__";
+
 /** The project's public repository, linked from About. */
 const KATCPT_REPO_URL = "https://github.com/Soizo/KatCPT";
 
@@ -109,12 +120,18 @@ const sectionKey = (id: SectionId) =>
 export function PreferencesPage({
   prefs,
   onPrefsChange,
+  initialSection,
 }: {
   prefs: Prefs;
   onPrefsChange: (prefs: Prefs) => void;
+  initialSection?: SectionId;
 }) {
   const { t } = useTranslation();
-  const [nav, setNav] = useState(initialPreferencesNav);
+  const [nav, setNav] = useState(() =>
+    initialSection
+      ? visitSection(initialPreferencesNav, initialSection)
+      : initialPreferencesNav,
+  );
   const section = nav.section;
   const visit = (id: SectionId) =>
     setNav((current) => visitSection(current, id));
@@ -126,6 +143,7 @@ export function PreferencesPage({
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
   const [exportError, setExportError] = useState<string | null>(null);
+  const isFollowingAppearance = Boolean(prefs.appearanceSourceId);
   const pagePath = t(sectionKey(section));
   const trail: SectionId[] =
     section === "agent-edit"
@@ -141,6 +159,44 @@ export function PreferencesPage({
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
   );
+
+  const targetProfileId = useSyncExternalStore(
+    subscribeUserData,
+    currentProfileId,
+  );
+  const profiles = useSyncExternalStore(
+    subscribeUserData,
+    () => readUserData().profiles,
+  );
+  const changeTargetProfile = (id: string) => {
+    if (switchLocalProfile(id)) {
+      setAgentEditId(null);
+      setModelEditId(null);
+      setSearchEditId(null);
+    }
+  };
+
+  useEffect(() => {
+    const unlisten = listen<{ profileId?: string; section?: string }>(
+      "katcpt:preferences-open",
+      (event) => {
+        const payload = event.payload;
+        if (!payload) return;
+        if (payload.profileId && switchLocalProfile(payload.profileId)) {
+          setAgentEditId(null);
+          setModelEditId(null);
+          setSearchEditId(null);
+        }
+        const nextSection = payload.section as SectionId | undefined;
+        if (nextSection) {
+          setNav((current) => visitSection(current, nextSection));
+        }
+      },
+    ).catch(() => () => {});
+    return () => {
+      void unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     void userDataPath()
@@ -227,6 +283,16 @@ export function PreferencesPage({
               );
             })}
           </nav>
+          <div className="ms-auto flex shrink-0 items-center pe-2">
+            <ChoicePicker
+              id="aui-preferences-target-profile"
+              label={t("profile.target")}
+              dataSlot="aui_preferences-target-profile"
+              value={targetProfileId}
+              items={profiles.map((p) => ({ value: p.id, label: p.name }))}
+              onValueChange={changeTargetProfile}
+            />
+          </div>
         </header>
         <Suspense
           fallback={
@@ -248,85 +314,147 @@ export function PreferencesPage({
               <FieldSet className="gap-3">
                 <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
                 <FieldGroup className="gap-3">
-                  <Field orientation="horizontal">
-                    <FieldTitle>{t("preferences.theme")}</FieldTitle>
-                    <Tabs
-                      value={prefs.theme}
-                      aria-label={t("preferences.theme")}
-                      onValueChange={(value) =>
-                        onPrefsChange({
-                          ...prefs,
-                          theme: value as Prefs["theme"],
-                        })
-                      }
-                      data-slot="aui_preferences-theme"
-                    >
-                      <TabsList>
-                        <TabsTrigger value="system">
-                          {t("preferences.theme.system")}
-                        </TabsTrigger>
-                        <TabsTrigger value="light">
-                          {t("preferences.theme.light")}
-                        </TabsTrigger>
-                        <TabsTrigger value="dark">
-                          {t("preferences.theme.dark")}
-                        </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  </Field>
                   <Field orientation="horizontal" className="justify-between">
-                    <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
-                      {t("preferences.startCollapsed")}
-                    </FieldLabel>
-                    <Switch
-                      id="aui-preferences-sidebar-collapsed"
-                      checked={prefs.sidebarCollapsed}
-                      onCheckedChange={(value) =>
-                        onPrefsChange({ ...prefs, sidebarCollapsed: value })
-                      }
-                      data-slot="aui_preferences-switch"
-                    />
-                  </Field>
-                  <Field orientation="horizontal" className="justify-between">
-                    <FieldLabel htmlFor="aui-preferences-auto-compact">
-                      {t("preferences.autoCompact")}
-                    </FieldLabel>
-                    <Switch
-                      id="aui-preferences-auto-compact"
-                      checked={prefs.autoCompact}
-                      onCheckedChange={(value) =>
-                        onPrefsChange({ ...prefs, autoCompact: value })
-                      }
-                      data-slot="aui_preferences-switch"
-                    />
-                  </Field>
-                  <Field orientation="horizontal">
-                    <FieldLabel htmlFor="aui-preferences-language">
-                      {t("preferences.language")}
+                    <FieldLabel htmlFor="aui-preferences-appearance-follow">
+                      {t("profile.appearanceLabel")}
                     </FieldLabel>
                     <ChoicePicker
-                      id="aui-preferences-language"
-                      value={prefs.language}
-                      items={LOCALES.map((locale) => ({
-                        value: locale.id,
-                        label: locale.name,
-                      }))}
-                      onValueChange={(value) =>
-                        onPrefsChange({
-                          ...prefs,
-                          language: value as Prefs["language"],
-                        })
-                      }
+                      id="aui-preferences-appearance-follow"
+                      label={t("profile.appearanceLabel")}
+                      dataSlot="aui_preferences-appearance-follow"
+                      value={prefs.appearanceSourceId ?? INDEPENDENT_APPEARANCE}
+                      items={[
+                        {
+                          value: INDEPENDENT_APPEARANCE,
+                          label: t("profile.appearanceIndependent"),
+                        },
+                        ...profiles
+                          .filter(
+                            (p) =>
+                              p.id !== targetProfileId &&
+                              !wouldFollowCycle(
+                                profiles,
+                                targetProfileId,
+                                p.id,
+                              ),
+                          )
+                          .map((p) => ({ value: p.id, label: p.name })),
+                      ]}
+                      onValueChange={(value) => {
+                        setAppearanceFollow(
+                          targetProfileId,
+                          value === INDEPENDENT_APPEARANCE ? null : value,
+                        );
+                      }}
                     />
                   </Field>
+                  <SettingHelp helpKey="appearanceFollow" />
+                  <fieldset
+                    disabled={isFollowingAppearance}
+                    className={cn(
+                      "contents",
+                      isFollowingAppearance && "pointer-events-none opacity-60",
+                    )}
+                  >
+                    <Field orientation="horizontal">
+                      <FieldTitle>{t("preferences.theme")}</FieldTitle>
+                      <Tabs
+                        value={prefs.theme}
+                        aria-label={t("preferences.theme")}
+                        onValueChange={(value) => {
+                          if (isFollowingAppearance) return;
+                          onPrefsChange({
+                            ...prefs,
+                            theme: value as Prefs["theme"],
+                          });
+                        }}
+                        data-slot="aui_preferences-theme"
+                      >
+                        <TabsList>
+                          <TabsTrigger value="system">
+                            {t("preferences.theme.system")}
+                          </TabsTrigger>
+                          <TabsTrigger value="light">
+                            {t("preferences.theme.light")}
+                          </TabsTrigger>
+                          <TabsTrigger value="dark">
+                            {t("preferences.theme.dark")}
+                          </TabsTrigger>
+                        </TabsList>
+                      </Tabs>
+                    </Field>
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
+                        {t("preferences.startCollapsed")}
+                      </FieldLabel>
+                      <Switch
+                        id="aui-preferences-sidebar-collapsed"
+                        checked={prefs.sidebarCollapsed}
+                        onCheckedChange={(value) =>
+                          onPrefsChange({ ...prefs, sidebarCollapsed: value })
+                        }
+                        data-slot="aui_preferences-switch"
+                      />
+                    </Field>
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel htmlFor="aui-preferences-auto-compact">
+                        {t("preferences.autoCompact")}
+                      </FieldLabel>
+                      <Switch
+                        id="aui-preferences-auto-compact"
+                        checked={prefs.autoCompact}
+                        onCheckedChange={(value) =>
+                          onPrefsChange({ ...prefs, autoCompact: value })
+                        }
+                        data-slot="aui_preferences-switch"
+                      />
+                    </Field>
+                    <Field orientation="horizontal">
+                      <FieldLabel htmlFor="aui-preferences-language">
+                        {t("preferences.language")}
+                      </FieldLabel>
+                      <ChoicePicker
+                        id="aui-preferences-language"
+                        value={prefs.language}
+                        items={LOCALES.map((locale) => ({
+                          value: locale.id,
+                          label: locale.name,
+                        }))}
+                        onValueChange={(value) => {
+                          if (isFollowingAppearance) return;
+                          onPrefsChange({
+                            ...prefs,
+                            language: value as Prefs["language"],
+                          });
+                        }}
+                      />
+                    </Field>
+                  </fieldset>
                 </FieldGroup>
               </FieldSet>
             )}
+            {section === "profiles" && <ProfilesSection />}
             {section === "fonts" && (
-              <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+              <fieldset
+                disabled={isFollowingAppearance}
+                className={cn(
+                  "m-0 flex flex-col gap-5 border-0 p-0",
+                  isFollowingAppearance && "opacity-60",
+                )}
+              >
+                <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+              </fieldset>
             )}
             {section === "shortcuts" && (
-              <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+              <fieldset
+                disabled={isFollowingAppearance}
+                className={cn(
+                  "m-0 flex flex-col gap-5 border-0 p-0",
+                  isFollowingAppearance && "opacity-60",
+                )}
+              >
+                <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+              </fieldset>
             )}
             {section === "agent-edit" && (
               <AgentEditSection

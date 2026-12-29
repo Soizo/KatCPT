@@ -59,7 +59,12 @@ import {
   writeActiveAgent,
   writeActiveSessionId,
   type Prefs,
+  readUserData,
+  currentProfileId,
+  switchLocalProfile,
+  setDefaultProfileId,
 } from "./user-data";
+import { ProfileSwitcher } from "./profile-switcher";
 
 /** A run can spend a while thinking before the first token; without this the
  * screen is empty and the only cue is the Stop control. Once text or
@@ -241,11 +246,13 @@ function ChatShell({
   agentId,
   onSelectAgent,
   onPreferences,
+  onSelectProfile,
 }: {
   prefs: Prefs;
   agentId: string;
   onSelectAgent: (agentId: string) => void;
   onPreferences: () => void;
+  onSelectProfile: (profileId: string) => void;
 }) {
   const { t } = useTranslation();
   const slash = useSlashCommands();
@@ -279,6 +286,12 @@ function ChatShell({
           </div>
         }
         onSettings={onPreferences}
+        profileMenu={
+          <ProfileSwitcher
+            onSelectProfile={onSelectProfile}
+            onManage={() => openPreferencesWindow({ section: "profiles" })}
+          />
+        }
       />
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
@@ -359,7 +372,11 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
       ? stored
       : (agents[0]?.id ?? "");
   });
-  const adapter = useMemo(() => createSessionAdapter(agentId), [agentId]);
+  const profileId = useSyncExternalStore(subscribeUserData, currentProfileId);
+  const adapter = useMemo(
+    () => createSessionAdapter(agentId, profileId),
+    [agentId, profileId],
+  );
   // A created window carries its agent and session in the URL; the launch
   // window has neither and reopens the profile's last active pair.
   const initialSessionId = useCallback(
@@ -376,11 +393,40 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     [params.fresh, params.sessionId],
   );
   const [active, setActive] = useState(() => ({
+    profileId,
     agentId,
     sessionId: initialSessionId(agentId),
   }));
-  if (active.agentId !== agentId)
-    setActive({ agentId, sessionId: initialSessionId(agentId) });
+  // Switching this window's Profile enters that Profile's active agent and
+  // its last active session (or most recent session), never another window's.
+  if (active.profileId !== profileId) {
+    const data = readUserData();
+    const profile =
+      data.profiles.find((p) => p.id === profileId) ?? data.profiles[0];
+    const nextAgentId = profile?.agents.some(
+      (a) => a.id === profile.activeAgentId,
+    )
+      ? profile.activeAgentId
+      : (profile?.agents[0]?.id ?? agentId);
+    const sessionsForAgent = readSessions(nextAgentId);
+    const storedSession = readActiveSessionId(nextAgentId);
+    const nextSessionId =
+      storedSession && sessionsForAgent.some((s) => s.id === storedSession)
+        ? storedSession
+        : sessionsForAgent[0]?.id;
+    setAgentId(nextAgentId);
+    setActive({
+      profileId,
+      agentId: nextAgentId,
+      sessionId: nextSessionId,
+    });
+  } else if (active.agentId !== agentId) {
+    setActive({
+      profileId,
+      agentId,
+      sessionId: initialSessionId(agentId),
+    });
+  }
   // A hand-edited file may drop the stored session; fall back to a new one.
   const sessionId = readSessions(agentId).some((s) => s.id === active.sessionId)
     ? active.sessionId
@@ -390,13 +436,20 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     (id: string) => {
       if (id === agentId) return;
       setAgentId(id);
-      setActive({ agentId: id, sessionId: initialSessionId(id) });
+      setActive({ profileId, agentId: id, sessionId: initialSessionId(id) });
       // The launch window is the only one that restores an agent on the next
       // start; extra windows keep their own choice.
       if (isMainWindow()) writeActiveAgent(id);
     },
-    [agentId, initialSessionId],
+    [agentId, profileId, initialSessionId],
   );
+
+  const switchProfile = useCallback((nextProfileId: string) => {
+    if (!switchLocalProfile(nextProfileId)) return;
+    // Main window switching updates the stored cold-start default; Settings
+    // target selector never calls this and never moves chat windows.
+    if (isMainWindow()) void setDefaultProfileId(nextProfileId);
+  }, []);
 
   // A deleted or renamed agent can no longer back this window.
   useEffect(() => {
@@ -418,7 +471,7 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
     adapter,
     threadId: sessionId,
     onThreadIdChange: (id) => {
-      setActive({ agentId, sessionId: id });
+      setActive((prev) => ({ ...prev, sessionId: id }));
       // Only the launch window restores a session on the next start; extra
       // windows are views and must not fight over the stored id.
       if (isMainWindow()) writeActiveSessionId(agentId, id);
@@ -435,7 +488,8 @@ function ChatApp({ prefs }: { prefs: Prefs }) {
         prefs={prefs}
         agentId={agentId}
         onSelectAgent={switchAgent}
-        onPreferences={openPreferencesWindow}
+        onPreferences={() => openPreferencesWindow()}
+        onSelectProfile={switchProfile}
       />
     </AssistantRuntimeProvider>
   );

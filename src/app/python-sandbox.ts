@@ -8,6 +8,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "./error-message";
+import { profileForSession } from "./session-index";
 import {
   decodeBase64,
   encodeBase64,
@@ -201,6 +202,7 @@ const runOnce = async ({
         session,
         path: file.path,
         data: encodeBase64(file.data),
+        profile: profileForSession(session),
       });
       applied.push({
         path: file.path,
@@ -213,7 +215,12 @@ const runOnce = async ({
   }
   for (const path of remote.deleted) {
     try {
-      await invoke("workspace_remove", { agent, session, path });
+      await invoke("workspace_remove", {
+        agent,
+        session,
+        path,
+        profile: profileForSession(session),
+      });
       deleted.push(path);
     } catch (cause) {
       writeErrors.push(`${path}: ${errorMessage(cause)}`);

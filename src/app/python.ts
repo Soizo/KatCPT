@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
 import { errorMessage } from "./error-message";
 import { runPython, type PythonResult } from "./python-sandbox";
+import { profileForSession } from "./session-index";
 
 export type PythonArgs = { code: string };
 
@@ -134,6 +135,7 @@ export const gitTool = ({
           staged: input.staged ?? false,
           limit: input.limit ?? 0,
           revision: input.revision ?? "",
+          profile: profileForSession(session),
         });
         return { output };
       } catch (cause) {

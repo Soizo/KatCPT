@@ -65,7 +65,7 @@ let saveSessionFailures = 0;
 let removeSessionFailures = 0;
 const calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
-const saves = () => calls.filter((c) => c.cmd === "save_user_data");
+const saves = () => calls.filter((c) => c.cmd === "save_user_store");
 const appends = () => calls.filter((c) => c.cmd === "append_session_file");
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -107,6 +107,27 @@ const mockBackend = async (cmd: string, args?: unknown): Promise<unknown> => {
     case "save_user_data":
       yamlDoc = a.contents as string;
       return null;
+    case "migrate_profile_folders":
+      return null;
+    case "save_user_store": {
+      const expected = (a.expectedYaml as string | null) ?? null;
+      if (yamlDoc !== expected) return false;
+      yamlDoc = a.contents as string;
+      const files = (a.files ?? []) as {
+        agent: string;
+        name: string;
+        contents: string | null;
+      }[];
+      for (const f of files) {
+        if (f.contents === null) agentFiles.delete(`${f.agent}/${f.name}`);
+        else agentFiles.set(`${f.agent}/${f.name}`, f.contents);
+      }
+      for (const r of (a.removeAgents ?? []) as { agent: string }[]) {
+        for (const k of [...agentFiles.keys()])
+          if (k.startsWith(`${r.agent}/`)) agentFiles.delete(k);
+      }
+      return true;
+    }
     case "load_agent_file":
       return agentFiles.get(`${agent}/${name}`) ?? null;
     case "save_agent_file":

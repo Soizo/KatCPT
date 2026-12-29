@@ -40,8 +40,27 @@ export const setSaveFailed = (failed: boolean) => {
   emit();
 };
 
+/** Per-webview active profile override: chat windows and Settings each bind
+ * their own Profile without rewriting stored `activeProfileId` (the cold-start
+ * default for the main window). Null follows stored `activeProfileId`. */
+let localProfileId: string | null = null;
+
+export const currentLocalProfileId = (): string | null => localProfileId;
+
+export const setLocalProfileId = (id: string | null): void => {
+  localProfileId = id;
+};
+
 export const activeProfile = (data: UserData): Profile =>
-  data.profiles.find((p) => p.id === data.activeProfileId) ?? data.profiles[0];
+  data.profiles.find(
+    (p) => p.id === (localProfileId ?? data.activeProfileId),
+  ) ??
+  data.profiles.find((p) => p.id === data.activeProfileId) ??
+  data.profiles[0];
+
+export const profileIdForAgent = (data: UserData, agentId: string): string =>
+  data.profiles.find((p) => p.agents.some((a) => a.id === agentId))?.id ??
+  activeProfile(data).id;
 
 /** Writers build a new tree instead of mutating the cache: writeUserData
  * diffs next against cache, so an in-place mutation would always look like

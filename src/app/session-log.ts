@@ -7,6 +7,7 @@ import type { SessionRepository } from "./user-data-schema";
 import { emit, setSaveFailed } from "./user-data-state";
 import {
   agentFor,
+  profileForSession,
   MESSAGES_FILE,
   sessions,
   writeSessionMeta,
@@ -192,6 +193,7 @@ const loadFromDisk = async (
 ): Promise<SessionRepository | null> => {
   const raw = await invoke<string | null>("load_session_file", {
     agent: agentFor(id),
+    profile: profileForSession(id),
     session: id,
     name: MESSAGES_FILE,
   });
@@ -221,6 +223,7 @@ const loadFromDisk = async (
       replaced =
         (await invoke<boolean>("replace_session_file_if_unchanged", {
           agent: agentFor(id),
+          profile: profileForSession(id),
           session: id,
           name: MESSAGES_FILE,
           expected: raw,
@@ -332,6 +335,7 @@ const flush = async (id: string): Promise<boolean> => {
   try {
     await invoke("append_session_file", {
       agent: agentFor(id),
+      profile: profileForSession(id),
       session: id,
       name: MESSAGES_FILE,
       contents: `${lines.join("\n")}\n`,
@@ -377,6 +381,7 @@ export const writeSessionMessages = async (
   if (!previous) {
     const raw = await invoke<string | null>("load_session_file", {
       agent: agentFor(id),
+      profile: profileForSession(id),
       session: id,
       name: MESSAGES_FILE,
     });
@@ -427,6 +432,7 @@ export const removeSessionMessages = async (id: string): Promise<void> => {
   try {
     await invoke("remove_session_file", {
       agent: agentFor(id),
+      profile: profileForSession(id),
       session: id,
       name: MESSAGES_FILE,
     });

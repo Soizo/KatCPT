@@ -14,6 +14,7 @@ import {
   type AgentTools,
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_PREFS, DEV_BUILD } from "./defaults";
+import { sanitizeAppearanceLinks } from "./profile-appearance";
 
 /** Web search and page-reading sources. Exa works keyless out of the box;
  * the others need a key in the OS keychain. Custom sources point at the
@@ -103,6 +104,10 @@ export type Prefs = {
   };
   /** Web search and page-reading source; keys live in the OS keychain. */
   search: SearchPrefs;
+  /** Follow another Profile's appearance by reference (theme, fonts,
+   * language, shortcuts). When set, those four fields are resolved from the
+   * source Profile and omitted from this Profile's stored YAML. */
+  appearanceSourceId?: string;
   /** CSS font-family stacks per slot; var() and local fonts allowed. */
   fonts: {
     sans: string;
@@ -229,9 +234,18 @@ export type Profile = {
   providers: Provider[];
 };
 
+export type ProfileTrashEntry = {
+  profile: Profile;
+  deletedAt: number;
+  /** Sessions inside the trashed folder at delete time, for Trash listing. */
+  sessionCount?: number;
+};
+
 export type UserData = {
   profiles: Profile[];
   activeProfileId: string;
+  /** Recoverably trashed Profiles retaining keyRefs and folder placement. */
+  profileTrash?: ProfileTrashEntry[];
 };
 
 const THEMES = ["system", "light", "dark"] as const;
@@ -257,15 +271,49 @@ type RawInlineSession = Partial<SessionMeta> & {
 type RawAgent = Partial<Agent> & {
   id: string;
   name?: unknown;
-  /** Legacy regex placeholder template from folder YAML or single-file era. */
-  template?: unknown;
   sessions?: RawInlineSession[];
+  template?: unknown;
 };
 type RawProfile = Omit<Profile, "agents"> & { agents: (string | RawAgent)[] };
 export type RawUserData = {
   profiles: RawProfile[];
   activeProfileId: string;
+  profileTrash?: {
+    profile: RawProfile;
+    deletedAt: number;
+    sessionCount?: number;
+  }[];
 };
+
+const isSafeProfileId = (value: string): boolean =>
+  value.length > 0 &&
+  value.length <= 128 &&
+  value !== "." &&
+  value !== ".." &&
+  /^[A-Za-z0-9_.-]+$/.test(value);
+
+const isValidRawProfile = (p: RawProfile): boolean =>
+  !!p &&
+  typeof p.id === "string" &&
+  isSafeProfileId(p.id) &&
+  typeof p.name === "string" &&
+  typeof p.activeAgentId === "string" &&
+  Array.isArray(p.agents) &&
+  p.agents.length > 0 &&
+  p.agents.every((a) =>
+    typeof a === "string"
+      ? a.length > 0
+      : !!a &&
+        typeof a.id === "string" &&
+        a.id.length > 0 &&
+        (a.name === undefined || typeof a.name === "string"),
+  ) &&
+  new Set(p.agents.map((a) => (typeof a === "string" ? a : a.id))).size ===
+    p.agents.length &&
+  (p.providers === undefined ||
+    (Array.isArray(p.providers) &&
+      p.providers.every(isValidProvider) &&
+      new Set(p.providers.map((x) => x.id)).size === p.providers.length));
 
 /** Structural gate: anything malformed is a broken file, left untouched.
  * Semantic repairs (unknown pref values, dangling ids) happen in normalize. */
@@ -274,30 +322,16 @@ export const isValid = (data: RawUserData | null): data is RawUserData =>
   typeof data.activeProfileId === "string" &&
   Array.isArray(data.profiles) &&
   data.profiles.length > 0 &&
-  data.profiles.every(
-    (p) =>
-      !!p &&
-      typeof p.id === "string" &&
-      p.id.length > 0 &&
-      typeof p.name === "string" &&
-      typeof p.activeAgentId === "string" &&
-      Array.isArray(p.agents) &&
-      p.agents.length > 0 &&
-      p.agents.every((a) =>
-        typeof a === "string"
-          ? a.length > 0
-          : !!a &&
-            typeof a.id === "string" &&
-            a.id.length > 0 &&
-            (a.name === undefined || typeof a.name === "string"),
-      ) &&
-      new Set(p.agents.map((a) => (typeof a === "string" ? a : a.id))).size ===
-        p.agents.length &&
-      (p.providers === undefined ||
-        (Array.isArray(p.providers) &&
-          p.providers.every(isValidProvider) &&
-          new Set(p.providers.map((x) => x.id)).size === p.providers.length)),
-  );
+  data.profiles.every(isValidRawProfile) &&
+  (data.profileTrash === undefined ||
+    (Array.isArray(data.profileTrash) &&
+      data.profileTrash.every(
+        (entry) =>
+          !!entry &&
+          typeof entry.deletedAt === "number" &&
+          Number.isFinite(entry.deletedAt) &&
+          isValidRawProfile(entry.profile),
+      )));
 
 /** Stored trees predate newer slots and may carry hand-edited values; fill
  * defaults and repair dangling references on every read. Pure: never mutate
@@ -521,70 +555,75 @@ const normalizeProviders = (providers: Provider[] | undefined): Provider[] =>
     return next;
   });
 
+const normalizePrefsForProfile = (
+  profileId: string,
+  rawPrefs: Prefs,
+): Prefs => {
+  const prefs: Prefs = { ...DEFAULT_PREFS, ...rawPrefs };
+  if (!THEMES.includes(prefs.theme)) prefs.theme = DEFAULT_PREFS.theme;
+  if (!LOCALES.some((l) => l.id === prefs.language))
+    prefs.language = DEFAULT_PREFS.language;
+  if (typeof prefs.sidebarCollapsed !== "boolean")
+    prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+  if (typeof prefs.autoCompact !== "boolean")
+    prefs.autoCompact = DEFAULT_PREFS.autoCompact;
+  prefs.devMode =
+    typeof prefs.devMode === "boolean" ? prefs.devMode : DEV_BUILD;
+  prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
+  prefs.services = normalizeServices(prefs.services);
+  prefs.connect = normalizeConnect(prefs.connect);
+  prefs.search = normalizeSearch(prefs.search, profileId);
+  const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
+  for (const key of ["sans", "mono", "serif", "latex"] as const)
+    if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
+  const legacy = fonts.emoji as unknown;
+  const legacyMode =
+    typeof legacy === "object" && legacy !== null
+      ? (legacy as { mode?: unknown }).mode
+      : legacy;
+  fonts.emoji = legacyMode === "system" ? "system" : DEFAULT_PREFS.fonts.emoji;
+  prefs.fonts = fonts;
+  if (typeof prefs.appearanceSourceId !== "string")
+    delete prefs.appearanceSourceId;
+  return prefs;
+};
+
+const normalizeAgentEntry = (a: Agent): Agent => {
+  const next = { ...a };
+  if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
+  if (typeof next.systemPromptExtra !== "string") delete next.systemPromptExtra;
+  if (typeof next.reminder !== "string") delete next.reminder;
+  if (typeof next.variables !== "string") delete next.variables;
+  const placeholders = normalizeAgentPlaceholders({
+    delimiters: next.delimiters,
+    legacyPattern: next.legacyPattern,
+    template: (next as { template?: unknown }).template,
+  });
+  delete (next as Record<string, unknown>).template;
+  delete next.delimiters;
+  delete next.legacyPattern;
+  Object.assign(next, placeholders);
+  const defaultModel = cleanSelection(next.defaultModel);
+  if (defaultModel) next.defaultModel = defaultModel;
+  else delete next.defaultModel;
+  const lastModel = cleanSelection(next.lastModel);
+  if (lastModel) next.lastModel = lastModel;
+  else delete next.lastModel;
+  next.tools = cleanAgentTools(next.tools);
+  next.connectors = normalizeAgentConnectors(next.connectors);
+  return next;
+};
+
 export const normalize = (data: UserData): UserData => {
-  const profiles = data.profiles.map((profile) => {
-    const prefs = { ...DEFAULT_PREFS, ...profile.prefs };
-    if (!THEMES.includes(prefs.theme)) prefs.theme = DEFAULT_PREFS.theme;
-    if (!LOCALES.some((l) => l.id === prefs.language))
-      prefs.language = DEFAULT_PREFS.language;
-    if (typeof prefs.sidebarCollapsed !== "boolean")
-      prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
-    if (typeof prefs.autoCompact !== "boolean")
-      prefs.autoCompact = DEFAULT_PREFS.autoCompact;
-    // Dev mode is a diagnostic switch in every build: release users can turn
-    // it on to reach the inspector and detailed error logging. The Demo
-    // provider stays dev-build-only (see readProviders), so a carried-over
-    // profile never surfaces the mock in release.
-    prefs.devMode =
-      typeof prefs.devMode === "boolean" ? prefs.devMode : DEV_BUILD;
-    prefs.shortcuts = normalizeShortcuts(prefs.shortcuts);
-    prefs.services = normalizeServices(prefs.services);
-    prefs.connect = normalizeConnect(prefs.connect);
-    prefs.search = normalizeSearch(prefs.search, profile.id);
-    const fonts = { ...DEFAULT_PREFS.fonts, ...prefs.fonts };
-    for (const key of ["sans", "mono", "serif", "latex"] as const)
-      if (typeof fonts[key] !== "string") fonts[key] = DEFAULT_PREFS.fonts[key];
-    // The retired emoji feature stored {mode, stack} or a bare stack string;
-    // only an explicit system choice survives, everything else seeds Twemoji.
-    const legacy = fonts.emoji as unknown;
-    const legacyMode =
-      typeof legacy === "object" && legacy !== null
-        ? (legacy as { mode?: unknown }).mode
-        : legacy;
-    fonts.emoji =
-      legacyMode === "system" ? "system" : DEFAULT_PREFS.fonts.emoji;
-    prefs.fonts = fonts;
+  const liveIds = new Set(data.profiles.map((p) => p.id));
+  const rawProfiles = data.profiles.map((profile) => {
+    const prefs = normalizePrefsForProfile(profile.id, profile.prefs);
     const activeAgentId = profile.agents.some(
       (a) => a.id === profile.activeAgentId,
     )
       ? profile.activeAgentId
       : profile.agents[0].id;
-    const agents = profile.agents.map((a) => {
-      const next = { ...a };
-      if (typeof next.systemPrompt !== "string") delete next.systemPrompt;
-      if (typeof next.systemPromptExtra !== "string")
-        delete next.systemPromptExtra;
-      if (typeof next.reminder !== "string") delete next.reminder;
-      if (typeof next.variables !== "string") delete next.variables;
-      const placeholders = normalizeAgentPlaceholders({
-        delimiters: next.delimiters,
-        legacyPattern: next.legacyPattern,
-        template: (next as { template?: unknown }).template,
-      });
-      delete (next as Record<string, unknown>).template;
-      delete next.delimiters;
-      delete next.legacyPattern;
-      Object.assign(next, placeholders);
-      const defaultModel = cleanSelection(next.defaultModel);
-      if (defaultModel) next.defaultModel = defaultModel;
-      else delete next.defaultModel;
-      const lastModel = cleanSelection(next.lastModel);
-      if (lastModel) next.lastModel = lastModel;
-      else delete next.lastModel;
-      next.tools = cleanAgentTools(next.tools);
-      next.connectors = normalizeAgentConnectors(next.connectors);
-      return next;
-    });
+    const agents = profile.agents.map(normalizeAgentEntry);
     return {
       ...profile,
       prefs,
@@ -593,8 +632,46 @@ export const normalize = (data: UserData): UserData => {
       providers: normalizeProviders(profile.providers),
     };
   });
+  const profiles = sanitizeAppearanceLinks(rawProfiles);
   const activeProfileId = profiles.some((p) => p.id === data.activeProfileId)
     ? data.activeProfileId
     : profiles[0].id;
-  return { ...data, profiles, activeProfileId };
+
+  const next: UserData = { ...data, profiles, activeProfileId };
+  const seenTrash = new Set<string>();
+  const trash: NonNullable<UserData["profileTrash"]> = [];
+  for (const entry of data.profileTrash ?? []) {
+    if (
+      !entry ||
+      !entry.profile ||
+      liveIds.has(entry.profile.id) ||
+      seenTrash.has(entry.profile.id) ||
+      typeof entry.deletedAt !== "number"
+    )
+      continue;
+    seenTrash.add(entry.profile.id);
+    const raw = entry.profile;
+    const agentIds: Agent[] = raw.agents.map((a) =>
+      typeof a === "string" ? { id: a, name: a } : normalizeAgentEntry(a),
+    );
+    const profile: Profile = {
+      ...raw,
+      prefs: normalizePrefsForProfile(raw.id, raw.prefs),
+      agents: agentIds,
+      activeAgentId: agentIds.some((a) => a.id === raw.activeAgentId)
+        ? raw.activeAgentId
+        : (agentIds[0]?.id ?? ""),
+      providers: normalizeProviders(raw.providers),
+    };
+    trash.push({
+      profile,
+      deletedAt: entry.deletedAt,
+      ...(typeof entry.sessionCount === "number"
+        ? { sessionCount: entry.sessionCount }
+        : {}),
+    });
+  }
+  if (trash.length) next.profileTrash = trash;
+  else delete next.profileTrash;
+  return next;
 };
