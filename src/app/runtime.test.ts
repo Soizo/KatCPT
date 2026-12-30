@@ -3,7 +3,7 @@
  * conversion, against a mocked byte-mover. Real streaming needs a live
  * endpoint and stays a manual check. */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type {
@@ -45,6 +45,7 @@ import {
   runModelHistory,
 } from "./model-history";
 import { setCommandClient } from "./command-runs";
+import i18n from "./i18n";
 import { registerSessionRun } from "./run-control";
 import { DEFAULT_REMINDER, localDate } from "./prompt-template";
 import { hydrateAgents } from "./agent-docs";
@@ -3269,5 +3270,211 @@ describe("model history conversion", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("stalled model streams", () => {
+  const encoder = new TextEncoder();
+
+  const openAiChunk = (
+    delta: Record<string, unknown>,
+    finish: string | null = null,
+  ) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-stall",
+      object: "chat.completion.chunk",
+      created: 1_700_000_000,
+      model: "m",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+
+  const completeSseResponse = (text: string) =>
+    new Response(
+      encoder.encode(
+        openAiChunk({ role: "assistant", content: "" }) +
+          openAiChunk({ content: text }) +
+          openAiChunk({}, "stop") +
+          "data: [DONE]\n\n",
+      ),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+
+  const hangAfterResponse = (chunks: string[]) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          // Never enqueue again and never close: simulates a dead SSE socket.
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+
+  beforeEach(async () => {
+    await restoreStreamText();
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_secret") return "test-key";
+      if (cmd === "load_user_data") return null;
+      if (cmd === "list_sessions") return [];
+      if (cmd === "claim_session_run") return "lease-token";
+      if (cmd === "heartbeat_session_run") return true;
+      return null;
+    });
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await restoreStreamText();
+  });
+
+  const pumpGenerator = (gen: AsyncGenerator<ChatModelRunResult>) => {
+    const state = {
+      settled: false,
+      failure: undefined as unknown,
+      texts: [] as string[],
+    };
+    void (async () => {
+      try {
+        for await (const r of gen) {
+          const text = r.content
+            ?.filter((p) => p.type === "text")
+            .map((p) => (p.type === "text" ? p.text : ""))
+            .join("");
+          if (text) state.texts.push(text);
+        }
+      } catch (error) {
+        state.failure = error;
+      } finally {
+        state.settled = true;
+      }
+    })();
+    return state;
+  };
+
+  it("fails a mid-stream silent stall with partial text kept and releases the run", async () => {
+    vi.useFakeTimers();
+    writeProviders([{ ...localProvider(), keyRef: "local-key" }]);
+    const signals: AbortSignal[] = [];
+    mockFetch.mockImplementation(async (_input, init) => {
+      if (init?.method === "HEAD") return new Response("ok", { status: 200 });
+      if (init?.signal) signals.push(init.signal as AbortSignal);
+      return hangAfterResponse([
+        openAiChunk({ role: "assistant", content: "" }),
+        openAiChunk({ content: "partial answer" }),
+      ]);
+    });
+
+    const threadId = "stall-mid";
+    const state = pumpGenerator(
+      run(
+        { providerId: "local", modelId: "m" },
+        {
+          threadId,
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+        },
+      ),
+    );
+    for (let i = 0; i < 200 && !state.settled; i++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let j = 0; j < 50; j++) await Promise.resolve();
+    }
+    expect(state.settled).toBe(true);
+    expect(state.failure).toBeInstanceOf(Error);
+    expect(errorMessage(state.failure)).toContain(
+      i18n.t("runtime.streamStalled"),
+    );
+    expect(state.texts.at(-1)).toContain("partial answer");
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(
+      mockInvoke.mock.calls.some(([cmd]) => cmd === "release_session_run"),
+    ).toBe(true);
+    expect(interruptSessionRun(threadId)).toBe(false);
+  });
+
+  it("resumes a stream that stalls before any output and completes on retry", async () => {
+    vi.useFakeTimers();
+    writeProviders([{ ...localProvider(), keyRef: "local-key" }]);
+    let postCount = 0;
+    mockFetch.mockImplementation(async (_input, init) => {
+      if (init?.method === "HEAD") return new Response("ok", { status: 200 });
+      postCount += 1;
+      if (postCount === 1) return hangAfterResponse([]);
+      return completeSseResponse("recovered text");
+    });
+
+    const threadId = "stall-pre";
+    const state = pumpGenerator(
+      run(
+        { providerId: "local", modelId: "m" },
+        {
+          threadId,
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+        },
+      ),
+    );
+    for (let i = 0; i < 400 && !state.settled; i++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let j = 0; j < 50; j++) await Promise.resolve();
+    }
+
+    expect(state.settled).toBe(true);
+    expect(state.failure).toBeUndefined();
+    expect(state.texts.at(-1)).toContain("recovered text");
+    expect(postCount).toBe(2);
+    expect(interruptSessionRun(threadId)).toBe(false);
+  });
+
+  it("treats a user Stop during a stalled stream as a stop, not a stream timeout", async () => {
+    vi.useFakeTimers();
+    writeProviders([{ ...localProvider(), keyRef: "local-key" }]);
+    mockFetch.mockImplementation(async (_input, init) => {
+      if (init?.method === "HEAD") return new Response("ok", { status: 200 });
+      return hangAfterResponse([
+        openAiChunk({ role: "assistant", content: "" }),
+        openAiChunk({ content: "partial before stop" }),
+      ]);
+    });
+
+    const controller = new AbortController();
+    const opts = {
+      ...options(
+        { providerId: "local", modelId: "m" },
+        {
+          threadId: "stall-stop",
+          messages: [message("user", [{ type: "text", text: "Hi" }])],
+        },
+      ),
+      abortSignal: controller.signal,
+    } as ChatModelRunOptions;
+    const state = pumpGenerator(
+      chatModel.run(opts) as AsyncGenerator<ChatModelRunResult>,
+    );
+    for (
+      let i = 0;
+      i < 50 && !state.texts.some((t) => t.includes("partial before stop"));
+      i++
+    ) {
+      await vi.advanceTimersByTimeAsync(50);
+      for (let j = 0; j < 50; j++) await Promise.resolve();
+    }
+    expect(state.texts.at(-1)).toContain("partial before stop");
+
+    controller.abort(new DOMException("stopped", "AbortError"));
+    for (let i = 0; i < 100 && !state.settled; i++) {
+      await vi.advanceTimersByTimeAsync(100);
+      for (let j = 0; j < 50; j++) await Promise.resolve();
+    }
+
+    expect(state.settled).toBe(true);
+    if (state.failure) {
+      expect(errorMessage(state.failure)).not.toContain(
+        i18n.t("runtime.streamStalled"),
+      );
+    }
+    expect(
+      mockInvoke.mock.calls.some(([cmd]) => cmd === "release_session_run"),
+    ).toBe(true);
+    expect(interruptSessionRun("stall-stop")).toBe(false);
   });
 });

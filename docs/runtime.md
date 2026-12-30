@@ -84,6 +84,23 @@ continuation likewise requires no tool call in that attempt; when allowed it
 restarts once with the provider's reason as a `Provider notice:` user note and
 a later pure pre-output resume keeps that note. An abort never resumes.
 
+A model SSE socket can also stop sending bytes without closing or erroring
+(`plugin-http` `fetch_read_body` then waits forever; `streamText` has no
+default idle limit). `streamText` therefore gets `timeout: { firstChunkMs:
+120_000, chunkMs: 60_000 }`: `chunkMs` covers text, reasoning and tool-input
+deltas and is cleared at model-step end, so long tool executions are never
+timed out. Only AI SDK's internal signal fires on these limits; KatCPT's
+`runAbort.signal` stays false for them and true for user Stop / Run now
+interrupts. Timeout outcomes surface as `TimeoutError`, a provider `abort`
+part, or plugin-http's `Request cancelled` surface and are detected by
+`isStreamStallError` only when `!abortSignal.aborted` (`part.type === "abort"`
+with `abortSignal.aborted` returns immediately). Before output/tool in the
+attempt they resume like a pure transport drop; once output exists (or the
+resume budget is spent) buffered `contentPending` is flushed and the run
+throws `${provider.name}: ${i18n.t("runtime.streamStalled")}`, so the partial
+reply settles as `incomplete` and persists, and `finally` releases the native
+session lease and `run-control` registration rather than holding them forever.
+
 Web search and page reads ride the same fetch: Exa's MCP transport (keyless
 and custom), the keyed REST adapters through `requestJson`, and webfetch's
 direct read all use `resilientFetch`, so an offline wait applies to them too.

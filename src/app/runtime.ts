@@ -198,6 +198,31 @@ export const MAX_TOOL_STEPS = 40;
  * times; each resume waits for the connection first, and an abort always ends
  * the wait. HTTP statuses are the AI SDK's retry owner, never this resume. */
 const MAX_TRANSIENT_RESUMES = 3;
+/** AI SDK idle-stream limits. A provider SSE socket (via plugin-http) can stop
+ * sending bytes without closing or erroring: with no chunk timeout the run
+ * hangs forever, keeps renewing its session lease, and never settles or saves
+ * the message. `chunkMs` covers text, reasoning and tool-input deltas and is
+ * cleared when a model step ends, so long tool executions never trip it. */
+const STREAM_FIRST_CHUNK_TIMEOUT_MS = 120_000;
+const STREAM_CHUNK_TIMEOUT_MS = 60_000;
+
+/** Marker for a stream timeout/abort produced by AI SDK's own timeout signal
+ * rather than KatCPT's run abort signal. */
+class StreamStallError extends Error {}
+
+const isStreamStallError = (error: unknown): boolean => {
+  if (error instanceof StreamStallError) return true;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "TimeoutError"
+  )
+    return true;
+  return /request cancelled|requestcanceled|timeout of \d+ms exceeded/i.test(
+    errorMessage(error),
+  );
+};
+
 /** Coalesce token deltas before assistant-ui re-renders and reparses Markdown.
  * Structural events and the final buffered text still flush immediately. */
 const STREAM_COMMIT_MS = 500;
@@ -507,6 +532,10 @@ export const chatModel: ChatModelAdapter = {
           abortSignal,
           // HTTP request retries (and Retry-After) belong to the AI SDK alone.
           maxRetries: 2,
+          timeout: {
+            firstChunkMs: STREAM_FIRST_CHUNK_TIMEOUT_MS,
+            chunkMs: STREAM_CHUNK_TIMEOUT_MS,
+          },
           providerOptions: providerOptionsFor(
             provider,
             config?.reasoningEffort,
@@ -637,12 +666,15 @@ export const chatModel: ChatModelAdapter = {
         // any from-scratch replay of it.
         let attemptHadOutput = false;
         let attemptHadTool = false;
-        const canResume = (error: unknown): boolean =>
+        // `abortSignal` is runAbort.signal, which only fires on user Stop, Run
+        // now interrupt or runtime detach — never on AI SDK's internal chunk
+        // timeout, so canResume stays false for real user aborts.
+        const canResume = (error: unknown, streamTimeout = false): boolean =>
           !abortSignal.aborted &&
           !attemptHadOutput &&
           !attemptHadTool &&
           resumes < MAX_TRANSIENT_RESUMES &&
-          isTransportDropError(error);
+          (streamTimeout || isTransportDropError(error));
 
         const result = await makeStream(continuationReason);
         let filtered: string | undefined;
@@ -693,7 +725,11 @@ export const chatModel: ChatModelAdapter = {
                 filtered = contentFilterReason(part.error);
                 break;
               }
-              if (canResume(part.error)) {
+              if (
+                !abortSignal.aborted &&
+                isStreamStallError(part.error) &&
+                canResume(part.error, true)
+              ) {
                 dropped = { error: part.error };
                 break;
               }
@@ -752,6 +788,16 @@ export const chatModel: ChatModelAdapter = {
                 totalInput: part.totalUsage.inputTokens,
                 totalOutput: part.totalUsage.outputTokens,
               });
+            } else if (part.type === "abort") {
+              // AI SDK chunk timeout aborts its merged signal, not runAbort.
+              // Never let an internal timeout finish as a `complete` reply
+              // containing only partial reasoning.
+              if (abortSignal.aborted) return;
+              throw new StreamStallError(
+                typeof part.reason === "string" && part.reason
+                  ? part.reason
+                  : "stream abort",
+              );
             } else continue;
             const now = Date.now();
             if (
@@ -771,10 +817,19 @@ export const chatModel: ChatModelAdapter = {
             contentPending = false;
             yield { content: snapshot() };
           }
-          // A filter can also arrive as a thrown provider error; it gets the
-          // single continuation only when no tool ran in this attempt. A
-          // thrown transport drop resumes only before any output or tool.
-          if (
+          // AI SDK chunk timeouts surface as TimeoutError, a provider "abort"
+          // part or plugin-http's "Request cancelled" once it aborts the HTTP
+          // fetch signal. Guard with runAbort so user Stop is untouched.
+          const stalled = !abortSignal.aborted && isStreamStallError(error);
+          if (stalled) {
+            if (canResume(error, true)) {
+              dropped = { error };
+            } else {
+              throw new Error(
+                `${provider.name}: ${i18n.t("runtime.streamStalled")}`,
+              );
+            }
+          } else if (
             !continued &&
             !attemptHadTool &&
             !abortSignal.aborted &&

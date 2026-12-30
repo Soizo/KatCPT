@@ -596,6 +596,8 @@ const en = {
   "runtime.stepLimit":
     "Reached the {{count}}-step limit. Send a message to keep going.",
   "runtime.sessionBusy": "This session is already running in another window.",
+  "runtime.streamStalled":
+    "The response stream stopped sending data and timed out.",
   "session.new": "New Session",
   "error.title": "Something went wrong",
   "error.render": "The interface hit an unexpected error.",
