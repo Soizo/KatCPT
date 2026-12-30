@@ -1,8 +1,8 @@
 /** Cross-window session activity: which sessions are running a chat or waiting
  * on a question, so every window's sidebar shows the same indicators — not just
- * the focused session. Each window publishes its active session's activity into
- * a shared map (its own entry locally, other windows' via broadcast) that the
- * sidebar reads. */
+ * the focused one. Each window publishes its own entry under its window token
+ * (locally and via broadcast); entries from all windows merge per session so an
+ * idle window on the same session never clears another window's running state. */
 
 import { emit, listen } from "@tauri-apps/api/event";
 
@@ -14,6 +14,9 @@ const source =
 
 export type SessionActivity = { running: boolean; waiting: boolean };
 const IDLE: SessionActivity = { running: false, waiting: false };
+/** window token -> (sessionId -> that window's activity) */
+const bySource = new Map<string, Map<string, SessionActivity>>();
+/** Merged activity per session; objects stay referentially stable while equal. */
 const activity = new Map<string, SessionActivity>();
 const listeners = new Set<() => void>();
 const emitLocal = () => {
@@ -32,9 +35,48 @@ export const subscribeActivity = (listener: () => void) => {
 export const getActivity = (sessionId: string | undefined): SessionActivity =>
   (sessionId ? activity.get(sessionId) : undefined) ?? IDLE;
 
-const set = (sessionId: string, running: boolean, waiting: boolean) => {
-  if (!running && !waiting) activity.delete(sessionId);
-  else activity.set(sessionId, { running, waiting });
+const applyEntry = (
+  owner: string,
+  sessionId: string,
+  running: boolean,
+  waiting: boolean,
+): boolean => {
+  let map = bySource.get(owner);
+  const prev = map?.get(sessionId);
+  if (prev?.running === running && prev.waiting === waiting) return false;
+  if (!running && !waiting) {
+    map?.delete(sessionId);
+    return true;
+  }
+  if (!map) {
+    map = new Map();
+    bySource.set(owner, map);
+  }
+  map.set(sessionId, { running, waiting });
+  return true;
+};
+
+const recompute = (sessionId: string) => {
+  let running = false;
+  let waiting = false;
+  for (const [owner, map] of bySource) {
+    const entry = map.get(sessionId);
+    if (entry) {
+      running = running || entry.running;
+      waiting = waiting || entry.waiting;
+    }
+    if (map.size === 0) bySource.delete(owner);
+  }
+  const prev = activity.get(sessionId);
+  if (!running && !waiting) {
+    if (prev) {
+      activity.delete(sessionId);
+      emitLocal();
+    }
+    return;
+  }
+  if (prev && prev.running === running && prev.waiting === waiting) return;
+  activity.set(sessionId, { running, waiting });
   emitLocal();
 };
 
@@ -44,8 +86,11 @@ export const publishActivity = (
   running: boolean,
   waiting: boolean,
 ) => {
-  set(sessionId, running, waiting);
-  void emit(EVENT, { source, sessionId, running, waiting }).catch(() => {});
+  if (!sessionId) return;
+  const changed = applyEntry(source, sessionId, running, waiting);
+  recompute(sessionId);
+  if (changed)
+    void emit(EVENT, { source, sessionId, running, waiting }).catch(() => {});
 };
 
 void listen<{
@@ -56,7 +101,13 @@ void listen<{
 }>(EVENT, (event) => {
   const payload = event.payload;
   if (!payload || payload.source === source || !payload.sessionId) return;
-  set(payload.sessionId, payload.running, payload.waiting);
+  applyEntry(
+    payload.source,
+    payload.sessionId,
+    payload.running,
+    payload.waiting,
+  );
+  recompute(payload.sessionId);
 }).catch(() => {});
 
 /** Whether the open thread has a question tool-call still awaiting an answer.

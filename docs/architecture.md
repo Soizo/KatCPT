@@ -423,33 +423,60 @@ sessions it has already seen, so a stale window cannot wipe a conversation
 another window just created.
 
 `MirrorSync` (`src/app/window-mirror.tsx`, mounted in the viewport) mirrors
-messages and run state for windows on the same session, never composer drafts
-or scroll offsets: drafts and scroll positions belong to each window. Payloads
-carry `source`, `sessionId`, `seq`, `repo` (serialized repository), `delta`
-and `running` only — no `draft` or `scroll` fields. The publisher schedules a
-debounced publish on every `messages` or `isRunning` change (so non-running
-compact, delete and edit propagate too), throttling running publishes to the
-stream interval and keeping the 5s full refresh. While the active-branch ids
-match, a running publish sends only the tail message as a delta; otherwise it
-sends `aui.thread.export()` (reusing `lastRepo` serialization when the message
-array reference is unchanged). Snapshots deduplicate by comparing `repo` and
-`delta` directly against `lastSnapshotRepo`/`lastSnapshotDelta` (never by
-concatenating the repo string). The follower merges deltas via
-`mergeMirrorDelta` into its local repository before `thread.import()` (Dates
-revived via `revive`), skips parsing/importing when the repo, delta flag and
-local messages array are unchanged, and never touches composer text or scroll.
-Import neither persists nor cancels a run; applying a snapshot updates the
-snapshot refs and suppresses publishing briefly so applied state never echoes
-back. While the mirror is mounted (`isMirrorEnabled`), `SessionMessagesSync`
-skips `reloadMainThread` (it still invalidates log caches on cross-window
-disk notifications).
+messages for windows on the same session, never composer drafts or scroll
+offsets. State payloads carry `source`, `sessionId`, `seq`, `repo` (serialized
+repository), `delta` and `running`; control payloads omit `repo` and carry
+`requestFull` or `heartbeat` instead. No payload ever carries `draft` or
+`scroll`. Two assistant-ui landmines drive its ownership rules: `thread.import`
+replaces message object identities and clears `LocalThreadRuntimeCore`
+roundtrip state (importing into a live local run drops every later token and
+skips persisting the final reply), and `thread.isRunning` falls back to the last
+message's `running` status when there is no local run (so an imported streaming
+snapshot makes an idle follower report `isRunning: true`). Local run ownership
+therefore comes only from `useAuiEvent` `thread.runStart` / `thread.runEnd`
+(`localRunning`), never `thread.isRunning`.
 
-Sidebar activity is shared too: `session-activity.ts` publishes the active
-session's running/waiting state (its own entry locally, other windows' via
-`katcpt:session-activity`), so every window's thread list shows the same spinner
-or breathing question mark for any visible session, not just the focused one.
-The waiting flag derives from a running `question` tool-call in the messages, so
-a mirror window sees it; the thread indicator uses the same derivation.
+Publisher rules: never publish while local `isLoading` (history load) is true;
+never publish while following an active remote run unless `localRunning`; never
+publish the unchanged `messages` array reference last installed by an import
+(`lastAppliedMessages`, exact identity — no wall-clock suppression timer, so
+slow follower renders cannot echo after a timer expires) or the unchanged
+initial disk-loaded array (`loadedMessages`). Local non-run edits (compact,
+delete, edit, undo) change `thread.messages` and debounce at 150 ms; a local run
+publishes promptly on `runStart`, throttles to `STREAM_PUBLISH_MS` (1s) during
+streaming, sends tail-only deltas while active-branch ids are unchanged within
+5s, and publishes a full snapshot on `runEnd`. Publisher refs (`lastSent*`) are
+never written by the receiver, and deltas only send when their JSON changed.
+
+Receiver rules: never import while local `thread.isLoading` or `localRunning`
+is true (local history load finishes by overwriting the repository; peer state
+is pulled afterwards via `requestFull`). `seq` ordering is tracked per sender
+`source`. Snapshots with `running: true` register `remoteRun`; heartbeats only
+refresh its timestamp (long silent tool calls still keep ownership). While a
+fresh `remoteRun` is active (`REMOTE_RUN_TTL_MS` without heartbeats/snapshots,
+expired on a timer in case the runner window closed), only snapshots from that
+source apply and the follower's own publishing is suppressed. Deltas merge via
+`mergeMirrorDelta(aui.thread.export(), revived)`; when the merge misses a
+parent/tail or a full request was needed after load, followers send a
+throttled `requestFull` (500ms min gap) instead of dropping deltas forever.
+`requestFull` is answered by idle peers not following a remote run, and
+immediately by a locally running peer. After a successful `aui.thread.import`
+(Dates revived via `revive`), `lastAppliedMessages` and `lastAppliedSnapKey`
+record the installed array reference and snapshot key so unchanged snapshots
+skip import and imported state never echoes back. While the mirror is mounted
+(`isMirrorEnabled`), `SessionMessagesSync` skips `reloadMainThread` (it still
+invalidates log caches on cross-window disk notifications while idle).
+
+Sidebar activity is shared too: `session-activity.ts` records each window's
+`{ running, waiting }` per session under that window's own `source` token and
+merges with OR across windows (`bySource` + memoized `activity` map for stable
+`useSyncExternalStore` snapshots), emitting on `katcpt:session-activity` only
+when a window's own entry changes and notifying local listeners only when the
+merged value changes. An idle window reporting `false` never clears another
+window's running spinner, and `ActivityPublisher` releases only its own entry
+on session switch or unmount. The waiting flag derives from a running
+`question` tool-call in the messages, so a mirror window sees it too; the
+thread indicator uses the same derivation.
 
 `openChatWindow` creates a fresh chat webview carrying `agent`, `new` or
 `session` URL parameters. Background chat instances do not exist, so

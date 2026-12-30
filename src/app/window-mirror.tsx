@@ -1,29 +1,38 @@
 /** Real-time cross-window mirror. Every chat webview is a separate JS context,
- * so a window viewing the same session mirrors the active one's messages and
- * run state: the leader broadcasts throttled full snapshots and streaming tail
- * deltas; followers merge and import them in place. Composer drafts and scroll
- * offsets stay local to each window. `thread.import` neither persists nor
- * cancels a run, so the mirror is a view layer over the leader's runtime.
- * Applying a remote snapshot suppresses local broadcasting briefly so the two
- * windows do not echo each other in a loop. */
+ * so windows viewing the same session share message repositories: the window
+ * running a turn (or last editing it) publishes throttled snapshots and tail
+ * deltas; idle windows merge and import them in place. Composer drafts and
+ * scroll offsets stay local to each window.
+ *
+ * Two assistant-ui behaviors shape the guards below:
+ * 1. `thread.import` replaces every message object and clears
+ *    LocalThreadRuntimeCore's in-flight roundtrip bookkeeping. Calling it on a
+ *    thread running locally detaches the live run loop: later tokens are
+ *    dropped and the finished reply is never persisted.
+ * 2. `thread.isRunning` falls back to the last message's `running` status when
+ *    there is no local run, so an imported streaming snapshot makes an idle
+ *    follower's `isRunning` true too. Real local run ownership therefore comes
+ *    from `thread.runStart` / `thread.runEnd`, never `thread.isRunning`. */
 
 import { useCallback, useEffect, useRef } from "react";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { useAui, useAuiState } from "@assistant-ui/react";
+import { useAui, useAuiEvent, useAuiState } from "@assistant-ui/react";
 import type { ExportedMessageRepository } from "@assistant-ui/core";
 import { mergeMirrorDelta } from "./mirror-repository";
 
 const MIRROR_EVENT = "katcpt:mirror-state";
 const PUBLISH_MS = 150;
-/** During a run, publishing the full repository every 150ms is pure churn: the
- * leader stringifies MBs and the follower re-imports and re-renders the whole
- * transcript on each tick, which bloated webviews to GBs. Throttle streaming
- * snapshots while still publishing the latest state throughout the run. */
+/** Throttle streaming publishes so continuous tokens do not re-serialize and
+ * re-import the transcript on every provider chunk. */
 const STREAM_PUBLISH_MS = 1000;
-/** Periodic full snapshots let a window that joined mid-run recover the message
- * parents required by thread.import's self-containment validation. */
+/** Full snapshots let a window recover branch parents without parent links. */
 const FULL_REFRESH_MS = 5000;
-const SUPPRESS_MS = 200;
+/** Liveness for silent runs (long tool calls emit no token snapshots). */
+const HEARTBEAT_MS = 2000;
+/** Without snapshots or heartbeats for this long, a remote run is gone
+ * (e.g. its window was closed mid-turn). */
+const REMOTE_RUN_TTL_MS = 10_000;
+const REQUEST_THROTTLE_MS = 500;
 
 const source =
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -34,32 +43,26 @@ type MirrorPayload = {
   source: string;
   sessionId: string;
   seq: number;
-  repo: string;
+  repo?: string;
   delta?: boolean;
-  running: boolean;
+  running?: boolean;
+  heartbeat?: boolean;
+  requestFull?: boolean;
 };
 
 let seq = 0;
-let mirrorEnabled = false;
+let mirrorMounts = 0;
 
 /** While the mirror is mounted, disk-triggered runtime reloads stand down:
  * live snapshots import in place instead of remounting the runtime. */
-export const isMirrorEnabled = (): boolean => mirrorEnabled;
+export const isMirrorEnabled = (): boolean => mirrorMounts > 0;
 
-const publish = (
-  sessionId: string,
-  repo: string,
-  delta: boolean,
-  running: boolean,
-) => {
+const send = (payload: Omit<MirrorPayload, "source" | "seq">) => {
   seq += 1;
   void emit(MIRROR_EVENT, {
     source,
-    sessionId,
+    ...payload,
     seq,
-    repo,
-    delta,
-    running,
   } satisfies MirrorPayload).catch(() => {});
 };
 
@@ -86,117 +89,258 @@ export const MirrorSync = () => {
   );
   const isLoading = useAuiState((s) => s.thread.isLoading);
   const messages = useAuiState((s) => s.thread.messages);
-  const isRunning = useAuiState((s) => s.thread.isRunning);
 
-  const applying = useRef(false);
-  const lastSeq = useRef(new Map<string, number>());
+  // Real local run lifecycle — unaffected by imported `status: running`.
+  const localRunning = useRef(false);
+  const mountedRef = useRef(true);
+  const sessionTokenRef = useRef<object | null>(null);
   const publishTimer = useRef(0);
-  const suppressTimer = useRef(0);
-  // The last snapshot published or applied; identical state is never
-  // re-published, so an imported snapshot cannot echo back and start a loop.
-  // Compared field-by-field so `repo` is never copied into a template string.
-  const lastSnapshotRepo = useRef("");
-  const lastSnapshotDelta = useRef(false);
-  // Reuse the last repository serialization while the message array reference
-  // is unchanged (e.g. a run-state-only publish), and let followers skip it.
-  const lastRepo = useRef("");
-  const lastRepoMessages = useRef<unknown>(null);
-  const lastRepoDelta = useRef(false);
-  /** Active-branch ids at the last full snapshot. While these stay unchanged
-   * during a run, only the final message needs to cross the window boundary. */
+  const lastPublishAt = useRef(0);
+  const wasRunning = useRef(false);
+  const wasLoading = useRef(false);
+
+  // Publisher bookkeeping — never written by the receiver.
   const lastFullIds = useRef("");
   const lastFullAt = useRef(0);
+  const lastFullExportJson = useRef("");
+  const lastFullExportMessages = useRef<unknown>(null);
+  const lastSentFullJson = useRef("");
+  const lastSentFullRunning = useRef(false);
+  const lastSentDeltaJson = useRef("");
+
+  // Receiver provenance. `lastAppliedMessages` is the exact `messages` array
+  // reference installed by our last import; while local state still has that
+  // reference, the change came from remote and is never echoed back.
+  const lastSeq = useRef(new Map<string, number>());
+  const lastAppliedMessages = useRef<unknown>(null);
+  const lastAppliedSnapKey = useRef("");
+  // Initial history loaded from disk on this window. Never broadcast this exact
+  // array: it may lag behind a peer that already updated the session in memory.
+  const loadedMessages = useRef<unknown>(null);
+  const remoteRun = useRef<{ source: string; at: number } | null>(null);
+  const lastFullRequestAt = useRef(0);
+
+  const activeRemoteRun = useCallback((): boolean => {
+    const current = remoteRun.current;
+    if (!current) return false;
+    if (Date.now() - current.at > REMOTE_RUN_TTL_MS) {
+      remoteRun.current = null;
+      return false;
+    }
+    return true;
+  }, []);
+
+  const requestFullSnapshot = useCallback(() => {
+    if (!sessionId) return;
+    const now = Date.now();
+    if (now - lastFullRequestAt.current < REQUEST_THROTTLE_MS) return;
+    lastFullRequestAt.current = now;
+    send({ sessionId, requestFull: true });
+  }, [sessionId]);
+
+  const publishFull = useCallback(
+    (force: boolean) => {
+      try {
+        const thread = aui.thread.getState();
+        if (!sessionId || thread.isLoading) return;
+        const running = localRunning.current;
+        const json =
+          thread.messages === lastFullExportMessages.current &&
+          lastFullExportJson.current
+            ? lastFullExportJson.current
+            : JSON.stringify(aui.thread.export());
+        if (
+          !force &&
+          json === lastSentFullJson.current &&
+          running === lastSentFullRunning.current
+        )
+          return;
+        const now = Date.now();
+        lastFullExportJson.current = json;
+        lastFullExportMessages.current = thread.messages;
+        lastSentFullJson.current = json;
+        lastSentFullRunning.current = running;
+        lastSentDeltaJson.current = "";
+        lastFullIds.current = thread.messages.map((m) => m.id).join(",");
+        lastFullAt.current = now;
+        lastPublishAt.current = now;
+        send({ sessionId, repo: json, delta: false, running });
+      } catch {
+        // export can throw mid-teardown; skip this tick.
+      }
+    },
+    [aui, sessionId],
+  );
+
+  // One publisher reads live state at fire time. Guards run again inside the
+  // timer because mirror applies can happen while the timer is waiting.
+  const publishNow = useCallback(
+    (forceFull: boolean) => {
+      if (!sessionId) return;
+      const thread = aui.thread.getState();
+      if (thread.isLoading) return;
+      const running = localRunning.current;
+      if (!forceFull) {
+        if (!running && activeRemoteRun()) return;
+        if (thread.messages === lastAppliedMessages.current) return;
+        if (!running && thread.messages === loadedMessages.current) return;
+      }
+
+      const now = Date.now();
+      const lastMessage = thread.messages.at(-1);
+      const ids = thread.messages.map((message) => message.id).join(",");
+      const streamingDelta =
+        !forceFull &&
+        running &&
+        lastMessage !== undefined &&
+        ids === lastFullIds.current &&
+        now - lastFullAt.current < FULL_REFRESH_MS;
+      if (streamingDelta) {
+        try {
+          const json = JSON.stringify({
+            headId: lastMessage.id,
+            messages: [
+              {
+                message: lastMessage,
+                parentId: thread.messages.at(-2)?.id ?? null,
+              },
+            ],
+          });
+          if (json !== lastSentDeltaJson.current) {
+            lastSentDeltaJson.current = json;
+            lastPublishAt.current = now;
+            send({ sessionId, repo: json, delta: true, running: true });
+          }
+        } catch {
+          // serialization can throw mid-teardown; skip this tick.
+        }
+        return;
+      }
+      publishFull(forceFull);
+    },
+    [activeRemoteRun, aui, publishFull, sessionId],
+  );
+
+  const schedulePublish = useCallback(() => {
+    if (!sessionId) return;
+    if (aui.thread.getState().isLoading) {
+      window.clearTimeout(publishTimer.current);
+      publishTimer.current = 0;
+      return;
+    }
+    const running = localRunning.current;
+    if (running && publishTimer.current) return;
+    window.clearTimeout(publishTimer.current);
+    const delay = running
+      ? wasRunning.current
+        ? Math.max(
+            PUBLISH_MS,
+            STREAM_PUBLISH_MS - (Date.now() - lastPublishAt.current),
+          )
+        : PUBLISH_MS
+      : PUBLISH_MS;
+    wasRunning.current = running;
+    publishTimer.current = window.setTimeout(() => {
+      publishTimer.current = 0;
+      publishNow(false);
+    }, delay);
+  }, [aui, publishNow, sessionId]);
+
+  useAuiEvent("thread.runStart", () => {
+    localRunning.current = true;
+    lastFullIds.current = "";
+    schedulePublish();
+  });
+
+  useAuiEvent("thread.runEnd", () => {
+    localRunning.current = false;
+    wasRunning.current = false;
+    window.clearTimeout(publishTimer.current);
+    publishTimer.current = 0;
+    lastFullIds.current = "";
+    // After runEnd settles _activeRun, publish the final settled snapshot.
+    const token = sessionTokenRef.current;
+    queueMicrotask(() => {
+      if (
+        mountedRef.current &&
+        sessionTokenRef.current === token &&
+        !localRunning.current
+      )
+        publishNow(false);
+    });
+  });
 
   useEffect(() => {
-    mirrorEnabled = true;
+    mountedRef.current = true;
+    mirrorMounts += 1;
     return () => {
-      mirrorEnabled = false;
+      mountedRef.current = false;
+      mirrorMounts = Math.max(0, mirrorMounts - 1);
       window.clearTimeout(publishTimer.current);
-      window.clearTimeout(suppressTimer.current);
     };
   }, []);
 
+  // Reset per-session caches only when the displayed session changes, never on
+  // isLoading flips (remoteRun learned during history load must survive them).
   useEffect(() => {
+    sessionTokenRef.current = {};
     window.clearTimeout(publishTimer.current);
     publishTimer.current = 0;
-    lastSnapshotRepo.current = "";
-    lastSnapshotDelta.current = false;
-    lastRepo.current = "";
-    lastRepoMessages.current = null;
-    lastRepoDelta.current = false;
+    localRunning.current = false;
+    lastPublishAt.current = 0;
+    wasRunning.current = false;
+    wasLoading.current = aui.thread.getState().isLoading;
     lastFullIds.current = "";
     lastFullAt.current = 0;
-  }, [sessionId, isLoading]);
+    lastFullExportJson.current = "";
+    lastFullExportMessages.current = null;
+    lastSentFullJson.current = "";
+    lastSentFullRunning.current = false;
+    lastSentDeltaJson.current = "";
+    lastAppliedMessages.current = null;
+    lastAppliedSnapKey.current = "";
+    loadedMessages.current = null;
+    remoteRun.current = null;
+    lastFullRequestAt.current = 0;
+    lastSeq.current.clear();
 
-  // One publisher reads fresh state at fire time. Streaming is throttled (an
-  // existing timer is kept) so a continuous token burst still publishes every
-  // interval; settled changes are debounced. A remote apply in flight
-  // suppresses it so a snapshot is never echoed back to its source.
-  const schedulePublish = useCallback(() => {
-    if (applying.current || !sessionId || isLoading) return;
-    const running = aui.thread.getState().isRunning;
-    if (running && publishTimer.current) return;
-    window.clearTimeout(publishTimer.current);
-    publishTimer.current = window.setTimeout(
-      () => {
-        publishTimer.current = 0;
-        if (applying.current) return;
-        try {
-          const thread = aui.thread.getState();
-          const ids = thread.messages.map((message) => message.id).join(",");
-          const lastMessage = thread.messages.at(-1);
-          const now = Date.now();
-          const streamingDelta =
-            thread.isRunning === true &&
-            lastMessage !== undefined &&
-            ids === lastFullIds.current &&
-            now - lastFullAt.current < FULL_REFRESH_MS;
-          let delta = streamingDelta;
-          const repo = streamingDelta
-            ? JSON.stringify({
-                headId: lastMessage.id,
-                messages: [
-                  {
-                    message: lastMessage,
-                    parentId: thread.messages.at(-2)?.id ?? null,
-                  },
-                ],
-              })
-            : thread.messages === lastRepoMessages.current && lastRepo.current
-              ? lastRepo.current
-              : JSON.stringify(aui.thread.export());
-          // A cached payload may be a delta from the final streaming tick.
-          if (!delta && repo === lastRepo.current)
-            delta = lastRepoDelta.current;
-          if (!delta) {
-            lastFullIds.current = ids;
-            lastFullAt.current = now;
-          }
-          lastRepo.current = repo;
-          lastRepoMessages.current = thread.messages;
-          lastRepoDelta.current = delta;
-          if (
-            repo === lastSnapshotRepo.current &&
-            delta === lastSnapshotDelta.current
-          )
-            return;
-          lastSnapshotRepo.current = repo;
-          lastSnapshotDelta.current = delta;
-          publish(sessionId, repo, delta, thread.isRunning);
-        } catch {
-          // export can throw mid-teardown; skip this tick.
-        }
-      },
-      running ? STREAM_PUBLISH_MS : PUBLISH_MS,
-    );
-  }, [aui, sessionId, isLoading]);
+    if (!sessionId || aui.thread.getState().isLoading) return;
+    loadedMessages.current = aui.thread.getState().messages;
+    requestFullSnapshot();
+  }, [aui, requestFullSnapshot, sessionId]);
 
-  // Every message or run-state change publishes, including settled compact,
-  // delete and edit while no run is active. Unchanged snapshots are skipped
-  // inside the timer without touching composer draft or scroll position.
+  // When local history loading finishes, never push that disk snapshot out;
+  // pull fresh state from any peer that already has this session in memory.
+  useEffect(() => {
+    const was = wasLoading.current;
+    wasLoading.current = isLoading;
+    if (!isLoading && was) {
+      window.clearTimeout(publishTimer.current);
+      publishTimer.current = 0;
+      loadedMessages.current = aui.thread.getState().messages;
+      if (!localRunning.current) requestFullSnapshot();
+    }
+  }, [aui, isLoading, requestFullSnapshot]);
+
+  // Every local message change schedules a publish; the timer's guards drop
+  // remote-imported and initial-load arrays without echoing them.
   useEffect(() => {
     schedulePublish();
-  }, [messages, isRunning, schedulePublish]);
+  }, [messages, isLoading, schedulePublish]);
+
+  // Liveness heartbeat during silent stretches of a local run, and expiry of a
+  // remote run whose window disappeared without sending running: false.
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    const timer = window.setInterval(() => {
+      if (localRunning.current) {
+        send({ sessionId, running: true, heartbeat: true });
+      } else {
+        activeRemoteRun();
+      }
+    }, HEARTBEAT_MS);
+    return () => window.clearInterval(timer);
+  }, [activeRemoteRun, aui, sessionId]);
 
   // Apply remote snapshots for the displayed session.
   useEffect(() => {
@@ -206,66 +350,72 @@ export const MirrorSync = () => {
     void listen<MirrorPayload>(MIRROR_EVENT, (event) => {
       const snap = event.payload;
       if (disposed || !snap || snap.source === source) return;
-      if (snap.sessionId !== sessionId || isLoading) return;
+      if (snap.sessionId !== sessionId) return;
+
+      if (snap.requestFull) {
+        const thread = aui.thread.getState();
+        if (thread.isLoading) return;
+        if (!localRunning.current && activeRemoteRun()) return;
+        publishNow(true);
+        return;
+      }
+
       const seen = lastSeq.current.get(snap.source) ?? 0;
       if (snap.seq <= seen) return;
       lastSeq.current.set(snap.source, snap.seq);
+
+      if (snap.running === true) {
+        remoteRun.current = { source: snap.source, at: Date.now() };
+      } else if (snap.running === false) {
+        if (remoteRun.current?.source === snap.source) remoteRun.current = null;
+      }
+
+      if (snap.heartbeat || typeof snap.repo !== "string") return;
+
+      // Never import over our own active run or in-flight disk history load:
+      // import replaces repository objects and detaches a running LocalRuntime.
+      const thread = aui.thread.getState();
+      if (thread.isLoading || localRunning.current) return;
+
+      // While following another window's active run, ignore idle windows'
+      // competing snapshots; the runner owns the live transcript.
+      if (
+        activeRemoteRun() &&
+        remoteRun.current &&
+        remoteRun.current.source !== snap.source
+      )
+        return;
+
       const delta = snap.delta === true;
-      const repoChanged =
-        delta !== lastRepoDelta.current ||
-        snap.repo !== lastRepo.current ||
-        aui.thread.getState().messages !== lastRepoMessages.current;
-      let repo: ExportedMessageRepository | undefined;
-      if (repoChanged) {
-        try {
-          const incoming = revive(
-            JSON.parse(snap.repo) as ExportedMessageRepository,
-          );
-          if (!delta) repo = incoming;
-          else {
-            // thread.import validates against an empty repository, so a lone
-            // streaming message cannot be imported directly. Merge it into the
-            // follower's existing self-contained repository first; unchanged
-            // messages stay local instead of crossing the event bridge again.
-            repo = mergeMirrorDelta(aui.thread.export(), incoming);
-            if (!repo) return;
-          }
-        } catch {
+      const snapKey = `${delta ? "d" : "f"}:${snap.repo}`;
+      if (
+        thread.messages === lastAppliedMessages.current &&
+        snapKey === lastAppliedSnapKey.current
+      )
+        return;
+
+      try {
+        const incoming = revive(
+          JSON.parse(snap.repo) as ExportedMessageRepository,
+        );
+        // thread.import validates against an empty repository, so merge a
+        // tail delta into our full repository first. If we missed its base,
+        // ask for a full snapshot instead of dropping deltas indefinitely.
+        const repo = delta
+          ? mergeMirrorDelta(aui.thread.export(), incoming)
+          : incoming;
+        if (!repo) {
+          requestFullSnapshot();
           return;
         }
-      }
-      applying.current = true;
-      let repositoryCurrent = !repoChanged;
-      try {
-        if (repo) {
-          aui.thread.import(repo);
-          repositoryCurrent = true;
-        }
+        aui.thread.import(repo);
       } catch {
         // import validates and rolls back on a bad snapshot; ignore it.
+        return;
       }
-      if (repositoryCurrent) {
-        const thread = aui.thread.getState();
-        lastRepo.current = snap.repo;
-        lastRepoMessages.current = thread.messages;
-        lastRepoDelta.current = delta;
-        if (!delta) {
-          lastFullIds.current = thread.messages
-            .map((message) => message.id)
-            .join(",");
-          lastFullAt.current = Date.now();
-        }
-        // Mark this state as already known so the local publisher does not echo
-        // the imported snapshot back to its source.
-        lastSnapshotRepo.current = snap.repo;
-        lastSnapshotDelta.current = delta;
-      }
-      // One suppression timer; a newer apply resets it so rapid snapshots never
-      // leave a stale timer clearing the flag mid-apply.
-      window.clearTimeout(suppressTimer.current);
-      suppressTimer.current = window.setTimeout(() => {
-        applying.current = false;
-      }, SUPPRESS_MS);
+
+      lastAppliedMessages.current = aui.thread.getState().messages;
+      lastAppliedSnapKey.current = snapKey;
     })
       .then((fn) => {
         if (disposed) fn();
@@ -276,7 +426,7 @@ export const MirrorSync = () => {
       disposed = true;
       unlisten();
     };
-  }, [aui, sessionId, isLoading]);
+  }, [activeRemoteRun, aui, publishNow, requestFullSnapshot, sessionId]);
 
   return null;
 };

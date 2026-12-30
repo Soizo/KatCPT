@@ -110,6 +110,11 @@ const ActivityPublisher = ({ sessionId }: { sessionId?: string }) => {
   useEffect(() => {
     if (sessionId) publishActivity(sessionId, isRunning, waiting);
   }, [sessionId, isRunning, waiting]);
+  // On unmount or session switch, release only this window's contribution.
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    return () => publishActivity(sessionId, false, false);
+  }, [sessionId]);
   return null;
 };
 
