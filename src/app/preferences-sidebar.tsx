@@ -1,9 +1,9 @@
 /** Preferences nav: the registry grouped-sidebar structure (shadcn
- * sidebar-01, the create-page sidebar) verbatim — plain group labels,
- * stock menu buttons, rail — kept separate from the session/thread
- * sidebar, which stays the registry threadlist element. Only the
- * traffic-light slot, the window title and the drag region are project
- * chrome. */
+ * sidebar-01, the create-page sidebar) — plain group labels and stock
+ * menu buttons — kept separate from the session/thread sidebar, which
+ * stays the registry threadlist element. Traffic-light slot, window
+ * title, drag region and (in preferences-page.tsx) drag-resize handle
+ * are project chrome; no click-toggle rail. */
 
 import { useTranslation } from "react-i18next";
 import {
@@ -22,7 +22,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { TrafficLightRegion } from "./traffic-lights";
@@ -140,10 +139,6 @@ export function PreferencesSidebar({
           </SidebarGroup>
         ))}
       </SidebarContent>
-      <SidebarRail
-        aria-label={t("sidebar.toggle")}
-        title={t("sidebar.toggle")}
-      />
     </Sidebar>
   );
 }

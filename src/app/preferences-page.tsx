@@ -5,6 +5,7 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
@@ -95,6 +96,8 @@ import {
   visitSection,
 } from "./preferences-nav";
 import { NAV, PreferencesSidebar, type SectionId } from "./preferences-sidebar";
+import { SidebarResizeHandle } from "./sidebar-resize-handle";
+import { clampSidebarWidth } from "./sidebar-width";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
   exportUserData,
@@ -254,8 +257,17 @@ export function PreferencesPage({
   };
 
   return (
-    <SidebarProvider data-slot="aui_preferences-page" className="h-dvh min-h-0">
+    <SidebarProvider
+      data-slot="aui_preferences-page"
+      className="h-dvh min-h-0"
+      style={
+        {
+          "--sidebar-width": `${clampSidebarWidth(prefs.sidebarWidth)}px`,
+        } as CSSProperties
+      }
+    >
       <PreferencesSidebar section={parentSection(section)} onSelect={select} />
+      <SidebarResizeHandle />
       <SidebarInset
         data-slot="aui_preferences-detail"
         className="overflow-y-auto"

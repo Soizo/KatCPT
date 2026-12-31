@@ -574,15 +574,20 @@ upgrade:
   reflows the conversation per frame. Open-state toggling writes no prefs and
   reloads no threads.
 
-- Chat sidebar resize: `SidebarResizeHandle` (`src/app/sidebar-resize-handle.tsx`,
-  pure state machine in `sidebar-width.ts`) sits fixed on the sidebar's right
-  edge inside `ChatShell`'s `SidebarProvider`. The stock click-to-toggle
-  `SidebarRail` is hidden on the chat wrapper
-  (`[data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"]` in
-  `overrides.css`; Preferences' wrapper overrides `data-slot` to
-  `aui_preferences-page` so its rail is untouched). Clicking the handle never
-  toggles. Minimum expanded width equals default (`SIDEBAR_DEFAULT_WIDTH` =
-  `SIDEBAR_MIN_WIDTH` = 256 px); max is `SIDEBAR_MAX_WIDTH` = 480 px. Pointer
+- Sidebar resize (chat and Preferences): `SidebarResizeHandle`
+  (`src/app/sidebar-resize-handle.tsx`, pure state machine in
+  `sidebar-width.ts`) sits fixed on the sidebar's right edge inside both
+  `ChatShell`'s and `PreferencesPage`'s `SidebarProvider` (handle finds its
+  provider root via `closest` matching `[data-slot="sidebar-wrapper"]` or
+  `[data-slot="aui_preferences-page"]`, both receiving `--sidebar-width`
+  inline). The stock click-to-toggle `SidebarRail` is hidden on the chat
+  wrapper (`[data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"]` in
+  `overrides.css`) and omitted directly in `PreferencesSidebar`
+  (`preferences-sidebar.tsx`). Both sidebars share `prefs.sidebarWidth`
+  (per Profile, synced across windows); their open/collapsed runtime states
+  stay independent. Clicking the handle never toggles. Minimum expanded width
+  equals default (`SIDEBAR_DEFAULT_WIDTH` = `SIDEBAR_MIN_WIDTH` = 256 px);
+  max is `SIDEBAR_MAX_WIDTH` = 480 px. Pointer
   moves write `--sidebar-width` imperatively on the wrapper (no chat-tree
   re-render per frame; `sidebar-container` transitions only `transform`, so
   width tracks live). While open, preview width never drops below 256: for

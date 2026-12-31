@@ -500,9 +500,9 @@ p.text-destructive,
   }
 }
 
-/* Chat sidebar edge drag-resizes via SidebarResizeHandle; the stock
-   click-to-toggle SidebarRail is hidden only on the chat wrapper (the
-   Preferences wrapper overrides data-slot to aui_preferences-page). */
+/* Chat sidebar stock click-to-toggle SidebarRail is hidden on the chat
+   wrapper because SidebarResizeHandle replaces it (PreferencesSidebar omits
+   SidebarRail directly in preferences-sidebar.tsx). */
 [data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"] {
   display: none;
 }

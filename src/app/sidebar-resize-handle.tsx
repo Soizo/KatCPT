@@ -1,11 +1,13 @@
-/** Drag-to-resize handle for the chat sidebar. Replaces the stock
- * click-to-toggle SidebarRail (hidden on the chat wrapper in overrides.css):
- * clicking the handle never toggles, dragging resizes within
- * [SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH], and pulling near the window's left
- * edge collapses it (re-expanding mid-drag only once back at min width).
- * Once released collapsed, only the toolbar SidebarTrigger (or ⌘B) reopens
- * it. Expanded width persists through `prefs.sidebarWidth`; runtime open
- * state stays separate from the cold-start `prefs.sidebarCollapsed` pref. */
+/** Drag-to-resize handle for the chat and Preferences sidebars. Replaces
+ * the stock click-to-toggle SidebarRail (hidden on the chat wrapper in
+ * overrides.css and omitted in PreferencesSidebar): clicking the handle
+ * never toggles, dragging resizes within [SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH]
+ * holding min width below minimum until collapse, and pulling near the
+ * window's left edge collapses it (re-expanding mid-drag only once back at
+ * min width). Once released collapsed, only the toolbar SidebarTrigger
+ * (or ⌘B) reopens it. Expanded width persists through `prefs.sidebarWidth`
+ * (shared by both sidebars); runtime open state stays separate from the
+ * cold-start `prefs.sidebarCollapsed` pref. */
 
 import {
   useCallback,
@@ -41,6 +43,11 @@ type ActiveDrag = {
   preview: SidebarDragPreview;
   el: HTMLDivElement | null;
 };
+
+/** Chat `SidebarProvider` keeps data-slot="sidebar-wrapper"; Preferences
+ * overrides data-slot to "aui_preferences-page" on its provider root. */
+const WRAPPER_SELECTOR =
+  '[data-slot="sidebar-wrapper"], [data-slot="aui_preferences-page"]';
 
 const IDLE_DRAG: ActiveDrag = {
   active: false,
@@ -78,9 +85,7 @@ export function SidebarResizeHandle() {
   }, []);
 
   const applyWidthVar = useCallback((px: number) => {
-    const wrapper = handleRef.current?.closest<HTMLElement>(
-      '[data-slot="sidebar-wrapper"]',
-    );
+    const wrapper = handleRef.current?.closest<HTMLElement>(WRAPPER_SELECTOR);
     wrapper?.style.setProperty("--sidebar-width", `${px}px`);
   }, []);
 
