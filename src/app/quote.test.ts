@@ -1,0 +1,138 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  formatQuoteAppend,
+  isProseSelection,
+  shouldOpenQuoteMenu,
+  visibleSelectionRect,
+} from "./quote";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+const rect = (
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): { top: number; bottom: number; left: number; right: number } => ({
+  left,
+  top,
+  right: left + width,
+  bottom: top + height,
+});
+
+describe("formatQuoteAppend", () => {
+  it("writes a blockquote into an empty draft with a closing blank line", () => {
+    const next = formatQuoteAppend("", "hello\nworld");
+    expect(next).toBe("> hello\n> world\n\n");
+    // Two empty trailing paragraphs: root.selectEnd() lands in the last one,
+    // so the next typed line sits outside the blockquote.
+    expect(next.split("\n")).toEqual(["> hello", "> world", "", ""]);
+  });
+
+  it("separates an existing draft with exactly one blank line", () => {
+    expect(formatQuoteAppend("my draft\n\n", "quoted")).toBe(
+      "my draft\n\n> quoted\n\n",
+    );
+  });
+
+  it("keeps leading indentation and interior blanks, strips outer blank lines, and normalizes CRLF", () => {
+    expect(
+      formatQuoteAppend(
+        "",
+        "\r\n  const a = 1;\r\n\r\n  const b = 2;\r\n   \r\n",
+      ),
+    ).toBe(">   const a = 1;\n>\n>   const b = 2;\n\n");
+  });
+
+  it("leaves the draft untouched for whitespace-only selections", () => {
+    expect(formatQuoteAppend("keep me", " \n\t ")).toBe("keep me");
+  });
+});
+
+describe("shouldOpenQuoteMenu", () => {
+  it("opens for selected prose inside an assistant message", () => {
+    document.body.innerHTML =
+      '<div data-slot="aui_assistant-message-content"><p id="p">hello world</p></div>';
+    const target = document.getElementById("p");
+    expect(shouldOpenQuoteMenu(target, "hello")).toBe(true);
+  });
+
+  it("opens for user message bubbles (.aui-user-message-content)", () => {
+    document.body.innerHTML =
+      '<div class="aui-user-message-content"><span id="u">my prompt</span></div>';
+    expect(shouldOpenQuoteMenu(document.getElementById("u"), "prompt")).toBe(
+      true,
+    );
+  });
+
+  it("stays out of link right-clicks even when link text is selected", () => {
+    document.body.innerHTML =
+      '<div data-slot="aui_assistant-message-content"><p id="p">see <a id="a" href="https://example.com">link text</a></p></div>';
+    expect(shouldOpenQuoteMenu(document.getElementById("a"), "link text")).toBe(
+      false,
+    );
+    expect(
+      shouldOpenQuoteMenu(document.getElementById("p"), "see link text"),
+    ).toBe(true);
+  });
+
+  it("stays out of editable fields, unselected text, and non-message regions", () => {
+    document.body.innerHTML =
+      '<textarea id="t"></textarea><div data-slot="aui_assistant-message-content"><input id="in" type="text" /></div><div data-slot="aui_composer-input"><span id="c">draft</span></div>';
+    expect(shouldOpenQuoteMenu(document.getElementById("t"), "abc")).toBe(
+      false,
+    );
+    expect(shouldOpenQuoteMenu(document.getElementById("in"), "abc")).toBe(
+      false,
+    );
+    expect(shouldOpenQuoteMenu(document.getElementById("c"), "draft")).toBe(
+      false,
+    );
+    expect(shouldOpenQuoteMenu(document.getElementById("t"), "")).toBe(false);
+    expect(shouldOpenQuoteMenu(null, "abc")).toBe(false);
+  });
+});
+
+describe("isProseSelection", () => {
+  it("requires both selection endpoints in the same message prose block", () => {
+    document.body.innerHTML = `
+      <div data-slot="aui_assistant-message-content" id="m1"><p id="p1">one</p><p id="p2">two</p></div>
+      <div data-slot="aui_assistant-message-content" id="m2"><p id="p3">three</p></div>
+    `;
+    const p1 = document.getElementById("p1");
+    const p2 = document.getElementById("p2");
+    const p3 = document.getElementById("p3");
+    expect(
+      isProseSelection(p1?.firstChild ?? null, p2?.firstChild ?? null),
+    ).toBe(true);
+    expect(
+      isProseSelection(p1?.firstChild ?? null, p3?.firstChild ?? null),
+    ).toBe(false);
+    expect(isProseSelection(null, p2?.firstChild ?? null)).toBe(false);
+  });
+});
+
+describe("visibleSelectionRect", () => {
+  const bounds = { top: 50, bottom: 400, left: 100, right: 600 };
+
+  it("intersects a partly scrolled selection with the visible viewport", () => {
+    expect(visibleSelectionRect(rect(200, -100, 300, 200), bounds)).toEqual({
+      x: 200,
+      y: 50,
+      left: 200,
+      top: 50,
+      right: 500,
+      bottom: 100,
+      width: 300,
+      height: 50,
+    });
+  });
+
+  it("returns null when the selection is entirely outside the viewport", () => {
+    expect(visibleSelectionRect(rect(200, -100, 300, 40), bounds)).toBeNull();
+    expect(visibleSelectionRect(rect(20, 100, 50, 40), bounds)).toBeNull();
+  });
+});

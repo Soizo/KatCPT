@@ -306,6 +306,7 @@ const en = {
   "attachment.replaceCommand": "Replace command",
   "attachment.removeCommand": "Remove command",
   "attachment.unsupportedModel": "This model doesn't accept files.",
+  "contextMenu.quote": "Quote",
   "action.copy": "Copy",
   "action.move": "Move",
   "action.copyLatex": "Copy LaTeX",

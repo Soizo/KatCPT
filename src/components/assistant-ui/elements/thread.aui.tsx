@@ -19,6 +19,7 @@ import {
   AttachmentPlugin,
   ClipboardPlugin,
   ComposerSubmitPlugin,
+  QuotePlugin,
   SessionFocusPlugin,
 } from "@/app/lexical-plugins";
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
@@ -887,7 +888,7 @@ const ComposerBody: FC<{
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
                         className="aui-composer-input relative max-h-48 min-h-10 w-full"
-                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /><QuotePlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>

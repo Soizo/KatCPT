@@ -40,6 +40,7 @@ import {
 import { ComposerToolsMenu } from "./composer-tools-menu";
 import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
+import { SelectionQuote } from "./selection-quote";
 import { SessionFindBar } from "./session-find";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
@@ -337,14 +338,16 @@ function ChatShell({
           <div className="min-h-0 flex-1">
             <ComposerCommandProvider value={slash}>
               <ChatAgentContext.Provider value={agentId}>
-                <Thread
-                  components={{
-                    ComposerExtra: ComposerModelSelector,
-                    ComposerMenuExtra: ComposerToolsMenu,
-                    CommandProgress: ComposerCommandProgress,
-                    Indicator: ThreadIndicator,
-                  }}
-                />
+                <SelectionQuote>
+                  <Thread
+                    components={{
+                      ComposerExtra: ComposerModelSelector,
+                      ComposerMenuExtra: ComposerToolsMenu,
+                      CommandProgress: ComposerCommandProgress,
+                      Indicator: ThreadIndicator,
+                    }}
+                  />
+                </SelectionQuote>
               </ChatAgentContext.Provider>
             </ComposerCommandProvider>
           </div>

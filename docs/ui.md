@@ -167,6 +167,69 @@ its diffs after a registry install.
   `ProfileSwitcher` from `ChatShell` in `App.tsx`.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
+- `SelectionQuote` (`src/app/selection-quote.tsx`) wraps `<Thread />` in
+  `src/app/App.tsx` (rendering a fragment, never a wrapper DOM element) and
+  portals both its Luma context menu and floating Quote pill to `document.body`
+  so message `content-visibility` and enter transforms never trap them. It adds
+  quote for message prose only (`aui_assistant-message-content`,
+  `.aui-user-message-content`) in two places that share `formatQuoteAppend` and
+  `QUOTE_REQUEST_EVENT` (`src/app/quote.ts`):
+  - `QuotePlugin` (`src/app/lexical-plugins.tsx`, mounted inside
+    `<LexicalComposerInput>` in `thread.aui.tsx`'s `ComposerBody` beside
+    `SessionFocusPlugin`; never mount it in edit composers) appends
+    `formatQuoteAppend(aui.composer.getState().text, selection)` via
+    `aui.composer.setText` on the `katcpt:quote` window CustomEvent and focuses
+    `editor` on `requestAnimationFrame` after a `SYNC_TAG` update (so focus
+    lands after SyncPlugin's commit and after a closing menu's microtask focus
+    return). `formatQuoteAppend` keeps first-line indentation, drops outer
+    blank lines, separates from an existing draft with one blank line and ends
+    with `\n\n` (two empty trailing paragraphs after `split("\n")`) so
+    `SyncPlugin`'s `root.selectEnd()` leaves the caret outside the blockquote —
+    a single trailing `\n` would be swallowed into `> ...` by CommonMark lazy
+    continuation.
+  - Luma context menu (Quote via `requestQuote`, Copy via
+    `navigator.clipboard.writeText` on the snapshotted text): uses
+    `@base-ui/react/context-menu` directly in project code with no
+    `src/components/ui/context-menu.tsx` and no `ContextMenuPrimitive.Trigger`
+    (Trigger's document bubble listener `preventDefault()`s every
+    `contextmenu` inside it, which would suppress native link/field menus).
+    Controlled `open` plus `Positioner anchor` (virtual zero-size cursor point,
+    `side="bottom" align="start"` zero offsets, point positioning runs `fixed`
+    under ContextMenu) opens at the cursor; item actions use `onClick` (Base
+    UI). `MENU_CONTENT_CLASS`/`MENU_ITEM_CLASS` mirror `dropdown-menu.tsx`'s
+    compact Luma menu family (same tokens as `THREAD_MENU_*`:
+    `rounded-[var(--radius-surface,var(--radius-lg))]`, `ring-1 ring-foreground/10`,
+    `focus:bg-foreground/[0.06]`, fade-only 100ms) rather than installing
+    upstream's newer `rounded-3xl`/`focus:bg-accent` `context-menu` template, and
+    omit `w-(--anchor-width)` (a zero-width point anchor would collapse width).
+  - Right-click routing lives in a `document` bubble `contextmenu` listener
+    (runs after React's delegated root bubble handlers, like `window-effects.ts`'s
+    `copy` handler). If `event.defaultPrevented` is already set (sidebar session
+    Radix `ContextMenu`, Send button `ContextMenu`) it only hides the pill and
+    stands down. Otherwise `shouldOpenQuoteMenu(target, text)` (`src/app/quote.ts`,
+    pinned by `quote.test.ts`) allows only non-blank selections in message prose
+    outside `a[href]`/`a[xlink:href]` and editable fields; on match it calls
+    `preventDefault()` and opens the Luma menu, on non-match it only closes its
+    own menu so links, images, fields and unselected space get the untouched
+    native menu. Trade-off by design: selected-prose right-clicks lose native
+    Look Up / Share / Services menu entries (trackpad Look Up gesture still
+    works because it does not use `contextmenu`).
+  - Floating pill: one stock `Button` (`variant="outline"`, `size="sm"`, plus
+    `rounded-full shadow-lg transition-none dark:bg-popover`; `transition-none`
+    stops `Button`'s `transition-all` from animating `left`/`top` updates).
+    `@floating-ui/dom` `computePosition` (`strategy: "fixed"`, `placement: "top"`,
+    `offset(8)`, `flip` to `bottom`, `shift` padding 8, `boundary` = the
+    `aui_thread-viewport` element) centers it horizontally above or below the
+    selection rect intersected with the viewport rect (`visibleSelectionRect`).
+    Shown only after selection settles (`pointerup` of a primary drag or a
+    non-drag `selectionchange` with both endpoints in the same message's prose
+    per `isProseSelection`), hidden on `pointerdown` outside the pill, scroll
+    (document capture), Escape, window blur, `contextmenu`, Luma menu open or
+    session switch (render-time `prevSessionId` adjustment). Its `onMouseDown`
+    calls `preventDefault()` so pressing it never collapses selection or steals
+    focus (⌘C stays working); click uses the snapshotted `pill.text`, clears the
+    DOM selection and calls `requestQuote`. Label key `contextMenu.quote`; Copy
+    reuses `action.copy`.
 - `WebSearch` accepts an optional `error` string shown in place of its status
   line.
 - `WebSearch` accepts `collapsible` / `defaultOpen` to fold its source rows
@@ -317,8 +380,9 @@ upgrade:
 - The chat composer is the official `@assistant-ui/react-lexical`
   `LexicalComposerInput` (plain-text extension), wrapped by the project's
   `ComposerBody` in `thread.aui.tsx`. The app's plugins ride as its children
-  (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop and the
-  Enter interceptions. `SessionFocusPlugin` refocuses the composer on session
+  (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop, the Enter
+  interceptions and `QuotePlugin` (selection quote, see Extension points).
+  `SessionFocusPlugin` refocuses the composer on session
   switch/new and restores the per-session caret (a UI-only offset map in
   `src/app/composer-caret.ts`, restored after the runtime draft sync, IME-safe). Slash commands use the native trigger system —
   `ComposerPrimitive.TriggerPopover` with the `/` matcher and
