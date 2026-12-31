@@ -24,7 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { requestReveal } from "./reveal-message";
-import { focusComposerSoon } from "./quote";
+import { focusComposerSoon, quoteDisplayText } from "./quote";
 
 export const QuoteSelectionToolbar: FC = () => {
   const { t } = useTranslation();
@@ -53,14 +53,17 @@ export const QuoteSelectionToolbar: FC = () => {
 
 export const ComposerQuoteChip: FC = () => {
   const { t } = useTranslation();
+  const rawText = useAuiState((s) => s.composer.quote?.text ?? "");
   return (
     <ComposerPrimitive.Quote
       data-slot="aui_composer-quote"
       data-aui-quote-selectable="false"
-      className="border-border/60 bg-background flex items-start gap-2 rounded-xl border px-3 py-2 text-xs shadow-xs"
+      className="border-border/60 bg-background flex items-start gap-2 rounded-xl border px-3 py-2 text-xs shadow-xs select-none"
     >
       <QuoteIcon className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-      <ComposerPrimitive.QuoteText className="text-foreground/85 line-clamp-3 min-w-0 flex-1 break-words whitespace-pre-wrap" />
+      <ComposerPrimitive.QuoteText className="text-foreground/85 line-clamp-3 min-w-0 flex-1 break-words">
+        {quoteDisplayText(rawText)}
+      </ComposerPrimitive.QuoteText>
       <ComposerPrimitive.QuoteDismiss
         render={
           <TooltipIconButton
@@ -77,7 +80,6 @@ export const ComposerQuoteChip: FC = () => {
 };
 
 const LONG_QUOTE_CHARS = 240;
-const LONG_QUOTE_LINES = 4;
 
 const MessageQuoteCard: FC<{ text: string; messageId: string }> = ({
   text,
@@ -85,9 +87,8 @@ const MessageQuoteCard: FC<{ text: string; messageId: string }> = ({
 }) => {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const long =
-    text.length > LONG_QUOTE_CHARS ||
-    text.split("\n").length > LONG_QUOTE_LINES;
+  const displayText = quoteDisplayText(text);
+  const long = displayText.length > LONG_QUOTE_CHARS;
   const sessionId = useAuiState(
     (s) => s.threadListItem?.remoteId ?? s.threadListItem?.id,
   );
@@ -110,12 +111,10 @@ const MessageQuoteCard: FC<{ text: string; messageId: string }> = ({
       <QuoteIcon className="mt-0.5 size-3 shrink-0 opacity-70" />
       <div
         className={
-          expanded
-            ? "min-w-0 whitespace-pre-wrap break-words"
-            : "line-clamp-3 min-w-0 whitespace-pre-wrap break-words"
+          expanded ? "min-w-0 break-words" : "line-clamp-3 min-w-0 break-words"
         }
       >
-        {text}
+        {displayText}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {canReveal && (

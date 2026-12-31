@@ -191,11 +191,22 @@ its diffs after a registry install.
     with `render={<TooltipIconButton .../>}`) sits inside `ComposerBody`'s
     `AttachmentDropzone` before `<ComposerAttachments />`. Official `Quote`
     renders only while `composer.quote` exists and `QuoteDismiss` calls
-    `setQuote(undefined)`. Carries `data-aui-quote-selectable="false"`.
+    `setQuote(undefined)`. Carries `select-none` on the whole quote block
+    (non-selectable in composer; dismiss button still clickable via `onClick`)
+    and `data-aui-quote-selectable="false"`.
+  - Both composer chip (`QuoteText` children override via
+    `useAuiState(s => s.composer.quote?.text)`) and message card render
+    `quoteDisplayText(quote.text)` from `src/app/quote.ts` — display-only plain
+    text that strips Markdown link targets/emphasis/heading/list/quote/fence
+    syntax via a remark AST walk (never regex over `_`, so literal `snake_case`
+    in inline code stays intact), keeps link labels, inline code and math
+    source, joins only block containers with a space (inline children keep
+    source spacing so `code。` gets no stray space), and collapses whitespace
+    runs to single spaces. Stored `quote.text` for the model is unchanged.
   - `MessageQuoteBlock` (`MessagePrimitive.Quote` render prop → `MessageQuoteCard`)
     sits first inside user message's `aui-user-message-content-wrapper` (the
     wrapper is `flex flex-col gap-1.5` so quote card and bubble stack cleanly).
-    Card renders `quote.text`, clamps long quotes (`> 240` chars or `> 4` lines)
+    Card renders `quoteDisplayText(quote.text)`, clamps long quotes (`> 240` chars)
     with expand/collapse stock Button, carries `data-aui-quote-selectable="false"`
     (prevents quoting a quote card or crossing into it), and shows a jump-to-source
     `TooltipIconButton` (`requestReveal(sessionId, messageId)`) only when

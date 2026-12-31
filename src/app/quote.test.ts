@@ -16,11 +16,42 @@ import {
   markdownLink,
   messageIdOfNode,
   nextEnabledIndex,
+  quoteDisplayText,
   wordBoundsInText,
 } from "./quote";
 
 afterEach(() => {
   document.body.innerHTML = "";
+});
+
+describe("quoteDisplayText", () => {
+  it("removes markdown syntax and link targets while collapsing newlines to spaces", () => {
+    const markdown =
+      "## 标题 **加粗**\n\n> 第二行有 [官方文档](https://example.com) 和 `code`。";
+    expect(quoteDisplayText(markdown)).toBe(
+      "标题 加粗 第二行有 官方文档 和 code。",
+    );
+  });
+
+  it("separates paragraphs with a single space without adding spaces before punctuation", () => {
+    expect(
+      quoteDisplayText(
+        "第一段有 [链接](https://example.com)。\n\n第二段 `code` 结束。",
+      ),
+    ).toBe("第一段有 链接。 第二段 code 结束。");
+  });
+
+  it("keeps literal underscores in code/identifiers and math source without delimiters", () => {
+    expect(quoteDisplayText("调用 `snake_case_fn()` 计算 $x^2$")).toBe(
+      "调用 snake_case_fn() 计算 x^2",
+    );
+  });
+
+  it("turns a markdown link quote into its plain label", () => {
+    expect(
+      quoteDisplayText(markdownLink("链接文字", "https://example.com")),
+    ).toBe("链接文字");
+  });
 });
 
 describe("markdownLink", () => {

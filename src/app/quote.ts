@@ -3,7 +3,62 @@
  *  (see quote-ui.tsx); these helpers only decide what right-clicks open and
  *  format link labels/URLs. Pinned by quote.test.ts. */
 
+import { unified } from "unified";
+import remarkParse from "remark-parse";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { externalHref } from "./external-link";
+import { remarkInlineMath } from "./remark-inline-math";
+
+type MdNode = {
+  type: string;
+  value?: string;
+  alt?: string;
+  children?: MdNode[];
+};
+
+const plainProcessor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkMath)
+  .use(remarkInlineMath);
+
+const BLOCK_CONTAINERS = new Set(["root", "list", "listItem", "blockquote"]);
+
+const plainTextOf = (node: MdNode): string => {
+  switch (node.type) {
+    case "text":
+    case "inlineCode":
+    case "inlineMath":
+    case "math":
+    case "code":
+      return node.value ?? "";
+    case "image":
+      return node.alt ?? "";
+    case "html":
+    case "thematicBreak":
+      return "";
+    default: {
+      const children = node.children ?? [];
+      // Space only between block containers' children (paragraphs, headings,
+      // list items); inline children keep their own source spacing so adjacent
+      // CJK punctuation like "code。" never gains a stray space.
+      const separateBySpace = BLOCK_CONTAINERS.has(node.type);
+      const pieces = children.map(plainTextOf).filter((piece) => piece !== "");
+      return pieces.join(separateBySpace ? " " : "");
+    }
+  }
+};
+
+/** Display-only plain text for quote cards: strips Markdown link targets,
+ *  emphasis/heading/list/quote/code syntax via remark AST (keeping literal
+ *  `snake_case` and inline-code characters intact), keeps link labels and math
+ *  source, and collapses all newlines/whitespace runs into single spaces. The
+ *  stored QuoteInfo.text for the model is never altered by this. */
+export const quoteDisplayText = (text: string): string =>
+  plainTextOf(plainProcessor.parse(text) as MdNode)
+    .replace(/\s+/g, " ")
+    .trim();
 
 const MESSAGE_PROSE_SELECTOR =
   '[data-slot="aui_assistant-message-content"], .aui-user-message-content';
