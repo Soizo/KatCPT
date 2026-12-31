@@ -449,14 +449,32 @@ fn extract_auth_url(stdout: &str) -> Option<String> {
     .take_while(|c| !c.is_whitespace() && *c != '"')
     .collect();
   let parsed = url::Url::parse(&candidate).ok()?;
-  if parsed.scheme() == "https"
-    && parsed.host_str() == Some("accounts.google.com")
-    && parsed.path() == "/o/oauth2/v2/auth"
+  if parsed.scheme() != "https"
+    || parsed.host_str() != Some("accounts.google.com")
+    || parsed.path() != "/o/oauth2/v2/auth"
   {
-    Some(candidate)
-  } else {
-    None
+    return None;
   }
+  // gwscli passes access_type=offline but omits prompt=consent, so Google
+  // returns refresh_token only on the first consent. Without forcing consent
+  // a re-connect (or re-run after an interrupted attempt) writes token.json
+  // with no refresh_token field. Append it without touching the original
+  // query encoding of PKCE/state/redirect_uri.
+  if !parsed.query_pairs().any(|(key, _)| key == "prompt") {
+    return Some(format!("{candidate}&prompt=consent"));
+  }
+  let kept: Vec<(String, String)> = parsed
+    .query_pairs()
+    .into_owned()
+    .filter(|(key, _)| key != "prompt")
+    .collect();
+  let mut forced = parsed;
+  forced
+    .query_pairs_mut()
+    .clear()
+    .extend_pairs(&kept)
+    .append_pair("prompt", "consent");
+  Some(forced.to_string())
 }
 
 fn locate_gws_file(scratch: &Path, name: &str) -> Option<PathBuf> {
@@ -890,19 +908,63 @@ mod tests {
   }
 
   #[test]
-  fn parses_mcp_error_envelope_and_auth_url() {
+  fn parses_mcp_error_envelope() {
     let envelope = serde_json::json!({
       "content": [{"type": "text", "text": "Request failed: 401"}],
       "isError": true
     })
     .to_string();
     assert_eq!(gws_content_text(&envelope).as_deref(), Some("Request failed: 401"));
+  }
 
-    let out = "Please open:\nhttps://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=y\nWaiting...";
+  #[test]
+  fn auth_url_forces_prompt_consent_preserving_pkce_and_state() {
+    // gwscli omits prompt=consent, so Google skips refresh_token on repeat consent.
+    let raw = "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&client_id=123.apps.googleusercontent.com&code_challenge=abc123_-&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A56051%2F&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.labels.readonly&state=s%3D%3D";
+    let opened = extract_auth_url(&format!("Please open:\n{raw}\nWaiting...")).unwrap();
+    assert_ne!(opened, raw);
+    let orig = url::Url::parse(raw).unwrap();
+    let fixed = url::Url::parse(&opened).unwrap();
+    for key in [
+      "access_type",
+      "client_id",
+      "code_challenge",
+      "code_challenge_method",
+      "redirect_uri",
+      "response_type",
+      "scope",
+      "state",
+    ] {
+      let before: Vec<_> = orig
+        .query_pairs()
+        .filter(|(k, _)| k == key)
+        .map(|(_, v)| v.into_owned())
+        .collect();
+      let after: Vec<_> = fixed
+        .query_pairs()
+        .filter(|(k, _)| k == key)
+        .map(|(_, v)| v.into_owned())
+        .collect();
+      assert_eq!(before, after, "{key} changed");
+    }
+    let prompts: Vec<_> = fixed
+      .query_pairs()
+      .filter(|(k, _)| k == "prompt")
+      .map(|(_, v)| v.into_owned())
+      .collect();
+    assert_eq!(prompts, vec!["consent".to_string()]);
+
+    // Re-extracting an already-forced URL never duplicates prompt.
+    let twice = extract_auth_url(&opened).unwrap();
     assert_eq!(
-      extract_auth_url(out).as_deref(),
-      Some("https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=y")
+      url::Url::parse(&twice)
+        .unwrap()
+        .query_pairs()
+        .filter(|(k, _)| k == "prompt")
+        .count(),
+      1
     );
+
     assert!(extract_auth_url("https://evil.example.com/o/oauth2/v2/auth?x=1").is_none());
   }
 

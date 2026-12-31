@@ -375,7 +375,11 @@ user's real `~` directory:
    its URL (can take 15+ s on proxied networks); `run_cli`'s `on_stdout` polls
    the stdout file every 150 ms, extracts an authorization URL only after
    verifying scheme `https`, host `accounts.google.com` and exact path
-   `/o/oauth2/v2/auth`, and opens it once through `opener`. A per-reference
+   `/o/oauth2/v2/auth`, appends `prompt=consent` (gwscli passes only
+   `access_type=offline` and no `prompt`, so Google omits `refresh_token` on
+   any non-first consent — appending `prompt=consent` without touching the
+   other query bytes forces a refresh token on every sign-in while keeping
+   PKCE/state/redirect intact), and opens it once through `opener`. A per-reference
    login registry plus `Arc<AtomicBool>` cancellation supports the Cancel
    button (`gmail_oauth_cancel`) and cleanup on component unmount; a second
    concurrent login for the same reference is refused. `LoginGuard` removes
