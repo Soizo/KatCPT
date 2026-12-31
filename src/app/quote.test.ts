@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve()),
+}));
+
 import {
   formatQuoteAppend,
   isProseSelection,
+  linkAnchorOf,
+  linkMenuUrls,
+  nextEnabledIndex,
   shouldOpenQuoteMenu,
   visibleSelectionRect,
 } from "./quote";
@@ -93,6 +101,65 @@ describe("shouldOpenQuoteMenu", () => {
     );
     expect(shouldOpenQuoteMenu(document.getElementById("t"), "")).toBe(false);
     expect(shouldOpenQuoteMenu(null, "abc")).toBe(false);
+  });
+});
+
+describe("linkAnchorOf and linkMenuUrls", () => {
+  const BASE = "https://tauri.localhost/";
+
+  it("resolves external http links for Open Link and Copy Link", () => {
+    document.body.innerHTML =
+      '<p><a id="a" href="https://example.com/path?q=1">docs</a></p>';
+    const anchor = linkAnchorOf(document.getElementById("a"));
+    expect(anchor).not.toBeNull();
+    expect(anchor && linkMenuUrls(anchor, BASE)).toEqual({
+      copyUrl: "https://example.com/path?q=1",
+      openUrl: "https://example.com/path?q=1",
+    });
+  });
+
+  it("keeps Copy Link but disables Open Link for non-http or relative app URLs", () => {
+    document.body.innerHTML =
+      '<a id="mail" href="mailto:hi@example.com">mail</a><a id="rel" href="/local">rel</a>';
+    const mail = document.getElementById("mail");
+    const rel = document.getElementById("rel");
+    expect(mail && linkMenuUrls(mail, BASE)).toEqual({
+      copyUrl: "mailto:hi@example.com",
+    });
+    expect(rel && linkMenuUrls(rel, BASE)).toEqual({
+      copyUrl: "https://tauri.localhost/local",
+    });
+  });
+
+  it("falls back to native menu for fragment-only links and editable targets", () => {
+    document.body.innerHTML =
+      '<a id="frag" href="#section">jump</a><input id="in" />';
+    expect(linkAnchorOf(document.getElementById("frag"))).toBeNull();
+    expect(linkAnchorOf(null)).toBeNull();
+  });
+
+  it("supports SVG xlink:href anchors without touching their href.baseVal", () => {
+    document.body.innerHTML =
+      '<svg><a id="svg-a" xlink:href="https://example.com/diagram">node</a></svg>';
+    const anchor = linkAnchorOf(document.getElementById("svg-a"));
+    expect(anchor && linkMenuUrls(anchor, BASE)).toEqual({
+      copyUrl: "https://example.com/diagram",
+      openUrl: "https://example.com/diagram",
+    });
+  });
+});
+
+describe("nextEnabledIndex", () => {
+  it("starts from top on ArrowDown and bottom on ArrowUp when nothing is highlighted", () => {
+    expect(nextEnabledIndex([false, false], null, 1)).toBe(0);
+    expect(nextEnabledIndex([false, false], null, -1)).toBe(1);
+  });
+
+  it("wraps around and skips disabled entries", () => {
+    expect(nextEnabledIndex([true, false], null, 1)).toBe(1);
+    expect(nextEnabledIndex([true, false], 1, 1)).toBe(1);
+    expect(nextEnabledIndex([true, false], 0, -1)).toBe(1);
+    expect(nextEnabledIndex([true, true], 0, 1)).toBeNull();
   });
 });
 

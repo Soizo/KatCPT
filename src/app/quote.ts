@@ -2,6 +2,8 @@
  *  context menu. Pure helpers live here so the branch logic runs under vitest
  *  without mounting a composer. */
 
+import { externalHref } from "./external-link";
+
 export const QUOTE_REQUEST_EVENT = "katcpt:quote";
 
 const MESSAGE_PROSE_SELECTOR =
@@ -52,10 +54,43 @@ export const formatQuoteAppend = (draft: string, selection: string): string => {
   return `${prefix}${blockquote}\n\n`;
 };
 
+/** The `<a>` a right-click should show the Luma link menu for, or null when
+ *  the caller should leave the native menu alone (no link, editable field, or
+ *  fragment-only href handled as an in-page anchor). */
+export const linkAnchorOf = (target: Element | null): Element | null => {
+  if (!target || target.closest(EDITABLE_SELECTOR)) return null;
+  const anchor = target.closest(LINK_SELECTOR);
+  if (!anchor) return null;
+  const href = anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+  if (!href || href.startsWith("#")) return null;
+  return anchor;
+};
+
+/** URLs for the link menu. `openUrl` is only set for external http(s) targets
+ *  that `externalHref` approves (the `open_url` command refuses other schemes
+ *  and links must never load inside the IPC-capable webview); `copyUrl` is the
+ *  resolved address for plain-text copying. */
+export const linkMenuUrls = (
+  anchor: Element,
+  baseHref: string,
+): { copyUrl: string; openUrl?: string } | null => {
+  const rawHref =
+    anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
+  if (!rawHref || rawHref.startsWith("#")) return null;
+  let copyUrl = rawHref;
+  try {
+    copyUrl = new URL(rawHref, baseHref).href;
+  } catch {
+    copyUrl = rawHref;
+  }
+  const openUrl = externalHref(rawHref, baseHref);
+  return openUrl ? { copyUrl, openUrl } : { copyUrl };
+};
+
 /** Whether a `contextmenu` event on `target` should open the Luma Quote/Copy
  *  menu. Only non-editable message prose with a non-blank text selection
- *  qualifies; links, editable fields and selections elsewhere return false so
- *  the caller leaves the native menu untouched. */
+ *  qualifies; links (handled by `linkAnchorOf` first), editable fields and
+ *  selections elsewhere return false so the native menu is left untouched. */
 export const shouldOpenQuoteMenu = (
   target: Element | null,
   selectedText: string,
@@ -104,6 +139,25 @@ export const visibleSelectionRect = (
     width: right - left,
     height: bottom - top,
   };
+};
+
+/** Next enabled index for keyboard ArrowUp/ArrowDown highlight cycling without
+ *  moving DOM focus (so the DOM text selection stays intact). `current` null
+ *  starts from the top for `step` 1 or bottom for `-1`. Returns null when all
+ *  entries are disabled. */
+export const nextEnabledIndex = (
+  disabled: boolean[],
+  current: number | null,
+  step: 1 | -1,
+): number | null => {
+  const count = disabled.length;
+  if (count === 0) return null;
+  const start = current === null ? (step === 1 ? 0 : count - 1) : current;
+  for (let i = 0; i < count; i++) {
+    const index = (((start + step * i) % count) + count) % count;
+    if (!disabled[index]) return index;
+  }
+  return null;
 };
 
 /** In-window request consumed by QuotePlugin inside LexicalComposerInput. */

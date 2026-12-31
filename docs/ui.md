@@ -169,51 +169,64 @@ its diffs after a registry install.
   receipt after the messages, outside the composer.
 - `SelectionQuote` (`src/app/selection-quote.tsx`) wraps `<Thread />` in
   `src/app/App.tsx` (rendering a fragment, never a wrapper DOM element) and
-  portals both its Luma context menu and floating Quote pill to `document.body`
-  so message `content-visibility` and enter transforms never trap them. It adds
-  quote for message prose only (`aui_assistant-message-content`,
-  `.aui-user-message-content`) in two places that share `formatQuoteAppend` and
-  `QUOTE_REQUEST_EVENT` (`src/app/quote.ts`):
+  portals its Luma context menus and floating Quote pill to `document.body`
+  so message `content-visibility` and enter transforms never trap them. Quote
+  targets message prose only (`aui_assistant-message-content`,
+  `.aui-user-message-content`); links get their own link menu (below). Shared
+  pure helpers live in `src/app/quote.ts` (pinned by `quote.test.ts`).
   - `QuotePlugin` (`src/app/lexical-plugins.tsx`, mounted inside
     `<LexicalComposerInput>` in `thread.aui.tsx`'s `ComposerBody` beside
     `SessionFocusPlugin`; never mount it in edit composers) appends
     `formatQuoteAppend(aui.composer.getState().text, selection)` via
     `aui.composer.setText` on the `katcpt:quote` window CustomEvent and focuses
-    `editor` on `requestAnimationFrame` after a `SYNC_TAG` update (so focus
-    lands after SyncPlugin's commit and after a closing menu's microtask focus
-    return). `formatQuoteAppend` keeps first-line indentation, drops outer
-    blank lines, separates from an existing draft with one blank line and ends
-    with `\n\n` (two empty trailing paragraphs after `split("\n")`) so
-    `SyncPlugin`'s `root.selectEnd()` leaves the caret outside the blockquote —
-    a single trailing `\n` would be swallowed into `> ...` by CommonMark lazy
-    continuation.
-  - Luma context menu (Quote via `requestQuote`, Copy via
-    `navigator.clipboard.writeText` on the snapshotted text): uses
-    `@base-ui/react/context-menu` directly in project code with no
-    `src/components/ui/context-menu.tsx` and no `ContextMenuPrimitive.Trigger`
-    (Trigger's document bubble listener `preventDefault()`s every
-    `contextmenu` inside it, which would suppress native link/field menus).
-    Controlled `open` plus `Positioner anchor` (virtual zero-size cursor point,
-    `side="bottom" align="start"` zero offsets, point positioning runs `fixed`
-    under ContextMenu) opens at the cursor; item actions use `onClick` (Base
-    UI). `MENU_CONTENT_CLASS`/`MENU_ITEM_CLASS` mirror `dropdown-menu.tsx`'s
-    compact Luma menu family (same tokens as `THREAD_MENU_*`:
-    `rounded-[var(--radius-surface,var(--radius-lg))]`, `ring-1 ring-foreground/10`,
-    `focus:bg-foreground/[0.06]`, fade-only 100ms) rather than installing
-    upstream's newer `rounded-3xl`/`focus:bg-accent` `context-menu` template, and
-    omit `w-(--anchor-width)` (a zero-width point anchor would collapse width).
+    `editor` on `requestAnimationFrame` after a `SYNC_TAG` update (after
+    SyncPlugin's commit). `formatQuoteAppend` keeps first-line indentation,
+    drops outer blank lines, separates from an existing draft with one blank
+    line and ends with `\n\n` (two empty trailing paragraphs after
+    `split("\n")`) so `SyncPlugin`'s `root.selectEnd()` leaves the caret outside
+    the blockquote — a single trailing `\n` would be swallowed into `> ...` by
+    CommonMark lazy continuation.
+  - Luma menus are focus-free project popups, NOT Base UI `ContextMenu`/`Menu`:
+    Base UI menus wrap `FloatingFocusManager` (initial focus on open, item focus
+    on click/arrow) and WebKit drops `window.getSelection()` whenever DOM focus
+    changes (WebKit bug 224570; restoring the Selection moves focus back into a
+    vicious cycle). So menus never call `.focus()`: the container has
+    `onMouseDown` `preventDefault()` (pressing items never moves focus or
+    collapses selection), items are `tabIndex={-1}` buttons, highlight is React
+    `activeIndex` state rendered via `data-highlighted` (mouse enter updates it,
+    `nextEnabledIndex` cycles enabled indices on window-capture ArrowUp/Down,
+    Enter runs highlighted item when `activeIndex !== null`, Escape/Tab/outside
+    pointerdown/scroll/blur close, capture keydown `preventDefault` +
+    `stopPropagation` so menu keys never reach the composer underneath).
+    Positioned by `@floating-ui/dom` `computePosition` (`strategy: "fixed"`,
+    `placement: "bottom-start"`, `offset(0)`, `flip`, `shift` padding 8) from a
+    virtual zero-size point anchor, `visibility: hidden` until the first
+    position lands. `MENU_CONTENT_CLASS`/`MENU_ITEM_CLASS` mirror the compact
+    `dropdown-menu.tsx` + `THREAD_MENU_*` family
+    (`rounded-[var(--radius-surface,var(--radius-lg))]`, `ring-1 ring-foreground/10`,
+    `bg-foreground/[0.06]` highlight, fade-only 100ms) rather than installing
+    upstream's newer `rounded-3xl` template, and omit `w-(--anchor-width)`.
   - Right-click routing lives in a `document` bubble `contextmenu` listener
     (runs after React's delegated root bubble handlers, like `window-effects.ts`'s
-    `copy` handler). If `event.defaultPrevented` is already set (sidebar session
-    Radix `ContextMenu`, Send button `ContextMenu`) it only hides the pill and
-    stands down. Otherwise `shouldOpenQuoteMenu(target, text)` (`src/app/quote.ts`,
-    pinned by `quote.test.ts`) allows only non-blank selections in message prose
-    outside `a[href]`/`a[xlink:href]` and editable fields; on match it calls
-    `preventDefault()` and opens the Luma menu, on non-match it only closes its
-    own menu so links, images, fields and unselected space get the untouched
-    native menu. Trade-off by design: selected-prose right-clicks lose native
-    Look Up / Share / Services menu entries (trackpad Look Up gesture still
-    works because it does not use `contextmenu`).
+    `copy` handler). Right-click inside our own menu is swallowed
+    (`preventDefault` + `stopPropagation`). If `event.defaultPrevented` is
+    already set (sidebar session Radix `ContextMenu`, Send button `ContextMenu`)
+    it closes our menu and stands down. Otherwise link check runs first via
+    `linkAnchorOf` + `linkMenuUrls`: non-fragment `a[href]`/`a[xlink:href]`
+    outside editable fields calls `preventDefault()`, selects the link's
+    contents (`range.selectNodeContents` + `Selection.addRange`, which never
+    moves focus) and opens the Luma link menu with Open Link
+    (`contextMenu.openLink`, `ExternalLinkIcon`; disabled unless `externalHref`
+    approves an external http(s) URL; runs `openExternal` → `open_url` command
+    so links never load inside the webview) and Copy Link (`contextMenu.copyLink`,
+    `CopyIcon`; writes resolved `copyUrl` plain text). Next `shouldOpenQuoteMenu`
+    allows non-blank selections in message prose and opens Luma Quote
+    (`contextMenu.quote` + `action.copy`) menu on the snapshotted `text`. All
+    other targets close our menu and leave native menus untouched. Copy actions
+    leave DOM selection highlighted; Quote actions clear it before `requestQuote`.
+    Selected-prose right-clicks intentionally replace native Look Up / Share /
+    Services menu rows (trackpad Look Up gesture still works because it does
+    not use `contextmenu`).
   - Floating pill: one stock `Button` (`variant="outline"`, `size="sm"`, plus
     `rounded-full shadow-lg transition-none dark:bg-popover`; `transition-none`
     stops `Button`'s `transition-all` from animating `left`/`top` updates).
@@ -223,13 +236,13 @@ its diffs after a registry install.
     selection rect intersected with the viewport rect (`visibleSelectionRect`).
     Shown only after selection settles (`pointerup` of a primary drag or a
     non-drag `selectionchange` with both endpoints in the same message's prose
-    per `isProseSelection`), hidden on `pointerdown` outside the pill, scroll
-    (document capture), Escape, window blur, `contextmenu`, Luma menu open or
-    session switch (render-time `prevSessionId` adjustment). Its `onMouseDown`
-    calls `preventDefault()` so pressing it never collapses selection or steals
-    focus (⌘C stays working); click uses the snapshotted `pill.text`, clears the
-    DOM selection and calls `requestQuote`. Label key `contextMenu.quote`; Copy
-    reuses `action.copy`.
+    per `isProseSelection`) and only while `menuOpenRef` is false, hidden on
+    `pointerdown` outside the pill, scroll (document capture), Escape, window
+    blur, `contextmenu`, Luma menu open or session switch (render-time
+    `prevSessionId` adjustment, never writing refs during render). Its
+    `onMouseDown` calls `preventDefault()` so pressing it never collapses
+    selection or steals focus (⌘C stays working); click uses `pill.text`,
+    clears DOM selection and calls `requestQuote`.
 - `WebSearch` accepts an optional `error` string shown in place of its status
   line.
 - `WebSearch` accepts `collapsible` / `defaultOpen` to fold its source rows
