@@ -610,7 +610,8 @@ windows inherit this because every page load goes through the same hook.
 Shortcuts are stored per profile in YAML as canonical `meta+shift+k` lists and
 matched by `window-effects.ts`; bare Option/Alt without ⌘ or Ctrl is rejected
 so Option character input is never stolen, and standard Copy/Cut/Paste/Select
-All/Undo chords are reserved. Inside editable fields only ⌘ combinations
+All/Undo chords are reserved (Select All is additionally handled at capture
+phase by `select-all.ts` outside native fields; see [ui.md](ui.md)). Inside editable fields only ⌘ combinations
 dispatch (Ctrl/Option editing chords pass through). Preferences → Shortcuts
 uses explicit stock buttons: click a keycap to record, the trash button to
 remove, `+` to append; Escape cancels, Backspace/Delete removes a recording

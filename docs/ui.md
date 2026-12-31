@@ -129,12 +129,18 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   scheduled rAF scroll fired after the restore settled and dragged the view back
   to the bottom. A running session follows its live output (`turnAnchor="top"`
   holdFollow) and is not repositioned when the run ends.
-- `ThreadRoot` suppresses message enter animations across a session switch
-  (`aui-suppress-enter`, released ~300ms after the transcript lands): the loaded
-  batch appears instantly, while messages arriving in a live chat still animate
-  in. `overrides.css` pins the enter animation's final state (opacity/transform/
-  filter) under that class rather than toggling `animation: none`, which would
-  restart every message's animation on release and flash back to opacity 0.
+- Message bubbles and chat fold panels have **no show/hide animation** (decision
+  for WebKit frame pacing): `thread.aui.tsx` message roots
+  (`aui_user-message-root`, `aui_assistant-message-root`, `aui_compacted-message`)
+  omit `animate-in`/`slide-in-from-bottom-1`/`duration-150` (keep
+  `content-visibility: auto` and `contain-intrinsic-size`), and `overrides.css`
+  (`## Motion performance`) forces `animation: none !important` on viewport
+  `[data-slot="collapsible-content"]`, `.aui-tool-group-content > div > *`,
+  `[data-slot="reasoning-text"]` and `[data-slot="tool-fallback-content"] > div`
+  plus `transition: none !important` on `reasoning-text`. Base UI
+  `Collapsible.Panel` treats `animation: none` as `animationType: "none"` and
+  finishes open/close immediately (closed panels unmount via `shouldRender`
+  false), so CSS `animation: none` never leaves a closed panel visible or stuck.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
@@ -287,7 +293,13 @@ preventScroll: true })` on `[data-slot="aui_composer-input"]` inside rAF —
     Quote (`contextMenu.quote`, `QuoteIcon`, calls `setQuote` with
     `markdownLink(text, copyUrl)` as the quote text so the quote card and model
     quote block carry a Markdown link `[text](url)`; `markdownLink` escapes
-    `\`/`[`/`]` in label and angle-wraps URLs with spaces/parens).
+    `\`/`[`/`]` in label and angle-wraps URLs with spaces/parens). Menu order is
+    always logical with **Quote as the last item**: link menu `Open Link`, Copy
+    Link, Copy, then Quote; prose menu `Copy` then Quote. Quote is rendered after
+    a thin separator `<div role="separator" className="bg-border/50 mx-1 my-1 h-px" />`
+    inside `<Fragment key={entry.key}>` before its `<button>` so `entries`
+    indices (`activeIndex` / keyboard nav) stay unchanged and keyboard skips the
+    separator naturally.
     (2) Non-blank selection inside message prose when target is prose or the
     floating pill: opens Luma Quote (`contextMenu.quote` + `action.copy`) menu
     on `text`; if right-click mousedown just collapsed the selection outside
@@ -496,10 +508,10 @@ upgrade:
   sits on its own full-width line above; the action row keeps the
   add-attachment menu and model selector on the left and conditional dictation
   beside the send control.
-- Motion performance: `overrides.css` zeroes `--tw-enter-blur`/`--tw-exit-blur`
-  on the reasoning text and tool-fallback content, keeping their fade/slide but
-  dropping the `filter: blur()` animation that re-rasterizes the subtree every
-  frame and stuttered on WebKit. `ConversationMapAui` debounces its
+- Motion performance: chat bubble enter animations and chat fold height/blur/
+  slide animations are disabled outright (see Extension points above) because
+  they reflow markdown or re-rasterize text every frame on WebKit.
+  `ConversationMapAui` debounces its
   ResizeObserver measure (`RESIZE_DEBOUNCE_MS`) so a sidebar toggle or window
   drag — which resizes the viewport every animation frame — does not force a
   full layout per frame; scroll-triggered measuring stays immediate.
@@ -639,6 +651,42 @@ before React root, Lexical or bubble window shortcut handlers see it, and never
 stay unedited because this runtime guard covers them. Every project input
 `Enter` handler also checks `isImeComposing`; new Enter handlers must do the
 same and never rely on `preventDefault` to cancel IME commit.
+
+## Select All guard
+
+`src/app/select-all.ts` (`installSelectAllGuard`, mounted from `useWindowEffects`
+next to `installImeEnterGuard`) owns real transcript `⌘A`/`Ctrl+A`. Native
+select-all failed here because composer auto-focus/SessionFocusPlugin leave
+focus in Lexical (so `⌘A` selected an empty draft) and WebKit's document
+`selectAll` canonicalizes endpoints across `user-select: none` chrome into
+collapsed ranges. The capture-phase window `keydown` guard runs before Lexical's
+`keydown` and WebKit native handling; `decideSelectAllAction` (pure, pinned by
+`select-all.test.ts`) returns `"conversation"` or `"native"`:
+
+- Native `input`/`textarea`/`select` (and non-composer contenteditable) → native.
+- Composer (`[data-slot="aui_composer-input"]`) with non-blank draft not yet
+  fully selected → native (first press selects the draft).
+- Composer with empty draft OR draft already fully selected
+  (`isComposerAllSelected`), and outside editable fields → conversation.
+  Ignores IME composition, `Alt`/`Shift`, non-`a`, and `event.defaultPrevented`.
+
+For conversation selection: compute `buildConversationPlan` over the first
+`[data-slot="aui_message-group"]` (fallback `aui_thread-viewport`) by pruning
+`user-select: none` (`userSelect`/`webkitUserSelect` computed style), hidden,
+`contenteditable` and script/style subtrees (`collectSelectableTextNodes`).
+Build **one `Range`** from the first non-whitespace `Text` node (leading spaces
+trimmed) to the last (`endOffset` before trailing spaces) — never multi-range
+`addRange` (Blink/WebKit ignore ranges after the first). Group text by nearest
+`BLOCK_SELECTOR` block (`group.parts.join("")` keeps inline spaces; blocks
+`.trim()` joined with `\n\n`, `<pre>` newlines preserved) for a clean `text`
+payload. Handler then `preventDefault()` + `stopPropagation()`, blurs active
+non-body element (so focus leaves contenteditable and `⌘C` never fires
+Lexical's draft `COPY_COMMAND`), and applies `removeAllRanges()` + `addRange`.
+Capture `copy` on document writes `activeText` (`text/plain`) and
+`preventDefault()` only while `window.getSelection()` still matches
+`activeRange` (`rangeMatchesSelection`); `selectionchange` clears it as soon as
+the user changes selection (manual selections then use `window-effects.ts`'s
+native copy path). No transcript root (Preferences, empty chat) → stand down.
 
 ## Settings help whitelist
 

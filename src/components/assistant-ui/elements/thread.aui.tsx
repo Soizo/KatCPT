@@ -319,33 +319,11 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   const composerEmpty = useAuiState((s) => s.composer.isEmpty);
   const [rawEditId, setRawEditId] = useState<string | null>(null);
 
-  // Messages arriving in a live chat animate in; the batch loaded on a session
-  // switch must not. Suppress enter animations across the switch and release
-  // shortly after the transcript lands, so later new messages animate again.
-  const sessionId = useAuiState(
-    (s) => s.threadListItem.remoteId ?? s.threadListItem.id,
-  );
-  const isLoading = useAuiState((s) => s.thread.isLoading);
-  const [suppressEnter, setSuppressEnter] = useState(true);
-  const prevSession = useRef(sessionId);
-  useEffect(() => {
-    if (prevSession.current !== sessionId) {
-      prevSession.current = sessionId;
-      setSuppressEnter(true);
-    }
-  }, [sessionId]);
-  useEffect(() => {
-    if (isLoading || !suppressEnter) return undefined;
-    const timer = window.setTimeout(() => setSuppressEnter(false), 300);
-    return () => window.clearTimeout(timer);
-  }, [isLoading, suppressEnter]);
-
   return (
     <ThreadPrimitive.Root
       className={cn(
         "aui-root aui-thread-root bg-background @container flex h-full flex-col",
         isEmpty && "justify-center",
-        suppressEnter && "aui-suppress-enter",
       )}
       style={{
         ["--thread-max-width" as string]: "44rem",
@@ -463,7 +441,7 @@ const CompactedMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_compacted-message"
-      className="fade-in slide-in-from-bottom-1 animate-in px-2 py-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="px-2 py-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div className="border-foreground/10 bg-muted/30 rounded-xl border px-4 py-3">
         <div className="mb-2 flex h-6 items-center justify-between gap-2">
@@ -1320,7 +1298,7 @@ const AssistantMessage: FC = () => {
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="relative -mb-7.5 pb-7.5 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div
         data-slot="aui_assistant-message-content"
@@ -1503,7 +1481,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      className="grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <UserMessageAttachments />

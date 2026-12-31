@@ -16,6 +16,7 @@ import {
 import { useDevtoolsShortcut } from "./devtools";
 import { setDetailedErrorLogging } from "./error-log";
 import { installImeEnterGuard } from "./ime";
+import { installSelectAllGuard } from "./select-all";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
@@ -48,6 +49,8 @@ export const useWindowEffects = (prefs: Prefs) => {
   useDevtoolsShortcut(prefs.devMode);
   // Global IME candidate-commit Enter guard for both chat and Settings.
   useEffect(() => installImeEnterGuard(), []);
+  // Real transcript ⌘A outside native fields (falls through in Settings).
+  useEffect(() => installSelectAllGuard(), []);
   useEffect(() => {
     setDetailedErrorLogging(prefs.devMode);
     return () => setDetailedErrorLogging(false);

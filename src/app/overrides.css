@@ -325,27 +325,22 @@ p.text-destructive,
 
 /* ---- Motion performance ---- */
 
-/* A session switch loads a whole transcript at once; those messages must appear
-   instantly, not animate in like fresh chat messages. ThreadRoot sets this
-   class across the switch and releases it once the transcript lands. Pin the
-   enter animation's final state rather than setting animation: none — removing
-   a none→animation toggle would restart every message's animation (a flash back
-   to opacity 0). The animation runs underneath and finishes before the class is
-   released, so releasing shows the settled state with no restart. */
-.aui-suppress-enter .animate-in {
-  opacity: 1 !important;
-  transform: none !important;
-  filter: none !important;
+/* Chat fold panels and their inner items open/close instantly: height keyframes
+   reflow markdown on every frame, and child blur/slide animations re-rasterize
+   text on WebKit. Message bubble roots carry no enter animation either (in
+   thread.aui.tsx). Base UI Collapsible.Panel treats animation: none as
+   animationType "none" and finishes open/close immediately (closed panels
+   unmount via shouldRender false), so animation: none never strands a panel
+   open or visible after close. */
+[data-slot="aui_thread-viewport"] .aui-tool-group-content > div > *,
+[data-slot="aui_thread-viewport"] [data-slot="collapsible-content"],
+[data-slot="aui_thread-viewport"] [data-slot="reasoning-text"],
+[data-slot="aui_thread-viewport"] [data-slot="tool-fallback-content"] > div {
+  animation: none !important;
 }
 
-/* Animating filter: blur() over a text subtree re-rasterizes it every frame
-   and stutters on WebKit — the reasoning and tool folds felt jagged. Keep the
-   fade and slide, drop the blur by zeroing its enter/exit radius. !important
-   beats the conditional group-data utility that sets the radius. */
-[data-slot="reasoning-text"],
-[data-slot="tool-fallback-content"] > div {
-  --tw-enter-blur: 0 !important;
-  --tw-exit-blur: 0 !important;
+[data-slot="aui_thread-viewport"] [data-slot="reasoning-text"] {
+  transition: none !important;
 }
 
 /* ---- Message reveal ---- */

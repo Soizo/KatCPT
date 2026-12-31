@@ -1,4 +1,4 @@
-/** Focus-free Luma context menus for chat windows: Quote/Copy for prose
+/** Focus-free Luma context menus for chat windows: Copy/Quote for prose
  *  selections and Open Link/Copy Link/Copy/Quote for links. Quote actions call
  *  assistant-ui's official `aui.thread.composer().setQuote` (structured
  *  QuoteInfo, never draft text); the floating selection button is the official
@@ -9,6 +9,7 @@
  *  WebKit drops window.getSelection() on focus changes (WebKit bug 224570). */
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -336,18 +337,18 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     if (menu.kind === "quote") {
       return [
         {
-          key: "quote",
-          label: t("contextMenu.quote"),
-          Icon: QuoteIcon,
-          disabled: false,
-          run: () => quoteText(menu.text, menu.messageId),
-        },
-        {
           key: "copy",
           label: t("action.copy"),
           Icon: CopyIcon,
           disabled: false,
           run: () => copyPlainText(menu.text),
+        },
+        {
+          key: "quote",
+          label: t("contextMenu.quote"),
+          Icon: QuoteIcon,
+          disabled: false,
+          run: () => quoteText(menu.text, menu.messageId),
         },
       ];
     }
@@ -499,26 +500,34 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
             {entries.map((entry, index) => {
               const { Icon } = entry;
               return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  disabled={entry.disabled}
-                  data-slot={`aui_app-selection-context-${entry.key}`}
-                  data-highlighted={activeIndex === index ? "" : undefined}
-                  className={MENU_ITEM_CLASS}
-                  onMouseEnter={() => {
-                    if (!entry.disabled) setActiveIndex(index);
-                  }}
-                  onClick={() => {
-                    entry.run();
-                    closeMenu();
-                  }}
-                >
-                  <Icon />
-                  {entry.label}
-                </button>
+                <Fragment key={entry.key}>
+                  {entry.key === "quote" && (
+                    <div
+                      role="separator"
+                      data-slot="aui_app-selection-context-separator"
+                      className="bg-border/50 mx-1 my-1 h-px"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    disabled={entry.disabled}
+                    data-slot={`aui_app-selection-context-${entry.key}`}
+                    data-highlighted={activeIndex === index ? "" : undefined}
+                    className={MENU_ITEM_CLASS}
+                    onMouseEnter={() => {
+                      if (!entry.disabled) setActiveIndex(index);
+                    }}
+                    onClick={() => {
+                      entry.run();
+                      closeMenu();
+                    }}
+                  >
+                    <Icon />
+                    {entry.label}
+                  </button>
+                </Fragment>
               );
             })}
           </div>,
