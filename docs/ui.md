@@ -85,17 +85,29 @@ its diffs after a registry install.
   (`thread.message({id}).switchToBranch`), scrolls with the minimap's offset
   math and flashes a `data-reveal-highlight` fade (`overrides.css`,
   reduced-motion static). A reveal may carry a query (sidebar click) and then
-  also applies the find marks. The in-session find bar
-  (`src/app/session-find.tsx`, helpers in `session-find-match.ts`) rides the
-  same reveal: header toggle or rebindable `findInSession` (default ⌘F) opens
-  it above the thread (`flex-1 min-h-0` wrapper); one match per message,
-  wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards. Marks use
-  the CSS Custom Highlight API (`src/app/find-highlight.ts`,
-  `::highlight(katcpt-find)` soft amber): no DOM mutation, the navigated
-  message gets a full-width `data-find-active` band (no radius/border), marks
-  clear on close. Matching uses the sidebar tiers (`matchTier`);
-  `matchRawRanges` maps a loose-tier match back to raw-text ranges so a
-  user-sent markdown message is found and highlighted.
+  also applies the find marks. `requestRevealQuote(sessionId, messageId,
+quoteText)` (from quote cards) instead locates the exact quoted text: after
+  the same branch/session settle, `rangesForText` finds the quote ranges and it
+  scrolls the first range to `QUOTE_SCROLL_MARGIN_PX` (72px) below the viewport
+  top (same reduced-motion rule) and applies `::highlight(katcpt-quote)` only to
+  those text ranges — no whole-message `data-reveal-highlight`/`data-find-active`
+  band; falls back to normal message reveal when text is not in rendered DOM.
+  `find-highlight.ts` uses the CSS Custom Highlight API: `rangesForText` walks
+  concatenated `Text` nodes (skipping `data-aui-quote-selectable="false"`/
+  script/style subtrees, inserting `\n` between different block elements),
+  `findQuoteSpans` uses `matchRawRanges` with a whitespace-run-collapsed fallback
+  mapped back to raw spans, and `rangesWithinSpans` splits raw ranges back into
+  per-text-node `Range`s (so matches spanning `<strong>`/links work). Find marks
+  use `::highlight(katcpt-find)` and quote marks use `::highlight(katcpt-quote)`,
+  both colored by the shared `--katcpt-find-mark` variable, independent registry
+  names so quote marks never clobber open find-bar marks, auto-cleared after
+  `QUOTE_MARK_MS` (2600ms) and replaced on each new quote locate. The in-session
+  find bar (`src/app/session-find.tsx`, helpers in `session-find-match.ts`)
+  rides `requestReveal`: header toggle or rebindable `findInSession` (default
+  ⌘F) opens it above the thread (`flex-1 min-h-0` wrapper); one match per
+  message, wrap-around prev/next, Enter/Shift+Enter/Escape with IME guards; its
+  navigated message also gets a full-width `data-find-active` band and marks
+  clear on close.
 - `ScrollMemoryConsumer` (`src/app/scroll-memory.ts`, mounted inside the
   viewport beside `RevealMessageConsumer`) remembers scroll per session as a
   message anchor, not a pixel offset: which message sat at the viewport top and
@@ -210,7 +222,8 @@ its diffs after a registry install.
     with expand/collapse stock Button, carries `select-none` and
     `data-aui-quote-selectable="false"`
     (prevents quoting a quote card or crossing into it), and shows a jump-to-source
-    `TooltipIconButton` (`requestReveal(sessionId, messageId)`) only when
+    `TooltipIconButton` (`requestRevealQuote(sessionId, messageId, quote.text)`
+    to highlight and scroll to the specific quoted text) only when
     `quote.messageId` is non-empty and that message is currently in the thread.
   - `focusComposerSoon` (exported from `quote.ts`) only calls `.focus({
 preventScroll: true })` on `[data-slot="aui_composer-input"]` inside rAF —

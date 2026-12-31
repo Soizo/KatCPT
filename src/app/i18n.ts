@@ -312,7 +312,7 @@ const en = {
   "contextMenu.removeQuote": "Remove Quote",
   "contextMenu.expandQuote": "Expand Quote",
   "contextMenu.collapseQuote": "Collapse Quote",
-  "contextMenu.quoteSource": "Go to Quoted Message",
+  "contextMenu.quoteSource": "Go to Quoted Text",
   "action.copy": "Copy",
   "action.move": "Move",
   "action.copyLatex": "Copy LaTeX",

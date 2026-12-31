@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
-import { requestReveal } from "./reveal-message";
+import { requestRevealQuote } from "./reveal-message";
 import { focusComposerSoon, quoteDisplayText } from "./quote";
 
 export const QuoteSelectionToolbar: FC = () => {
@@ -99,7 +99,7 @@ const MessageQuoteCard: FC<{ text: string; messageId: string }> = ({
       s.thread.messages.some((m) => m.id === messageId),
   );
   const reveal = () => {
-    if (canReveal && sessionId) requestReveal(sessionId, messageId);
+    if (canReveal && sessionId) requestRevealQuote(sessionId, messageId, text);
   };
 
   return (

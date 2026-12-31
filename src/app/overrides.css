@@ -392,6 +392,11 @@ p.text-destructive,
   color: inherit;
 }
 
+::highlight(katcpt-quote) {
+  background-color: var(--katcpt-find-mark);
+  color: inherit;
+}
+
 [data-find-active] {
   background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
   border-radius: 0;

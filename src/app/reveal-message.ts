@@ -5,17 +5,24 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAui, useAuiState, useThreadViewport } from "@assistant-ui/react";
-import { applyFindHighlights } from "./find-highlight";
+import {
+  applyFindHighlights,
+  applyQuoteHighlight,
+  rangesForText,
+} from "./find-highlight";
 
 export type RevealIntent = {
   sessionId: string;
   messageId: string;
   /** When set (sidebar search), mark the query in the revealed message too. */
   query?: string;
+  /** When set (quote source jump), scroll to and mark only the quoted text. */
+  quoteText?: string;
 };
 
 const REVEAL_TIMEOUT_MS = 3000;
 const HIGHLIGHT_MS = 1500;
+const QUOTE_SCROLL_MARGIN_PX = 72;
 
 let pending: RevealIntent | null = null;
 const listeners = new Set<() => void>();
@@ -40,6 +47,15 @@ export const requestReveal = (
   query?: string,
 ) => {
   pending = { sessionId, messageId, ...(query ? { query } : {}) };
+  emit();
+};
+
+export const requestRevealQuote = (
+  sessionId: string,
+  messageId: string,
+  quoteText: string,
+) => {
+  pending = { sessionId, messageId, quoteText };
   emit();
 };
 
@@ -75,6 +91,12 @@ const findMessageElement = (viewport: HTMLElement, messageId: string) => {
   return null;
 };
 
+const scrollToTop = (viewport: HTMLElement, top: number) => {
+  const reduceMotion =
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  viewport.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+};
+
 const scrollToElement = (viewport: HTMLElement, element: HTMLElement) => {
   // `scrollIntoView` aligns every scrollable ancestor; only this viewport
   // should move, so mirror the minimap's own offset math.
@@ -82,9 +104,16 @@ const scrollToElement = (viewport: HTMLElement, element: HTMLElement) => {
     element.getBoundingClientRect().top -
     viewport.getBoundingClientRect().top +
     viewport.scrollTop;
-  const reduceMotion =
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  viewport.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+  scrollToTop(viewport, top);
+};
+
+const scrollToRange = (viewport: HTMLElement, range: Range) => {
+  const top =
+    range.getBoundingClientRect().top -
+    viewport.getBoundingClientRect().top +
+    viewport.scrollTop -
+    QUOTE_SCROLL_MARGIN_PX;
+  scrollToTop(viewport, Math.max(0, top));
 };
 
 const startReveal = (
@@ -92,6 +121,7 @@ const startReveal = (
   viewport: HTMLElement,
   messageId: string,
   query: string | undefined,
+  quoteText: string | undefined,
   onSettled: () => void,
 ): (() => void) => {
   let frame = 0;
@@ -117,6 +147,17 @@ const startReveal = (
 
     const element = findMessageElement(viewport, messageId);
     if (element) {
+      if (quoteText) {
+        const ranges = rangesForText(element, quoteText);
+        if (ranges.length > 0) {
+          stop();
+          applyQuoteHighlight(ranges);
+          const first = ranges[0];
+          if (first) scrollToRange(viewport, first);
+          onSettled();
+          return;
+        }
+      }
       stop();
       scrollToElement(viewport, element);
       highlight(element);
@@ -177,6 +218,7 @@ export const RevealMessageConsumer = () => {
     sessionId: string;
     messageId: string;
     query?: string;
+    quoteText?: string;
     sequence: number;
   } | null>(null);
 
@@ -194,12 +236,19 @@ export const RevealMessageConsumer = () => {
   useEffect(() => {
     if (!job || !viewport || job.sessionId !== sessionId || isLoading) return;
     let active = true;
-    const stop = startReveal(aui, viewport, job.messageId, job.query, () => {
-      if (!active) return;
-      setJob((current) =>
-        current?.sequence === job.sequence ? null : current,
-      );
-    });
+    const stop = startReveal(
+      aui,
+      viewport,
+      job.messageId,
+      job.query,
+      job.quoteText,
+      () => {
+        if (!active) return;
+        setJob((current) =>
+          current?.sequence === job.sequence ? null : current,
+        );
+      },
+    );
     return () => {
       active = false;
       stop();
