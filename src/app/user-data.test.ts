@@ -466,7 +466,7 @@ describe("agent folders", () => {
           media: true,
           question: true,
         },
-        connectors: { github: true },
+        connectors: { github: true, mail: true, gmail: true },
       },
     ]);
   });
@@ -506,7 +506,9 @@ describe("agent folders", () => {
     writeAgents({
       ...state,
       agents: state.agents.map((a) =>
-        a.id === "kat" ? { ...a, connectors: { github: false } } : a,
+        a.id === "kat"
+          ? { ...a, connectors: { github: false, mail: false, gmail: true } }
+          : a,
       ),
     });
     await vi.waitFor(() =>
@@ -515,7 +517,11 @@ describe("agent folders", () => {
 
     await initUserData();
     expect(readAgents().agents.find((a) => a.id === "kat")?.connectors).toEqual(
-      { github: false },
+      {
+        github: false,
+        mail: false,
+        gmail: true,
+      },
     );
   });
 
@@ -530,10 +536,14 @@ describe("agent folders", () => {
     ].join("\n");
     agentFiles.set("kat/agent.yaml", "name: Kat\n");
     await initUserData();
-    expect(readAgents().agents[0].connectors).toEqual({ github: true });
+    expect(readAgents().agents[0].connectors).toEqual({
+      github: true,
+      mail: true,
+      gmail: true,
+    });
   });
 
-  it("repairs a non-boolean connector value to the default", async () => {
+  it("repairs non-boolean and legacy partial connector blocks to defaults", async () => {
     yamlDoc = [
       "profiles:",
       "  - id: default",
@@ -542,9 +552,16 @@ describe("agent folders", () => {
       "    activeAgentId: kat",
       "activeProfileId: default",
     ].join("\n");
-    agentFiles.set("kat/agent.yaml", "name: Kat\nconnectors:\n  github: 42\n");
+    agentFiles.set(
+      "kat/agent.yaml",
+      "name: Kat\nconnectors:\n  github: 42\n  mail: false\n",
+    );
     await initUserData();
-    expect(readAgents().agents[0].connectors).toEqual({ github: true });
+    expect(readAgents().agents[0].connectors).toEqual({
+      github: true,
+      mail: false,
+      gmail: true,
+    });
   });
 
   it("fills every tool on an agent stored without a tools block", async () => {
@@ -630,7 +647,7 @@ describe("agent folders", () => {
           media: true,
           question: true,
         },
-        connectors: { github: true },
+        connectors: { github: true, mail: true, gmail: true },
       },
     ]);
   });
@@ -914,9 +931,39 @@ describe("connect prefs", () => {
     expect(readPrefs().connect.github).toEqual({ enabled: false });
   });
 
+  it("normalizes hand-edited mail and gmail connect blocks safely", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      connect:",
+      "        mail:",
+      '          enabled: "yes"',
+      "          backend: smtp",
+      "          server: 42",
+      "        gmail:",
+      "          enabled: true",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().connect.mail).toEqual({
+      enabled: false,
+      backend: "imap",
+      server: "",
+      username: "",
+    });
+    expect(readPrefs().connect.gmail).toEqual({ enabled: true });
+  });
+
   it("round-trips the GitHub connector flag through the YAML", async () => {
     const baseline = saves().length;
-    writePrefs({ ...readPrefs(), connect: { github: { enabled: true } } });
+    writePrefs({
+      ...readPrefs(),
+      connect: { ...readPrefs().connect, github: { enabled: true } },
+    });
     await vi.waitFor(() => expect(saves()).toHaveLength(baseline + 1));
     expect(yamlDoc).toContain("connect:");
     await initUserData();

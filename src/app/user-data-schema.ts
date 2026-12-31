@@ -101,6 +101,17 @@ export type Prefs = {
       /** Offer the model the github tool. */
       enabled: boolean;
     };
+    /** Mail through himalaya; non-secret server fields only, password in secrets. */
+    mail: {
+      enabled: boolean;
+      backend: "imap" | "jmap";
+      server: string;
+      username: string;
+    };
+    /** Gmail through gwscli with OAuth read-only tokens in the secrets store. */
+    gmail: {
+      enabled: boolean;
+    };
   };
   /** Web search and page-reading source; keys live in the OS keychain. */
   search: SearchPrefs;
@@ -158,6 +169,8 @@ export type { AgentTools };
  * connection and its token. */
 export type AgentConnectors = {
   github: boolean;
+  mail: boolean;
+  gmail: boolean;
 };
 
 export type Agent = {
@@ -352,6 +365,14 @@ export const normalizeAgentConnectors = (value: unknown): AgentConnectors => {
       typeof connectors.github === "boolean"
         ? connectors.github
         : DEFAULT_AGENT_CONNECTORS.github,
+    mail:
+      typeof connectors.mail === "boolean"
+        ? connectors.mail
+        : DEFAULT_AGENT_CONNECTORS.mail,
+    gmail:
+      typeof connectors.gmail === "boolean"
+        ? connectors.gmail
+        : DEFAULT_AGENT_CONNECTORS.gmail,
   };
 };
 
@@ -431,12 +452,35 @@ export const normalizeAgentPlaceholders = (input: {
 const normalizeConnect = (value: unknown): Prefs["connect"] => {
   const connect = (value ?? {}) as Partial<Prefs["connect"]>;
   const github = (connect.github ?? {}) as Partial<Prefs["connect"]["github"]>;
+  const mail = (connect.mail ?? {}) as Partial<Prefs["connect"]["mail"]>;
+  const gmail = (connect.gmail ?? {}) as Partial<Prefs["connect"]["gmail"]>;
   return {
     github: {
       enabled:
         typeof github.enabled === "boolean"
           ? github.enabled
           : DEFAULT_PREFS.connect.github.enabled,
+    },
+    mail: {
+      enabled:
+        typeof mail.enabled === "boolean"
+          ? mail.enabled
+          : DEFAULT_PREFS.connect.mail.enabled,
+      backend: mail.backend === "jmap" ? "jmap" : "imap",
+      server:
+        typeof mail.server === "string"
+          ? mail.server
+          : DEFAULT_PREFS.connect.mail.server,
+      username:
+        typeof mail.username === "string"
+          ? mail.username
+          : DEFAULT_PREFS.connect.mail.username,
+    },
+    gmail: {
+      enabled:
+        typeof gmail.enabled === "boolean"
+          ? gmail.enabled
+          : DEFAULT_PREFS.connect.gmail.enabled,
     },
   };
 };

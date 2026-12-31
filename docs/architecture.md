@@ -40,8 +40,8 @@ fresh seeds get the safe defaults (`websearch`, `fetch`, `filesRead`, `recall`,
 `tools` normalize through `LEGACY_DEFAULT_TOOLS` (`python` expands to `python`
 and `git`, `files` to all three file switches) so existing agents keep their
 prior permissions. Its `connectors` block holds the per-agent switch for each
-connected CLI (today `github`), defaulting on; the profile-level connection
-still has to exist before the tool is offered. Placeholders resolve only by
+connected CLI (`github`, `mail`, `gmail`), defaulting on; the profile-level
+connection still has to exist before the tool is offered. Placeholders resolve only by
 literal left/right symbols: non-default `delimiters` (`{ open, close }`) live
 in `agent.yaml`, and legacy regex `template.pattern` either converts via
 `tryConvertLegacyDelimiters` or becomes inert read-only `legacyPattern`.
@@ -190,8 +190,8 @@ A Profile is an independent workspace: own `prefs` (appearance, language,
 shortcuts, services, search sources, connect flags), `providers`, `agents`
 (and `activeAgentId`), and sessions stored under `agents/<profileId>/`.
 Provider/search/connect/TTS keychain references are scoped by `profile.id`
-(`providerKeyRef`, `searchKeyRef`, `githubConnectRef`, `ttsKeyRef` read
-`activeProfile(readUserData()).id`); new Profiles create fresh Kat (unique
+(`providerKeyRef`, `searchKeyRef`, `githubConnectRef`, `mailConnectRef`,
+`gmailConnectRef`, `ttsKeyRef` read `activeProfile(readUserData()).id`); new Profiles create fresh Kat (unique
 agent id when `kat` is taken), empty `providers`, `DEFAULT_AGENT_TOOLS` and
 cloned `DEFAULT_PREFS` — never another Profile's `keyRef`.
 
@@ -331,7 +331,8 @@ swapping memory (same durability order as `set_secret`), returns `false`
 without writing when source is missing, and never sends plaintext to the
 webview. Target always receives a secret in target's own canonical ref
 (`providerKeyRefFor(target, id)`, `searchKeyRefFor(target, instanceId)`,
-`ttsKeyRefFor(target)`, `githubConnectRefFor(target)`) and target's `keyRef`
+`ttsKeyRefFor(target)`, `githubConnectRefFor(target)`,
+`mailConnectRefFor(target)`, `gmailConnectRefFor(target)`) and target's `keyRef`
 is pointed at that canonical ref — so two Profiles never share a mutable
 `keyRef` (deleting a provider/search key on one cannot delete the other's),
 `profileKeysToDelete` ownership stays accurate, and later edits on one side do
@@ -354,6 +355,13 @@ not affect the other. Rules per kind (pure `buildCredentialGiftPlan`):
 - GitHub (`ConnectSection` row): copies to `connect-<target>-github` and sets
   target `prefs.connect.github.enabled = true`; target per-agent connector
   switches are unchanged.
+- Mail (`ConnectSection` row): copies the password to
+  `connect-<target>-mail`, copies the non-secret `backend`, `server` and
+  `username` from source `prefs.connect.mail` and sets target
+  `prefs.connect.mail.enabled = true`.
+- Gmail (`ConnectSection` row): copies the OAuth credential bundle JSON to
+  `connect-<target>-gmail` and sets `prefs.connect.gmail.enabled = true`.
+  Target per-agent connector switches are unchanged for all three.
 
 `inspectCredentialGift` checks `has_secret` on the source and target candidate
 refs live; an empty `confirmReasons` runs immediately, otherwise
@@ -408,13 +416,18 @@ thread-list sidebar plus `Thread`. Preferences is a separate window with its
 own entry and document, never a view swapped in place.
 
 The Rust shell is `lib.rs` (byte-mover commands, one-time migrations, the
-models.dev catalog cache, setup and the app builder) plus five modules:
+models.dev catalog cache, setup and the app builder) plus feature modules:
 `workspace.rs` (session workspace reads and writes with path validation),
 `git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
-encrypted secrets file, including the macOS Security-framework FFI), `gh.rs`
-(the GitHub CLI runner) and `session_runs.rs`
-(per-session run leases) and `model_fetch.rs` (native model-URL egress and byte
-caps). The commands are registered in `lib.rs`.
+encrypted secrets file, including the macOS Security-framework FFI),
+`cli_runner.rs` (shared file-backed CLI child runner with deadlines,
+cancellation and secret redaction), `gh.rs` (the GitHub CLI runner), `mail_cli.rs`
+(the read-only Himalaya runner), `gmail_cli.rs` (the read-only gwscli runner and
+OAuth token lifecycle), `session_runs.rs` (per-session run leases) and
+`model_fetch.rs` (native model-URL egress and byte caps). The commands are
+registered in `lib.rs`. Connector secrets live under canonical Profile-scoped
+refs `connect-<pid>-github`, `connect-<pid>-mail` and `connect-<pid>-gmail` and
+are included in `profileKeysToDelete`'s owned and still-used sets.
 
 The larger frontend files are facades over focused modules. `runtime.ts` is
 just the chat adapter: title generation lives in `session-title.ts`,

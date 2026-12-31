@@ -1334,5 +1334,59 @@ describe("credential gift between Profiles", () => {
     expect(keychain.get(`connect-${work.id}-github`)).toBe("gh-source-token");
     expect(keychain.get("connect-default-github")).toBe("gh-source-token");
     expect(findProfile(work.id).prefs.connect.github.enabled).toBe(true);
+
+    // Mail gift copies both the secret and its non-secret server settings.
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default"
+          ? {
+              ...p,
+              prefs: {
+                ...p.prefs,
+                connect: {
+                  ...p.prefs.connect,
+                  mail: {
+                    enabled: true,
+                    backend: "imap",
+                    server: "imaps://imap.example.test:993",
+                    username: "alice@example.test",
+                  },
+                },
+              },
+            }
+          : p,
+      ),
+    });
+    await setProviderKey(`connect-default-mail`, "mail-app-password");
+    const mailSpec = {
+      kind: "mail" as const,
+      sourceProfileId: "default",
+      targetProfileId: work.id,
+    };
+    await executeCredentialGift(mailSpec, { confirmOverwrite: false });
+    expect(keychain.get(`connect-${work.id}-mail`)).toBe("mail-app-password");
+    expect(findProfile(work.id).prefs.connect.mail).toEqual(
+      findProfile("default").prefs.connect.mail,
+    );
+    expect(
+      profileKeysToDelete(findProfile("default"), [findProfile(work.id)]),
+    ).not.toContain(`connect-${work.id}-mail`);
+
+    // Gmail gift copies the OAuth bundle into an independent target ref.
+    await setProviderKey(
+      `connect-default-gmail`,
+      '{"clientId":"c","refreshToken":"r1"}',
+    );
+    const gmailSpec = {
+      kind: "gmail" as const,
+      sourceProfileId: "default",
+      targetProfileId: work.id,
+    };
+    await executeCredentialGift(gmailSpec, { confirmOverwrite: false });
+    expect(keychain.get(`connect-${work.id}-gmail`)).toBe(
+      keychain.get("connect-default-gmail"),
+    );
+    expect(findProfile(work.id).prefs.connect.gmail.enabled).toBe(true);
   });
 });

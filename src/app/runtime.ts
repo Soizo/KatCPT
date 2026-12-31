@@ -54,8 +54,12 @@ import {
 } from "./files";
 import { workspaceFileSystem, workspaceReadState } from "./workspace-fs";
 import { githubTool } from "./github";
+import { mailTool } from "./mail";
+import { gmailTool } from "./gmail";
 import {
   githubConnectRef,
+  gmailConnectRef,
+  mailConnectRef,
   readAgents,
   readPrefs,
   readSessionMessages,
@@ -340,8 +344,13 @@ export const chatModel: ChatModelAdapter = {
       ...(omitHistory ? { recall: false } : {}),
     };
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
-    const connects = enabledConnectors(connectors, readPrefs().connect);
-    const githubEnabled = connects.includes("github");
+    const connectPrefs = readPrefs().connect;
+    const connects = enabledConnectors(connectors, connectPrefs);
+    const mailConnection = {
+      backend: connectPrefs.mail.backend,
+      server: connectPrefs.mail.server,
+      username: connectPrefs.mail.username,
+    };
     const { provider, modelId, key, capabilities } = await resolveModel(
       config,
       sessionId,
@@ -354,7 +363,7 @@ export const chatModel: ChatModelAdapter = {
       today: localDate(now),
       now: now.toISOString(),
       language: readPrefs().language,
-      tools: modelToolNames(tools, githubEnabled),
+      tools: modelToolNames(tools, connects),
       connects,
       model: modelName(provider.id, modelId),
     };
@@ -552,7 +561,8 @@ export const chatModel: ChatModelAdapter = {
           // HTTP plugin, Python runs in a worker over the session's workspace,
           // and GitHub runs the user's gh; the loop feeds results back until the
           // model answers.
-          ...(capabilities.toolCall && (hasEnabledTools(tools) || githubEnabled)
+          ...(capabilities.toolCall &&
+          (hasEnabledTools(tools) || connects.length > 0)
             ? {
                 tools: {
                   ...(tools.recall
@@ -636,8 +646,16 @@ export const chatModel: ChatModelAdapter = {
                         };
                       })()
                     : {}),
-                  ...(githubEnabled
+                  ...(connects.includes("github")
                     ? { github: githubTool(githubConnectRef()) }
+                    : {}),
+                  ...(connects.includes("mail")
+                    ? {
+                        mail: mailTool(mailConnectRef(), mailConnection),
+                      }
+                    : {}),
+                  ...(connects.includes("gmail")
+                    ? { gmail: gmailTool(gmailConnectRef()) }
                     : {}),
                 },
                 stopWhen: ({ steps }) => {

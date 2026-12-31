@@ -10,7 +10,9 @@ import { normalizeBaseUrl, providerBaseUrl } from "./provider-endpoints";
 import {
   copyProviderKey,
   githubConnectRefFor,
+  gmailConnectRefFor,
   hasProviderKey,
+  mailConnectRefFor,
   providerKeyRefFor,
   searchKeyRefFor,
   ttsKeyRefFor,
@@ -36,7 +38,9 @@ export type CredentialGiftSource =
   | { kind: "provider"; sourceProfileId: string; providerId: string }
   | { kind: "search"; sourceProfileId: string; sourceId: string }
   | { kind: "tts"; sourceProfileId: string }
-  | { kind: "github"; sourceProfileId: string };
+  | { kind: "github"; sourceProfileId: string }
+  | { kind: "mail"; sourceProfileId: string }
+  | { kind: "gmail"; sourceProfileId: string };
 
 export type CredentialGiftSpec = CredentialGiftSource & {
   targetProfileId: string;
@@ -105,6 +109,10 @@ export const credentialGiftSourceRef = (
       return profile.prefs.services.tts.keyRef ?? ttsKeyRefFor(profile.id);
     case "github":
       return githubConnectRefFor(profile.id);
+    case "mail":
+      return mailConnectRefFor(profile.id);
+    case "gmail":
+      return gmailConnectRefFor(profile.id);
   }
 };
 
@@ -134,6 +142,12 @@ const targetCandidateRefs = (
       break;
     case "github":
       refs.push(githubConnectRefFor(target.id));
+      break;
+    case "mail":
+      refs.push(mailConnectRefFor(target.id));
+      break;
+    case "gmail":
+      refs.push(gmailConnectRefFor(target.id));
       break;
   }
   return [...new Set(refs.filter((r): r is string => Boolean(r)))];
@@ -260,6 +274,41 @@ export const buildCredentialGiftPlan = (
         },
       };
       itemName = i18n.t("connect.github");
+      break;
+    case "mail": {
+      const sourceMail = sourceProfile.prefs.connect.mail;
+      targetRef = mailConnectRefFor(targetProfile.id);
+      nextTarget = {
+        ...targetProfile,
+        prefs: {
+          ...targetProfile.prefs,
+          connect: {
+            ...targetProfile.prefs.connect,
+            mail: {
+              enabled: true,
+              backend: sourceMail.backend,
+              server: sourceMail.server,
+              username: sourceMail.username,
+            },
+          },
+        },
+      };
+      itemName = i18n.t("connect.mail");
+      break;
+    }
+    case "gmail":
+      targetRef = gmailConnectRefFor(targetProfile.id);
+      nextTarget = {
+        ...targetProfile,
+        prefs: {
+          ...targetProfile.prefs,
+          connect: {
+            ...targetProfile.prefs.connect,
+            gmail: { ...targetProfile.prefs.connect.gmail, enabled: true },
+          },
+        },
+      };
+      itemName = i18n.t("connect.gmail");
       break;
   }
 

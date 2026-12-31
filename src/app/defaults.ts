@@ -40,6 +40,8 @@ export const DEFAULT_PREFS: Prefs = {
   // offered to the model only while its connector is on.
   connect: {
     github: { enabled: false },
+    mail: { enabled: false, backend: "imap", server: "", username: "" },
+    gmail: { enabled: false },
   },
   // Keyless Exa searches out of the box; more sources join the fallback chain.
   search: { sources: [{ id: "exa", kind: "exa", enabled: true }] },
@@ -66,6 +68,8 @@ export const DEFAULT_AGENT_TOOLS = DEFAULT_TOOLS;
  * off per agent. The profile-level connection still has to exist. */
 export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
   github: true,
+  mail: true,
+  gmail: true,
 };
 
 /** Fresh installs seed only Kat with the default persona. Scholar and Coder

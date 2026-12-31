@@ -146,15 +146,21 @@ export {
   getProviderKey,
   githubConnectRef,
   githubConnectRefFor,
+  gmailConnectRef,
+  gmailConnectRefFor,
   hasProviderKey,
+  mailConnectRef,
+  mailConnectRefFor,
   providerKeyHint,
   providerKeyRef,
   providerKeyRefFor,
   removeGithubConnectToken,
+  removeMailConnectPassword,
   removeProviderKey,
   searchKeyRef,
   searchKeyRefFor,
   setGithubConnectToken,
+  setMailConnectPassword,
   setProviderKey,
   ttsKeyRef,
   ttsKeyRefFor,
@@ -802,6 +808,8 @@ export const profileKeysToDelete = (
       own.add(source.keyRef);
   }
   own.add(`connect-${p}-github`);
+  own.add(`connect-${p}-mail`);
+  own.add(`connect-${p}-gmail`);
   own.add(`tts-${p}`);
   if (
     profile.prefs.services.tts.keyRef &&
@@ -820,6 +828,8 @@ export const profileKeysToDelete = (
     for (const source of other.prefs.search.sources)
       stillUsed.add(`search-${other.id}-${source.id}`);
     stillUsed.add(`connect-${other.id}-github`);
+    stillUsed.add(`connect-${other.id}-mail`);
+    stillUsed.add(`connect-${other.id}-gmail`);
     stillUsed.add(`tts-${other.id}`);
   }
   return [...own].filter((ref) => !stillUsed.has(ref));

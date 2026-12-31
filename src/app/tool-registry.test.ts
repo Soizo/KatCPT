@@ -342,15 +342,34 @@ describe("tool registry", () => {
   });
 
   it("lists a connector only while the profile and the agent both allow it", () => {
-    const on = { github: { enabled: true } };
-    const off = { github: { enabled: false } };
-    expect(enabledConnectors({ github: true }, on)).toEqual(["github"]);
-    expect(enabledConnectors({ github: false }, on)).toEqual([]);
-    expect(enabledConnectors({ github: true }, off)).toEqual([]);
+    const on = {
+      github: { enabled: true },
+      mail: {
+        enabled: true,
+        backend: "imap" as const,
+        server: "imaps://imap.example.com",
+        username: "a@example.com",
+      },
+      gmail: { enabled: true },
+    };
+    const off = {
+      ...on,
+      github: { enabled: false },
+      gmail: { enabled: false },
+    };
+    const allow = { github: true, mail: true, gmail: true };
+    expect(enabledConnectors(allow, on)).toEqual(["github", "mail", "gmail"]);
+    expect(
+      enabledConnectors(
+        { ...allow, github: false, mail: false, gmail: false },
+        on,
+      ),
+    ).toEqual([]);
+    expect(enabledConnectors(allow, off)).toEqual(["mail"]);
   });
 
   it("maps switches to model-facing tool names and deduplicates read", () => {
-    expect(modelToolNames(DEFAULT_TOOLS, false)).toEqual([
+    expect(modelToolNames(DEFAULT_TOOLS, [])).toEqual([
       "web_search",
       "webfetch",
       "read",
@@ -358,26 +377,30 @@ describe("tool registry", () => {
       "media",
       "question",
     ]);
-    expect(modelToolNames(DEFAULT_TOOLS, true).at(-1)).toBe("github");
-    expect(modelToolNames(allTools(false), false)).toEqual([]);
-    expect(modelToolNames(allTools(false), true)).toEqual(["github"]);
+    expect(
+      modelToolNames(DEFAULT_TOOLS, ["gmail", "github", "mail"]).slice(-3),
+    ).toEqual(["github", "mail", "gmail"]);
+    expect(modelToolNames(allTools(false), [])).toEqual([]);
+    expect(modelToolNames(allTools(false), ["github"])).toEqual(["github"]);
 
-    expect(modelToolNames(toolsWith(["python"]), false)).toEqual(["python"]);
-    expect(modelToolNames(toolsWith(["git"]), false)).toEqual(["git"]);
-    expect(modelToolNames(toolsWith(["filesRead"]), false)).toEqual(["read"]);
-    expect(modelToolNames(toolsWith(["filesWrite"]), false)).toEqual([
+    expect(modelToolNames(toolsWith(["python"]), [])).toEqual(["python"]);
+    expect(modelToolNames(toolsWith(["git"]), [])).toEqual(["git"]);
+    expect(modelToolNames(toolsWith(["filesRead"]), [])).toEqual(["read"]);
+    expect(modelToolNames(toolsWith(["filesWrite"]), [])).toEqual([
       "read",
       "write",
       "edit",
     ]);
-    expect(
-      modelToolNames(toolsWith(["filesRead", "filesWrite"]), false),
-    ).toEqual(["read", "write", "edit"]);
-    expect(modelToolNames(toolsWith(["filesDelete"]), false)).toEqual([
+    expect(modelToolNames(toolsWith(["filesRead", "filesWrite"]), [])).toEqual([
+      "read",
+      "write",
+      "edit",
+    ]);
+    expect(modelToolNames(toolsWith(["filesDelete"]), [])).toEqual([
       "delete_file",
     ]);
-    expect(
-      modelToolNames(toolsWith(["filesRead", "filesDelete"]), false),
-    ).toEqual(["read", "delete_file"]);
+    expect(modelToolNames(toolsWith(["filesRead", "filesDelete"]), [])).toEqual(
+      ["read", "delete_file"],
+    );
   });
 });

@@ -1,28 +1,18 @@
 /* oxlint-disable react/only-export-components -- The renderer ships beside its toolkit entry. */
 /** The GitHub card for a `github` tool call: the structured operation in the
- * pill, the text response folded underneath. The call runs through the Rust
- * CLI runner described in github.ts. */
+ * pill, the text response folded underneath. Historical transcript cards with
+ * legacy `args` arrays still render their stored command text. */
 
-import { useTranslation } from "react-i18next";
-import {
-  type ToolCallMessagePartProps,
-  type Toolkit,
-} from "@assistant-ui/react";
+import type { ToolCallMessagePartProps, Toolkit } from "@assistant-ui/react";
 import { GitHubIcon } from "@/components/icons/github";
-import {
-  mono,
-  ShimmerLabel,
-} from "@/components/assistant-ui/elements/surfaces";
-import { cn } from "@/lib/utils";
 import type { GithubArgs, GithubToolResult } from "./github";
-import { ToolCard } from "./tool-card";
+import { CliToolCard } from "./cli-tool-card";
 
 function GithubToolUI({
   args,
   result,
   status,
 }: ToolCallMessagePartProps<GithubArgs, GithubToolResult>) {
-  const { t } = useTranslation();
   if (status.type === "incomplete") return null;
 
   const running = status.type === "running";
@@ -38,51 +28,22 @@ function GithubToolUI({
       ]
         .filter(Boolean)
         .join(" ");
-  const output = result?.output ?? "";
 
   return (
-    <ToolCard
+    <CliToolCard
       slot="github-tool"
       icon={<GitHubIcon className="text-muted-foreground size-3 shrink-0" />}
-      title={t("github.title")}
-      detail={command || undefined}
-      status={
-        running ? (
-          <ShimmerLabel className="relative inline-block leading-none">
-            {t("github.running")}
-          </ShimmerLabel>
-        ) : failed ? (
-          <span className="text-destructive fade-in animate-in duration-300">
-            {t("github.failed")}
-          </span>
-        ) : (
-          <span className="fade-in animate-in duration-300">
-            {t("github.done")}
-          </span>
-        )
-      }
-      hasDetails={output.length > 0 || failed}
-    >
-      {result?.error ? (
-        <pre
-          className={cn(
-            mono,
-            "text-destructive max-h-72 overflow-auto leading-relaxed whitespace-pre-wrap",
-          )}
-        >
-          {result.error}
-        </pre>
-      ) : (
-        <pre
-          className={cn(
-            mono,
-            "max-h-80 overflow-auto leading-relaxed whitespace-pre-wrap",
-          )}
-        >
-          {output}
-        </pre>
-      )}
-    </ToolCard>
+      titleKey="github.title"
+      detail={command}
+      running={running}
+      failed={failed}
+      result={result}
+      labels={{
+        running: "github.running",
+        failed: "github.failed",
+        done: "github.done",
+      }}
+    />
   );
 }
 

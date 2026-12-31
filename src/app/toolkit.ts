@@ -3,6 +3,8 @@ import { webFetchToolkit } from "./webfetch-tool";
 import { webSearchToolkit } from "./web-search-tool";
 import { gitToolkit, pythonToolkit } from "./python-tool";
 import { githubToolkit } from "./github-tool";
+import { mailToolkit } from "./mail-tool";
+import { gmailToolkit } from "./gmail-tool";
 import { filesToolkit } from "./files-tool";
 import { recallToolkit } from "./recall-tool";
 import { mediaToolkit } from "./media-tool";
@@ -16,6 +18,8 @@ export const appToolkit: Toolkit = {
   ...pythonToolkit,
   ...gitToolkit,
   ...githubToolkit,
+  ...mailToolkit,
+  ...gmailToolkit,
   ...filesToolkit,
   ...recallToolkit,
   ...mediaToolkit,

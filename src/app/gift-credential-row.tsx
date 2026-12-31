@@ -1,4 +1,4 @@
-/** One settings row shared by Provider, Search, TTS and GitHub credential
+/** One settings row shared by Provider, Search, TTS and Connect credential
  * editors: pick another live Profile and gift the stored secret to its own
  * independent keyRef. `AlertDialog` is used only to confirm replacing a key
  * (or a mismatched TTS endpoint) on the target. */

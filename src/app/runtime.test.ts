@@ -594,7 +594,7 @@ describe("chat runtime", () => {
 
     writePrefs({
       ...readPrefs(),
-      connect: { github: { enabled: true } },
+      connect: { ...readPrefs().connect, github: { enabled: true } },
     });
     const [on] = await capturePrompts(() => run(config, { messages }).next());
     expect(on.instructions).toBe(
@@ -837,7 +837,7 @@ describe("chat runtime", () => {
 
     writePrefs({
       ...readPrefs(),
-      connect: { github: { enabled: true } },
+      connect: { ...readPrefs().connect, github: { enabled: true } },
     });
     const [on] = await capturePrompts(() => run(config).next());
     expect(toolNames(on)).toEqual(["github"]);
@@ -851,13 +851,77 @@ describe("chat runtime", () => {
           id: "kat",
           name: "Kat",
           tools: toolsWith([]),
-          connectors: { github: false },
+          connectors: { github: false, mail: true, gmail: true },
         },
       ],
       activeAgentId: "kat",
     });
     const [blocked] = await capturePrompts(() => run(config).next());
     expect(blocked.tools).toBeUndefined();
+  });
+
+  it("gates Mail and Gmail tools per Profile and Agent and invokes by reference", async () => {
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: toolsWith([]),
+          connectors: { github: false, mail: true, gmail: true },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    writeProviders([localProvider()]);
+    writePrefs({
+      ...readPrefs(),
+      connect: {
+        ...readPrefs().connect,
+        mail: {
+          enabled: true,
+          backend: "imap",
+          server: "imaps://imap.example.com:993",
+          username: "alice@example.com",
+        },
+        gmail: { enabled: true },
+      },
+    });
+    const config = { providerId: "local", modelId: "m" };
+    const [on] = await capturePrompts(() => run(config).next());
+    expect(toolNames(on)).toEqual(["gmail", "mail"]);
+
+    mockInvoke.mockClear();
+    mockInvoke.mockResolvedValueOnce('{"envelopes":[]}' as never);
+    const mounted = on.tools as Record<
+      string,
+      { execute: (input: unknown, options: unknown) => Promise<unknown> }
+    >;
+    await mounted.mail.execute({ action: "mailbox_list" }, {});
+    expect(mockInvoke).toHaveBeenCalledWith("mail_cli", {
+      reference: "connect-default-mail",
+      connection: {
+        backend: "imap",
+        server: "imaps://imap.example.com:993",
+        username: "alice@example.com",
+      },
+      input: { action: "mailbox_list" },
+    });
+    // Password/OAuth material never crosses into tool arguments from JS.
+    expect(JSON.stringify(mockInvoke.mock.calls)).not.toContain("password");
+
+    writeAgents({
+      agents: [
+        {
+          id: "kat",
+          name: "Kat",
+          tools: toolsWith([]),
+          connectors: { github: false, mail: false, gmail: true },
+        },
+      ],
+      activeAgentId: "kat",
+    });
+    const [mailBlocked] = await capturePrompts(() => run(config).next());
+    expect(toolNames(mailBlocked)).toEqual(["gmail"]);
   });
 
   it("keeps legacy all-on permissions when the agent has no tools setting", async () => {

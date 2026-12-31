@@ -168,7 +168,7 @@ export const effectiveTools = (
 
 /** True while at least one catalogue switch is on. The runtime omits the whole
  * tool block only when every switch and every connector is off
- * (`hasEnabledTools(tools) || githubEnabled`). */
+ * (`hasEnabledTools(tools) || connects.length > 0`). */
 export const hasEnabledTools = (tools: AgentTools): boolean =>
   toolIds.some((id) => tools[id]);
 
@@ -195,25 +195,32 @@ export const enabledConnectors = (
   connect: Prefs["connect"],
 ): string[] => [
   ...(connect.github.enabled && connectors.github ? ["github"] : []),
+  ...(connect.mail.enabled && connectors.mail ? ["mail"] : []),
+  ...(connect.gmail.enabled && connectors.gmail ? ["gmail"] : []),
 ];
 
 /** The model-facing tool list for the `{{tools}}` variable: catalogue order,
- * deduplicated in first-seen order, github last while the profile connection
- * and the agent both allow it. Matches the tools the run mounts: filesWrite
- * includes read (deduplicated when filesRead is also on). This is the
- * configured view; the run still drops the block for models without tool
- * calling. */
+ * deduplicated in first-seen order, connectors last in fixed order (github,
+ * mail, gmail) while profile connection and agent allowance both hold.
+ * Matches the tools the run mounts: filesWrite includes read (deduplicated
+ * when filesRead is also on). Configured view; models without tool calling
+ * still drop the whole block. */
 export const modelToolNames = (
   tools: AgentTools,
-  githubEnabled: boolean,
-): string[] => [
-  ...new Set([
-    ...TOOL_DEFINITIONS.flatMap((definition): string[] => {
-      if (!tools[definition.id]) return [];
-      if (definition.id === "filesWrite")
-        return ["read", ...MODEL_TOOL_NAMES.filesWrite];
-      return [...MODEL_TOOL_NAMES[definition.id]];
-    }),
-    ...(githubEnabled ? ["github"] : []),
-  ]),
-];
+  enabledConnectors: readonly string[],
+): string[] => {
+  const active = new Set(enabledConnectors);
+  return [
+    ...new Set([
+      ...TOOL_DEFINITIONS.flatMap((definition): string[] => {
+        if (!tools[definition.id]) return [];
+        if (definition.id === "filesWrite")
+          return ["read", ...MODEL_TOOL_NAMES.filesWrite];
+        return [...MODEL_TOOL_NAMES[definition.id]];
+      }),
+      ...(active.has("github") ? ["github"] : []),
+      ...(active.has("mail") ? ["mail"] : []),
+      ...(active.has("gmail") ? ["gmail"] : []),
+    ]),
+  ];
+};

@@ -10,7 +10,9 @@ KatCPT is a desktop AI chat app built with [Tauri](https://tauri.app/) and
 [assistant-ui](https://www.assistant-ui.com/). Conversations are plain files on
 your Mac, provider keys live in an encrypted store unlocked by the OS keychain,
 and models can use web search, workspace files and an offline Python sandbox
-(numpy, matplotlib and sympy included).
+(numpy, matplotlib and sympy included). Preferences → Connect adds optional
+read-only connectors for GitHub (via `gh`), an IMAP/JMAP mailbox (via
+`himalaya`) and Gmail (via Google's `gwscli`); each stays off until connected.
 
 ## Download
 
@@ -69,7 +71,8 @@ Release data lives in
 `com.katcpt.desktop.dev` and never share release data. Use Preferences → Data →
 Reveal to open the exact folder in Finder.
 
-Provider, search, GitHub and voice keys are not written to `user-data.yaml` or
+Provider, search, connector and voice secrets (including GitHub tokens, Mail
+passwords and Gmail OAuth tokens) are not written to `user-data.yaml` or
 session transcripts. The encrypted `secrets.enc` map is unlocked by a master
 key stored in the macOS keychain, and documents hold only key references.
 

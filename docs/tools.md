@@ -1,7 +1,7 @@
 # Tools
 
-Read when touching search, page reading, Python, git, the GitHub connector or
-the interactive question tool.
+Read when touching search, page reading, Python, git, the GitHub, Mail or
+Gmail connectors or the interactive question tool.
 
 ## Search
 
@@ -285,6 +285,146 @@ scoping, not the command sandbox. Historical transcript cards with legacy
 `args` arrays still render their stored command text. The runtime offers the
 tool only while the connector and the agent's Connect switch are on.
 
+### Shared CLI process runner
+
+`src-tauri/src/cli_runner.rs` runs `gh`, `himalaya` and `gwscli` with stdout and
+stderr redirected to files inside a unique per-invocation `run-*` directory
+under the connector's app-data folder (never pipes, which can fill and
+deadlock), a wall-clock deadline, an optional cancellation flag, secret
+redaction applied to both streams before any caller or truncation sees them,
+and removal of the whole `run-*` directory on every exit path. Binary lookup
+honours an optional path env override, `PATH`, standard Homebrew/system
+directories and `~/.local/bin`/`~/bin`. Arguments and environment values
+containing `{SCRATCH}` are replaced with the run's scratch directory path; the
+caller may pass a caller-owned `scratch_dir` to share scratch state across
+sequential invocations (OAuth setup then login), in which case the caller owns
+deleting it. Extra scratch files are written mode 0600 on Unix.
+
+## Mail
+
+Mail is read-only through Himalaya 3 (`himalaya`), model-facing tool `mail`
+(`src/app/mail.ts`, `mail_cli.rs`, `mail-tool.tsx`). Connect stores non-secret
+`backend` (`"imap"` or `"jmap"`), `server` and `username` in
+`prefs.connect.mail` and the password/app password/JMAP token in `secrets.enc`
+under `connect-<profileId>-mail`; `mailConnectRef()` resolves the active
+webview's Profile. `server` is normalized and validated in Rust: IMAP accepts
+`imaps://` (default port 993) or `imap://` with `imap.starttls = true` forced
+(default 143), never cleartext without STARTTLS, and rejects URL userinfo,
+query, fragment or non-root path; JMAP accepts only `https://` URLs without
+userinfo/query/fragment. Usernames are 1..320 characters without control
+characters.
+
+Each invocation generates a TOML config via `toml` crate serialization with
+one `katcpt` account (`default = true`, only the selected `imap` or `jmap`
+backend) and runs himalaya with `-c {SCRATCH}/config.toml -b <backend>
+--log-level off --json` plus `scratch_env = HOME` and an isolated
+`XDG_CONFIG_HOME`, so user himalaya config files are never merged. The TOML
+never contains a password: `imap.sasl.plain.password.command` or
+`jmap.auth.bearer.token.command` is fixed argv `["/bin/sh", "-c", "printf '%s'
+\"$KATCPT_MAIL_PASSWORD\""]`, and the secret rides only in the child
+environment. Passwords containing NUL or newlines are rejected.
+
+Fixed structured actions (all reject fields they do not accept and build
+`--key=value` arguments):
+
+| Action            | Himalaya subcommand and flags                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `mailbox_list`    | `mailbox list`                                                                                                                   |
+| `envelope_list`   | `envelope list` with optional `--mailbox=…`, `--page=` (1..1,000,000, default 1), `--page-size=` (1..50, default 20)             |
+| `envelope_search` | `envelope search` with the list flags, `--sort=newest-first` and query after `--` (required, ≤1000 bytes, no control characters) |
+| `message_read`    | `message read` with optional `--mailbox=` and `<id>` after `--` (required, ≤256 bytes)                                           |
+
+`message_read` never passes `--seen` or `--raw`, so it leaves read flags
+untouched and returns the decoded text view plus attachment metadata (part
+id, role, MIME type, filename, size); attachment bytes are not downloaded.
+Every call has a 60 s ceiling and 32 KB output cap after password redaction.
+Himalaya exits `3` on partial pages that still print a valid JSON listing;
+`mail_cli` accepts exit `3` only when stdout parses as JSON with an
+`envelopes` or `mailboxes` field, otherwise returning the JSON `error` or
+clean stderr/stdout. `mail_cli_check` runs `account check --backend <b>` (30 s
+ceiling, exit 3 report parsed for backend `error` text) before saving a new
+password. Mailbox/mail text is declared untrusted in the tool description.
+
+## Gmail
+
+Gmail is read-only through Google's official `gwscli` CLI (not the community
+`gws` tool, and not `gog`, whose REST-direct calls fall outside Google's
+agent terms). The model-facing tool is `gmail` (`src/app/gmail.ts`,
+`gmail_cli.rs`, `gmail-tool.tsx`). This matches Google's Workspace AI Tools
+Addendum rule (effective 2027-02-01) that AI-driven tools reach Workspace data
+through Google MCP servers or `gwscli`.
+
+Prerequisites: the person creates a Google Cloud OAuth 2.0 **Desktop** client
+with **Use this client for an AI-powered agent** enabled and downloads its
+client JSON, with `gmail.googleapis.com` and `gmailmcp.googleapis.com`
+enabled on that project. The Connect page's **Create OAuth Client** button
+opens Google's Personal Mode setup link (`clientType=desktop&isAgent=true`);
+**Choose OAuth Client JSON…** picks the file through the dialog plugin
+(`dialog:allow-open` in `capabilities/default.json`) and starts sign-in.
+`validate_client_json_path` checks file size ≤1 MB, JSON shape and a
+`.apps.googleusercontent.com` client_id before launching anything.
+
+OAuth sign-in runs `gwscli` against a throwaway per-attempt `HOME`
+(`data_dir/connect/gwscli-oauth/session-*/home`, mode 0700), never the OS
+user's real `~` directory:
+
+1. `gwscli auth setup --oauth_client_file=<path>` with stdin `Y\n` (30 s cap).
+2. `gwscli auth login gmail --bundle=readonly` (300 s cap), environment
+   `GWSCLI_TELEMETRY_ENABLED=0` and `HOME`/`XDG_CONFIG_HOME` pointed at the
+   isolated scratch. gwscli performs a discovery network call before printing
+   its URL (can take 15+ s on proxied networks); `run_cli`'s `on_stdout` polls
+   the stdout file every 150 ms, extracts an authorization URL only after
+   verifying scheme `https`, host `accounts.google.com` and exact path
+   `/o/oauth2/v2/auth`, and opens it once through `opener`. A per-reference
+   login registry plus `Arc<AtomicBool>` cancellation supports the Cancel
+   button (`gmail_oauth_cancel`) and cleanup on component unmount; a second
+   concurrent login for the same reference is refused. `LoginGuard` removes
+   the registry entry on every exit.
+3. On exit Rust reads `token.json` and `client_credentials.json` (macOS
+   `Library/Application Support/gwscli/` or `.config/gwscli/` under the
+   scratch HOME), requires a non-empty `refresh_token` and a non-empty
+   `scopes` array wholly inside the three `gmail.readonly`,
+   `gmail.messages.readonly` and `gmail.labels.readonly` URLs. It **always
+   deletes the throwaway session directory first**, so plaintext `token.json`
+   never survives.
+4. Before storing anything, Rust exchanges the refresh token at
+   `https://oauth2.googleapis.com/token` and runs a live `gmail list_labels`
+   check (30 s). Only after both succeed is `{ clientId, clientSecret,
+refreshToken }` written to `secrets.enc` under `connect-<profileId>-gmail`.
+   The refresh token and client secret never cross into the webview during
+   login or tool calls.
+
+`gmail_cli` refreshes tokens in Rust (reqwest rustls, 20 s timeout,
+`redirect::Policy::none()`, form-urlencoded POST to the fixed Google token
+endpoint). If the response includes `scope`, every space-separated scope must
+be in the read-only allowlist. Access tokens are cached in process memory per
+reference and invalidated when the stored refresh token changes, with a 60 s
+expiry margin; a rotated `refresh_token` from Google is persisted back via
+`set_secret`. Each gwscli child runs on a fresh isolated `HOME` (and
+`XDG_CONFIG_HOME`) with `GWSCLI_OAUTH_TOKEN=<access token>` in its
+environment — never on argv — and the token is redacted from captured output.
+Tool timeout is 60 s and output cap 32 KB.
+
+Fixed actions map to `gmail <cmd>` argv built with `--key=value` single
+arguments: `search_threads` (`--query=…` optional ≤1000 bytes, `--pageSize=`
+1..50 default 20, `--pageToken=…` ≤2048 bytes), `get_thread`
+(`--threadId=… --messageFormat=PLAIN_TEXT`), `get_message`
+(`--messageId=… --messageFormat=PLAIN_TEXT`) and `list_labels` (no flags).
+IDs must be non-empty ASCII letters/digits/`-`/`_` up to 256 characters; extra
+fields per action are rejected with `deny_unknown_fields` and combination
+checks. `PLAIN_TEXT` excludes HTML bodies and `RAW` is unreachable. gwscli
+emits MCP-shaped JSON (`content[].text`, `isError`); Rust joins `text` parts,
+treats `isError: true` as `Err` and falls back to raw stdout/stderr when no
+MCP envelope is present.
+
+`gmail_cli_status` checks binary/version, refreshes an access token and calls
+`gmail list_labels` (20 s); invalid credentials mark `connected = false` and
+the Connect page syncs `prefs.connect.gmail.enabled` to that truth.
+`gmail_disconnect` clears the in-memory token cache and removes the local
+secret through `remove_secret`. It deliberately does **not** revoke at Google
+(because Credential Gift can copy the same refresh token to another Profile
+that must keep working), matching GitHub Disconnect semantics.
+
 ## Media
 
 The `media` tool inspects and collects image media; one agent switch, on by
@@ -414,11 +554,16 @@ when empty. The first new write therefore migrates the session's merged
 non-default differences to V2 and removes the legacy slot.
 
 The runtime sends a `tools` block only when `capabilities.toolCall` is true
-and `hasEnabledTools(tools) || githubEnabled` — `hasEnabledTools` checks every
-current catalogue ID, so a leftover `files` key never counts. The GitHub
-connector stays a profile connection (`prefs.connect.github.enabled`) plus an
-agent Connects allowance (`connectors.github`), not a session tool menu entry.
-A one-shot `omitHistory` run also drops `recall` for that run only (Conversation recall).
+and `hasEnabledTools(tools) || connects.length > 0` — `hasEnabledTools` checks
+every current catalogue ID, so a leftover `files` key never counts.
+Connectors stay profile connections (`prefs.connect.<id>.enabled` for
+`github`, `mail` and `gmail`) plus agent Connects allowances
+(`connectors.<id>`, default on and normalized on for missing keys), not
+session tool menu entries. `enabledConnectors` and `modelToolNames` order
+connector names deterministically as `github`, `mail`, `gmail` after the
+catalogue tools, and runtime mounts `github`, `mail`, `gmail` tool objects
+under the same per-agent gating. A one-shot `omitHistory` run also drops
+`recall` for that run only (Conversation recall).
 
 Changes to these switches change the cached prompt prefix, so the cache
 starts a new prefix after a toggle; the rest of the prompt stays stable.

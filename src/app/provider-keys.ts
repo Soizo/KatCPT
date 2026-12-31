@@ -70,3 +70,22 @@ export const setGithubConnectToken = (reference: string, secret: string) =>
 
 export const removeGithubConnectToken = (reference: string) =>
   invoke<void>("remove_secret", { reference });
+
+/** Mail and Gmail connector secrets are likewise scoped per Profile. */
+export const mailConnectRefFor = (profileId: string): string =>
+  `connect-${profileId}-mail`;
+
+export const mailConnectRef = (): string =>
+  mailConnectRefFor(activeProfile(readUserData()).id);
+
+export const setMailConnectPassword = (reference: string, secret: string) =>
+  invoke<void>("set_secret", { reference, secret });
+
+export const removeMailConnectPassword = (reference: string) =>
+  invoke<void>("remove_secret", { reference });
+
+export const gmailConnectRefFor = (profileId: string): string =>
+  `connect-${profileId}-gmail`;
+
+export const gmailConnectRef = (): string =>
+  gmailConnectRefFor(activeProfile(readUserData()).id);

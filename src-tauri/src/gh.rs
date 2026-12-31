@@ -2,13 +2,11 @@
 //! private config directory, with the stored read-only token riding only in
 //! the child's environment.
 
-use std::fs;
 use std::path::PathBuf;
-use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use wait_timeout::ChildExt;
-
+use crate::cli_runner::{CliRun, CliRunRequest, find_binary, run_cli};
+#[cfg(test)]
+use crate::cli_runner::redact_token;
 use crate::git::truncate_output;
 use crate::secrets::read_secret;
 use crate::{data_dir, safe_name};
@@ -75,12 +73,7 @@ pub(crate) struct GithubCliInput {
 
 /// Fixed structured actions are the read-only boundary; the token only
 /// controls which repositories GitHub lets those reads see.
-struct GhRun {
-  success: bool,
-  stdout: String,
-  stderr: String,
-  timed_out: bool,
-}
+type GhRun = CliRun;
 
 #[derive(serde::Serialize)]
 pub(crate) struct GithubCliStatus {
@@ -96,33 +89,7 @@ pub(crate) struct GithubCliStatus {
 /// GUI apps do not inherit the user's shell PATH; check the usual install
 /// locations after PATH, and honour GH_PATH for custom setups.
 fn gh_binary() -> Option<PathBuf> {
-  if let Some(path) = std::env::var_os("GH_PATH") {
-    let path = PathBuf::from(path);
-    if path.is_file() {
-      return Some(path);
-    }
-  }
-  let name = if cfg!(windows) { "gh.exe" } else { "gh" };
-  let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-    .map(|path| std::env::split_paths(&path).collect())
-    .unwrap_or_default();
-  for dir in [
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    "/usr/bin",
-    "/bin",
-    "/opt/local/bin",
-  ] {
-    dirs.push(PathBuf::from(dir));
-  }
-  if let Some(home) = std::env::var_os("HOME") {
-    let home = PathBuf::from(home);
-    dirs.push(home.join(".local/bin"));
-    dirs.push(home.join("bin"));
-  }
-  dirs.into_iter()
-    .map(|dir| dir.join(name))
-    .find(|path| path.is_file())
+  find_binary("gh", Some("GH_PATH"), &[])
 }
 
 fn gh_failure(run: &GhRun) -> String {
@@ -145,18 +112,8 @@ fn gh_version(text: &str) -> Option<String> {
     .then(|| version.to_string())
 }
 
-fn redact_token(text: &str, token: Option<&str>) -> String {
-  match token.filter(|token| !token.is_empty()) {
-    Some(token) => text.replace(token, "[redacted]"),
-    None => text.to_string(),
-  }
-}
-
-/// Run one gh command with output on disk rather than in pipes: a large
-/// response cannot fill a pipe and deadlock the wait, and the timeout still
-/// applies. Each call gets its own GH_CONFIG_DIR so gh-written state never
-/// survives into another call. The token rides only in the child's environment
-/// and is redacted from captured output before any caller sees it.
+/// Run one gh command with a fresh per-call GH_CONFIG_DIR and a neutral work
+/// directory; the token rides only in the child's environment and is redacted.
 fn run_gh(
   app: &tauri::AppHandle,
   token: Option<&str>,
@@ -165,103 +122,33 @@ fn run_gh(
 ) -> Result<GhRun, String> {
   let gh = gh_binary()
     .ok_or("GitHub CLI (gh) was not found; install it from https://cli.github.com.")?;
-  let base = data_dir(app)?.join("connect").join("gh");
-  let work = base.join("work");
-  fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-
-  static RUN: AtomicU64 = AtomicU64::new(0);
-  let seq = RUN.fetch_add(1, Ordering::Relaxed);
-  let stamp = std::time::SystemTime::now()
-    .duration_since(std::time::UNIX_EPOCH)
-    .map(|duration| duration.as_nanos())
-    .unwrap_or(0);
-  let run_id = format!("{}-{stamp}-{seq}", std::process::id());
-  let config = base.join(format!("config-{run_id}"));
-  let out_path = base.join(format!("out-{run_id}.txt"));
-  let err_path = base.join(format!("err-{run_id}.txt"));
-  let cleanup = || {
-    let _ = fs::remove_dir_all(&config);
-    let _ = fs::remove_file(&out_path);
-    let _ = fs::remove_file(&err_path);
-  };
-  if let Err(e) = fs::create_dir_all(&config) {
-    cleanup();
-    return Err(e.to_string());
-  }
-  let out = match fs::File::create(&out_path) {
-    Ok(out) => out,
-    Err(e) => {
-      cleanup();
-      return Err(e.to_string());
-    }
-  };
-  let err = match fs::File::create(&err_path) {
-    Ok(err) => err,
-    Err(e) => {
-      cleanup();
-      return Err(e.to_string());
-    }
-  };
-
-  let mut command = std::process::Command::new(&gh);
-  command
-    .args(args)
-    .current_dir(&work)
-    .env("GH_CONFIG_DIR", &config)
-    .env("GH_PAGER", "cat")
-    .env("PAGER", "cat")
-    .env("GH_PROMPT_DISABLED", "1")
-    .env("GH_NO_UPDATE_NOTIFIER", "1")
-    .env("GH_TELEMETRY", "false")
-    .env("NO_COLOR", "1")
-    .env("CLICOLOR", "0")
-    .env("GIT_TERMINAL_PROMPT", "0")
-    .env("GH_EDITOR", "true")
-    .env("GIT_EDITOR", "true")
-    .env("VISUAL", "true")
-    .stdin(Stdio::null())
-    .stdout(Stdio::from(out))
-    .stderr(Stdio::from(err));
+  let mut envs = vec![
+    ("GH_PAGER".into(), "cat".into()),
+    ("PAGER".into(), "cat".into()),
+    ("GH_PROMPT_DISABLED".into(), "1".into()),
+    ("GH_NO_UPDATE_NOTIFIER".into(), "1".into()),
+    ("GH_TELEMETRY".into(), "false".into()),
+    ("GIT_TERMINAL_PROMPT".into(), "0".into()),
+    ("GH_EDITOR".into(), "true".into()),
+    ("GIT_EDITOR".into(), "true".into()),
+    ("VISUAL".into(), "true".into()),
+  ];
   if let Some(token) = token {
-    command.env("GH_TOKEN", token);
+    envs.push(("GH_TOKEN".into(), token.to_string()));
   }
-
-  let mut child = match command.spawn() {
-    Ok(child) => child,
-    Err(e) => {
-      cleanup();
-      return Err(format!("Could not start gh: {e}"));
-    }
-  };
-  let status = match child.wait_timeout(std::time::Duration::from_millis(timeout_ms)) {
-    Ok(status) => status,
-    Err(e) => {
-      let _ = child.kill();
-      let _ = child.wait();
-      cleanup();
-      return Err(format!("Could not wait for gh: {e}"));
-    }
-  };
-  let (success, timed_out) = match status {
-    Some(status) => (status.success(), false),
-    None => {
-      let _ = child.kill();
-      let _ = child.wait();
-      (false, true)
-    }
-  };
-  let stdout = fs::read(&out_path)
-    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-    .unwrap_or_default();
-  let stderr = fs::read(&err_path)
-    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-    .unwrap_or_default();
-  cleanup();
-  Ok(GhRun {
-    success,
-    stdout: redact_token(&stdout, token),
-    stderr: redact_token(&stderr, token),
-    timed_out,
+  run_cli(CliRunRequest {
+    binary: &gh,
+    args,
+    base_dir: data_dir(app)?.join("connect").join("gh"),
+    envs,
+    scratch_env: Some("GH_CONFIG_DIR"),
+    scratch_dir: None,
+    extra_files: Vec::new(),
+    stdin_bytes: None,
+    timeout_ms,
+    redact: token.map(|value| vec![value.to_string()]).unwrap_or_default(),
+    cancel: None,
+    on_stdout: None,
   })
 }
 

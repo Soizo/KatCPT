@@ -265,7 +265,7 @@ export function AgentEditSection({
           today: localDate(previewNow),
           now: previewNow.toISOString(),
           language: prefs.language,
-          tools: modelToolNames(tools, enabled.includes("github")),
+          tools: modelToolNames(tools, enabled),
           connects: enabled,
           model: current.defaultModel
             ? modelName(modelProvider, modelRest.join("/"))
@@ -457,6 +457,36 @@ export function AgentEditSection({
                 })
               }
               data-slot="aui_agent-connector-github"
+            />
+          </Field>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-mail">
+              {t("agent.connector.mail")}
+            </FieldLabel>
+            <Switch
+              id="aui-agent-mail"
+              checked={connectors.mail}
+              onCheckedChange={(value) =>
+                updateAgent(current.id, {
+                  connectors: { ...connectors, mail: value },
+                })
+              }
+              data-slot="aui_agent-connector-mail"
+            />
+          </Field>
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-gmail">
+              {t("agent.connector.gmail")}
+            </FieldLabel>
+            <Switch
+              id="aui-agent-gmail"
+              checked={connectors.gmail}
+              onCheckedChange={(value) =>
+                updateAgent(current.id, {
+                  connectors: { ...connectors, gmail: value },
+                })
+              }
+              data-slot="aui_agent-connector-gmail"
             />
           </Field>
         </FieldGroup>

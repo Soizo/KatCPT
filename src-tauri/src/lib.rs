@@ -4,12 +4,15 @@
 //! live in an encrypted file unlocked by a keychain master key. Parsing and
 //! validation stay in TypeScript (src/app/user-data.ts); these commands only
 //! move bytes. The exceptions are OS integration the webview cannot do:
-//! keychain items, the GitHub CLI connector, and the session workspace with
+//! keychain items, the connector CLI runners, and the session workspace with
 //! its git sandbox.
 
 mod atomic;
+mod cli_runner;
 mod gh;
 mod git;
+mod gmail_cli;
+mod mail_cli;
 mod model_fetch;
 mod secrets;
 mod session_runs;
@@ -1201,6 +1204,14 @@ pub fn run() {
       secrets::copy_secret,
       gh::github_cli_status,
       gh::github_cli_check,
+      gmail_cli::gmail_cli_status,
+      gmail_cli::gmail_oauth_login,
+      gmail_cli::gmail_oauth_cancel,
+      gmail_cli::gmail_disconnect,
+      gmail_cli::gmail_cli,
+      mail_cli::mail_cli_status,
+      mail_cli::mail_cli_check,
+      mail_cli::mail_cli,
       model_fetch::model_fetch_url,
       gh::github_cli
     ])
