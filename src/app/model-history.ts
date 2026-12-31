@@ -73,6 +73,31 @@ export const checkpointBlock = (summary: string): string =>
     "</conversation-checkpoint>",
   ].join("\n");
 
+/** The model frame for a structured user quote (`metadata.custom.quote`,
+ *  assistant-ui's QuoteInfo). XML-escaped first, then every line gets a `> `
+ *  prefix so quoted text can never close the frame or read as the person's own
+ *  bare instructions. Deterministic per message (prompt-cache safe). */
+export const quoteModelBlock = (quoteText: string): string =>
+  [
+    "<quoted-context>",
+    "The user quoted the following text from earlier in the conversation as reference context:",
+    escapeUserText(quoteText)
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n"),
+    "</quoted-context>",
+  ].join("\n");
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const quoteTextOf = (message: ThreadMessage): string | null => {
+  const quote: unknown = message.metadata?.custom?.quote;
+  if (!isRecord(quote) || typeof quote.text !== "string") return null;
+  const text = quote.text.trim();
+  return text ? text : null;
+};
+
 /** The model history starts at the newest compaction checkpoint. The full
  * transcript stays visible, but older turns are represented by the summary. */
 export const messagesSinceCompaction = (
@@ -183,7 +208,11 @@ export const toModelMessages = (
         : [];
     }
     if (message.role === "user") {
+      const quoteText = quoteTextOf(message);
       const content: UserPart[] = [
+        ...(quoteText
+          ? [{ type: "text" as const, text: quoteModelBlock(quoteText) }]
+          : []),
         ...message.content.flatMap((value) => messagePart(value, true)),
         ...(message.attachments ?? []).flatMap(attachmentUserParts),
       ];

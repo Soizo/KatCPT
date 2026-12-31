@@ -19,9 +19,13 @@ import {
   AttachmentPlugin,
   ClipboardPlugin,
   ComposerSubmitPlugin,
-  QuotePlugin,
   SessionFocusPlugin,
 } from "@/app/lexical-plugins";
+import {
+  ComposerQuoteChip,
+  MessageQuoteBlock,
+  QuoteSelectionToolbar,
+} from "@/app/quote-ui";
 import { CommandDirectiveChip, SlashTrigger } from "@/app/slash-menu";
 import { LexicalComposerInput } from "@assistant-ui/react-lexical";
 import { RevealMessageConsumer } from "@/app/reveal-message";
@@ -417,6 +421,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           </div>
         )}
       </ThreadPrimitive.Viewport>
+      <QuoteSelectionToolbar />
       {/* The composer footer lives outside the scroll viewport: its position is
           the ThreadRoot flex layout, never the viewport's scrollTop/scrollHeight,
           so content height changes (reasoning/reasoning-group collapse, tool
@@ -879,7 +884,7 @@ const ComposerBody: FC<{
           onSubmit={onSubmit}
           className="aui-composer-root relative flex w-full flex-col"
         >
-          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerAttachments /><LexicalComposerInput
+          <ComposerPrimitive.AttachmentDropzone render={<div data-slot="aui_composer-shell" className="border-foreground/10 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color,box-shadow] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}><ComposerQuoteChip /><ComposerAttachments /><LexicalComposerInput
                         submitMode="enter"
                         placeholder={t("thread.placeholder")}
                         aria-label={t("thread.input")}
@@ -888,7 +893,7 @@ const ComposerBody: FC<{
                         directiveChip={CommandDirectiveChip}
                         data-slot="aui_composer-input"
                         className="aui-composer-input relative max-h-48 min-h-10 w-full"
-                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /><QuotePlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
+                      ><ClipboardPlugin /><AttachmentPlugin /><ComposerSubmitPlugin /><SessionFocusPlugin /></LexicalComposerInput><ComposerAction /></ComposerPrimitive.AttachmentDropzone>
           <SlashTrigger />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.TriggerPopoverRoot>
@@ -1503,7 +1508,8 @@ const UserMessage: FC = () => {
     >
       <UserMessageAttachments />
 
-      <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
+      <div className="aui-user-message-content-wrapper relative col-start-2 flex min-w-0 flex-col gap-1.5">
+        <MessageQuoteBlock />
         {commandName !== undefined ? (
           <>
             <div className="flex justify-end">

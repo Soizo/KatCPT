@@ -26,7 +26,6 @@ import { $isDirectiveNode } from "@assistant-ui/react-lexical";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import { useComposerCommandController } from "./commands";
 import { resolveCaretOffset } from "./composer-caret";
-import { formatQuoteAppend, QUOTE_REQUEST_EVENT } from "./quote";
 
 /** The selected content as plain text, or null for an empty selection.
  *  Node selections (a clicked chip) copy their directive text too. */
@@ -372,52 +371,6 @@ export const ComposerSubmitPlugin: FC = () => {
       ),
     [editor, aui, commands, registry],
   );
-  return null;
-};
-
-/** Appends a quoted selection (from the floating pill or the Luma selection
- *  context menu) to the main composer draft and focuses the composer once
- *  SyncPlugin has applied the external setText (SYNC_TAG). */
-export const QuotePlugin: FC = () => {
-  const [editor] = useLexicalComposerContext();
-  const aui = useAui();
-  const pendingFocusRef = useRef(false);
-  const focusFrameRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const onQuote = (event: Event) => {
-      const selection = (event as CustomEvent<unknown>).detail;
-      if (typeof selection !== "string" || !selection.trim()) return;
-      const next = formatQuoteAppend(aui.composer.getState().text, selection);
-      pendingFocusRef.current = true;
-      aui.composer.setText(next);
-    };
-    window.addEventListener(QUOTE_REQUEST_EVENT, onQuote);
-    return () => {
-      window.removeEventListener(QUOTE_REQUEST_EVENT, onQuote);
-      if (focusFrameRef.current !== null) {
-        cancelAnimationFrame(focusFrameRef.current);
-      }
-    };
-  }, [aui]);
-
-  // Focus on the next frame: after SyncPlugin's editor.update commits and after
-  // a closing context menu's microtask focus-return has run, before paint.
-  useEffect(
-    () =>
-      editor.registerUpdateListener(({ tags }) => {
-        if (!pendingFocusRef.current || !tags.has(SYNC_TAG)) return;
-        pendingFocusRef.current = false;
-        if (focusFrameRef.current !== null)
-          cancelAnimationFrame(focusFrameRef.current);
-        focusFrameRef.current = requestAnimationFrame(() => {
-          focusFrameRef.current = null;
-          if (!editor.isComposing()) editor.focus();
-        });
-      }),
-    [editor],
-  );
-
   return null;
 };
 

@@ -102,6 +102,12 @@ textarea {
 
 /* ---- Selection ---- */
 
+/* While the Luma selection context menu is open, hide the official selection
+   toolbar (its selection state is untouched, so it returns if selection stays). */
+html[data-selection-menu-open] [data-slot="aui_app-selection-toolbar"] {
+  display: none;
+}
+
 ::selection {
   background: var(--foreground);
   /* hairline alpha: invisible, but avoids WebKit's lifted-gray wash */

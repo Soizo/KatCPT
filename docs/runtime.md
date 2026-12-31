@@ -174,11 +174,16 @@ prompt cache from that point.
 
 `model-history.ts` owns the model-history mapping (`toModelMessages`,
 `runModelHistory`, `messagesSinceCompaction`, `currentUserTurn`,
-`checkpointBlock`, `withCacheBreakpoint`; `runtime.ts` re-exports the pure
-helpers). Conversion is **intrinsic per message**: a message's `ModelMessage`
-depends only on its own content (plus session reminder/pin settings), never
-on its position among newer turns, so appending turns never rewrites an older
-message's bytes. System messages and command messages drop (`instructions`
+`checkpointBlock`, `quoteModelBlock`, `withCacheBreakpoint`; `runtime.ts`
+re-exports the pure helpers). Conversion is **intrinsic per message**: a
+message's `ModelMessage` depends only on its own content/metadata (plus
+session reminder/pin settings), never on its position among newer turns, so
+appending turns never rewrites an older message's bytes. A user message with
+valid `metadata.custom.quote` (assistant-ui's `QuoteInfo`; non-blank string
+`text` shape-checked before use) leads with a `quoteModelBlock` text part:
+a `<quoted-context>` frame whose body is `escapeUserText`d and prefixed `> `
+on every line (quoted text cannot close the tag or pass as user instructions),
+placed before message body text and attachments. System messages and command messages drop (`instructions`
 carries the persona); unsettled tool calls are skipped. Stored `reasoning`
 parts are never replayed — current-turn reasoning lives inside the live
 `streamText` tool loop, and stored parts carry no Anthropic signature anyway.

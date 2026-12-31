@@ -167,25 +167,52 @@ its diffs after a registry install.
   `ProfileSwitcher` from `ChatShell` in `App.tsx`.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
+- Structured quote uses assistant-ui's official quote channel, never composer
+  draft text: `aui.thread.composer().setQuote({ text, messageId })` writes
+  `composer.quote` (`QuoteInfo`), which `_dispatch` stores on send into
+  `message.metadata.custom.quote` (persisted in JSONL, mirrored via repo export,
+  round-tripped by `<katcpt:meta>` in raw XML edit, and preserved by normal user
+  edit because `buildUserEditPayload` passes `metadata.custom` through and
+  `DefaultEditComposerRuntimeCore` restores `setQuote` from it). Upstream
+  `canSend`/`send()` still requires non-blank body text or attachments (quote
+  alone does not send), and clears `quote` on send. Project surfaces composing
+  official primitives live in `src/app/quote-ui.tsx` and are mounted in
+  `thread.aui.tsx` (allowlisted maintained copy; re-apply on registry install):
+  - `QuoteSelectionToolbar` (`SelectionToolbarPrimitive.Root` + `Quote` with
+    `render={<Button variant="ghost" size="xs" />}` and `onClick={focusComposerSoon}`)
+    sits inside `ThreadPrimitive.Root` in `ThreadRoot` (Root needs its thread
+    element context). Official Root scopes selection via `data-message-id` on
+    `MessagePrimitive.Root` (so composer/sidebar selections never show it and a
+    selection must stay inside one message), portals centered above selection
+    (`translate(-50%, -100%)`), and `preventDefault()`s mousedown. Official
+    `Quote` calls `setQuote` and clears selection; our `focusComposerSoon`
+    focuses `[data-slot="aui_composer-input"]` on next rAF with `preventScroll`.
+  - `ComposerQuoteChip` (`ComposerPrimitive.Quote` + `QuoteText` + `QuoteDismiss`
+    with `render={<TooltipIconButton .../>}`) sits inside `ComposerBody`'s
+    `AttachmentDropzone` before `<ComposerAttachments />`. Official `Quote`
+    renders only while `composer.quote` exists and `QuoteDismiss` calls
+    `setQuote(undefined)`. Carries `data-aui-quote-selectable="false"`.
+  - `MessageQuoteBlock` (`MessagePrimitive.Quote` render prop → `MessageQuoteCard`)
+    sits first inside user message's `aui-user-message-content-wrapper` (the
+    wrapper is `flex flex-col gap-1.5` so quote card and bubble stack cleanly).
+    Card renders `quote.text`, clamps long quotes (`> 240` chars or `> 4` lines)
+    with expand/collapse stock Button, carries `data-aui-quote-selectable="false"`
+    (prevents quoting a quote card or crossing into it), and shows a jump-to-source
+    `TooltipIconButton` (`requestReveal(sessionId, messageId)`) only when
+    `quote.messageId` is non-empty and that message is currently in the thread.
+  - `focusComposerSoon` (exported from `quote.ts`) only calls `.focus({
+preventScroll: true })` on `[data-slot="aui_composer-input"]` inside rAF —
+    never `setText`, so the user's draft and caret are untouched.
 - `SelectionQuote` (`src/app/selection-quote.tsx`) wraps `<Thread />` in
-  `src/app/App.tsx` (rendering a fragment, never a wrapper DOM element) and
-  portals its Luma context menus and floating Quote pill to `document.body`
-  so message `content-visibility` and enter transforms never trap them. Quote
-  targets message prose only (`aui_assistant-message-content`,
-  `.aui-user-message-content`); links get their own link menu (below). Shared
-  pure helpers live in `src/app/quote.ts` (pinned by `quote.test.ts`).
-  - `QuotePlugin` (`src/app/lexical-plugins.tsx`, mounted inside
-    `<LexicalComposerInput>` in `thread.aui.tsx`'s `ComposerBody` beside
-    `SessionFocusPlugin`; never mount it in edit composers) appends
-    `formatQuoteAppend(aui.composer.getState().text, selection)` via
-    `aui.composer.setText` on the `katcpt:quote` window CustomEvent and focuses
-    `editor` on `requestAnimationFrame` after a `SYNC_TAG` update (after
-    SyncPlugin's commit). `formatQuoteAppend` keeps first-line indentation,
-    drops outer blank lines, separates from an existing draft with one blank
-    line and ends with `\n\n` (two empty trailing paragraphs after
-    `split("\n")`) so `SyncPlugin`'s `root.selectEnd()` leaves the caret outside
-    the blockquote — a single trailing `\n` would be swallowed into `> ...` by
-    CommonMark lazy continuation.
+  `src/app/App.tsx` (fragment + body portal context menu only; pure helpers in
+  `src/app/quote.ts` pinned by `quote.test.ts`). It provides Luma right-click
+  menus that call the same official `setQuote` via `quoteText` (`SelectionQuote`
+  `useCallback` calling `aui.thread.composer().setQuote({ text, messageId })`,
+  `removeAllRanges()` and `focusComposerSoon()`). While its menu is open it sets
+  `document.documentElement.dataset.selectionMenuOpen`, and `overrides.css`
+  (`html[data-selection-menu-open] [data-slot="aui_app-selection-toolbar"]`)
+  hides the official floating toolbar without clearing its state (it returns
+  once the menu closes if selection is still present).
   - Luma menus are focus-free project popups, NOT Base UI `ContextMenu`/`Menu`:
     Base UI menus wrap `FloatingFocusManager` (initial focus on open, item focus
     on click/arrow) and WebKit drops `window.getSelection()` whenever DOM focus
@@ -232,9 +259,10 @@ its diffs after a registry install.
     `externalHref` approves external http(s); runs `openExternal` → `open_url`),
     Copy Link (`contextMenu.copyLink`, `CopyIcon`, writes `copyUrl` plain text),
     Copy (`action.copy` label, `CopyIcon`, writes link `text` plain text) and
-    Quote (`contextMenu.quote`, `QuoteIcon`, calls `quoteText(markdownLink(text,
-copyUrl))` → blockquote `> [text](url)\n\n` in composer; `markdownLink`
-    escapes `\`/`[`/`]` in label and angle-wraps URLs with spaces/parens).
+    Quote (`contextMenu.quote`, `QuoteIcon`, calls `setQuote` with
+    `markdownLink(text, copyUrl)` as the quote text so the quote card and model
+    quote block carry a Markdown link `[text](url)`; `markdownLink` escapes
+    `\`/`[`/`]` in label and angle-wraps URLs with spaces/parens).
     (2) Non-blank selection inside message prose when target is prose or the
     floating pill: opens Luma Quote (`contextMenu.quote` + `action.copy`) menu
     on `text`; if right-click mousedown just collapsed the selection outside
@@ -246,23 +274,11 @@ copyUrl))` → blockquote `> [text](url)\n\n` in composer; `markdownLink`
     `wordBoundsInText` to select the clicked word and opens the Quote menu on
     it. (4) Anything else non-editable (blank chrome, images not in links,
     toolbar) stays silent with no menu. Copy actions leave DOM selection
-    highlighted; Quote actions clear it before `requestQuote`.
-  - Floating pill: one stock `Button` (`variant="outline"`, `size="sm"`, plus
-    `rounded-full shadow-lg transition-none dark:bg-popover`; `transition-none`
-    stops `Button`'s `transition-all` from animating `left`/`top` updates).
-    `@floating-ui/dom` `computePosition` (`strategy: "fixed"`, `placement: "top"`,
-    `offset(8)`, `flip` to `bottom`, `shift` padding 8, `boundary` = the
-    `aui_thread-viewport` element) centers it horizontally above or below the
-    selection rect intersected with the viewport rect (`visibleSelectionRect`).
-    Shown only after selection settles (`pointerup` of a primary drag or a
-    non-drag `selectionchange` with both endpoints in the same message's prose
-    per `isProseSelection`) and only while `menuOpenRef` is false, hidden on
-    `pointerdown` outside the pill, scroll (document capture), Escape, window
-    blur, `contextmenu`, Luma menu open or session switch (render-time
-    `prevSessionId` adjustment, never writing refs during render). Its
-    `onMouseDown` calls `preventDefault()` so pressing it never collapses
-    selection or steals focus (⌘C stays working); click uses `pill.text`,
-    clears DOM selection and calls `requestQuote`.
+    highlighted; Quote actions clear selection and set `composer.quote` via
+    official `setQuote`. Never put ref writes inside `openMenu`/`closeMenu`/
+    `quoteText` callbacks invoked from `entries.map` (oxlint `react(refs)`
+    flags ref writes traced into `.map` callbacks); keep ref syncs in
+    `useEffect` setup/cleanup and `onContextMenu`.
 - `WebSearch` accepts an optional `error` string shown in place of its status
   line.
 - `WebSearch` accepts `collapsible` / `defaultOpen` to fold its source rows
@@ -413,8 +429,8 @@ upgrade:
 - The chat composer is the official `@assistant-ui/react-lexical`
   `LexicalComposerInput` (plain-text extension), wrapped by the project's
   `ComposerBody` in `thread.aui.tsx`. The app's plugins ride as its children
-  (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop, the Enter
-  interceptions and `QuotePlugin` (selection quote, see Extension points).
+  (`src/app/lexical-plugins.tsx`): clipboard, attachment paste/drop and the
+  Enter interceptions.
   `SessionFocusPlugin` refocuses the composer on session
   switch/new and restores the per-session caret (a UI-only offset map in
   `src/app/composer-caret.ts`, restored after the runtime draft sync, IME-safe). Slash commands use the native trigger system —
