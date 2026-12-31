@@ -207,7 +207,8 @@ its diffs after a registry install.
     sits first inside user message's `aui-user-message-content-wrapper` (the
     wrapper is `flex flex-col gap-1.5` so quote card and bubble stack cleanly).
     Card renders `quoteDisplayText(quote.text)`, clamps long quotes (`> 240` chars)
-    with expand/collapse stock Button, carries `data-aui-quote-selectable="false"`
+    with expand/collapse stock Button, carries `select-none` and
+    `data-aui-quote-selectable="false"`
     (prevents quoting a quote card or crossing into it), and shows a jump-to-source
     `TooltipIconButton` (`requestReveal(sessionId, messageId)`) only when
     `quote.messageId` is non-empty and that message is currently in the thread.

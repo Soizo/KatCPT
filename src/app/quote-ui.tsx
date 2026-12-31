@@ -106,7 +106,7 @@ const MessageQuoteCard: FC<{ text: string; messageId: string }> = ({
     <div
       data-slot="aui_user-message-quote"
       data-aui-quote-selectable="false"
-      className="bg-muted/40 text-muted-foreground flex w-fit max-w-full items-start gap-2 rounded-xl border border-border/50 py-1.5 ps-3 pe-1.5 text-xs"
+      className="bg-muted/40 text-muted-foreground flex w-fit max-w-full items-start gap-2 rounded-xl border border-border/50 py-1.5 ps-3 pe-1.5 text-xs select-none"
     >
       <QuoteIcon className="mt-0.5 size-3 shrink-0 opacity-70" />
       <div
