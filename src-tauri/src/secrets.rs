@@ -573,6 +573,61 @@ pub(crate) fn get_secret(
   read_secret(&app, &reference)
 }
 
+/// Copy a secret to a second reference without deleting the source: the
+/// plaintext stays inside the locked store and the encrypted file is written
+/// before the in-memory map moves, same as `set_secret`.
+fn copy_secret_value(
+  store: &mut Store,
+  dir: &Path,
+  kc: &dyn Keychain,
+  legacy_on: bool,
+  from: &str,
+  to: &str,
+) -> Result<bool, String> {
+  check_reference(from)?;
+  check_reference(to)?;
+  let existing = store
+    .secrets
+    .as_ref()
+    .expect("loaded")
+    .get(from)
+    .cloned();
+  let secret = match existing {
+    Some(value) => value,
+    None => match adopt_legacy(store, dir, kc, from, legacy_on)? {
+      Some(value) => value,
+      None => return Ok(false),
+    },
+  };
+  if from == to {
+    return Ok(true);
+  }
+  let key = store.key.expect("unlocked");
+  let mut next = store.secrets.clone().expect("loaded");
+  next.insert(to.to_string(), secret);
+  persist(dir, &key, &next)?;
+  store.secrets = Some(next);
+  Ok(true)
+}
+
+#[tauri::command(async)]
+pub(crate) fn copy_secret(
+  app: tauri::AppHandle,
+  from_reference: String,
+  to_reference: String,
+) -> Result<bool, String> {
+  with_store(&app, |store, dir, kc| {
+    copy_secret_value(
+      store,
+      dir,
+      kc,
+      legacy_enabled(&app),
+      &from_reference,
+      &to_reference,
+    )
+  })
+}
+
 #[tauri::command(async)]
 pub(crate) fn remove_secret(app: tauri::AppHandle, reference: String) -> Result<(), String> {
   check_reference(&reference)?;
@@ -789,6 +844,81 @@ mod tests {
     ensure_loaded(&mut restarted, dir.path(), &kc, true, TEST_SERVICE).unwrap();
     assert_eq!(kc.gets.load(Ordering::SeqCst), gets + 1);
     assert_eq!(restarted.secrets, store.secrets);
+  }
+
+  #[test]
+  fn copy_secret_keeps_source_and_writes_destination_durably() {
+    let dir = tempfile::tempdir().unwrap();
+    let kc = FakeKeychain::default();
+    kc.set(LEGACY_SERVICE, "provider-a-openai", "sk-gift-123456").unwrap();
+    let mut store = Store::default();
+    ensure_loaded(&mut store, dir.path(), &kc, true, TEST_SERVICE).unwrap();
+    assert!(store
+      .secrets
+      .as_ref()
+      .unwrap()
+      .contains_key("provider-a-openai"));
+
+    // A missing source copies nothing and never creates the target ref.
+    assert!(!copy_secret_value(
+      &mut store,
+      dir.path(),
+      &kc,
+      false,
+      "missing-ref",
+      "provider-b-openai",
+    )
+    .unwrap());
+    assert!(!store
+      .secrets
+      .as_ref()
+      .unwrap()
+      .contains_key("provider-b-openai"));
+
+    assert!(copy_secret_value(
+      &mut store,
+      dir.path(),
+      &kc,
+      false,
+      "provider-a-openai",
+      "provider-b-openai",
+    )
+    .unwrap());
+    assert!(copy_secret_value(
+      &mut store,
+      dir.path(),
+      &kc,
+      false,
+      "provider-a-openai",
+      "provider-a-openai",
+    )
+    .unwrap());
+    assert!(copy_secret_value(
+      &mut store,
+      dir.path(),
+      &kc,
+      false,
+      "master-key",
+      "provider-b-openai",
+    )
+    .is_err());
+    assert!(copy_secret_value(
+      &mut store,
+      dir.path(),
+      &kc,
+      false,
+      "provider-a-openai",
+      "../bad",
+    )
+    .is_err());
+
+    let map = store.secrets.as_ref().unwrap();
+    assert_eq!(map.get("provider-a-openai").unwrap(), "sk-gift-123456");
+    assert_eq!(map.get("provider-b-openai").unwrap(), "sk-gift-123456");
+    let key = store.key.unwrap();
+    let on_disk =
+      decrypt(&key, &fs::read(dir.path().join(SECRETS_FILE)).unwrap()).unwrap();
+    assert_eq!(&on_disk, map);
   }
 
   #[test]

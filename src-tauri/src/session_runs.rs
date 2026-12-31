@@ -106,6 +106,24 @@ fn release_run(runs: &mut HashMap<String, SessionClaim>, key: &str, label: &str,
   }
 }
 
+/// Whether any listed run-claim key is held by a live (unexpired) run. A
+/// poisoned lock reports busy so an agent folder move never races a run.
+pub(crate) fn has_active_claims(runs: &SessionRuns, keys: &[String]) -> bool {
+  let Ok(map) = runs.0.lock() else { return true };
+  keys.iter().any(|key| {
+    map
+      .get(key)
+      .is_some_and(|claim| claim.touched.elapsed() < SESSION_RUN_TTL)
+  })
+}
+
+#[cfg(test)]
+pub(crate) fn session_runs_with_claim(key: &str) -> SessionRuns {
+  let mut map = HashMap::new();
+  claim_run(&mut map, key, "test-window").unwrap();
+  SessionRuns(Mutex::new(map))
+}
+
 /// Drop every claim a window owned when it is destroyed.
 pub(crate) fn release_session_runs_for_label(state: tauri::State<SessionRuns>, label: &str) {
   if let Ok(mut runs) = state.0.lock() {
@@ -184,6 +202,19 @@ mod tests {
     assert!(runs.get("kat:s1").unwrap().touched > before);
     release_run(&mut runs, "kat:s1", "main", &new_token);
     assert!(!runs.contains_key("kat:s1"));
+  }
+
+  #[test]
+  fn active_claims_check_ignores_missing_and_expired_claims() {
+    let runs = session_runs_with_claim("kat:s1");
+    assert!(!has_active_claims(&runs, &["kat:s2".to_string()]));
+    assert!(has_active_claims(
+      &runs,
+      &["kat:s2".to_string(), "kat:s1".to_string()]
+    ));
+    runs.0.lock().unwrap().get_mut("kat:s1").unwrap().touched =
+      Instant::now() - SESSION_RUN_TTL - Duration::from_secs(1);
+    assert!(!has_active_claims(&runs, &["kat:s1".to_string()]));
   }
 
   #[test]

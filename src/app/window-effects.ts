@@ -15,6 +15,7 @@ import {
 } from "./shortcuts";
 import { useDevtoolsShortcut } from "./devtools";
 import { setDetailedErrorLogging } from "./error-log";
+import { installImeEnterGuard } from "./ime";
 import { isChatWindow, openChatWindow, openPreferencesWindow } from "./windows";
 import {
   onOtherWindowCatalogChange,
@@ -45,6 +46,8 @@ export const useWindowEffects = (prefs: Prefs) => {
   }, [prefs]);
 
   useDevtoolsShortcut(prefs.devMode);
+  // Global IME candidate-commit Enter guard for both chat and Settings.
+  useEffect(() => installImeEnterGuard(), []);
   useEffect(() => {
     setDetailedErrorLogging(prefs.devMode);
     return () => setDetailedErrorLogging(false);

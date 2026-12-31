@@ -489,6 +489,19 @@ a non-inline `@theme` block so `font-sans` resolves through the runtime slot;
 palette is plain sRGB instead of the registry's `oklch()`; keep it. Re-apply
 after a registry install.
 
+## IME Enter guard
+
+`src/app/ime.ts` owns IME composition checks: `isImeComposing` covers
+`isComposing` on event and `nativeEvent` plus keyCode 229 on either, and
+`isImeEnter` adds `key === "Enter"`. `installImeEnterGuard` mounts a
+capture-phase `window` `keydown` listener from `useWindowEffects` (present in
+both chat and Preferences webviews): composing Enter gets `stopPropagation()`
+before React root, Lexical or bubble window shortcut handlers see it, and never
+`preventDefault()` so the IME still commits the candidate text. Registry files
+stay unedited because this runtime guard covers them. Every project input
+`Enter` handler also checks `isImeComposing`; new Enter handlers must do the
+same and never rely on `preventDefault` to cancel IME commit.
+
 ## Settings help whitelist
 
 Row descriptions render only via `SettingHelp` in `setting-help.tsx`. Its

@@ -275,6 +275,39 @@ self-links and dangling targets are refused on write and sanitized on
 resolved appearance. Settings General shows the Appearance Follow
 `ChoicePicker` (cyclic options excluded) and disables linked appearance controls.
 
+Agent move, copy and default (`user-data.ts`, UI in `agent-list-section.tsx` and
+`profiles-section.tsx`): `ProfilesSection` non-default rows offer `Set as
+Default` via `setDefaultProfileId`, which persists cold-start `activeProfileId`
+through `applyAndPersist` without changing any window's `localProfileId`.
+`copyAgentToProfile(sourcePid, sourceAgentId, targetPid)` clones only config
+into target under a globally fresh `uniqueAgentIdFor` id (`<id>-copy`, path-safe
+and ≤128 chars), deletes `activeSessionId`, suffixes name with i18n `(copy)`
+when source and target Profile match, and commits via `applyAndPersist`
+(`save_user_store` CAS) so only agent files are written — never `sessions/`,
+transcripts or workspaces. `moveAgentToProfile(fromPid, toPid, agentId)` keeps
+`agent.id` (so `session.json` `agentId` and `agent.yaml` `activeSessionId` stay
+valid unchanged) and moves the whole folder including session `workspace/` via
+native `move_agent_to_profile`. Before invoking it flushes this webview's
+queued store writes and `flushSessionLogs()`; both JS `validateAgentMove` and
+native code refuse self-target, missing profiles/agent, source `agents.length
+<= 1`, target agent id collision or existing destination folder, and running
+work (JS `getActivity`/`hasActiveCommandRun` plus native `SessionRuns` leases on
+`${agentId}:${sessionId}` under TTL). Native command takes `STORE_IO_LOCK` then
+`SESSION_IO_LOCK`, checks `user-data.yaml` exact-string CAS before touching any
+file (returns `false` on mismatch with zero side effects; JS calls
+`syncUserDataFromDisk` and retries up to 6 attempts), moves `src` to `dst` and
+writes YAML with `.bak` (rolls folder rename back on YAML write failure), then
+under the same locks tombstones source `(fromPid, agentId, sid)` keys and clears
+target keys for moved sessions. After commit JS runs `reloadUserData()` (re-seeds
+agent file baselines, reloads session index and `sessionProfiles`) and
+broadcasts `notifySessionMetaChanged` and `notifyUserDataChanged`. Source
+`activeAgentId` moves to the first remaining agent if the moved agent was
+active; target `activeAgentId` is unchanged. Moved/copied `defaultModel`,
+`lastModel` and session models keep their `provider/model` strings; the model
+picker falls back to target's first enabled model when a provider is absent.
+Agents list rows render `Move to…` / `Copy to…` in a stock More menu and expand
+an inline target Profile `ChoicePicker` panel (no non-destructive dialog).
+
 ## Keychain and signing
 
 Provider keys live in `secrets.enc` in the data directory: an AES-256-GCM
@@ -289,6 +322,48 @@ of one prompt per item. The YAML holds references only and the key field
 shows a masked prefix and last two characters, never the full key. On macOS
 the single master item keeps the Security-framework access list that trusts
 this app; the keyring crate holds it elsewhere.
+
+Credential Gift (`credential-gift.ts`, `gift-credential-row.tsx`, native
+`copy_secret` in `secrets.rs`): Gift copies a secret from one live Profile to
+another and keeps the source key. `copy_secret(fromRef, toRef)` runs inside
+`with_store`'s single lock, clones the map, persists the encrypted file before
+swapping memory (same durability order as `set_secret`), returns `false`
+without writing when source is missing, and never sends plaintext to the
+webview. Target always receives a secret in target's own canonical ref
+(`providerKeyRefFor(target, id)`, `searchKeyRefFor(target, instanceId)`,
+`ttsKeyRefFor(target)`, `githubConnectRefFor(target)`) and target's `keyRef`
+is pointed at that canonical ref — so two Profiles never share a mutable
+`keyRef` (deleting a provider/search key on one cannot delete the other's),
+`profileKeysToDelete` ownership stays accurate, and later edits on one side do
+not affect the other. Rules per kind (pure `buildCredentialGiftPlan`):
+
+- Provider (`ModelEditSection` Credentials row): target missing `id` gets a
+  clone of source Provider (same `id`, `format`, `baseUrl`, models, enabled)
+  with target canonical `keyRef`; target already has `id` updates only `keyRef`
+  and refuses when `format` or `providerBaseUrl` differs from source (source key
+  is never sent to a different endpoint). `keyRef` slots are never cleared.
+- Keyed search source (`SearchEditSection` Credentials row, only `exa`,
+  `firecrawl`, `tavily`, `http`): target same `id` updates only `keyRef` when
+  `kind` and `url` match (otherwise refuses); missing `id` is cloned and
+  appended at the end of target `search.sources` so fallback order is kept.
+- TTS (`ReadAloudSettings` row): writes target `tts-<pid>` and sets target
+  `prefs.services.tts.keyRef`; if normalized `baseUrl` differs, also copies
+  source `baseUrl` and `model` only after confirmation (target voice, format
+  and enabled stay target's). Source ref read for gift is `tts.keyRef` or
+  `ttsKeyRefFor(source)` when unset.
+- GitHub (`ConnectSection` row): copies to `connect-<target>-github` and sets
+  target `prefs.connect.github.enabled = true`; target per-agent connector
+  switches are unchanged.
+
+`inspectCredentialGift` checks `has_secret` on the source and target candidate
+refs live; an empty `confirmReasons` runs immediately, otherwise
+`GiftCredentialRow` opens one `AlertDialog` naming the target key and/or TTS
+endpoint changes. `executeCredentialGift` re-runs `inspectCredentialGift`
+(enforcing `confirmOverwrite` against current data/secrets, never just UI
+state), copies secret first, then `applyAndPersist` target YAML; on YAML commit
+failure it reloads disk and rejects so target's old `keyRef` keeps its old key
+if it pointed elsewhere. `GiftCredentialRow` disables Gift when `has_secret` on
+the source ref is false and excludes the source Profile from its target picker.
 
 The first release run adopts the old per-item keychain store: it enumerates
 the old `katcpt` items, writes them all into `secrets.enc`, and only then

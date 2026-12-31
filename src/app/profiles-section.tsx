@@ -26,6 +26,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { errorMessage } from "./error-message";
+import { isImeComposing } from "./ime";
 import { PreferencesSection } from "./preferences-section";
 import {
   createProfile,
@@ -38,6 +39,7 @@ import {
   readUserData,
   renameProfile,
   restoreProfileFromTrash,
+  setDefaultProfileId,
   subscribeUserData,
   type Profile,
 } from "./user-data";
@@ -111,6 +113,12 @@ export function ProfilesSection() {
       setRenamingId(null);
     });
 
+  const makeDefault = (id: string) =>
+    void run(async () => {
+      if (!(await setDefaultProfileId(id)))
+        throw new Error(t("profile.defaultSaveFailed"));
+    });
+
   const askRemove = (profile: Profile) => {
     setError(undefined);
     setDeleteKeys(false);
@@ -157,7 +165,7 @@ export function ProfilesSection() {
             aria-label={t("profile.namePlaceholder")}
             onChange={(event) => setNewName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") add();
+              if (event.key === "Enter" && !isImeComposing(event)) add();
             }}
             className="max-w-xs"
             data-slot="aui_profile-new-name"
@@ -180,7 +188,8 @@ export function ProfilesSection() {
                       aria-label={t("profile.renameTitle")}
                       onChange={(event) => setRenameDraft(event.target.value)}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter") commitRename(profile.id);
+                        if (event.key === "Enter" && !isImeComposing(event))
+                          commitRename(profile.id);
                         if (event.key === "Escape") setRenamingId(null);
                       }}
                     />
@@ -213,6 +222,17 @@ export function ProfilesSection() {
               </ItemContent>
               {renamingId !== profile.id && (
                 <ItemActions>
+                  {profile.id !== defaultId && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => makeDefault(profile.id)}
+                      data-slot={`aui_profile-set-default-${profile.id}`}
+                    >
+                      {t("profile.setDefault")}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon-sm"

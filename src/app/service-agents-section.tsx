@@ -38,7 +38,9 @@ import { buildModelGroups, ModelPicker } from "./model-selector";
 import { readCatalog, subscribeCatalog } from "./model-catalog";
 import { errorMessage } from "./error-message";
 import { useFieldHistory } from "./field-history";
+import { GiftCredentialRow } from "./gift-credential-row";
 import {
+  currentProfileId,
   providerKeyHint,
   readPrefs,
   readProviders,
@@ -328,6 +330,11 @@ function ReadAloudSettings() {
           </InputGroup>
           {error && <p className="text-destructive text-sm">{error}</p>}
         </Field>
+        <GiftCredentialRow
+          source={{ kind: "tts", sourceProfileId: currentProfileId() }}
+          refreshKey={keyHint}
+          dataSlot="aui_tts-gift-key"
+        />
         <Field orientation="horizontal">
           <FieldTitle>{t("preferences.service.tts.test")}</FieldTitle>
           <div className="flex items-center gap-3">

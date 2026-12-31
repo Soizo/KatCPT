@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify as stringifyYaml } from "yaml";
 import {
+  applyAndPersist,
+  copyAgentToProfile,
   createProfile,
   currentProfileId,
   deleteProfile,
@@ -14,23 +16,38 @@ import {
   getProviderKey,
   initUserData,
   listProfiles,
+  moveAgentToProfile,
+  profileForSession,
+  profileKeysToDelete,
   providerKeyRef,
+  providerKeyRefFor,
   readPrefs,
   readProfileSessions,
   readProfileTrash,
+  readSessionMessages,
   readUserData,
   restoreProfileFromTrash,
+  searchKeyRefFor,
   setAppearanceFollow,
   setDefaultProfileId,
   setLocalProfileId,
   setProviderKey,
   switchLocalProfile,
+  ttsKeyRefFor,
   writeAgents,
   writePrefs,
   writeProviders,
+  writeSessionMessages,
   writeSessionMeta,
   type Profile,
 } from "./user-data";
+import {
+  buildCredentialGiftPlan,
+  executeCredentialGift,
+  GiftNeedsConfirmationError,
+  inspectCredentialGift,
+} from "./credential-gift";
+import { publishActivity } from "./session-activity";
 import { DEFAULT_AGENT_TOOLS } from "./defaults";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -48,6 +65,7 @@ let folderSet: Set<string>;
 let keychain: Map<string, string>;
 let failRemoveKeys: Set<string>;
 let beforeStoreWrite: (() => void) | null;
+let beforeAgentMove: (() => void) | null;
 
 const liveRoot = (pid: string) => `live:${pid}`;
 const trashRoot = (pid: string) => `trash:${pid}`;
@@ -144,6 +162,25 @@ const mockBackend = async (
       rekeyPrefix(sessionDisk, from, to);
       return null;
     }
+    case "move_agent_to_profile": {
+      if (beforeAgentMove) {
+        const hook = beforeAgentMove;
+        beforeAgentMove = null;
+        hook();
+      }
+      const expected = (a.expectedYaml as string | null) ?? null;
+      if (yamlDoc !== expected) return false;
+      const fromPrefix = `${liveRoot(a.fromProfile as string)}/${a.agent as string}/`;
+      const toPrefix = `${liveRoot(a.toProfile as string)}/${a.agent as string}/`;
+      if (hasPrefix(agentDisk, toPrefix) || hasPrefix(sessionDisk, toPrefix))
+        throw new Error(
+          `agent folder destination already exists: ${a.agent as string}`,
+        );
+      rekeyPrefix(agentDisk, fromPrefix, toPrefix);
+      rekeyPrefix(sessionDisk, fromPrefix, toPrefix);
+      yamlDoc = a.contents as string;
+      return true;
+    }
     case "list_sessions": {
       const rootPrefix = `live:${pid}/`;
       const found = new Set<string>();
@@ -235,6 +272,12 @@ const mockBackend = async (
       return keychain.get(a.reference as string) ?? null;
     case "has_secret":
       return keychain.has(a.reference as string);
+    case "copy_secret": {
+      const value = keychain.get(a.fromReference as string);
+      if (value === undefined) return false;
+      keychain.set(a.toReference as string, value);
+      return true;
+    }
     case "remove_secret": {
       const ref = a.reference as string;
       if (failRemoveKeys.has(ref))
@@ -261,6 +304,7 @@ beforeEach(async () => {
   keychain = new Map();
   failRemoveKeys = new Set();
   beforeStoreWrite = null;
+  beforeAgentMove = null;
   mockInvoke.mockReset();
   mockInvoke.mockImplementation(mockBackend);
   setLocalProfileId(null);
@@ -643,5 +687,652 @@ describe("readPrefs snapshot stability for useSyncExternalStore", () => {
     expect(linked2).not.toBe(linked1);
     expect(linked2.theme).toBe("dark");
     expect(readPrefs()).toBe(linked2);
+  });
+});
+
+describe("agent move and copy across Profiles", () => {
+  it("moves an agent folder, sessions, transcripts and workspaces into another Profile", async () => {
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default"
+          ? {
+              ...p,
+              agents: [
+                p.agents[0],
+                {
+                  id: "coder",
+                  name: "Coder",
+                  systemPrompt: "You are coder",
+                  systemPromptExtra: "Extra",
+                  tools: { ...DEFAULT_AGENT_TOOLS },
+                  activeSessionId: "s-move",
+                },
+              ],
+              activeAgentId: "coder",
+            }
+          : p,
+      ),
+    });
+    await writeSessionMeta({
+      id: "s-move",
+      agentId: "coder",
+      title: "Movable",
+      createdAt: 10,
+    });
+    await writeSessionMessages("s-move", {
+      headId: "m1",
+      messages: [
+        {
+          parentId: null,
+          message: {
+            id: "m1",
+            role: "user",
+            content: [{ type: "text", text: "hi" }],
+          },
+        },
+      ],
+    });
+    sessionDisk.set(
+      `${liveRoot("default")}/coder/s-move/workspace/out.txt`,
+      "artifact",
+    );
+    const work = await createProfile("Work");
+    const workKat = findProfile(work.id).activeAgentId;
+
+    // Run from a window bound to Work so source lookup is explicit, not local.
+    switchLocalProfile(work.id);
+    await writeSessionMeta({
+      id: "s-work",
+      agentId: workKat,
+      title: "Work existing",
+      createdAt: 20,
+    });
+    await moveAgentToProfile("default", work.id, "coder");
+
+    const def = findProfile("default");
+    const target = findProfile(work.id);
+    expect(def.agents.map((a) => a.id)).toEqual(["kat"]);
+    expect(def.activeAgentId).toBe("kat");
+    expect(target.agents.map((a) => a.id)).toContain("coder");
+    expect(target.activeAgentId).toBe(workKat);
+    expect(target.agents.find((a) => a.id === "coder")?.systemPrompt).toBe(
+      "You are coder",
+    );
+    expect(profileForSession("s-move")).toBe(work.id);
+    expect(profileForSession("s-work")).toBe(work.id);
+    expect(readProfileSessions("default", "coder")).toEqual([]);
+    expect(readProfileSessions(work.id, "coder").map((s) => s.id)).toEqual([
+      "s-move",
+    ]);
+    const messages = await readSessionMessages("s-move");
+    expect(messages?.messages).toHaveLength(1);
+    expect(
+      sessionDisk.get(`${liveRoot(work.id)}/coder/s-move/workspace/out.txt`),
+    ).toBe("artifact");
+    expect(
+      [...sessionDisk.keys()].some((k) =>
+        k.startsWith(`${liveRoot("default")}/coder/`),
+      ),
+    ).toBe(false);
+  });
+
+  it("refuses last agent, target id/folder collision, self move and running sessions", async () => {
+    const work = await createProfile("Work");
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default"
+          ? {
+              ...p,
+              agents: [
+                ...p.agents,
+                {
+                  id: "coder",
+                  name: "Coder",
+                  tools: { ...DEFAULT_AGENT_TOOLS },
+                },
+              ],
+            }
+          : p,
+      ),
+    });
+    await expect(
+      moveAgentToProfile(
+        work.id,
+        "default",
+        findProfile(work.id).activeAgentId,
+      ),
+    ).rejects.toThrow(/at least one agent/);
+    await expect(
+      moveAgentToProfile("default", "default", "kat"),
+    ).rejects.toThrow();
+
+    // Target already lists agent id "kat" even though folder names differ.
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === work.id
+          ? {
+              ...p,
+              agents: [
+                ...p.agents,
+                {
+                  id: "kat",
+                  name: "Shadow",
+                  tools: { ...DEFAULT_AGENT_TOOLS },
+                },
+              ],
+            }
+          : p,
+      ),
+    });
+    await expect(moveAgentToProfile("default", work.id, "kat")).rejects.toThrow(
+      /already has an agent with this ID/,
+    );
+    expect(findProfile("default").agents.map((a) => a.id)).toEqual([
+      "kat",
+      "coder",
+    ]);
+
+    // Clean up colliding YAML entry and files; an unreferenced target folder
+    // on disk still blocks the move.
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === work.id
+          ? { ...p, agents: p.agents.filter((a) => a.id !== "kat") }
+          : p,
+      ),
+    });
+    for (const k of [...agentDisk.keys()])
+      if (k.startsWith(`${liveRoot(work.id)}/kat/`)) agentDisk.delete(k);
+    sessionDisk.set(
+      `${liveRoot(work.id)}/kat/s-orphan/session.json`,
+      JSON.stringify({
+        id: "s-orphan",
+        agentId: "kat",
+        title: "",
+        createdAt: 1,
+      }),
+    );
+    await expect(moveAgentToProfile("default", work.id, "kat")).rejects.toThrow(
+      /destination already exists/,
+    );
+    expect(findProfile("default").agents.map((a) => a.id)).toEqual([
+      "kat",
+      "coder",
+    ]);
+    for (const k of [...sessionDisk.keys()])
+      if (k.startsWith(`${liveRoot(work.id)}/kat/`)) sessionDisk.delete(k);
+
+    // Running session activity blocks moving.
+    await writeSessionMeta({
+      id: "s-busy",
+      agentId: "kat",
+      title: "Busy",
+      createdAt: 1,
+    });
+    publishActivity("s-busy", true, false);
+    await expect(moveAgentToProfile("default", work.id, "kat")).rejects.toThrow(
+      /running sessions/,
+    );
+    publishActivity("s-busy", false, false);
+    expect(findProfile("default").agents.map((a) => a.id)).toEqual([
+      "kat",
+      "coder",
+    ]);
+  });
+
+  it("retries move after a concurrent YAML write changed disk first", async () => {
+    const work = await createProfile("Work");
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default"
+          ? {
+              ...p,
+              agents: [
+                ...p.agents,
+                {
+                  id: "coder",
+                  name: "Coder",
+                  tools: { ...DEFAULT_AGENT_TOOLS },
+                },
+              ],
+            }
+          : p,
+      ),
+    });
+    await writeSessionMeta({
+      id: "s-cas",
+      agentId: "coder",
+      title: "CAS move",
+      createdAt: 1,
+    });
+    beforeAgentMove = () => {
+      const doc = parse(yamlDoc!) as Record<string, unknown>;
+      const profiles = doc.profiles as { id: string; name: string }[];
+      profiles.find((p) => p.id === work.id)!.name = "Externally renamed";
+      yamlDoc = stringifyYaml(doc);
+    };
+    await moveAgentToProfile("default", work.id, "coder");
+    expect(findProfile(work.id).name).toBe("Externally renamed");
+    expect(findProfile(work.id).agents.map((a) => a.id)).toContain("coder");
+    expect(findProfile("default").agents.map((a) => a.id)).toEqual(["kat"]);
+  });
+
+  it("copies config only with a fresh id and no sessions or activeSessionId", async () => {
+    const sourceAgent = {
+      id: "helper",
+      name: "Helper",
+      systemPrompt: "Persona",
+      systemPromptExtra: "Extra",
+      reminder: "<system-reminder>r</system-reminder>",
+      variables: "export default 1",
+      defaultModel: { value: "openai/gpt-1", effort: "high" },
+      lastModel: { value: "openai/gpt-1" },
+      tools: { ...DEFAULT_AGENT_TOOLS },
+      activeSessionId: "s-helper",
+    } as Profile["agents"][number];
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default" ? { ...p, agents: [...p.agents, sourceAgent] } : p,
+      ),
+    });
+    await writeSessionMeta({
+      id: "s-helper",
+      agentId: "helper",
+      title: "Source chat",
+      createdAt: 1,
+    });
+    await writeSessionMessages("s-helper", {
+      headId: "h1",
+      messages: [
+        {
+          parentId: null,
+          message: {
+            id: "h1",
+            role: "user",
+            content: [{ type: "text", text: "secret" }],
+          },
+        },
+      ],
+    });
+    sessionDisk.set(
+      `${liveRoot("default")}/helper/s-helper/workspace/a.txt`,
+      "ws",
+    );
+    const work = await createProfile("Work");
+    const workActive = findProfile(work.id).activeAgentId;
+
+    const localCopy = await copyAgentToProfile("default", "helper", "default");
+    expect(localCopy.id).not.toBe("helper");
+    expect(localCopy.name).toBe("Helper (copy)");
+    expect(localCopy.activeSessionId).toBeUndefined();
+    expect(localCopy.systemPrompt).toBe("Persona");
+    expect(localCopy.systemPromptExtra).toBe("Extra");
+    expect(localCopy.reminder).toBe("<system-reminder>r</system-reminder>");
+    expect(localCopy.variables).toBe("export default 1");
+    expect(localCopy.defaultModel).toEqual({
+      value: "openai/gpt-1",
+      effort: "high",
+    });
+    expect(readProfileSessions("default", localCopy.id)).toEqual([]);
+    expect(
+      [...sessionDisk.keys()].filter(
+        (k) => k.includes(`/helper-copy`) || k.includes(`/${localCopy.id}/`),
+      ),
+    ).toEqual([]);
+    expect(
+      agentDisk.get(`${liveRoot("default")}/${localCopy.id}/system.txt`),
+    ).toBe("Persona");
+
+    const crossCopy = await copyAgentToProfile("default", "helper", work.id);
+    expect(crossCopy.id).not.toBe(localCopy.id);
+    expect(crossCopy.name).toBe("Helper");
+    expect(crossCopy.activeSessionId).toBeUndefined();
+    expect(findProfile(work.id).activeAgentId).toBe(workActive);
+    expect(readProfileSessions(work.id, crossCopy.id)).toEqual([]);
+    // Original untouched, including its session and activeSessionId.
+    const original = findProfile("default").agents.find(
+      (a) => a.id === "helper",
+    )!;
+    expect(original.activeSessionId).toBe("s-helper");
+    expect(readProfileSessions("default", "helper").map((s) => s.id)).toEqual([
+      "s-helper",
+    ]);
+  });
+});
+
+describe("default Profile selection", () => {
+  it("sets the cold-start default without switching open window bindings", async () => {
+    const work = await createProfile("Work");
+    switchLocalProfile("default");
+    expect(currentProfileId()).toBe("default");
+
+    expect(await setDefaultProfileId(work.id)).toBe(true);
+    expect(readUserData().activeProfileId).toBe(work.id);
+    expect(currentProfileId()).toBe("default");
+    expect(yamlDoc).toContain(`activeProfileId: ${work.id}`);
+
+    // A cold-start window with no local binding opens on the new default.
+    setLocalProfileId(null);
+    await initUserData();
+    expect(currentProfileId()).toBe(work.id);
+  });
+});
+
+describe("credential gift between Profiles", () => {
+  const setProfileProviders = async (
+    profileId: string,
+    providers: Profile["providers"],
+  ) => {
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === profileId ? { ...p, providers } : p,
+      ),
+    });
+  };
+
+  it("gifts a model API key into target's own keyRef and keeps source key", async () => {
+    await setProfileProviders("default", [
+      {
+        id: "openai",
+        name: "OpenAI",
+        format: "openai",
+        enabled: true,
+        keyRef: providerKeyRefFor("default", "openai"),
+        models: [{ id: "gpt-gift", enabled: true }],
+      },
+    ]);
+    await setProviderKey(providerKeyRefFor("default", "openai"), "sk-source");
+    const work = await createProfile("Work");
+    const spec = {
+      kind: "provider" as const,
+      sourceProfileId: "default",
+      targetProfileId: work.id,
+      providerId: "openai",
+    };
+
+    const plan = await inspectCredentialGift(spec);
+    expect(plan.confirmReasons).toEqual([]);
+    await executeCredentialGift(spec, { confirmOverwrite: false });
+
+    const targetRef = providerKeyRefFor(work.id, "openai");
+    expect(keychain.get("provider-default-openai")).toBe("sk-source");
+    expect(keychain.get(targetRef)).toBe("sk-source");
+    const targetProvider = findProfile(work.id).providers.find(
+      (p) => p.id === "openai",
+    )!;
+    expect(targetProvider.keyRef).toBe(targetRef);
+    expect(targetProvider.models).toEqual([{ id: "gpt-gift", enabled: true }]);
+
+    // Deleting the source Profile's own keys never touches the target's gift.
+    const deleteSourceKeys = profileKeysToDelete(findProfile("default"), [
+      findProfile(work.id),
+    ]);
+    expect(deleteSourceKeys).not.toContain(targetRef);
+
+    // Existing target key requires confirmation and is preserved without it.
+    await setProviderKey(targetRef, "sk-target-old");
+    await expect(
+      executeCredentialGift(spec, { confirmOverwrite: false }),
+    ).rejects.toBeInstanceOf(GiftNeedsConfirmationError);
+    expect(keychain.get(targetRef)).toBe("sk-target-old");
+    await executeCredentialGift(spec, { confirmOverwrite: true });
+    expect(keychain.get(targetRef)).toBe("sk-source");
+    expect(keychain.get("provider-default-openai")).toBe("sk-source");
+  });
+
+  it("refuses provider gift to a different Base URL and normalizes trailing slashes", () => {
+    const data = readUserData();
+    const workId = "work-endpoint";
+    const withTwo: typeof data = {
+      ...data,
+      profiles: [
+        {
+          ...data.profiles[0],
+          providers: [
+            {
+              id: "custom-1",
+              name: "Custom",
+              format: "openai-compatible",
+              baseUrl: "https://a.example.test/v1/",
+              enabled: true,
+              keyRef: "provider-default-custom-1",
+              models: [{ id: "m", enabled: true }],
+            },
+          ],
+        },
+        {
+          ...data.profiles[0],
+          id: workId,
+          name: "Other",
+          activeAgentId: "other-kat",
+          agents: [
+            { id: "other-kat", name: "Kat", tools: { ...DEFAULT_AGENT_TOOLS } },
+          ],
+          providers: [
+            {
+              id: "custom-1",
+              name: "Other Custom",
+              format: "openai-compatible",
+              baseUrl: "https://b.example.test/v1",
+              enabled: true,
+              keyRef: "provider-other-custom-1",
+              models: [{ id: "m", enabled: true }],
+            },
+          ],
+        },
+      ],
+      activeProfileId: "default",
+    };
+    const spec = {
+      kind: "provider" as const,
+      sourceProfileId: "default",
+      targetProfileId: workId,
+      providerId: "custom-1",
+    };
+    expect(() => buildCredentialGiftPlan(withTwo, spec, false)).toThrow(
+      /different Base URL or format/,
+    );
+    // Same origin/version path modulo trailing slash is compatible and keeps target config.
+    const normalized: typeof data = structuredClone(withTwo);
+    normalized.profiles[1].providers[0].baseUrl = "https://a.example.test/v1";
+    const plan = buildCredentialGiftPlan(normalized, spec, false);
+    expect(
+      plan.nextData.profiles.find((p) => p.id === workId)!.providers[0].name,
+    ).toBe("Other Custom");
+    expect(
+      plan.nextData.profiles.find((p) => p.id === workId)!.providers[0].baseUrl,
+    ).toBe("https://a.example.test/v1");
+    expect(plan.targetRef).toBe(`provider-${workId}-custom-1`);
+  });
+
+  it("gifts search source keys by appending without reordering and blocks URL mismatch", async () => {
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === "default"
+          ? {
+              ...p,
+              prefs: {
+                ...p.prefs,
+                search: {
+                  sources: [
+                    {
+                      id: "firecrawl",
+                      kind: "firecrawl",
+                      enabled: true,
+                      keyRef: searchKeyRefFor("default", "firecrawl"),
+                    },
+                    {
+                      id: "http",
+                      kind: "http",
+                      enabled: true,
+                      url: "https://search-a.example.test",
+                      keyRef: searchKeyRefFor("default", "http"),
+                    },
+                    {
+                      id: "searxng",
+                      kind: "searxng",
+                      enabled: true,
+                      url: "https://searx.example.test",
+                    },
+                  ],
+                },
+              },
+            }
+          : p,
+      ),
+    });
+    const work = await createProfile("Work");
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) =>
+        p.id === work.id
+          ? {
+              ...p,
+              prefs: {
+                ...p.prefs,
+                search: {
+                  sources: [
+                    { id: "tavily", kind: "tavily", enabled: true },
+                    {
+                      id: "http",
+                      kind: "http",
+                      enabled: true,
+                      url: "https://search-b.example.test",
+                    },
+                  ],
+                },
+              },
+            }
+          : p,
+      ),
+    });
+    await setProviderKey(searchKeyRefFor("default", "firecrawl"), "fc-secret");
+    await setProviderKey(searchKeyRefFor("default", "http"), "http-secret");
+
+    await executeCredentialGift(
+      {
+        kind: "search",
+        sourceProfileId: "default",
+        targetProfileId: work.id,
+        sourceId: "firecrawl",
+      },
+      { confirmOverwrite: false },
+    );
+    const sources = findProfile(work.id).prefs.search.sources;
+    expect(sources.map((s) => s.id)).toEqual(["tavily", "http", "firecrawl"]);
+    expect(sources[2].keyRef).toBe(searchKeyRefFor(work.id, "firecrawl"));
+    expect(keychain.get(searchKeyRefFor(work.id, "firecrawl"))).toBe(
+      "fc-secret",
+    );
+    expect(keychain.get(searchKeyRefFor("default", "firecrawl"))).toBe(
+      "fc-secret",
+    );
+
+    await expect(
+      inspectCredentialGift({
+        kind: "search",
+        sourceProfileId: "default",
+        targetProfileId: work.id,
+        sourceId: "http",
+      }),
+    ).rejects.toThrow(/different search source with this ID/);
+    expect(keychain.get(searchKeyRefFor(work.id, "http")) ?? null).toBeNull();
+    await expect(
+      inspectCredentialGift({
+        kind: "search",
+        sourceProfileId: "default",
+        targetProfileId: work.id,
+        sourceId: "searxng",
+      }),
+    ).rejects.toThrow(/does not take an API key/);
+  });
+
+  it("gifts TTS and GitHub credentials to canonical target refs", async () => {
+    const work = await createProfile("Work");
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) => {
+        if (p.id === "default")
+          return {
+            ...p,
+            prefs: {
+              ...p.prefs,
+              services: {
+                ...p.prefs.services,
+                tts: {
+                  ...p.prefs.services.tts,
+                  baseUrl: "https://speech-a.example.test/v1/",
+                  model: "model-a",
+                  keyRef: ttsKeyRefFor("default"),
+                },
+              },
+            },
+          };
+        if (p.id === work.id)
+          return {
+            ...p,
+            prefs: {
+              ...p.prefs,
+              services: {
+                ...p.prefs.services,
+                tts: {
+                  ...p.prefs.services.tts,
+                  enabled: false,
+                  baseUrl: "https://speech-b.example.test/v1",
+                  model: "model-b",
+                  voice: "nova",
+                  keyRef: ttsKeyRefFor(work.id),
+                },
+              },
+            },
+          };
+        return p;
+      }),
+    });
+    await setProviderKey(ttsKeyRefFor("default"), "tts-secret");
+    await setProviderKey(ttsKeyRefFor(work.id), "tts-old-target");
+    await setProviderKey(`connect-default-github`, "gh-source-token");
+
+    const ttsSpec = {
+      kind: "tts" as const,
+      sourceProfileId: "default",
+      targetProfileId: work.id,
+    };
+    const ttsPlan = await inspectCredentialGift(ttsSpec);
+    expect(ttsPlan.confirmReasons).toEqual(["targetKey", "ttsEndpoint"]);
+    await expect(
+      executeCredentialGift(ttsSpec, { confirmOverwrite: false }),
+    ).rejects.toBeInstanceOf(GiftNeedsConfirmationError);
+    expect(keychain.get(ttsKeyRefFor(work.id))).toBe("tts-old-target");
+
+    await executeCredentialGift(ttsSpec, { confirmOverwrite: true });
+    const ttsAfter = findProfile(work.id).prefs.services.tts;
+    expect(ttsAfter.keyRef).toBe(ttsKeyRefFor(work.id));
+    expect(ttsAfter.baseUrl).toBe("https://speech-a.example.test/v1/");
+    expect(ttsAfter.model).toBe("model-a");
+    expect(ttsAfter.voice).toBe("nova");
+    expect(ttsAfter.enabled).toBe(false);
+    expect(keychain.get(ttsKeyRefFor(work.id))).toBe("tts-secret");
+    expect(keychain.get(ttsKeyRefFor("default"))).toBe("tts-secret");
+
+    const ghSpec = {
+      kind: "github" as const,
+      sourceProfileId: "default",
+      targetProfileId: work.id,
+    };
+    const ghPlan = await inspectCredentialGift(ghSpec);
+    expect(ghPlan.confirmReasons).toEqual([]);
+    await executeCredentialGift(ghSpec, { confirmOverwrite: false });
+    expect(keychain.get(`connect-${work.id}-github`)).toBe("gh-source-token");
+    expect(keychain.get("connect-default-github")).toBe("gh-source-token");
+    expect(findProfile(work.id).prefs.connect.github.enabled).toBe(true);
   });
 });

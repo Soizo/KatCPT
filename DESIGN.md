@@ -146,6 +146,12 @@ raw source lives in More → Edit as raw XML. Text attachments ride as text on
 every chat model; images follow vision capability; SVG previews as an image and
 is rasterized only for the request. Session delete is immediate. Storage
 mechanics in [docs/architecture.md](docs/architecture.md).
+Agents → More menu moves an agent (whole folder and chats, original id, source
+keeps one agent) or copies it (fresh id, no sessions, inline target
+`ChoicePicker`, no dialog). Model/Search/TTS/Connect credential rows carry a
+`Gift to Profile` `ChoicePicker` + button that keeps the source key and uses
+`AlertDialog` only to confirm replacing a target key/endpoint. Profile rows
+`Set as Default` for cold start only. Composing IME Enter never submits rows.
 
 ## Landmines (rule + reason)
 

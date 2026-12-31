@@ -24,6 +24,7 @@ const en = {
   "preferences.item.profiles": "Profiles",
   "profile.switch": "Switch Profile",
   "profile.target": "Target Profile",
+  "profile.notFound": "Profile not found",
   "profile.manage": "Manage Profiles…",
   "profile.appearanceLabel": "Appearance Follow",
   "profile.appearanceIndependent": "Independent",
@@ -31,6 +32,8 @@ const en = {
   "profile.namePlaceholder": "Profile name",
   "profile.renameTitle": "Rename Profile",
   "profile.defaultBadge": "Default",
+  "profile.setDefault": "Set as Default",
+  "profile.defaultSaveFailed": "Could not save the default Profile",
   "profile.switchBusyTitle":
     "Finish the current run, compaction or question before switching Profiles.",
   "profile.deleteTitle": "Delete {{name}}?",
@@ -236,6 +239,7 @@ const en = {
   "attachment.removeCommand": "Remove command",
   "attachment.unsupportedModel": "This model doesn't accept files.",
   "action.copy": "Copy",
+  "action.move": "Move",
   "action.copyLatex": "Copy LaTeX",
   "action.copyTable": "Copy Table",
   "action.copyXml": "Copy as raw XML",
@@ -552,6 +556,41 @@ const en = {
   "agent.template.scholar": "Scholar",
   "agent.template.coder": "Coder",
   "agent.addPlaceholder": "New agent name",
+  "agent.moveTo": "Move to…",
+  "agent.copyTo": "Copy to…",
+  "agent.copyName": "{{name}} (copy)",
+  "agent.notFound": "Agent not found",
+  "agent.moveSameProfile": "Choose another Profile to move to",
+  "agent.moveLastBlocked": "A Profile must keep at least one agent",
+  "agent.moveTargetExists":
+    "The target Profile already has an agent with this ID",
+  "agent.moveBusy": "Finish the agent's running sessions before moving it",
+  "agent.moveSaveFailed": "Could not save pending changes before moving",
+  "agent.moveFailed": "Could not move agent: {{reason}}",
+  "agent.moveConflict":
+    "Another window changed Profiles while moving; try again",
+  "agent.copyFailed": "Could not copy agent",
+  "credentialGift.label": "Gift to Profile",
+  "credentialGift.action": "Gift",
+  "credentialGift.gifted": "Gifted",
+  "credentialGift.noSourceKey": "There is no stored key to gift",
+  "credentialGift.notFound": "Source item was not found",
+  "credentialGift.selfTarget": "Choose a different target Profile",
+  "credentialGift.endpointMismatch":
+    "The target provider has a different Base URL or format; align it before gifting this key",
+  "credentialGift.searchMismatch":
+    "The target Profile already has a different search source with this ID",
+  "credentialGift.unsupportedSearch":
+    "This search source does not take an API key",
+  "credentialGift.copyFailed":
+    "Could not write the key into the target Profile",
+  "credentialGift.saveFailed":
+    "Could not save the target Profile settings for this gift",
+  "credentialGift.confirmTitle": "Replace key on {{target}}?",
+  "credentialGift.confirmKeyBody":
+    "{{item}} on {{target}} already has a key. Gifting replaces that key; the source Profile keeps its key.",
+  "credentialGift.confirmTtsBody":
+    "{{target}}'s Read Aloud uses a different Base URL. Gifting also sets its Base URL and model to match the source Profile.",
   "models.empty": "No providers yet.",
   "models.add": "Add Provider",
   "models.searchProviders": "Search providers...",

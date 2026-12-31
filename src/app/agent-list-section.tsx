@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Pencil, Trash2 } from "lucide-react";
+import { GripVertical, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +32,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   InputGroup,
   InputGroupAddon,
@@ -53,9 +59,16 @@ import {
   type AgentTemplate,
 } from "./defaults";
 import { useFieldHistory } from "./field-history";
+import { isImeComposing } from "./ime";
+import { errorMessage } from "./error-message";
+import { ChoicePicker } from "./choice-picker";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
 import {
+  copyAgentToProfile,
+  currentProfileId,
   ensureSessionIndex,
+  listProfiles,
+  moveAgentToProfile,
   readAgents,
   readSessions,
   removeAgent,
@@ -81,13 +94,17 @@ const formatBytes = (n: number): string => {
 function SortableAgentRow({
   agent,
   lastOne,
+  moveDisabled,
   onEdit,
   onRemove,
+  onTransfer,
 }: {
   agent: Agent;
   lastOne: boolean;
+  moveDisabled: boolean;
   onEdit: (agent: Agent) => void;
   onRemove: (agent: Agent) => void;
+  onTransfer: (agent: Agent, mode: "move" | "copy") => void;
 }) {
   const { t } = useTranslation();
   const {
@@ -136,6 +153,36 @@ function SortableAgentRow({
         >
           <Pencil />
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("action.more")}
+                className={rowActionReveal}
+                data-slot="aui_agent-more"
+              >
+                <MoreHorizontal />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onClick={() => onTransfer(agent, "copy")}
+              data-slot="aui_agent-copy-menu"
+            >
+              {t("agent.copyTo")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={moveDisabled}
+              onClick={() => onTransfer(agent, "move")}
+              data-slot="aui_agent-move-menu"
+            >
+              {t("agent.moveTo")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -167,6 +214,15 @@ export function AgentsSection({
   const [templateId, setTemplateId] = useState<AgentTemplate["id"]>("default");
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
+  const profiles = useSyncExternalStore(subscribeUserData, listProfiles);
+  const [transfer, setTransfer] = useState<{
+    mode: "move" | "copy";
+    agent: Agent;
+    sourceProfileId: string;
+  } | null>(null);
+  const [transferTarget, setTransferTarget] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   const newNameHistory = useFieldHistory(
     "agentList:newName",
@@ -249,6 +305,54 @@ export function AgentsSection({
     setRemoving(null);
   };
 
+  const transferTargets = transfer
+    ? transfer.mode === "move"
+      ? profiles.filter((p) => p.id !== transfer.sourceProfileId)
+      : profiles
+    : [];
+  const effectiveTransferTarget = transferTargets.some(
+    (p) => p.id === transferTarget,
+  )
+    ? transferTarget
+    : (transferTargets[0]?.id ?? "");
+
+  const openTransfer = (agent: Agent, mode: "move" | "copy") => {
+    const sourceProfileId = currentProfileId();
+    setTransfer({ mode, agent, sourceProfileId });
+    setTransferTarget(
+      mode === "move"
+        ? (profiles.find((p) => p.id !== sourceProfileId)?.id ?? "")
+        : sourceProfileId,
+    );
+    setTransferError(null);
+  };
+
+  const runTransfer = async () => {
+    if (!transfer || transferBusy || !effectiveTransferTarget) return;
+    setTransferBusy(true);
+    setTransferError(null);
+    try {
+      if (transfer.mode === "move") {
+        await moveAgentToProfile(
+          transfer.sourceProfileId,
+          effectiveTransferTarget,
+          transfer.agent.id,
+        );
+      } else {
+        await copyAgentToProfile(
+          transfer.sourceProfileId,
+          transfer.agent.id,
+          effectiveTransferTarget,
+        );
+      }
+      setTransfer(null);
+    } catch (cause) {
+      setTransferError(errorMessage(cause));
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5" data-slot="aui_agents-section">
       <PreferencesSection
@@ -295,7 +399,7 @@ export function AgentsSection({
                   aria-label={t("agent.addPlaceholder")}
                   placeholder={t("agent.addPlaceholder")}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") add();
+                    if (e.key === "Enter" && !isImeComposing(e)) add();
                     newNameHistory.onKeyDown(e);
                   }}
                   data-slot="aui_agent-add-name"
@@ -338,13 +442,69 @@ export function AgentsSection({
                   key={agent.id}
                   agent={agent}
                   lastOne={agents.length <= 1}
+                  moveDisabled={agents.length <= 1 || profiles.length < 2}
                   onEdit={(a) => onEdit(a.id)}
                   onRemove={(a) => void askRemove(a)}
+                  onTransfer={openTransfer}
                 />
               ))}
             </ItemGroup>
           </SortableContext>
         </DndContext>
+        {transfer && (
+          <div
+            className="flex flex-col gap-2"
+            data-slot="aui_agent-transfer-panel"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="truncate text-sm font-medium">
+                {transfer.agent.name}
+              </span>
+              <div className="flex items-center gap-2">
+                <ChoicePicker
+                  label={t("profile.target")}
+                  value={effectiveTransferTarget}
+                  items={transferTargets.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  onValueChange={setTransferTarget}
+                  dataSlot="aui_agent-transfer-target"
+                />
+                <Button
+                  size="sm"
+                  disabled={
+                    !effectiveTransferTarget ||
+                    transferBusy ||
+                    (transfer.mode === "move" &&
+                      (transferTargets.length === 0 ||
+                        (profiles.find((p) => p.id === transfer.sourceProfileId)
+                          ?.agents.length ?? 0) <= 1))
+                  }
+                  onClick={() => void runTransfer()}
+                  data-slot="aui_agent-transfer-submit"
+                >
+                  {transfer.mode === "move"
+                    ? t("action.move")
+                    : t("action.copy")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={transferBusy}
+                  onClick={() => setTransfer(null)}
+                >
+                  {t("action.cancel")}
+                </Button>
+              </div>
+            </div>
+            {transferError && (
+              <p role="alert" className="text-destructive text-xs">
+                {transferError}
+              </p>
+            )}
+          </div>
+        )}
       </PreferencesSection>
       <AlertDialog
         open={removing !== null}

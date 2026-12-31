@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
 import { ChoicePicker } from "./choice-picker";
+import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
@@ -351,7 +352,7 @@ export function AgentEditSection({
               value={idDraft}
               onChange={(e) => setIdDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void commitId();
+                if (e.key === "Enter" && !isImeComposing(e)) void commitId();
                 if (e.key === "Escape") setIdDraft(current.id);
               }}
               onBlur={() => void commitId()}
@@ -474,7 +475,7 @@ export function AgentEditSection({
                 setStoredDraft({ ...draft, open: e.target.value })
               }
               onKeyDown={(e) => {
-                if (e.key === "Enter") commitDelimiters();
+                if (e.key === "Enter" && !isImeComposing(e)) commitDelimiters();
                 if (e.key === "Escape") {
                   setStoredDraft({
                     source: delimiterSource,
@@ -500,7 +501,7 @@ export function AgentEditSection({
                 setStoredDraft({ ...draft, close: e.target.value })
               }
               onKeyDown={(e) => {
-                if (e.key === "Enter") commitDelimiters();
+                if (e.key === "Enter" && !isImeComposing(e)) commitDelimiters();
                 if (e.key === "Escape") {
                   setStoredDraft({
                     source: delimiterSource,

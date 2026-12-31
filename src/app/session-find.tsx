@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { requestReveal } from "./reveal-message";
 import { findSessionMatches, stepMatchIndex } from "./session-find-match";
 import { applyFindHighlights, clearFindHighlights } from "./find-highlight";
+import { isImeComposing } from "./ime";
 
 const FIND_DEBOUNCE_MS = 150;
 
@@ -121,11 +122,7 @@ export function SessionFindBar({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
-          if (
-            event.nativeEvent.isComposing ||
-            event.nativeEvent.keyCode === 229
-          )
-            return;
+          if (isImeComposing(event)) return;
           if (event.key === "Enter") {
             event.preventDefault();
             go(event.shiftKey ? -1 : 1);

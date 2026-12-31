@@ -32,7 +32,9 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
+import { GiftCredentialRow } from "./gift-credential-row";
 import {
+  currentProfileId,
   githubConnectRef,
   readPrefs,
   removeGithubConnectToken,
@@ -255,6 +257,11 @@ export function ConnectSection() {
             </>
           )}
 
+          <GiftCredentialRow
+            source={{ kind: "github", sourceProfileId: currentProfileId() }}
+            refreshKey={status?.connected ?? false}
+            dataSlot="aui_github-gift-token"
+          />
           {message && <p className="text-destructive text-sm">{message}</p>}
         </FieldGroup>
       </FieldSet>

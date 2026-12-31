@@ -6,13 +6,23 @@ import { activeProfile, readUserData } from "./user-data-state";
 
 /** Keychain references are path-safe names, scoped by profile so two
  * profiles can hold different keys for the same catalog provider. */
+export const providerKeyRefFor = (
+  profileId: string,
+  providerId: string,
+): string => `provider-${profileId}-${providerId}`;
+
 export const providerKeyRef = (providerId: string): string =>
-  `provider-${activeProfile(readUserData()).id}-${providerId}`;
+  providerKeyRefFor(activeProfile(readUserData()).id, providerId);
 
 /** Search-source keys are scoped by profile and by source instance, so two
  * instances of one kind (or two profiles) keep separate keys. */
+export const searchKeyRefFor = (
+  profileId: string,
+  instanceId: string,
+): string => `search-${profileId}-${instanceId}`;
+
 export const searchKeyRef = (instanceId: string): string =>
-  `search-${activeProfile(readUserData()).id}-${instanceId}`;
+  searchKeyRefFor(activeProfile(readUserData()).id, instanceId);
 
 /** The key itself never enters the document or a transcript; these thin
  * wrappers move it between the UI and the OS keychain. */
@@ -33,14 +43,27 @@ export const getProviderKey = (reference: string) =>
 export const removeProviderKey = (reference: string) =>
   invoke<void>("remove_secret", { reference });
 
+/** Copy a secret between references inside Rust's locked encrypted store;
+ * plaintext never reaches the webview and the source ref keeps its value. */
+export const copyProviderKey = (fromReference: string, toReference: string) =>
+  invoke<boolean>("copy_secret", {
+    fromReference,
+    toReference,
+  });
+
 /** Connector secrets are scoped like provider keys, so two profiles can use
  * different GitHub accounts. The token never enters the document. */
+export const githubConnectRefFor = (profileId: string): string =>
+  `connect-${profileId}-github`;
+
 export const githubConnectRef = (): string =>
-  `connect-${activeProfile(readUserData()).id}-github`;
+  githubConnectRefFor(activeProfile(readUserData()).id);
 
 /** The read-aloud speech key is profile-scoped; the YAML holds only keyRef. */
+export const ttsKeyRefFor = (profileId: string): string => `tts-${profileId}`;
+
 export const ttsKeyRef = (): string =>
-  `tts-${activeProfile(readUserData()).id}`;
+  ttsKeyRefFor(activeProfile(readUserData()).id);
 
 export const setGithubConnectToken = (reference: string, secret: string) =>
   invoke<void>("set_secret", { reference, secret });

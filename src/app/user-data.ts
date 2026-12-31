@@ -22,7 +22,11 @@ import {
   seed,
 } from "./defaults";
 import { DEFAULT_PERSONA } from "./prompt-template";
+import i18n from "./i18n";
+import { errorMessage } from "./error-message";
 import { removeProviderKey } from "./provider-keys";
+import { getActivity } from "./session-activity";
+import { hasActiveCommandRun } from "./command-runs";
 import {
   detachFollowersOf,
   isValidFollowTarget,
@@ -138,17 +142,22 @@ export {
   writeSessionMessages,
 } from "./session-log";
 export {
+  copyProviderKey,
   getProviderKey,
   githubConnectRef,
+  githubConnectRefFor,
   hasProviderKey,
   providerKeyHint,
   providerKeyRef,
+  providerKeyRefFor,
   removeGithubConnectToken,
   removeProviderKey,
   searchKeyRef,
+  searchKeyRefFor,
   setGithubConnectToken,
   setProviderKey,
   ttsKeyRef,
+  ttsKeyRefFor,
 } from "./provider-keys";
 
 /** The YAML keeps live profiles (and Trash entries), the default profile id
@@ -202,7 +211,7 @@ const parseHydrateDisk = async (
   return normalize(hydrated.data);
 };
 
-const applyAndPersist = async (data: UserData): Promise<boolean> => {
+export const applyAndPersist = async (data: UserData): Promise<boolean> => {
   setCache(normalize(data));
   setLoadFailed(false);
   emit();
@@ -824,6 +833,148 @@ const uniqueAgentIdFor = (profiles: Profile[], base: string): string => {
     if (!taken.has(candidate)) return candidate;
   }
   throw new Error("could not allocate a unique agent id");
+};
+
+/** Await queued store writes in this webview and flush any remaining diff. */
+const flushUserDataWrites = async (): Promise<boolean> => {
+  await saving;
+  return persist();
+};
+
+const validateAgentMove = (
+  data: UserData,
+  fromProfileId: string,
+  toProfileId: string,
+  agentId: string,
+): Agent => {
+  if (fromProfileId === toProfileId)
+    throw new Error(i18n.t("agent.moveSameProfile"));
+  const source = data.profiles.find((p) => p.id === fromProfileId);
+  const target = data.profiles.find((p) => p.id === toProfileId);
+  if (!source || !target) throw new Error(i18n.t("profile.notFound"));
+  const agent = source.agents.find((a) => a.id === agentId);
+  if (!agent) throw new Error(i18n.t("agent.notFound"));
+  if (source.agents.length <= 1)
+    throw new Error(i18n.t("agent.moveLastBlocked"));
+  if (target.agents.some((a) => a.id === agentId))
+    throw new Error(i18n.t("agent.moveTargetExists"));
+  for (const meta of readProfileSessions(fromProfileId, agentId)) {
+    const activity = getActivity(meta.id);
+    if (activity.running || activity.waiting || hasActiveCommandRun(meta.id))
+      throw new Error(i18n.t("agent.moveBusy"));
+  }
+  return agent;
+};
+
+/** Move an agent and its whole folder (sessions, transcripts, workspaces) to
+ * another live Profile, keeping its agent id. Native `move_agent_to_profile`
+ * checks YAML CAS before touching the folder and holds STORE + SESSION locks;
+ * on CAS conflict we sync disk and retry with fresh state. */
+export const moveAgentToProfile = async (
+  fromProfileId: string,
+  toProfileId: string,
+  agentId: string,
+): Promise<void> => {
+  await ensureSessionIndex();
+  if (!(await flushUserDataWrites()))
+    throw new Error(i18n.t("agent.moveSaveFailed"));
+  try {
+    await flushSessionLogs();
+  } catch (cause) {
+    throw new Error(
+      i18n.t("agent.moveFailed", { reason: errorMessage(cause) }),
+    );
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const data = readUserData();
+    const agent = validateAgentMove(data, fromProfileId, toProfileId, agentId);
+    const next: UserData = {
+      ...data,
+      profiles: data.profiles.map((p) => {
+        if (p.id === fromProfileId) {
+          const agents = p.agents.filter((a) => a.id !== agentId);
+          return {
+            ...p,
+            agents,
+            activeAgentId:
+              p.activeAgentId === agentId ? agents[0].id : p.activeAgentId,
+          };
+        }
+        if (p.id === toProfileId) return { ...p, agents: [...p.agents, agent] };
+        return p;
+      }),
+    };
+
+    let committed = false;
+    try {
+      committed = await invoke<boolean>("move_agent_to_profile", {
+        fromProfile: fromProfileId,
+        toProfile: toProfileId,
+        agent: agentId,
+        expectedYaml: persistedYaml,
+        contents: stringify(documentOf(next)),
+      });
+    } catch (cause) {
+      await syncUserDataFromDisk().catch(() => {});
+      throw new Error(
+        i18n.t("agent.moveFailed", { reason: errorMessage(cause) }),
+      );
+    }
+    if (committed) {
+      await reloadUserData();
+      notifySessionMetaChanged();
+      notifyUserDataChanged();
+      return;
+    }
+    await syncUserDataFromDisk();
+  }
+  throw new Error(i18n.t("agent.moveConflict"));
+};
+
+/** Copy only an agent's configuration into `targetProfileId` (the same
+ * Profile or another one) under a fresh globally unique id. Never copies
+ * sessions, workspaces or `activeSessionId`; the five agent files and the
+ * YAML write commit together through `save_user_store`. */
+export const copyAgentToProfile = async (
+  sourceProfileId: string,
+  sourceAgentId: string,
+  targetProfileId: string,
+): Promise<Agent> => {
+  const data = readUserData();
+  const sourceProfile = data.profiles.find((p) => p.id === sourceProfileId);
+  const targetProfile = data.profiles.find((p) => p.id === targetProfileId);
+  const source = sourceProfile?.agents.find((a) => a.id === sourceAgentId);
+  if (!sourceProfile || !targetProfile || !source)
+    throw new Error(i18n.t("agent.notFound"));
+
+  const cleanBase =
+    source.id.replace(/[^A-Za-z0-9._-]/g, "-").replace(/^[^A-Za-z0-9]+/, "") ||
+    "agent";
+  const id = uniqueAgentIdFor(data.profiles, `${cleanBase.slice(0, 110)}-copy`);
+  const copied: Agent = structuredClone(source);
+  copied.id = id;
+  copied.name =
+    sourceProfileId === targetProfileId
+      ? i18n.t("agent.copyName", { name: source.name })
+      : source.name;
+  delete copied.activeSessionId;
+
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: data.profiles.map((p) =>
+      p.id === targetProfileId ? { ...p, agents: [...p.agents, copied] } : p,
+    ),
+  });
+  if (!ok) {
+    await reloadUserData().catch(() => {});
+    throw new Error(i18n.t("agent.copyFailed"));
+  }
+  return (
+    readUserData()
+      .profiles.find((p) => p.id === targetProfileId)
+      ?.agents.find((a) => a.id === id) ?? copied
+  );
 };
 
 export const listProfiles = (): Profile[] => readUserData().profiles;

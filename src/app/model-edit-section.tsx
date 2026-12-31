@@ -41,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
+import { isImeComposing } from "./ime";
 import { useFieldHistory } from "./field-history";
 import {
   fetchProviderModels,
@@ -48,7 +49,9 @@ import {
   subscribeCatalog,
 } from "./model-catalog";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { GiftCredentialRow } from "./gift-credential-row";
 import {
+  currentProfileId,
   getProviderKey,
   PROVIDER_FORMATS,
   providerKeyHint,
@@ -320,6 +323,15 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             </InputGroup>
             {error && <p className="text-destructive text-sm">{error}</p>}
           </Field>
+          <GiftCredentialRow
+            source={{
+              kind: "provider",
+              sourceProfileId: currentProfileId(),
+              providerId: provider.id,
+            }}
+            refreshKey={keyHint}
+            dataSlot="aui_models-gift-key"
+          />
         </FieldGroup>
       </FieldSet>
 
@@ -346,7 +358,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             aria-label={t("models.addModel")}
             placeholder={t("models.addModel")}
             onKeyDown={(e) => {
-              if (e.key === "Enter") addModel();
+              if (e.key === "Enter" && !isImeComposing(e)) addModel();
               modelHistory.onKeyDown(e);
             }}
             className={cn(mono, "text-xs")}

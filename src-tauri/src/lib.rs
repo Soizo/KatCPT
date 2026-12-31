@@ -592,6 +592,127 @@ fn rename_agent(
   Ok(())
 }
 
+/// Move one agent folder from `from_profile` to `to_profile` and commit the
+/// matching `user-data.yaml` under caller-held STORE and SESSION locks. CAS is
+/// checked before any folder write; a YAML write failure rolls the folder
+/// rename back. Source session keys are tombstoned and destination keys
+/// cleared so stale source writers cannot recreate the old path and moved
+/// sessions are writable in their new Profile.
+fn move_agent_to_profile_at(
+  data_root: &Path,
+  from_profile: &str,
+  to_profile: &str,
+  agent: &str,
+  expected_yaml: Option<&str>,
+  contents: &str,
+  runs: &SessionRuns,
+  tombstones: &Mutex<HashSet<String>>,
+) -> Result<bool, String> {
+  safe_name(from_profile)?;
+  safe_name(to_profile)?;
+  safe_name(agent)?;
+  if from_profile == to_profile {
+    return Err("source and target profile must differ".to_string());
+  }
+  let path = data_root.join(DATA_FILE);
+  let current = read_optional(&path)?;
+  if current.as_deref() != expected_yaml {
+    return Ok(false);
+  }
+
+  let agents_root = data_root.join(AGENTS_DIR);
+  let from_pid = Some(from_profile.to_string());
+  let to_pid = Some(to_profile.to_string());
+  let src = agent_dir_at(&agents_root, &from_pid, agent)?;
+  let dst = agent_dir_at(&agents_root, &to_pid, agent)?;
+  if dst.exists() {
+    return Err(format!("agent folder destination already exists: {agent}"));
+  }
+
+  let mut session_ids = Vec::new();
+  if let Ok(entries) = fs::read_dir(src.join(SESSIONS_DIR)) {
+    for item in entries.flatten() {
+      if item.path().is_dir() {
+        session_ids.push(item.file_name().to_string_lossy().into_owned());
+      }
+    }
+  }
+  let run_keys: Vec<String> = session_ids
+    .iter()
+    .map(|sid| format!("{agent}:{sid}"))
+    .collect();
+  if session_runs::has_active_claims(runs, &run_keys) {
+    return Err("agent has running sessions".to_string());
+  }
+
+  let mut moved_existing = false;
+  if src.is_dir() {
+    if let Some(parent) = dst.parent() {
+      fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&src, &dst)
+      .map_err(|e| format!("could not move agent folder {agent}: {e}"))?;
+    moved_existing = true;
+    sync_parent_dir(&dst);
+  } else {
+    fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+  }
+
+  if let Err(e) = write_yaml_with_bak(&path, contents) {
+    if moved_existing {
+      if let Err(rollback_err) = fs::rename(&dst, &src) {
+        return Err(format!(
+          "could not write {DATA_FILE} ({e}); folder rollback failed ({rollback_err})"
+        ));
+      }
+      sync_parent_dir(&src);
+    } else {
+      let _ = fs::remove_dir(&dst);
+    }
+    return Err(e);
+  }
+
+  {
+    let mut set = tombstones
+      .lock()
+      .map_err(|_| "session tombstones lock poisoned".to_string())?;
+    for sid in &session_ids {
+      set.insert(tombstone_key(&from_pid, agent, sid));
+      set.remove(&tombstone_key(&to_pid, agent, sid));
+    }
+  }
+  Ok(true)
+}
+
+#[tauri::command]
+fn move_agent_to_profile(
+  app: tauri::AppHandle,
+  tombstone_state: tauri::State<SessionTombstones>,
+  runs: tauri::State<SessionRuns>,
+  from_profile: String,
+  to_profile: String,
+  agent: String,
+  expected_yaml: Option<String>,
+  contents: String,
+) -> Result<bool, String> {
+  let _store_guard = STORE_IO_LOCK
+    .lock()
+    .map_err(|_| "store I/O lock poisoned".to_string())?;
+  let _session_guard = SESSION_IO_LOCK
+    .lock()
+    .map_err(|_| "session I/O lock poisoned".to_string())?;
+  move_agent_to_profile_at(
+    &data_dir(&app)?,
+    &from_profile,
+    &to_profile,
+    &agent,
+    expected_yaml.as_deref(),
+    &contents,
+    &runs,
+    &tombstone_state.0,
+  )
+}
+
 /// Every session folder, as (agent id, session id); missing dirs mean none.
 #[tauri::command]
 fn list_sessions(
@@ -1043,6 +1164,7 @@ pub fn run() {
       remove_agent_file,
       remove_agent,
       rename_agent,
+      move_agent_to_profile,
       list_sessions,
       load_session_file,
       save_session_file,
@@ -1076,6 +1198,7 @@ pub fn run() {
       secrets::secret_hint,
       secrets::get_secret,
       secrets::remove_secret,
+      secrets::copy_secret,
       gh::github_cli_status,
       gh::github_cli_check,
       model_fetch::model_fetch_url,
@@ -1524,5 +1647,123 @@ mod tests {
       tombstone_key(&Some("a".into()), "kat", "s1"),
       tombstone_key(&Some("b".into()), "kat", "s1")
     );
+  }
+
+  #[test]
+  fn agent_move_checks_cas_collisions_and_runs_and_rehomes_tombstones() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    let src = base
+      .join(AGENTS_DIR)
+      .join("a")
+      .join("kat")
+      .join(SESSIONS_DIR)
+      .join("s1");
+    let workspace = src.join("workspace");
+    fs::create_dir_all(&workspace).unwrap();
+    fs::write(workspace.join("out.txt"), "artifact").unwrap();
+    fs::write(src.join("messages.jsonl"), "{\"op\":\"head\"}\n").unwrap();
+    fs::write(
+      base.join(AGENTS_DIR).join("a").join("kat").join("agent.yaml"),
+      "name: Kat",
+    )
+    .unwrap();
+    fs::write(base.join(DATA_FILE), "v1").unwrap();
+
+    let runs = SessionRuns(Mutex::new(HashMap::new()));
+    let tombstones = Mutex::new(HashSet::new());
+    let dst_session = base
+      .join(AGENTS_DIR)
+      .join("b")
+      .join("kat")
+      .join(SESSIONS_DIR)
+      .join("s1");
+    let dst_key = tombstone_key(&Some("b".to_string()), "kat", "s1");
+    let src_key = tombstone_key(&Some("a".to_string()), "kat", "s1");
+    tombstones.lock().unwrap().insert(dst_key.clone());
+
+    // Stale YAML CAS leaves folder, YAML and tombstones untouched.
+    assert!(!move_agent_to_profile_at(
+      base,
+      "a",
+      "b",
+      "kat",
+      Some("stale"),
+      "v2",
+      &runs,
+      &tombstones
+    )
+    .unwrap());
+    assert!(src.join("workspace").join("out.txt").exists());
+    assert!(!dst_session.exists());
+    assert!(tombstones.lock().unwrap().contains(&dst_key));
+
+    // An active native run lease blocks the move without side effects.
+    let busy = session_runs::session_runs_with_claim("kat:s1");
+    assert!(move_agent_to_profile_at(
+      base,
+      "a",
+      "b",
+      "kat",
+      Some("v1"),
+      "v2",
+      &busy,
+      &tombstones
+    )
+    .is_err());
+    assert!(src.exists());
+    assert_eq!(fs::read_to_string(base.join(DATA_FILE)).unwrap(), "v1");
+
+    assert!(move_agent_to_profile_at(
+      base,
+      "a",
+      "b",
+      "kat",
+      Some("v1"),
+      "v2",
+      &runs,
+      &tombstones
+    )
+    .unwrap());
+    assert!(!src.exists());
+    assert_eq!(
+      fs::read_to_string(dst_session.join("workspace").join("out.txt")).unwrap(),
+      "artifact"
+    );
+    assert_eq!(
+      fs::read_to_string(dst_session.join("messages.jsonl")).unwrap(),
+      "{\"op\":\"head\"}\n"
+    );
+    assert_eq!(fs::read_to_string(base.join(DATA_FILE)).unwrap(), "v2");
+    {
+      let set = tombstones.lock().unwrap();
+      assert!(set.contains(&src_key));
+      assert!(!set.contains(&dst_key));
+    }
+    // Moving back must fail cleanly when a folder now exists at the source path.
+    fs::create_dir_all(base.join(AGENTS_DIR).join("a").join("kat")).unwrap();
+    assert!(move_agent_to_profile_at(
+      base,
+      "b",
+      "a",
+      "kat",
+      Some("v2"),
+      "v3",
+      &runs,
+      &tombstones
+    )
+    .is_err());
+    assert_eq!(fs::read_to_string(base.join(DATA_FILE)).unwrap(), "v2");
+    assert!(move_agent_to_profile_at(
+      base,
+      "b",
+      "../bad",
+      "kat",
+      Some("v2"),
+      "v3",
+      &runs,
+      &tombstones
+    )
+    .is_err());
   }
 }
