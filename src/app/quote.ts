@@ -10,8 +10,56 @@ const MESSAGE_PROSE_SELECTOR =
   '[data-slot="aui_assistant-message-content"], .aui-user-message-content';
 const LINK_SELECTOR = "a[href], a[xlink\\:href]";
 const EDITABLE_SELECTOR =
-  'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+  'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
+const QUOTE_PILL_SELECTOR = '[data-slot="aui_app-selection-quote"]';
+
+export const isEditableTarget = (target: Element | null): boolean =>
+  target !== null && target.closest(EDITABLE_SELECTOR) !== null;
+
+export const isMessageProseTarget = (target: Element | null): boolean =>
+  target !== null &&
+  !isEditableTarget(target) &&
+  target.closest(MESSAGE_PROSE_SELECTOR) !== null;
+
+export const isQuotePillTarget = (target: Element | null): boolean =>
+  target !== null && target.closest(QUOTE_PILL_SELECTOR) !== null;
+
+/** Whether two nodes sit in the same message prose block (scopes restoring a
+ *  just-collapsed selection to the block being right-clicked). */
+export const inSameMessageProse = (a: Node | null, b: Node | null): boolean => {
+  if (!a || !b) return false;
+  const aEl = a instanceof Element ? a : a.parentElement;
+  const bEl = b instanceof Element ? b : b.parentElement;
+  if (!aEl || !bEl) return false;
+  const root = aEl.closest(MESSAGE_PROSE_SELECTOR);
+  return root !== null && root === bEl.closest(MESSAGE_PROSE_SELECTOR);
+};
+
+/** Word span around a character offset for right-click-without-selection
+ *  word selection. Clicking trailing whitespace directly after a word (or
+ *  past its end) selects that word; clicking inside a multi-space run returns
+ *  null. */
+export const wordBoundsInText = (
+  text: string,
+  offset: number,
+): { start: number; end: number } | null => {
+  if (!text) return null;
+  const clamped = Math.max(0, Math.min(text.length, Math.trunc(offset)));
+  let at = clamped;
+  if (
+    at === text.length ||
+    (at > 0 && /\s/u.test(text[at]) && !/\s/u.test(text[at - 1]))
+  ) {
+    at -= 1;
+  }
+  if (/\s/u.test(text[at])) return null;
+  let start = at;
+  let end = at + 1;
+  while (start > 0 && !/\s/u.test(text[start - 1])) start -= 1;
+  while (end < text.length && !/\s/u.test(text[end])) end += 1;
+  return start < end ? { start, end } : null;
+};
 
 export type QuoteAnchorRect = {
   x: number;
@@ -54,9 +102,9 @@ export const formatQuoteAppend = (draft: string, selection: string): string => {
   return `${prefix}${blockquote}\n\n`;
 };
 
-/** The `<a>` a right-click should show the Luma link menu for, or null when
- *  the caller should leave the native menu alone (no link, editable field, or
- *  fragment-only href handled as an in-page anchor). */
+/** The `<a>` a right-click should show the Luma link menu for, or null for
+ *  no link, editable field, or fragment-only `#` href (fragment links fall
+ *  through to prose word/selection handling rather than link actions). */
 export const linkAnchorOf = (target: Element | null): Element | null => {
   if (!target || target.closest(EDITABLE_SELECTOR)) return null;
   const anchor = target.closest(LINK_SELECTOR);
@@ -73,7 +121,7 @@ export const linkAnchorOf = (target: Element | null): Element | null => {
 export const linkMenuUrls = (
   anchor: Element,
   baseHref: string,
-): { copyUrl: string; openUrl?: string } | null => {
+): { text: string; copyUrl: string; openUrl?: string } | null => {
   const rawHref =
     anchor.getAttribute("href") ?? anchor.getAttribute("xlink:href");
   if (!rawHref || rawHref.startsWith("#")) return null;
@@ -83,8 +131,20 @@ export const linkMenuUrls = (
   } catch {
     copyUrl = rawHref;
   }
+  const text = anchor.textContent?.replace(/\s+/g, " ").trim() || copyUrl;
   const openUrl = externalHref(rawHref, baseHref);
-  return openUrl ? { copyUrl, openUrl } : { copyUrl };
+  return openUrl ? { text, copyUrl, openUrl } : { text, copyUrl };
+};
+
+/** Inline CommonMark link `[label](url)`: escapes backslashes and brackets in
+ *  the label, and angle-wraps destinations containing whitespace or parens. */
+export const markdownLink = (text: string, url: string): string => {
+  const label = text
+    .replace(/\\/g, "\\\\")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]");
+  const destination = /[\s()]/u.test(url) ? `<${url}>` : url;
+  return `[${label}](${destination})`;
 };
 
 /** Whether a `contextmenu` event on `target` should open the Luma Quote/Copy

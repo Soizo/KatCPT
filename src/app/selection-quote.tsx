@@ -1,10 +1,11 @@
-/** Selection UI for chat message prose and links: a floating Quote pill above
- *  (or below) the centered selection, plus focus-free Luma menus (Quote/Copy on
- *  selected prose; Open Link/Copy Link on a link, which also selects the link
- *  text). Never moving DOM focus into the menu is load-bearing: WebKit drops
- *  window.getSelection() whenever an element takes focus, and restoring it
- *  would fight focus back. Other targets (images, fields, unselected space,
- *  sidebar session rows, Send button) keep their native or existing menus. */
+/** Selection and link menus for chat windows: a floating Quote pill above (or
+ *  below) the centered selection, plus focus-free Luma menus (Quote/Copy for
+ *  prose selections, Open Link/Copy Link for links). Native WKWebView default
+ *  menus (Reload / Inspect Element) are suppressed across non-editable chat
+ *  UI; native editing menus stay only in editable fields and custom Radix
+ *  menus on session rows and Send keep working. Never moving DOM focus into
+ *  our menu is load-bearing: WebKit drops window.getSelection() on focus
+ *  changes (WebKit bug 224570). */
 
 import {
   useCallback,
@@ -13,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -28,29 +30,50 @@ import {
 import { Button } from "@/components/ui/button";
 import { openExternal } from "./external-link";
 import {
+  inSameMessageProse,
+  isEditableTarget,
+  isMessageProseTarget,
   isProseSelection,
+  isQuotePillTarget,
   linkAnchorOf,
   linkMenuUrls,
+  markdownLink,
   nextEnabledIndex,
   requestQuote,
-  shouldOpenQuoteMenu,
   transcriptViewport,
   visibleSelectionRect,
+  wordBoundsInText,
   type QuoteAnchorRect,
 } from "./quote";
 
-// Mirrors dropdown-menu.tsx (the compact Luma menu family also mirrored by
-// thread-list.aui.tsx's THREAD_MENU_*), minus w-(--anchor-width). Only mounted
-// while open, so entrance uses animate-in fade-in-0 directly. Recorded in
-// docs/ui.md.
+// Mirrors dropdown-menu.tsx's compact Luma menu family (also mirrored by
+// thread-list.aui.tsx's THREAD_MENU_*). Only opacity transitions: position is
+// written to transform before opacity reveals the menu, so it never animates
+// in from (0, 0). Recorded in docs/ui.md.
 const MENU_CONTENT_CLASS =
-  "bg-popover text-popover-foreground z-50 max-h-(--available-height) w-auto min-w-40 overflow-x-hidden overflow-y-auto rounded-[var(--radius-surface,var(--radius-lg))] p-1.5 ring-1 ring-foreground/10 outline-none animate-in fade-in-0 duration-100";
+  "bg-popover text-popover-foreground z-50 max-h-(--available-height) w-auto min-w-40 overflow-x-hidden overflow-y-auto rounded-[var(--radius-surface,var(--radius-lg))] p-1.5 ring-1 ring-foreground/10 outline-none transition-opacity duration-100 motion-reduce:transition-none";
+// Constant inline base: React skips unchanged style props on re-render, so the
+// imperative transform/opacity below persist across highlight re-renders.
+const MENU_BASE_STYLE: CSSProperties = {
+  position: "fixed",
+  left: 0,
+  top: 0,
+  opacity: 0,
+  transform: "translate(0px, 0px)",
+};
 const MENU_ITEM_CLASS =
   "relative flex w-full cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm outline-hidden select-none data-[highlighted]:bg-foreground/[0.06] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 type MenuState =
   | { kind: "quote"; text: string; x: number; y: number }
-  | { kind: "link"; copyUrl: string; openUrl?: string; x: number; y: number };
+  | {
+      kind: "link";
+      text: string;
+      copyUrl: string;
+      openUrl?: string;
+      x: number;
+      y: number;
+    };
 
 type MenuEntry = {
   key: string;
@@ -61,18 +84,42 @@ type MenuEntry = {
 };
 
 type PillState = { text: string; rect: QuoteAnchorRect };
+type SavedProseSelection = { text: string; range: Range };
 
 const sameRect = (a: QuoteAnchorRect, b: QuoteAnchorRect) =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
-/** Highlight the element's contents without moving DOM focus. */
-const selectContents = (element: Element) => {
+const applyRange = (range: Range) => {
   const selection = window.getSelection();
   if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(element);
   selection.removeAllRanges();
   selection.addRange(range);
+};
+
+/** Highlight the element's contents without moving DOM focus. */
+const selectContents = (element: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  applyRange(range);
+};
+
+/** Right-click directly on an unselected word in prose: select that word via
+ *  WebKit's caretRangeFromPoint and return the selected text, or null. */
+const selectWordAtPoint = (x: number, y: number): string | null => {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  const hit = doc.caretRangeFromPoint?.(x, y);
+  if (!hit || hit.startContainer.nodeType !== Node.TEXT_NODE) return null;
+  const node = hit.startContainer as Text;
+  if (!isMessageProseTarget(node.parentElement)) return null;
+  const bounds = wordBoundsInText(node.data, hit.startOffset);
+  if (!bounds) return null;
+  const range = document.createRange();
+  range.setStart(node, bounds.start);
+  range.setEnd(node, bounds.end);
+  applyRange(range);
+  return node.data.slice(bounds.start, bounds.end);
 };
 
 const copyPlainText = (text: string) => {
@@ -86,11 +133,6 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuOpenRef = useRef(false);
-  const [menuPos, setMenuPos] = useState<{
-    key: string;
-    x: number;
-    y: number;
-  } | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const [pill, setPill] = useState<PillState | null>(null);
@@ -101,15 +143,14 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
   } | null>(null);
   const pillButtonRef = useRef<HTMLButtonElement | null>(null);
   const draggingRef = useRef(false);
+  const lastProseSelectionRef = useRef<SavedProseSelection | null>(null);
 
   const closeMenu = useCallback(() => {
-    menuOpenRef.current = false;
     setMenu(null);
     setActiveIndex(null);
   }, []);
 
   const openMenu = useCallback((next: MenuState) => {
-    menuOpenRef.current = true;
     setMenu(next);
     setActiveIndex(null);
   }, []);
@@ -128,6 +169,11 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     });
   }, []);
 
+  const quoteText = useCallback((text: string) => {
+    window.getSelection()?.removeAllRanges();
+    requestQuote(text);
+  }, []);
+
   useEffect(() => {
     menuOpenRef.current = menu !== null;
   }, [menu]);
@@ -143,10 +189,13 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     setActiveIndex(null);
     setPill(null);
   }
+  useEffect(() => {
+    lastProseSelectionRef.current = null;
+  }, [sessionId]);
 
   // Document bubble phase runs after React's delegated root bubble handlers,
   // so event.defaultPrevented already reflects inner Radix menus (session rows,
-  // Send button). Same stand-down contract as window-effects.ts's copy handler.
+  // Send button). Every non-editable target prevents native WKWebView menus.
   useEffect(() => {
     const onContextMenu = (event: MouseEvent) => {
       updatePill(null);
@@ -160,35 +209,80 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
-      const selection = window.getSelection();
+      // Editable fields keep their native Cut/Copy/Paste/spelling menu.
+      if (isEditableTarget(target)) {
+        closeMenu();
+        return;
+      }
+
+      // Never leak WKWebView's default Reload / Inspect Element menu.
+      event.preventDefault();
+
+      const selectionBefore = window.getSelection();
       const selectionRect =
-        selection && selection.rangeCount > 0
-          ? selection.getRangeAt(0).getBoundingClientRect()
+        selectionBefore && selectionBefore.rangeCount > 0
+          ? selectionBefore.getRangeAt(0).getBoundingClientRect()
           : null;
+      const targetRect = target?.getBoundingClientRect() ?? null;
       const point = {
-        x: event.clientX || selectionRect?.left || 0,
-        y: event.clientY || selectionRect?.top || 0,
+        x: event.clientX || selectionRect?.left || targetRect?.left || 0,
+        y: event.clientY || selectionRect?.top || targetRect?.top || 0,
       };
-      const text = selection?.toString() ?? "";
 
       const anchor = linkAnchorOf(target);
       if (anchor) {
         const urls = linkMenuUrls(anchor, document.baseURI);
         if (urls) {
-          event.preventDefault();
+          menuOpenRef.current = true;
           selectContents(anchor);
           openMenu({ kind: "link", ...urls, ...point });
           return;
         }
       }
 
-      if (shouldOpenQuoteMenu(target, text)) {
-        event.preventDefault();
+      let selection = window.getSelection();
+      let text = selection?.toString() ?? "";
+      // Right-clicking just outside a highlight collapses it on mousedown
+      // before contextmenu fires; restore the just-selected prose range.
+      const saved = lastProseSelectionRef.current;
+      if (
+        !text.trim() &&
+        saved &&
+        (inSameMessageProse(target, saved.range.startContainer) ||
+          (isQuotePillTarget(target) &&
+            saved.range.startContainer.isConnected)) &&
+        saved.range.startContainer.isConnected &&
+        saved.range.endContainer.isConnected
+      ) {
+        applyRange(saved.range.cloneRange());
+        selection = window.getSelection();
+        text = saved.text;
+      }
+
+      if (
+        text.trim() &&
+        selection &&
+        isProseSelection(selection.anchorNode, selection.focusNode) &&
+        (isMessageProseTarget(target) || isQuotePillTarget(target))
+      ) {
+        menuOpenRef.current = true;
         openMenu({ kind: "quote", text, ...point });
         return;
       }
 
-      // Native menu proceeds on links that opted out, fields, unselected space.
+      if (
+        isMessageProseTarget(target) &&
+        (event.clientX !== 0 || event.clientY !== 0)
+      ) {
+        const word = selectWordAtPoint(event.clientX, event.clientY);
+        if (word) {
+          menuOpenRef.current = true;
+          openMenu({ kind: "quote", text: word, ...point });
+          return;
+        }
+      }
+
+      // Non-actionable non-editable chrome/blank space: no menu at all.
       closeMenu();
     };
     document.addEventListener("contextmenu", onContextMenu);
@@ -204,10 +298,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
           label: t("contextMenu.quote"),
           Icon: QuoteIcon,
           disabled: false,
-          run: () => {
-            window.getSelection()?.removeAllRanges();
-            requestQuote(menu.text);
-          },
+          run: () => quoteText(menu.text),
         },
         {
           key: "copy",
@@ -235,8 +326,22 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
         disabled: false,
         run: () => copyPlainText(menu.copyUrl),
       },
+      {
+        key: "copy",
+        label: t("action.copy"),
+        Icon: CopyIcon,
+        disabled: false,
+        run: () => copyPlainText(menu.text),
+      },
+      {
+        key: "quote",
+        label: t("contextMenu.quote"),
+        Icon: QuoteIcon,
+        disabled: false,
+        run: () => quoteText(markdownLink(menu.text, menu.copyUrl)),
+      },
     ];
-  }, [menu, t]);
+  }, [menu, quoteText, t]);
 
   // Focus-free menu behavior: highlight lives in React state only, never in
   // DOM focus, so the highlighted prose or link text never collapses.
@@ -286,6 +391,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     document.addEventListener("scroll", onScroll, true);
     window.addEventListener("blur", onBlur);
     return () => {
+      menuOpenRef.current = false;
       document.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("scroll", onScroll, true);
@@ -293,11 +399,13 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     };
   }, [menu, activeIndex, entries, closeMenu]);
 
-  const menuKey = menu ? `${menu.x},${menu.y}` : "";
+  // Position imperatively and reveal in the same commit frame: opacity starts
+  // hidden, transform is set without a transition, then opacity fades in.
   useLayoutEffect(() => {
     const element = menuRef.current;
     if (!menu || !element) return;
     let cancelled = false;
+    element.style.opacity = "0";
     const point = { x: menu.x, y: menu.y };
     const anchor = {
       getBoundingClientRect: () => ({
@@ -317,7 +425,9 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
         placement: "bottom-start",
         middleware: [offset(0), flip({ padding: 8 }), shift({ padding: 8 })],
       }).then(({ x, y }) => {
-        if (!cancelled) setMenuPos({ key: menuKey, x, y });
+        if (cancelled) return;
+        element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        element.style.opacity = "1";
       });
     };
     place();
@@ -326,12 +436,9 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
       cancelled = true;
       window.removeEventListener("resize", place);
     };
-  }, [menu, menuKey]);
+  }, [menu]);
 
-  const readyMenuPos =
-    menu && menuPos && menuPos.key === menuKey ? menuPos : null;
-
-  // Floating pill selection lifecycle.
+  // Floating pill selection lifecycle and last-selection memory.
   useEffect(() => {
     const syncSelection = () => {
       if (draggingRef.current || menuOpenRef.current) return;
@@ -348,6 +455,10 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
         updatePill(null);
         return;
       }
+      lastProseSelectionRef.current = {
+        text,
+        range: selection.getRangeAt(0).cloneRange(),
+      };
       const viewport = transcriptViewport();
       const bounds = viewport
         ? viewport.getBoundingClientRect()
@@ -373,6 +484,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
       const target = event.target instanceof Node ? event.target : null;
       if (target && pillButtonRef.current?.contains(target)) return;
       draggingRef.current = true;
+      lastProseSelectionRef.current = null;
       updatePill(null);
     };
     const onPointerEnd = (event: PointerEvent) => {
@@ -390,6 +502,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
     const onScroll = () => updatePill(null);
     const onBlur = () => {
       draggingRef.current = false;
+      lastProseSelectionRef.current = null;
       updatePill(null);
     };
 
@@ -457,12 +570,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
             role="menu"
             data-slot="aui_app-selection-context-menu"
             className={MENU_CONTENT_CLASS}
-            style={{
-              position: "fixed",
-              left: readyMenuPos?.x ?? 0,
-              top: readyMenuPos?.y ?? 0,
-              visibility: readyMenuPos ? "visible" : "hidden",
-            }}
+            style={MENU_BASE_STYLE}
             onMouseDown={(event) => {
               // Never move DOM focus onto the menu or its buttons.
               event.preventDefault();
@@ -517,8 +625,7 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
             }}
             onClick={() => {
               setPill(null);
-              window.getSelection()?.removeAllRanges();
-              requestQuote(pill.text);
+              quoteText(pill.text);
             }}
           >
             <QuoteIcon />

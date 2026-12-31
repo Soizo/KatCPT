@@ -7,12 +7,17 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import {
   formatQuoteAppend,
+  inSameMessageProse,
+  isEditableTarget,
+  isMessageProseTarget,
   isProseSelection,
   linkAnchorOf,
   linkMenuUrls,
+  markdownLink,
   nextEnabledIndex,
   shouldOpenQuoteMenu,
   visibleSelectionRect,
+  wordBoundsInText,
 } from "./quote";
 
 afterEach(() => {
@@ -113,6 +118,7 @@ describe("linkAnchorOf and linkMenuUrls", () => {
     const anchor = linkAnchorOf(document.getElementById("a"));
     expect(anchor).not.toBeNull();
     expect(anchor && linkMenuUrls(anchor, BASE)).toEqual({
+      text: "docs",
       copyUrl: "https://example.com/path?q=1",
       openUrl: "https://example.com/path?q=1",
     });
@@ -124,9 +130,11 @@ describe("linkAnchorOf and linkMenuUrls", () => {
     const mail = document.getElementById("mail");
     const rel = document.getElementById("rel");
     expect(mail && linkMenuUrls(mail, BASE)).toEqual({
+      text: "mail",
       copyUrl: "mailto:hi@example.com",
     });
     expect(rel && linkMenuUrls(rel, BASE)).toEqual({
+      text: "rel",
       copyUrl: "https://tauri.localhost/local",
     });
   });
@@ -143,9 +151,66 @@ describe("linkAnchorOf and linkMenuUrls", () => {
       '<svg><a id="svg-a" xlink:href="https://example.com/diagram">node</a></svg>';
     const anchor = linkAnchorOf(document.getElementById("svg-a"));
     expect(anchor && linkMenuUrls(anchor, BASE)).toEqual({
+      text: "node",
       copyUrl: "https://example.com/diagram",
       openUrl: "https://example.com/diagram",
     });
+  });
+
+  it("collapses whitespace in link text and falls back to URL when text is empty", () => {
+    document.body.innerHTML =
+      '<a id="a" href="https://example.com">  hello\n   world </a><a id="img" href="https://example.com/i"><img alt="pic" /></a>';
+    const a = document.getElementById("a");
+    const img = document.getElementById("img");
+    expect(a && linkMenuUrls(a, BASE)?.text).toBe("hello world");
+    expect(img && linkMenuUrls(img, BASE)?.text).toBe("https://example.com/i");
+  });
+});
+
+describe("markdownLink", () => {
+  it("formats plain markdown links and escapes labels / special destinations", () => {
+    expect(markdownLink("官方文档", "https://example.com")).toBe(
+      "[官方文档](https://example.com)",
+    );
+    expect(markdownLink("see [1] \\ ref", "https://example.com/a(b)")).toBe(
+      "[see \\[1\\] \\\\ ref](<https://example.com/a(b)>)",
+    );
+  });
+});
+
+describe("wordBoundsInText and target guards", () => {
+  it("expands around a character offset and selects the preceding word on trailing space", () => {
+    expect(wordBoundsInText("hello world", 1)).toEqual({ start: 0, end: 5 });
+    expect(wordBoundsInText("hello world", 5)).toEqual({ start: 0, end: 5 });
+    expect(wordBoundsInText("hello", 5)).toEqual({ start: 0, end: 5 });
+    expect(wordBoundsInText("hello world", 6)).toEqual({ start: 6, end: 11 });
+  });
+
+  it("returns null inside blank runs and empty text", () => {
+    expect(wordBoundsInText("a   b", 2)).toBeNull();
+    expect(wordBoundsInText("", 0)).toBeNull();
+  });
+
+  it("distinguishes editable fields from prose targets and matches prose scope", () => {
+    document.body.innerHTML =
+      '<div data-slot="aui_assistant-message-content" id="m1"><p id="p">text</p><input id="in" /></div><div data-slot="aui_assistant-message-content"><p id="p2">two</p></div><button id="b">chrome</button>';
+    expect(isEditableTarget(document.getElementById("in"))).toBe(true);
+    expect(isMessageProseTarget(document.getElementById("p"))).toBe(true);
+    expect(isEditableTarget(document.getElementById("p"))).toBe(false);
+    expect(isEditableTarget(document.getElementById("b"))).toBe(false);
+    expect(isMessageProseTarget(document.getElementById("b"))).toBe(false);
+    expect(
+      inSameMessageProse(
+        document.getElementById("m1"),
+        document.getElementById("p")?.firstChild ?? null,
+      ),
+    ).toBe(true);
+    expect(
+      inSameMessageProse(
+        document.getElementById("p"),
+        document.getElementById("p2"),
+      ),
+    ).toBe(false);
   });
 });
 

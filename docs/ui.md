@@ -200,33 +200,53 @@ its diffs after a registry install.
     `stopPropagation` so menu keys never reach the composer underneath).
     Positioned by `@floating-ui/dom` `computePosition` (`strategy: "fixed"`,
     `placement: "bottom-start"`, `offset(0)`, `flip`, `shift` padding 8) from a
-    virtual zero-size point anchor, `visibility: hidden` until the first
-    position lands. `MENU_CONTENT_CLASS`/`MENU_ITEM_CLASS` mirror the compact
-    `dropdown-menu.tsx` + `THREAD_MENU_*` family
-    (`rounded-[var(--radius-surface,var(--radius-lg))]`, `ring-1 ring-foreground/10`,
-    `bg-foreground/[0.06]` highlight, fade-only 100ms) rather than installing
-    upstream's newer `rounded-3xl` template, and omit `w-(--anchor-width)`.
+    virtual zero-size point anchor. Position reveal is imperative, never React
+    `left`/`top` state: module-constant `MENU_BASE_STYLE` (`left: 0, top: 0`,
+    `opacity: 0`, `transform: translate(0px, 0px)`) is not re-applied by React
+    on highlight re-renders because its values never change; `useLayoutEffect`
+    sets `opacity = "0"`, then in `computePosition().then` sets
+    `element.style.transform = translate(...)` and `opacity = "1"` in one step
+    before paint. `MENU_CONTENT_CLASS` carries `transition-opacity` only (and
+    `motion-reduce:transition-none`), never `animate-in`/`transition-all`:
+    `tw-animate-css`'s `@keyframes enter` writes `transform`, which in CSS
+    cascade beats inline `transform` during the animation and made the menu
+    fly in from `(0, 0)`. `MENU_CONTENT_CLASS`/`MENU_ITEM_CLASS` mirror the
+    compact `dropdown-menu.tsx` + `THREAD_MENU_*` family and omit
+    `w-(--anchor-width)`.
   - Right-click routing lives in a `document` bubble `contextmenu` listener
     (runs after React's delegated root bubble handlers, like `window-effects.ts`'s
-    `copy` handler). Right-click inside our own menu is swallowed
-    (`preventDefault` + `stopPropagation`). If `event.defaultPrevented` is
+    `copy` handler). Order of checks: right-click inside our own menu is
+    swallowed (`preventDefault` + `stopPropagation`); `event.defaultPrevented`
     already set (sidebar session Radix `ContextMenu`, Send button `ContextMenu`)
-    it closes our menu and stands down. Otherwise link check runs first via
-    `linkAnchorOf` + `linkMenuUrls`: non-fragment `a[href]`/`a[xlink:href]`
-    outside editable fields calls `preventDefault()`, selects the link's
-    contents (`range.selectNodeContents` + `Selection.addRange`, which never
-    moves focus) and opens the Luma link menu with Open Link
-    (`contextMenu.openLink`, `ExternalLinkIcon`; disabled unless `externalHref`
-    approves an external http(s) URL; runs `openExternal` → `open_url` command
-    so links never load inside the webview) and Copy Link (`contextMenu.copyLink`,
-    `CopyIcon`; writes resolved `copyUrl` plain text). Next `shouldOpenQuoteMenu`
-    allows non-blank selections in message prose and opens Luma Quote
-    (`contextMenu.quote` + `action.copy`) menu on the snapshotted `text`. All
-    other targets close our menu and leave native menus untouched. Copy actions
-    leave DOM selection highlighted; Quote actions clear it before `requestQuote`.
-    Selected-prose right-clicks intentionally replace native Look Up / Share /
-    Services menu rows (trackpad Look Up gesture still works because it does
-    not use `contextmenu`).
+    only closes our menu; `isEditableTarget(target)` (`input`, `textarea`,
+    `select`, `contenteditable` fields and composer) closes our menu and leaves
+    native editing menus (Cut/Copy/Paste/spelling) untouched. **Every other
+    (non-editable) target calls `event.preventDefault()` unconditionally** so
+    WKWebView's default `Reload` / `Inspect Element` menu can never appear in
+    chat (devtools Cargo feature enables `Inspect Element` even in release).
+    Then in order: (1) `linkAnchorOf` + `linkMenuUrls` (non-fragment
+    `a[href]`/`a[xlink:href]` links) selects link contents (`selectNodeContents`,
+    never moving focus) and opens a four-item Luma link menu from `linkMenuUrls`
+    (`text` = whitespace-collapsed anchor text falling back to `copyUrl`):
+    Open Link (`contextMenu.openLink`, `ExternalLinkIcon`, disabled unless
+    `externalHref` approves external http(s); runs `openExternal` → `open_url`),
+    Copy Link (`contextMenu.copyLink`, `CopyIcon`, writes `copyUrl` plain text),
+    Copy (`action.copy` label, `CopyIcon`, writes link `text` plain text) and
+    Quote (`contextMenu.quote`, `QuoteIcon`, calls `quoteText(markdownLink(text,
+copyUrl))` → blockquote `> [text](url)\n\n` in composer; `markdownLink`
+    escapes `\`/`[`/`]` in label and angle-wraps URLs with spaces/parens).
+    (2) Non-blank selection inside message prose when target is prose or the
+    floating pill: opens Luma Quote (`contextMenu.quote` + `action.copy`) menu
+    on `text`; if right-click mousedown just collapsed the selection outside
+    its highlight, restores `lastProseSelectionRef` when
+    `inSameMessageProse` matches the clicked block (`lastProseSelectionRef`
+    updates on settled prose selections, clears on primary pointerdown outside
+    pill, session switch or window blur). (3) Otherwise on prose (`isMessageProseTarget`) with pointer
+    coordinates, `selectWordAtPoint` uses WebKit `caretRangeFromPoint` +
+    `wordBoundsInText` to select the clicked word and opens the Quote menu on
+    it. (4) Anything else non-editable (blank chrome, images not in links,
+    toolbar) stays silent with no menu. Copy actions leave DOM selection
+    highlighted; Quote actions clear it before `requestQuote`.
   - Floating pill: one stock `Button` (`variant="outline"`, `size="sm"`, plus
     `rounded-full shadow-lg transition-none dark:bg-popover`; `transition-none`
     stops `Button`'s `transition-all` from animating `left`/`top` updates).
