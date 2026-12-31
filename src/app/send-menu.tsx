@@ -37,6 +37,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
   const canSend = useAuiState((s) => s.composer.canSend);
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(false);
+  const menuVisible = open && canSend;
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -57,6 +58,10 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
   }, [aui, canSend, closeMenu]);
 
   const onContextMenu = (event: React.MouseEvent) => {
+    if (!canSend) {
+      closeMenu();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     openMenu();
@@ -64,7 +69,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
 
   // Dismiss on outside press, right-click elsewhere, Escape, scroll or blur.
   useEffect(() => {
-    if (!open) return;
+    if (!menuVisible) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (target && menuRef.current?.contains(target)) return;
@@ -88,7 +93,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         event.stopPropagation();
-        setHighlighted(!canSend ? false : true);
+        setHighlighted(true);
         return;
       }
       if (event.key === "Enter" && highlighted) {
@@ -112,12 +117,12 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
       document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [open, canSend, highlighted, closeMenu, runOption]);
+  }, [menuVisible, highlighted, closeMenu, runOption]);
 
   useLayoutEffect(() => {
     const anchor = wrapperRef.current;
     const element = menuRef.current;
-    if (!open || !anchor || !element) return;
+    if (!menuVisible || !anchor || !element) return;
     let cancelled = false;
     const place = () => {
       void computePosition(anchor, element, {
@@ -136,7 +141,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
       cancelled = true;
       window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [menuVisible]);
 
   return (
     <>
@@ -162,7 +167,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
           <ArrowUpIcon className="aui-composer-send-icon size-4" />
         </ComposerPrimitive.Send>
       </span>
-      {open &&
+      {menuVisible &&
         createPortal(
           <div
             ref={menuRef}
@@ -178,13 +183,10 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
               tabIndex={-1}
               variant="default"
               size="sm"
-              disabled={!canSend}
               data-slot="aui_composer-send-without-history"
               data-highlighted={highlighted ? "" : undefined}
               className="rounded-full px-3 text-xs shadow-md transition-none data-[highlighted]:ring-2 data-[highlighted]:ring-foreground/25"
-              onMouseEnter={() => {
-                if (canSend) setHighlighted(true);
-              }}
+              onMouseEnter={() => setHighlighted(true)}
               onMouseLeave={() => setHighlighted(false)}
               onClick={runOption}
             >

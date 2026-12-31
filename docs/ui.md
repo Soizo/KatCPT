@@ -42,8 +42,12 @@ its diffs after a registry install.
   portal `<div role="menu">` with transparent background (`flex flex-col
 items-end gap-2`), each option its own stock `Button` `variant="default"
 size="sm"` `rounded-full` ink pill (`HistoryIcon` + short label
-  `composer.sendWithoutHistory` = `"No History"`), disabled when
-  `!s.composer.canSend`. Positioned with `@floating-ui/dom` (`strategy: "fixed"`,
+  `composer.sendWithoutHistory` = `"No History"`). Never shown when sending is
+  not allowed: when `!s.composer.canSend` right-click does not open it (and does
+  not `preventDefault`, letting the global non-editable menu guard suppress
+  native menus), and render/effects/positioning all gate on derived
+  `menuVisible = open && canSend` so an open menu vanishes immediately if
+  sending becomes disallowed. Positioned with `@floating-ui/dom` (`strategy: "fixed"`,
   `placement: "top-end"`, `offset(8)`, `flip`/`shift` padding 8) via imperative
   `transform` + `opacity = 1` with `transition-none` (instant open/close, no
   animation). Never moves DOM focus (`onMouseDown` `preventDefault()`); closes on
