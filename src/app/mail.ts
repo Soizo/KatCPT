@@ -5,14 +5,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
 import { errorMessage } from "./error-message";
-import { resolveAccountSelection } from "./connect-accounts";
+import { selectTargetAccounts } from "./connect-accounts";
 
 export type MailAction =
   "mailbox_list" | "envelope_list" | "envelope_search" | "message_read";
 
 export type MailArgs = {
   action: MailAction;
-  account?: string;
+  account?: string | string[];
   mailbox?: string;
   id?: string;
   query?: string;
@@ -20,11 +20,24 @@ export type MailArgs = {
   page?: number;
 };
 
+export type MailAccountInfo = { id: string; label: string };
+
+export type MailAccountResult = {
+  account: MailAccountInfo;
+  /** Parsed JSON from himalaya when stdout parses cleanly (multi-account calls). */
+  data?: unknown;
+  /** Raw himalaya text when not parseable as JSON (or on single-account calls). */
+  output?: string;
+  error?: string;
+};
+
 export type MailToolResult = {
   output?: string;
   error?: string;
   /** Display label of the account that produced this result. */
-  account?: { id: string; label: string };
+  account?: MailAccountInfo;
+  /** Per-account results when the call ran against multiple mailboxes. */
+  accounts?: MailAccountResult[];
 };
 
 /** One enabled Mail account resolved by the runtime for tool execution. */
@@ -54,10 +67,16 @@ const MAIL_SCHEMA = jsonSchema<MailArgs>({
       description: "The read-only mail operation to run.",
     },
     account: {
-      type: "string",
-      maxLength: 320,
+      anyOf: [
+        { type: "string", maxLength: 320 },
+        {
+          type: "array",
+          items: { type: "string", maxLength: 320 },
+          maxItems: 20,
+        },
+      ],
       description:
-        'Which bound mail account to read, given as its username/email, id or label (see "Bound mail accounts" in the description). Omit for the default account.',
+        'Mailboxes this call/filter applies to: omit (or pass "all") to apply it to ALL enabled mail accounts simultaneously. To narrow, pass one username/email, id or label, a comma-separated list, or an array of them.',
     },
     mailbox: {
       type: "string",
@@ -101,52 +120,108 @@ const MAIL_SCHEMA = jsonSchema<MailArgs>({
 
 const mailAccountRosterText = (accounts: readonly MailToolAccount[]): string =>
   accounts
-    .map((a, index) => {
+    .map((a) => {
       const parts = [
         `id=${a.id}`,
         `username=${a.username}`,
         `server=${a.server}`,
       ];
       if (a.name) parts.push(`label="${a.name.replace(/"/g, "'")}"`);
-      if (index === 0) parts.push("default");
       return `- ${parts.join(", ")}`;
     })
     .join("\n");
 
+const accountInfoOf = (target: MailToolAccount): MailAccountInfo => ({
+  id: target.id,
+  label: target.name || target.username,
+});
+
+const runMailCli = async (
+  target: MailToolAccount,
+  input: Omit<MailArgs, "account">,
+): Promise<{ output?: string; error?: string }> => {
+  const connection = {
+    backend: target.backend,
+    server: target.server,
+    username: target.username,
+  };
+  try {
+    const output = await invoke<string>("mail_cli", {
+      reference: target.reference,
+      connection,
+      input,
+    });
+    return { output };
+  } catch (cause) {
+    return { error: errorMessage(cause) };
+  }
+};
+
+const parseJsonText = (
+  text: string,
+): { ok: true; value: unknown } | { ok: false } => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+};
+
 export const mailTool = (accounts: readonly MailToolAccount[]) => {
   const description =
     accounts.length > 1
-      ? `${MAIL_DESCRIPTION}\n\nBound mail accounts: pass one account's username/email, id or label as "account" to read that mailbox (omit "account" for the default account). Message ids and mailboxes belong to one account only — never reuse an id from one account on another. To check all mailboxes, call once per account.\n${mailAccountRosterText(accounts)}`
+      ? `${MAIL_DESCRIPTION}\n\nBound mail accounts (all enabled and readable by you):\n${mailAccountRosterText(accounts)}\nOmit "account" (or pass "all") to apply the same filter/query across ALL of these mailboxes at once — never just one. Pass an array or comma-separated list of accounts to apply that filter to a subset, or one selector to narrow to a single mailbox (useful for paging). Multi-mailbox list/search/mailbox_list calls run in parallel and return { accounts: [{ account: { id, label }, data? | output? | error? }] } (check every entry; one mailbox's error never hides the others). message_read with >1 target checks all selected mailboxes in parallel and returns the matching account's message directly, erroring only if no selected account has that id. Message ids belong to one mailbox only — keep each id with its owning account's label.`
       : MAIL_DESCRIPTION;
   return tool({
     description,
     inputSchema: MAIL_SCHEMA,
     execute: async (input): Promise<MailToolResult> => {
       const { account: selector, ...rest } = input;
-      const resolved = resolveAccountSelection(accounts, selector);
-      if (!resolved.account) return { error: resolved.error };
-      const target = resolved.account;
-      const connection = {
-        backend: target.backend,
-        server: target.server,
-        username: target.username,
-      };
-      const accountInfo = {
-        id: target.id,
-        label: target.name || target.username,
-      };
-      try {
-        return {
-          output: await invoke<string>("mail_cli", {
-            reference: target.reference,
-            connection,
-            input: rest,
-          }),
-          account: accountInfo,
-        };
-      } catch (cause) {
-        return { error: errorMessage(cause), account: accountInfo };
+      const selected = selectTargetAccounts(accounts, selector);
+      if (selected.error || selected.targets.length === 0)
+        return { error: selected.error ?? "No enabled mail account selected." };
+      const targets = selected.targets;
+
+      if (targets.length === 1) {
+        const result = await runMailCli(targets[0], rest);
+        return { ...result, account: accountInfoOf(targets[0]) };
       }
+
+      const settled = await Promise.all(
+        targets.map(async (target) => ({
+          account: accountInfoOf(target),
+          ...(await runMailCli(target, rest)),
+        })),
+      );
+
+      if (input.action === "message_read") {
+        const found = settled.filter((entry) => entry.error === undefined);
+        if (found.length === 1)
+          return { output: found[0].output, account: found[0].account };
+        if (found.length > 1)
+          return {
+            accounts: found.map(({ account, output }) => ({
+              account,
+              output,
+            })),
+          };
+        return {
+          error: `Message not found in any selected mail account (checked ${settled.length} accounts). Re-run envelope_search or envelope_list without "account" to locate it across all mailboxes.\n${settled
+            .map((entry) => `- ${entry.account.label}: ${entry.error}`)
+            .join("\n")}`,
+        };
+      }
+
+      return {
+        accounts: settled.map((entry): MailAccountResult => {
+          if (entry.output === undefined)
+            return { account: entry.account, error: entry.error };
+          const parsed = parseJsonText(entry.output);
+          return parsed.ok
+            ? { account: entry.account, data: parsed.value }
+            : { account: entry.account, output: entry.output };
+        }),
+      };
     },
   });
 };

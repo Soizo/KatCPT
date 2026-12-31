@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { ToolCard } from "./tool-card";
 import { GmailIcon } from "./gmail-icon";
 import { openExternal } from "./external-link";
-import type { GmailArgs, GmailToolResult } from "./gmail";
+import type { GmailAccountInfo, GmailArgs, GmailToolResult } from "./gmail";
 import {
   parseGmailCardModel,
   shortMailDate,
@@ -422,25 +422,35 @@ function ModelBody({ model }: { model: GmailCardModel }) {
   }
 }
 
-function GmailToolUI({
+function GmailResultCard({
+  action,
   args,
-  result,
-  status,
-}: ToolCallMessagePartProps<GmailArgs, GmailToolResult>) {
+  data,
+  output,
+  error,
+  account,
+  running,
+  hasResult,
+}: {
+  action: GmailArgs["action"] | undefined;
+  args: GmailArgs;
+  data?: unknown;
+  output?: string;
+  error?: string;
+  account?: GmailAccountInfo;
+  running: boolean;
+  hasResult: boolean;
+}) {
   const { t } = useTranslation();
-  if (status.type === "incomplete") return null;
-
-  const running = status.type === "running";
-  const failed = !running && Boolean(result?.error);
-  const action = args?.action;
-  const rawPayload = result?.data !== undefined ? result.data : result?.output;
+  const failed = !running && Boolean(error);
+  const rawPayload = data !== undefined ? data : output;
   const hasPayload = rawPayload !== undefined && rawPayload !== null;
   const model =
     !failed && action
       ? parseGmailCardModel(
           action,
           hasPayload ? rawPayload : null,
-          result?.account?.email,
+          account?.email,
         )
       : null;
 
@@ -449,9 +459,7 @@ function GmailToolUI({
     args?.query?.trim()
       ? args.query.trim()
       : t((action && ACTION_LABEL_KEYS[action]) || "gmail.title");
-  const detail = [result?.account?.label, baseDetail]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = [account?.label, baseDetail].filter(Boolean).join(" · ");
 
   const doneSummary = () => {
     if (!model) return t("gmail.done");
@@ -499,7 +507,7 @@ function GmailToolUI({
           </span>
         )
       }
-      hasDetails={!running && Boolean(result)}
+      hasDetails={!running && hasResult}
     >
       {failed ? (
         <pre
@@ -508,12 +516,54 @@ function GmailToolUI({
             "text-destructive max-h-72 overflow-auto text-xs leading-relaxed whitespace-pre-wrap",
           )}
         >
-          {result?.error}
+          {error}
         </pre>
       ) : model ? (
         <ModelBody model={model} />
       ) : null}
     </ToolCard>
+  );
+}
+
+function GmailToolUI({
+  args,
+  result,
+  status,
+}: ToolCallMessagePartProps<GmailArgs, GmailToolResult>) {
+  if (status.type === "incomplete") return null;
+  const running = status.type === "running";
+  const action = args?.action;
+
+  if (result?.accounts) {
+    return (
+      <div className="flex flex-col gap-2" data-slot="aui_gmail-tool-accounts">
+        {result.accounts.map((entry) => (
+          <GmailResultCard
+            key={entry.account.id}
+            action={action}
+            args={args}
+            data={entry.data}
+            error={entry.error}
+            account={entry.account}
+            running={running}
+            hasResult
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <GmailResultCard
+      action={action}
+      args={args}
+      data={result?.data}
+      output={result?.output}
+      error={result?.error}
+      account={result?.account}
+      running={running}
+      hasResult={Boolean(result)}
+    />
   );
 }
 

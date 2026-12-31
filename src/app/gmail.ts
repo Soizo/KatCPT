@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
 import { errorMessage } from "./error-message";
-import { resolveAccountSelection } from "./connect-accounts";
+import { selectTargetAccounts } from "./connect-accounts";
 
 export type GmailAction =
   | "search_threads"
@@ -19,7 +19,7 @@ export type GmailAction =
 
 export type GmailArgs = {
   action: GmailAction;
-  account?: string;
+  account?: string | string[];
   query?: string;
   threadId?: string;
   messageId?: string;
@@ -32,11 +32,21 @@ export type GmailArgs = {
   includeTrash?: boolean;
 };
 
+export type GmailAccountInfo = { id: string; label: string; email?: string };
+
+export type GmailAccountResult = {
+  account: GmailAccountInfo;
+  data?: unknown;
+  error?: string;
+};
+
 export type GmailToolResult = {
   data?: unknown;
   error?: string;
   /** Which bound account produced `data`/`error` (for card badges and links). */
-  account?: { id: string; label: string; email?: string };
+  account?: GmailAccountInfo;
+  /** Per-account results when the call ran against multiple mailboxes. */
+  accounts?: GmailAccountResult[];
   /** Legacy transcripts stored string results under `output`. */
   output?: string;
 };
@@ -76,10 +86,16 @@ const GMAIL_SCHEMA = jsonSchema<GmailArgs>({
       description: "The read-only Gmail operation to run.",
     },
     account: {
-      type: "string",
-      maxLength: 320,
+      anyOf: [
+        { type: "string", maxLength: 320 },
+        {
+          type: "array",
+          items: { type: "string", maxLength: 320 },
+          maxItems: 20,
+        },
+      ],
       description:
-        'Which bound Gmail account to read, given as its email address, id or label (see "Bound Gmail accounts" in the description). Omit for the default account.',
+        'Mailboxes this call/filter applies to: omit (or pass "all") to apply it to ALL enabled Gmail accounts simultaneously. To narrow, pass one email address, id or label, a comma-separated list, or an array of them.',
     },
     query: {
       type: "string",
@@ -139,44 +155,94 @@ const GMAIL_SCHEMA = jsonSchema<GmailArgs>({
   required: ["action"],
 });
 
+const GMAIL_ID_ACTIONS = new Set<GmailAction>([
+  "get_thread",
+  "get_message",
+  "get_draft",
+]);
+
 const accountRosterText = (accounts: readonly GmailToolAccount[]): string =>
   accounts
-    .map((a, index) => {
+    .map((a) => {
       const parts = [`id=${a.id}`];
       if (a.email) parts.push(`email=${a.email}`);
       if (a.name) parts.push(`label="${a.name.replace(/"/g, "'")}"`);
-      if (index === 0) parts.push("default");
       return `- ${parts.join(", ")}`;
     })
     .join("\n");
 
+const accountInfoOf = (target: GmailToolAccount): GmailAccountInfo => ({
+  id: target.id,
+  label: target.email || target.name || target.id,
+  ...(target.email ? { email: target.email } : {}),
+});
+
+const runGmailCli = async (
+  target: GmailToolAccount,
+  input: Omit<GmailArgs, "account">,
+): Promise<{ data?: unknown; error?: string }> => {
+  try {
+    const data = await invoke<unknown>("gmail_cli", {
+      reference: target.reference,
+      input,
+    });
+    return { data };
+  } catch (cause) {
+    return { error: errorMessage(cause) };
+  }
+};
+
 export const gmailTool = (accounts: readonly GmailToolAccount[]) => {
   const description =
     accounts.length > 1
-      ? `${GMAIL_DESCRIPTION}\n\nBound Gmail accounts: pass one account's email, id or label as "account" to read that mailbox (omit "account" for the default account). IDs and pageTokens belong to one mailbox only — never reuse a threadId/messageId/draftId/pageToken returned by one account on another account. To check all mailboxes, call once per account.\n${accountRosterText(accounts)}`
+      ? `${GMAIL_DESCRIPTION}\n\nBound Gmail accounts (all enabled and readable by you):\n${accountRosterText(accounts)}\nOmit "account" (or pass "all") to apply the same search filter/query across ALL of these mailboxes at once — never just one. Pass an array or comma-separated list of accounts to apply that filter to a subset, or one selector to narrow to a single mailbox. Multi-mailbox search_threads, list_labels, list_drafts and list_filters run in parallel and return { accounts: [{ account: { id, label, email? }, data? | error? }] } with results grouped per mailbox (check every entry's data and error; one mailbox's error never hides the others). get_thread, get_message and get_draft with >1 target check all selected mailboxes in parallel and return the matching account's { data, account } directly, erroring only if no selected account has that id. IDs and pageTokens belong to one mailbox only — keep each threadId/messageId/draftId/pageToken with its owning account (pass that account's selector when paging with pageToken).`
       : GMAIL_DESCRIPTION;
   return tool({
     description,
     inputSchema: GMAIL_SCHEMA,
     execute: async (input): Promise<GmailToolResult> => {
       const { account: selector, ...rest } = input;
-      const resolved = resolveAccountSelection(accounts, selector);
-      if (!resolved.account) return { error: resolved.error };
-      const target = resolved.account;
-      const accountInfo = {
-        id: target.id,
-        label: target.email || target.name || target.id,
-        ...(target.email ? { email: target.email } : {}),
-      };
-      try {
-        const data = await invoke<unknown>("gmail_cli", {
-          reference: target.reference,
-          input: rest,
-        });
-        return { data, account: accountInfo };
-      } catch (cause) {
-        return { error: errorMessage(cause), account: accountInfo };
+      const selected = selectTargetAccounts(accounts, selector);
+      if (selected.error || selected.targets.length === 0)
+        return {
+          error: selected.error ?? "No enabled Gmail account selected.",
+        };
+      const targets = selected.targets;
+
+      if (targets.length === 1) {
+        const result = await runGmailCli(targets[0], rest);
+        return { ...result, account: accountInfoOf(targets[0]) };
       }
+
+      const settled = await Promise.all(
+        targets.map(async (target) => ({
+          account: accountInfoOf(target),
+          ...(await runGmailCli(target, rest)),
+        })),
+      );
+
+      if (GMAIL_ID_ACTIONS.has(input.action)) {
+        const found = settled.filter((entry) => entry.error === undefined);
+        if (found.length === 1)
+          return { data: found[0].data, account: found[0].account };
+        if (found.length > 1)
+          return {
+            accounts: found.map(({ account, data }) => ({ account, data })),
+          };
+        return {
+          error: `Item not found in any selected Gmail account (checked ${settled.length} accounts). Re-run search_threads without "account" to locate it across all mailboxes.\n${settled
+            .map((entry) => `- ${entry.account.label}: ${entry.error}`)
+            .join("\n")}`,
+        };
+      }
+
+      return {
+        accounts: settled.map((entry): GmailAccountResult =>
+          entry.error !== undefined
+            ? { account: entry.account, error: entry.error }
+            : { account: entry.account, data: entry.data },
+        ),
+      };
     },
   });
 };

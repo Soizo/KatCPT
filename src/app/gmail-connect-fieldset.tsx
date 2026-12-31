@@ -36,7 +36,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { field } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { GmailIcon } from "./gmail-icon";
 import { errorMessage } from "./error-message";
@@ -84,14 +83,12 @@ function SortableGmailRow({
   account,
   status,
   checking,
-  isDefault,
   onEdit,
   onRemove,
 }: {
   account: GmailAccount;
   status?: GmailStatus;
   checking: boolean;
-  isDefault: boolean;
   onEdit: (id: string) => void;
   onRemove: (account: GmailAccount) => void;
 }) {
@@ -143,16 +140,6 @@ function SortableGmailRow({
       <ItemContent className="min-w-0">
         <ItemTitle>
           <span className="truncate">{titleText}</span>
-          {isDefault && (
-            <span
-              className={cn(
-                field,
-                "text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-normal",
-              )}
-            >
-              {t("profile.defaultBadge")}
-            </span>
-          )}
         </ItemTitle>
         {customName && (
           <ItemDescription className="line-clamp-1 text-xs">
@@ -329,8 +316,6 @@ export function GmailConnectFieldset({
           : t("connect.gmail.cliReady")
         : t("connect.gmail.cliMissing");
 
-  const defaultAccountId = accounts.find((a) => a.enabled)?.id;
-
   return (
     <div className="flex flex-col gap-5" data-slot="aui_gmail-connect">
       <PreferencesSection
@@ -387,7 +372,6 @@ export function GmailConnectFieldset({
                     account={account}
                     status={statusByRef[accountRef(profileId, account)]}
                     checking={checking}
-                    isDefault={account.id === defaultAccountId}
                     onEdit={(id) => onEdit?.(id)}
                     onRemove={setRemoving}
                   />

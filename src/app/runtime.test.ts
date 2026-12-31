@@ -917,13 +917,57 @@ describe("chat runtime", () => {
     const [on] = await capturePrompts(() => run(config).next());
     expect(toolNames(on)).toEqual(["gmail", "mail"]);
 
-    mockInvoke.mockClear();
-    mockInvoke.mockResolvedValueOnce('{"envelopes":[]}' as never);
     const mounted = on.tools as Record<
       string,
-      { execute: (input: unknown, options: unknown) => Promise<unknown> }
+      {
+        description?: string;
+        execute: (input: unknown, options: unknown) => Promise<unknown>;
+      }
     >;
-    await mounted.mail.execute({ action: "mailbox_list" }, {});
+    // Roster lists every enabled mailbox without a "default" hierarchy and
+    // instructs simultaneous filtering rather than default-account picking.
+    expect(mounted.mail.description).toContain("username=work@work.test");
+    expect(mounted.mail.description).not.toContain("default account");
+    expect(mounted.gmail.description).toContain("email=alice@work.test");
+    expect(mounted.gmail.description).not.toContain("default account");
+
+    // Omitting `account` fans out to every enabled account in parallel (no
+    // default mailbox), strips `account` before Rust's strict input parser
+    // and returns per-account buckets so filters apply to all mailboxes at once.
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      const call = args as { reference?: string };
+      if (cmd === "mail_cli") {
+        return JSON.stringify({
+          mailboxes: [
+            {
+              name:
+                call.reference === "connect-default-mail" ? "InboxA" : "InboxB",
+            },
+          ],
+        });
+      }
+      if (cmd === "gmail_cli") {
+        if (call.reference === "connect-default-gmail")
+          throw new Error("personal token expired");
+        return { threads: [{ id: "work-thread-1" }] };
+      }
+      return null;
+    });
+
+    const allMail = (await mounted.mail.execute(
+      { action: "envelope_search", query: "is:unread" },
+      {},
+    )) as {
+      accounts?: {
+        account: { id: string };
+        data?: { mailboxes?: unknown[] };
+      }[];
+    };
+    const mailCalls = () =>
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "mail_cli");
+    const gmailCalls = () =>
+      mockInvoke.mock.calls.filter(([cmd]) => cmd === "gmail_cli");
+    expect(mailCalls()).toHaveLength(2);
     expect(mockInvoke).toHaveBeenCalledWith("mail_cli", {
       reference: "connect-default-mail",
       connection: {
@@ -931,17 +975,112 @@ describe("chat runtime", () => {
         server: "imaps://imap.example.com:993",
         username: "alice@example.com",
       },
-      input: { action: "mailbox_list" },
+      input: { action: "envelope_search", query: "is:unread" },
+    });
+    expect(mockInvoke).toHaveBeenCalledWith("mail_cli", {
+      reference: "connect-default-mail-account-2",
+      connection: {
+        backend: "imap",
+        server: "imaps://imap.work.test:993",
+        username: "work@work.test",
+      },
+      input: { action: "envelope_search", query: "is:unread" },
+    });
+    expect(allMail.accounts?.map((a) => a.account.id)).toEqual([
+      "default",
+      "account-2",
+    ]);
+    expect(allMail.accounts?.[1]?.data?.mailboxes).toEqual([
+      { name: "InboxB" },
+    ]);
+
+    mockInvoke.mockClear();
+    const allGmail = (await mounted.gmail.execute(
+      { action: "search_threads", query: "is:unread" },
+      {},
+    )) as {
+      accounts?: {
+        account: { id: string; email?: string };
+        data?: { threads?: { id: string }[] };
+        error?: string;
+      }[];
+    };
+    expect(gmailCalls()).toHaveLength(2);
+    expect(allGmail.accounts).toHaveLength(2);
+    // One mailbox failing never hides the other mailbox's matching threads.
+    expect(allGmail.accounts?.[0]).toMatchObject({
+      account: { id: "default", email: "alice@gmail.test" },
+      error: expect.stringContaining("personal token expired"),
+    });
+    expect(allGmail.accounts?.[1]).toMatchObject({
+      account: { id: "account-2", email: "alice@work.test" },
+      data: { threads: [{ id: "work-thread-1" }] },
     });
 
-    // Selecting a non-default account routes to that account's secret ref and
-    // connection, and strips the selector before Rust's strict input parser.
+    // ID-based reads without `account` check every selected mailbox in
+    // parallel and surface only the owning mailbox's clean single result.
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      const call = args as { reference?: string };
+      if (cmd === "gmail_cli") {
+        if (call.reference === "connect-default-gmail")
+          throw new Error("Requested entity was not found.");
+        return { messages: [{ id: "m1", threadId: "work-thread-1" }] };
+      }
+      if (cmd === "mail_cli") {
+        if (call.reference === "connect-default-mail")
+          throw new Error("Envelope not found");
+        return '{"body":"hello"}';
+      }
+      return null;
+    });
+    const foundThread = (await mounted.gmail.execute(
+      { action: "get_thread", threadId: "work-thread-1" },
+      {},
+    )) as {
+      data?: { messages?: unknown[] };
+      account?: { id: string };
+      error?: string;
+      accounts?: unknown;
+    };
+    expect(foundThread.account?.id).toBe("account-2");
+    expect(foundThread.data?.messages).toHaveLength(1);
+    expect(foundThread.error).toBeUndefined();
+    expect(foundThread.accounts).toBeUndefined();
+
+    const foundMail = (await mounted.mail.execute(
+      { action: "message_read", id: "42" },
+      {},
+    )) as { output?: string; account?: { id: string }; error?: string };
+    expect(foundMail).toEqual({
+      output: '{"body":"hello"}',
+      account: { id: "account-2", label: "Work IMAP" },
+    });
+
+    // When no selected mailbox holds the id, return one aggregated error
+    // rather than a mix of per-mailbox not-found errors.
+    mockInvoke.mockImplementation(async () => {
+      throw new Error("not found");
+    });
+    const missing = (await mounted.gmail.execute(
+      { action: "get_thread", threadId: "missing-id" },
+      {},
+    )) as { error?: string; data?: unknown; accounts?: unknown };
+    expect(missing.error).toContain("alice@gmail.test");
+    expect(missing.error).toContain("alice@work.test");
+    expect(missing.data).toBeUndefined();
+    expect(missing.accounts).toBeUndefined();
+
+    // Selecting specific account(s) (string, array or comma list) narrows the
+    // same filter to just that subset and returns the single result directly.
+    mockInvoke.mockImplementation(async (cmd) =>
+      cmd === "gmail_cli" ? { threads: [] } : '{"envelopes":[]}',
+    );
     mockInvoke.mockClear();
-    mockInvoke.mockResolvedValueOnce('{"envelopes":[]}' as never);
     await mounted.mail.execute(
       { action: "envelope_list", account: "work@work.test", limit: 5 },
       {},
     );
+    expect(mailCalls()).toHaveLength(1);
     expect(mockInvoke).toHaveBeenCalledWith("mail_cli", {
       reference: "connect-default-mail-account-2",
       connection: {
@@ -953,24 +1092,25 @@ describe("chat runtime", () => {
     });
 
     mockInvoke.mockClear();
-    mockInvoke.mockResolvedValueOnce({ threads: [] } as never);
     await mounted.gmail.execute(
-      { action: "search_threads", account: "Work", query: "from:bob" },
+      { action: "search_threads", account: ["Work"], query: "from:bob" },
       {},
     );
+    expect(gmailCalls()).toHaveLength(1);
     expect(mockInvoke).toHaveBeenCalledWith("gmail_cli", {
       reference: "connect-default-gmail-account-2",
       input: { action: "search_threads", query: "from:bob" },
     });
 
-    // Unknown account names fail cleanly with the valid choices listed.
+    // Unknown account names fail cleanly with the valid choices listed and
+    // never silently drop a requested mailbox from a shared filter.
     mockInvoke.mockClear();
     const badAccount = (await mounted.gmail.execute(
-      { action: "list_labels", account: "nobody@nowhere.test" },
+      { action: "list_labels", account: ["Work", "nobody@nowhere.test"] },
       {},
     )) as { error?: string };
     expect(badAccount.error).toContain("alice@gmail.test");
-    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(gmailCalls()).toHaveLength(0);
     // Password/OAuth material never crosses into tool arguments from JS.
     expect(JSON.stringify(mockInvoke.mock.calls)).not.toContain("password");
 

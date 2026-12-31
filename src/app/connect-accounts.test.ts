@@ -4,7 +4,7 @@ import {
   accountPrimaryLabel,
   isValidAccountId,
   nextAccountId,
-  resolveAccountSelection,
+  selectTargetAccounts,
 } from "./connect-accounts";
 
 describe("connect account helpers", () => {
@@ -38,42 +38,45 @@ describe("connect account helpers", () => {
     }
   });
 
-  it("resolves model account selectors by address, id then label", () => {
+  it("resolves model account selectors to all or a subset of mailboxes", () => {
     const accounts = [
       { id: "default", email: "alice@gmail.test", name: "Personal" },
       { id: "account-2", email: "alice@work.test", name: "Work" },
       { id: "account-3", name: "Archive" },
+      { id: "account-4", name: "Cold, Vault" },
     ];
+    const ids = (selector?: string | string[]) =>
+      selectTargetAccounts(accounts, selector).targets.map((a) => a.id);
 
-    // Omitted or blank picks the first enabled account (default).
-    expect(resolveAccountSelection(accounts, undefined).account?.id).toBe(
-      "default",
-    );
-    expect(resolveAccountSelection(accounts, "   ").account?.id).toBe(
-      "default",
-    );
+    // Omitted, blank or "all" targets every enabled account at once.
+    const all = ["default", "account-2", "account-3", "account-4"];
+    expect(ids(undefined)).toEqual(all);
+    expect(ids("   ")).toEqual(all);
+    expect(ids([" "])).toEqual(all);
+    expect(ids("ALL")).toEqual(all);
 
     // Case-insensitive email beats a colliding label or id.
-    expect(
-      resolveAccountSelection(accounts, "ALICE@WORK.TEST").account?.id,
-    ).toBe("account-2");
-    expect(resolveAccountSelection(accounts, "account-3").account?.id).toBe(
-      "account-3",
-    );
-    expect(resolveAccountSelection(accounts, "work").account?.id).toBe(
-      "account-2",
-    );
-    expect(resolveAccountSelection(accounts, "Archive").account?.id).toBe(
-      "account-3",
-    );
+    expect(ids("ALICE@WORK.TEST")).toEqual(["account-2"]);
+    expect(ids("account-2")).toEqual(["account-2"]);
+    expect(ids("work")).toEqual(["account-2"]);
 
-    // Unknown selectors name the available accounts and the default so the
-    // model can self-correct in one step without guessing ids.
-    const miss = resolveAccountSelection(accounts, "unknown");
-    expect(miss.account).toBeUndefined();
+    // Multi-account subsets (arrays, comma strings, mixed case) dedupe and
+    // come back in stable roster order. Whole-label match beats comma split.
+    expect(ids(["Work", "ALICE@GMAIL.TEST", "work"])).toEqual([
+      "default",
+      "account-2",
+    ]);
+    expect(ids("alice@work.test, archive")).toEqual(["account-2", "account-3"]);
+    expect(ids("Cold, Vault")).toEqual(["account-4"]);
+
+    // One unknown selector fails the whole call (never silently drops a
+    // requested mailbox from a shared filter) and lists valid accounts.
+    const miss = selectTargetAccounts(accounts, ["Work", "nobody@nowhere"]);
+    expect(miss.targets).toEqual([]);
+    expect(miss.error).toContain("nobody@nowhere");
     expect(miss.error).toContain("alice@gmail.test");
     expect(miss.error).toContain("alice@work.test");
-    expect(resolveAccountSelection([], undefined).error).toBeTruthy();
+    expect(selectTargetAccounts([], undefined).error).toBeTruthy();
   });
 
   it("labels accounts by mailbox address first and avoids duplicate names", () => {

@@ -70,36 +70,93 @@ export const accountCustomLabel = (
     : undefined;
 };
 
-/** Resolve the model-facing `account` argument against the tool's enabled
- * accounts. Omitted/blank picks the default (first enabled account, i.e. the
- * first row on Connect). Explicit values match email/username first, then id,
- * then custom name, case-insensitively. */
-export const resolveAccountSelection = <T extends AccountSelectorFields>(
+const matchAccountByToken = <T extends AccountSelectorFields>(
   accounts: readonly T[],
-  selector: string | undefined,
-): { account?: T; error?: string } => {
-  if (accounts.length === 0)
-    return { error: "No enabled account is available for this tool." };
-  const raw = (selector ?? "").trim();
-  const query = raw.toLowerCase();
-  if (!query) return { account: accounts[0] };
-
+  query: string,
+): T | undefined => {
   const byAddress = accounts.find(
     (a) =>
       a.email?.trim().toLowerCase() === query ||
       a.username?.trim().toLowerCase() === query,
   );
-  if (byAddress) return { account: byAddress };
+  if (byAddress) return byAddress;
 
   const byId = accounts.find((a) => a.id.toLowerCase() === query);
-  if (byId) return { account: byId };
+  if (byId) return byId;
 
-  const byName = accounts.find((a) => a.name?.trim().toLowerCase() === query);
-  if (byName) return { account: byName };
+  return accounts.find((a) => a.name?.trim().toLowerCase() === query);
+};
 
-  const choices = accounts.map((a) => accountPrimaryLabel(a)).join(", ");
-  const fallback = accountPrimaryLabel(accounts[0]);
-  return {
-    error: `Unknown account "${raw}". Available accounts: ${choices}. Omit "account" for the default account (${fallback}).`,
+/** Resolve the model-facing `account` argument against the tool's enabled
+ * accounts. Omitted/blank or `"all"` targets every enabled account at once;
+ * explicit values (one string, comma-separated list or string array) select a
+ * subset. Each token matches email/username first, then id, then custom name,
+ * case-insensitively (a whole-string match beats comma splitting). Unknown
+ * tokens fail the whole call so no requested mailbox is silently skipped. */
+export const selectTargetAccounts = <T extends AccountSelectorFields>(
+  accounts: readonly T[],
+  selector: string | readonly string[] | undefined,
+): { targets: T[]; error?: string } => {
+  if (accounts.length === 0)
+    return {
+      targets: [],
+      error: "No enabled account is available for this tool.",
+    };
+  const rawTokens = (
+    selector === undefined
+      ? []
+      : typeof selector === "string"
+        ? [selector]
+        : selector
+  )
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (rawTokens.length === 0) return { targets: [...accounts] };
+
+  const matchedIds = new Set<string>();
+  const unknown: string[] = [];
+  const addOne = (token: string) => {
+    const hit = matchAccountByToken(accounts, token.toLowerCase());
+    if (hit) matchedIds.add(hit.id);
+    else unknown.push(token);
   };
+
+  for (const raw of rawTokens) {
+    const lower = raw.toLowerCase();
+    if (lower === "all") {
+      for (const a of accounts) matchedIds.add(a.id);
+      continue;
+    }
+    const whole = matchAccountByToken(accounts, lower);
+    if (whole) {
+      matchedIds.add(whole.id);
+      continue;
+    }
+    if (raw.includes(",")) {
+      for (const part of raw.split(",")) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        if (trimmed.toLowerCase() === "all")
+          for (const a of accounts) matchedIds.add(a.id);
+        else addOne(trimmed);
+      }
+      continue;
+    }
+    unknown.push(raw);
+  }
+
+  if (unknown.length > 0) {
+    const choices = accounts.map((a) => accountPrimaryLabel(a)).join(", ");
+    return {
+      targets: [],
+      error: `Unknown account${unknown.length > 1 ? "s" : ""} ${unknown
+        .map((u) => `"${u}"`)
+        .join(
+          ", ",
+        )}. Available accounts: ${choices}. Omit "account" (or pass "all") to apply the filter across all enabled accounts.`,
+    };
+  }
+
+  if (matchedIds.size === 0) return { targets: [...accounts] };
+  return { targets: accounts.filter((a) => matchedIds.has(a.id)) };
 };

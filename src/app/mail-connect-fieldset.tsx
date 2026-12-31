@@ -36,7 +36,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
-import { field } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
@@ -89,14 +88,12 @@ function SortableMailRow({
   account,
   status,
   checking,
-  isDefault,
   onEdit,
   onRemove,
 }: {
   account: MailAccount;
   status?: MailStatus;
   checking: boolean;
-  isDefault: boolean;
   onEdit: (id: string) => void;
   onRemove: (account: MailAccount) => void;
 }) {
@@ -151,16 +148,6 @@ function SortableMailRow({
       <ItemContent className="min-w-0">
         <ItemTitle>
           <span className="truncate">{titleText}</span>
-          {isDefault && (
-            <span
-              className={cn(
-                field,
-                "text-muted-foreground shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-normal",
-              )}
-            >
-              {t("profile.defaultBadge")}
-            </span>
-          )}
         </ItemTitle>
         {secondary && (
           <ItemDescription className="line-clamp-1 text-xs">
@@ -346,10 +333,6 @@ export function MailConnectFieldset({
           : t("connect.mail.cliReady")
         : t("connect.mail.cliMissing");
 
-  const defaultAccountId = accounts.find(
-    (a) => a.enabled && a.server.trim() && a.username.trim(),
-  )?.id;
-
   return (
     <div className="flex flex-col gap-5" data-slot="aui_mail-connect">
       <PreferencesSection
@@ -406,7 +389,6 @@ export function MailConnectFieldset({
                     account={account}
                     status={statusByRef[accountRef(profileId, account)]}
                     checking={checking}
-                    isDefault={account.id === defaultAccountId}
                     onEdit={(id) => onEdit?.(id)}
                     onRemove={setRemoving}
                   />

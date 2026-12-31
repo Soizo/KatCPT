@@ -322,24 +322,37 @@ characters.
 The single `mail` tool mounts only while `mail` is in `enabledConnectors`
 (at least one account with `enabled: true` and non-empty `server` and
 `username`, and agent `connectors.mail` true). `mailTool(accounts)` receives
-the enabled accounts in stored array order: `accounts[0]` is the default
-account (first row on Connect). `MailArgs.account` is optional; omitting or
-passing blank selects the default, and an explicit value resolves by
-case-insensitive username first, then `id`, then `name`
-(`resolveAccountSelection`). Only when more than one enabled account exists
-does the tool description append a deterministic roster (`id`, `username`,
-`server`, optional `label`, `default` marker on the first entry) plus rules
-that ids belong to one mailbox only. `execute` resolves `account`, strips it
-from `input` before calling `mail_cli` (`MailCliInput` denies unknown fields)
-and invokes with `{ reference, connection: { backend, server, username },
-input }`, returning `{ output, account: { id, label } }` or `{ error,
-account }`. An unknown `account` returns an error naming valid accounts
-without invoking Rust. The card leads `detail` with the account label.
+every enabled account in Connect order; there is no default account. All
+enabled mailboxes are simultaneously visible to the model: `MailArgs.account`
+(optional `string | string[]`) scopes a call or filter to mailboxes through
+`selectTargetAccounts` — omitted, blank or `"all"` targets all enabled
+accounts, and explicit selectors (one string, comma-separated string or
+array) match case-insensitive `username` first, then `id`, then `name` (a
+whole-string match beats comma splitting). `selectTargetAccounts` dedupes by
+`id`, returns targets in roster order, and fails the whole call on any unknown
+token (naming valid accounts, never silently dropping a mailbox from a shared
+filter) without invoking Rust. Only when more than one enabled account exists
+does the description append a deterministic roster (`id`, `username`,
+`server`, optional `label`) plus simultaneous-filter and ID-scope rules.
+
+`execute` strips `account` from `input` before calling `mail_cli`
+(`MailCliInput` denies unknown fields) and invokes per target with
+`{ reference, connection: { backend, server, username }, input }` in parallel
+(`Promise.all`). One target returns `{ output, account: { id, label } }` or
+`{ error, account }`. Multi-target `mailbox_list`, `envelope_list` and
+`envelope_search` apply the same filter on every target at once and return
+`{ accounts: [{ account, data?, output?, error? }] }` (`data` holds parsed
+himalaya JSON when stdout parses cleanly, else `output` string; one account's
+failure never hides another's results). Multi-target `message_read` is an ID
+lookup: it checks all targets in parallel and returns the single matching
+account's `{ output, account }` (or `accounts` if several match), returning
+one aggregated `{ error }` only when no selected account has that id.
 
 Preferences → Connect → Mail renders the account `ItemGroup`/`Item` list
-(`mail-connect-fieldset.tsx`): dnd-kit drag order (first enabled row is
-default, marked with a Default pill), a user-owned `enabled` `Switch`, Edit
-and Remove buttons and an `Add Account` legend action that appends a disabled
+(`mail-connect-fieldset.tsx`): dnd-kit drag order (controls roster and card
+order only, with no Default pill), a user-owned `enabled` `Switch` that alone
+controls model visibility, Edit and Remove buttons and an `Add Account`
+legend action that appends a disabled
 `imap` draft (`nextAccountId`: `"default"`, then `account-2`, `account-3`, …)
 and opens the `mail-edit` subpage (`mail-edit-section.tsx`, child of
 `connect`, `SectionId` `"mail-edit"`). Remove confirms in an `AlertDialog`,
@@ -476,21 +489,32 @@ and `email: null`. `GmailCliStatus` carries `email: string | null`; Connect and
 Gmail Edit backfill non-secret `account.email` into prefs when it differs
 (never touching `enabled`), so Connect rows and Gmail Edit show the real
 address immediately and remember it across restarts. Connect rows show
-`email || name` (Default pill on first enabled account), custom `name` as
-secondary text, and never overwrite `enabled` from probe results.
+`email || name` (no Default pill), custom `name` as secondary text, and never
+overwrite `enabled` from probe results.
 
 The single `gmail` tool mounts while `gmail` is in `enabledConnectors` (at least
 one `enabled` account and agent `connectors.gmail` true).
-`gmailTool(accounts)` receives enabled accounts in Connect order;
-`accounts[0]` is the default. `GmailArgs.account` is optional and resolves
-through `resolveAccountSelection` by case-insensitive `email`, then `id`, then
-`name`; omitting it uses `accounts[0]`. With >1 enabled account the description
-appends a roster (`id`, `email`, `label`, `default` marker first) and warns that
-`threadId`/`messageId`/`draftId`/`pageToken` values belong to one mailbox only.
-`execute` strips `account` before invoking `gmail_cli` (`GmailCliInput` denies
-unknown fields) with that account's `reference` and returns `{ data, account:
-{ id, label, email? } }` (errors `{ error, account }`). The Connect Gmail list
-uses the same dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
+`gmailTool(accounts)` receives enabled accounts in Connect order; every
+enabled account is simultaneously readable and there is no default account.
+`GmailArgs.account` (optional `string | string[]`) resolves through
+`selectTargetAccounts` by case-insensitive `email`, then `id`, then `name`:
+omitted, blank or `"all"` targets all enabled accounts, and an array or
+comma-separated string scopes the same filter to that subset. With >1 enabled
+account the description appends a roster (`id`, `email`, `label`, no default
+marker) and warns that `threadId`/`messageId`/`draftId`/`pageToken` values
+belong to one mailbox only. `execute` strips `account` and calls `gmail_cli`
+(`GmailCliInput` denies unknown fields) per target `reference` in parallel:
+one target returns `{ data, account: { id, label, email? } }` (errors `{ error,
+account }`). Multi-target `search_threads`, `list_labels`, `list_drafts` and
+`list_filters` apply the same query/filter on all selected mailboxes at once
+and return `{ accounts: [{ account: { id, label, email? }, data?, error? }] }`
+grouped per mailbox so IDs and pageTokens stay with their owning account;
+partial per-account errors never hide successful accounts. Multi-target ID
+actions (`get_thread`, `get_message`, `get_draft`) check all selected
+mailboxes and return the single matching account's `{ data, account }` (or
+`accounts` on multiple matches), returning one aggregated `{ error }` only
+when no selected account has that id. The Connect Gmail list uses the same
+dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
 `gmail_disconnect` then YAML removal) as Mail; `Add Account` appends a disabled
 entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding
 Name, Account address/status + Disconnect, OAuth sign-in (Create OAuth Client /
@@ -561,9 +585,13 @@ to a truncated string value.
   actions.
 - `list_labels` renders compact label chips with unread counts in
   parentheses; `list_filters` renders `criteria` and `action` summaries.
-- **Account badge and multi-account links**: `GmailToolUI` passes
-  `result.account.email` to `parseGmailCardModel(action, input, accountEmail)`
-  and leads card `detail` with `result.account.label`. When `accountEmail` is a
+- **Account badge and multi-account links**: `GmailToolUI` renders a stack of
+  per-account `GmailResultCard`s when `result.accounts` is present (each entry
+  independent, so one account's error card never blocks the others) or one
+  card otherwise; each card passes its own `account.email` to
+  `parseGmailCardModel(action, input, accountEmail)` and leads `detail` with
+  `account.label` (`MailToolUI` likewise stacks per-account `CliToolCard`s for
+  `result.accounts`). When `accountEmail` is a
   valid address and the item has a strict ASCII id, `gmailViewUrl` builds
   `https://mail.google.com/mail/?authuser=<encoded email>#all/<id>`; with a
   trusted `mail.google.com` URL but no valid id it strips any `/mail/u/<n>/`
