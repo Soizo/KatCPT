@@ -47,15 +47,12 @@ import {
 import {
   BugIcon,
   ChevronRightIcon,
-  CopyIcon,
-  FolderOpenIcon,
   HelpCircleIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
-  SparklesIcon,
   TrashIcon,
 } from "lucide-react";
 import {
@@ -967,6 +964,37 @@ const THREAD_MENU_SUBCONTENT_CLASS = cn(
   "w-auto min-w-24 p-1",
 );
 
+// Leading-icon ALLOWLIST shared by BOTH session menus (three-dot More and
+// right-click Context): only keys in SESSION_MENU_ICONS may render a leading
+// icon. New items default to NO icon (omit `icon`); `icon` is typed to
+// `keyof typeof SESSION_MENU_ICONS` so non-allowlisted keys fail type-check,
+// and `label` (string, no icon children) prevents passing raw icon nodes.
+// Non-icon rows render a size-4 spacer so every label shares one text column.
+const SESSION_MENU_ICONS = {
+  rename: PencilIcon,
+  dev: BugIcon,
+  remove: TrashIcon,
+} as const;
+
+type SessionMenuIconKey = keyof typeof SESSION_MENU_ICONS;
+
+const SessionMenuItemContent: FC<{
+  label: string;
+  icon?: SessionMenuIconKey;
+}> = ({ label, icon }) => {
+  const Icon = icon ? SESSION_MENU_ICONS[icon] : null;
+  return (
+    <>
+      {Icon ? (
+        <Icon className="size-4" />
+      ) : (
+        <span aria-hidden="true" className="size-4 shrink-0" />
+      )}
+      {label}
+    </>
+  );
+};
+
 const useSessionMenuActions = () => {
   const aui = useAui();
   const sessionId = useAuiState(
@@ -1058,8 +1086,7 @@ const ThreadListItemMore: FC<{
           className={THREAD_MENU_ITEM_CLASS}
           onSelect={onRename}
         >
-          <PencilIcon className="size-4" />
-          {t("action.rename")}
+          <SessionMenuItemContent icon="rename" label={t("action.rename")} />
         </ThreadListItemMorePrimitive.Item>
         <ThreadListItemMorePrimitive.Item
           {...threadScopeProps}
@@ -1067,8 +1094,7 @@ const ThreadListItemMore: FC<{
           className={THREAD_MENU_ITEM_CLASS}
           onSelect={() => void autoRename()}
         >
-          <SparklesIcon className="size-4" />
-          {t("session.autoRename")}
+          <SessionMenuItemContent label={t("session.autoRename")} />
         </ThreadListItemMorePrimitive.Item>
         <ThreadListItemMorePrimitive.Item
           {...threadScopeProps}
@@ -1077,8 +1103,7 @@ const ThreadListItemMore: FC<{
           disabled={!sessionId}
           onSelect={() => void duplicate()}
         >
-          <CopyIcon className="size-4" />
-          {t("session.duplicate")}
+          <SessionMenuItemContent label={t("session.duplicate")} />
         </ThreadListItemMorePrimitive.Item>
 {devMode && (
 <DropdownMenuPrimitive.Sub {...scope}>
@@ -1086,8 +1111,7 @@ const ThreadListItemMore: FC<{
             {...scope}
             className={THREAD_MENU_SUBTRIGGER_CLASS}
           >
-            <BugIcon className="size-4" />
-            {t("session.dev")}
+            <SessionMenuItemContent icon="dev" label={t("session.dev")} />
             <ChevronRightIcon className="ms-auto size-4 rtl:rotate-180" />
           </DropdownMenuPrimitive.SubTrigger>
           <DropdownMenuPrimitive.Portal {...scope}>
@@ -1101,8 +1125,7 @@ const ThreadListItemMore: FC<{
                 disabled={!sessionId}
                 onSelect={() => void copySessionId()}
               >
-                <CopyIcon className="size-4" />
-                {t("session.copySessionId")}
+                <SessionMenuItemContent label={t("session.copySessionId")} />
               </DropdownMenuPrimitive.Item>
               <DropdownMenuPrimitive.Item
                 {...scope}
@@ -1110,8 +1133,7 @@ const ThreadListItemMore: FC<{
                 disabled={!sessionId}
                 onSelect={() => void revealFolder()}
               >
-                <FolderOpenIcon className="size-4" />
-                {t("session.revealFolder")}
+                <SessionMenuItemContent label={t("session.revealFolder")} />
               </DropdownMenuPrimitive.Item>
             </DropdownMenuPrimitive.SubContent>
           </DropdownMenuPrimitive.Portal>
@@ -1123,8 +1145,7 @@ const ThreadListItemMore: FC<{
           className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS}
           onSelect={() => onRequestRemove()}
         >
-          <TrashIcon className="size-4" />
-          {t("action.remove")}
+          <SessionMenuItemContent icon="remove" label={t("action.remove")} />
         </ThreadListItemMorePrimitive.Item>
       </ThreadListItemMorePrimitive.Content>
     </ThreadListItemMorePrimitive.Root>
@@ -1155,31 +1176,27 @@ const ThreadListItemContextMenu: FC<{
           className={THREAD_MENU_ITEM_CLASS}
           onSelect={onRename}
         >
-          <PencilIcon className="size-4" />
-          {t("action.rename")}
+          <SessionMenuItemContent icon="rename" label={t("action.rename")} />
         </ContextMenuPrimitive.Item>
         <ContextMenuPrimitive.Item
           className={THREAD_MENU_ITEM_CLASS}
           onSelect={() => void autoRename()}
         >
-          <SparklesIcon className="size-4" />
-          {t("session.autoRename")}
+          <SessionMenuItemContent label={t("session.autoRename")} />
         </ContextMenuPrimitive.Item>
         <ContextMenuPrimitive.Item
           className={THREAD_MENU_ITEM_CLASS}
           disabled={!sessionId}
           onSelect={() => void duplicate()}
         >
-          <CopyIcon className="size-4" />
-          {t("session.duplicate")}
+          <SessionMenuItemContent label={t("session.duplicate")} />
         </ContextMenuPrimitive.Item>
 {devMode && (
 <ContextMenuPrimitive.Sub>
           <ContextMenuPrimitive.SubTrigger
             className={THREAD_MENU_SUBTRIGGER_CLASS}
           >
-            <BugIcon className="size-4" />
-            {t("session.dev")}
+            <SessionMenuItemContent icon="dev" label={t("session.dev")} />
             <ChevronRightIcon className="ms-auto size-4 rtl:rotate-180" />
           </ContextMenuPrimitive.SubTrigger>
           <ContextMenuPrimitive.Portal>
@@ -1191,16 +1208,14 @@ const ThreadListItemContextMenu: FC<{
                 disabled={!sessionId}
                 onSelect={() => void copySessionId()}
               >
-                <CopyIcon className="size-4" />
-                {t("session.copySessionId")}
+                <SessionMenuItemContent label={t("session.copySessionId")} />
               </ContextMenuPrimitive.Item>
               <ContextMenuPrimitive.Item
                 className={THREAD_MENU_ITEM_CLASS}
                 disabled={!sessionId}
                 onSelect={() => void revealFolder()}
               >
-                <FolderOpenIcon className="size-4" />
-                {t("session.revealFolder")}
+                <SessionMenuItemContent label={t("session.revealFolder")} />
               </ContextMenuPrimitive.Item>
             </ContextMenuPrimitive.SubContent>
           </ContextMenuPrimitive.Portal>
@@ -1211,8 +1226,7 @@ const ThreadListItemContextMenu: FC<{
           className={THREAD_MENU_DESTRUCTIVE_ITEM_CLASS}
           onSelect={() => onRequestRemove()}
         >
-          <TrashIcon className="size-4" />
-          {t("action.remove")}
+          <SessionMenuItemContent icon="remove" label={t("action.remove")} />
         </ContextMenuPrimitive.Item>
       </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>

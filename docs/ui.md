@@ -402,6 +402,19 @@ upgrade:
   fade-only 100ms motion, `›` on submenu triggers) because they ride raw
   Radix primitives, which ship none of that styling. Keep both menu
   implementations (three-dot and right-click) on the shared constants.
+- Session menu leading icons (both More and Context, including `Dev` submenu
+  items) are **whitelist-only** via `SESSION_MENU_ICONS` +
+  `SessionMenuItemContent` in `thread-list.aui.tsx`: only `rename` (`PencilIcon`),
+  `dev` (`BugIcon`) and `remove` (`TrashIcon`) render a leading icon (plus the
+  `›` `ChevronRightIcon` submenu indicator on `Dev`). Every other item
+  (Regenerate Title, Duplicate Session, Copy Session ID, Open Session Folder)
+  and **any future item added by default** renders NO leading icon: items go
+  through `SessionMenuItemContent` with string `label` and omit `icon`
+  (passing a non-allowlisted `icon` key fails type-check; `label` is a string so
+  raw icon children cannot be passed). Non-icon rows render an empty
+  `size-4 shrink-0` spacer (`aria-hidden`) so all labels stay aligned on one
+  text column. Adding an icon requires an explicit new key in
+  `SESSION_MENU_ICONS`.
 - `WebSearch` reserves its result height only while searching and results are
   still landing (`searching && results.length > 0`), keys result rows by index
   because real providers repeat domains, and shows a local domain-initial
