@@ -50,6 +50,44 @@ pub(crate) enum GmailAction {
   GetThread,
   GetMessage,
   ListLabels,
+  ListDrafts,
+  GetDraft,
+  ListFilters,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GmailThreadView {
+  Minimal,
+  Metadata,
+  Summary,
+  Ids,
+}
+
+impl GmailThreadView {
+  fn cli_value(self) -> &'static str {
+    match self {
+      Self::Minimal => "THREAD_VIEW_MINIMAL",
+      Self::Metadata => "THREAD_VIEW_METADATA_ONLY",
+      Self::Summary => "THREAD_VIEW_SUMMARY",
+      Self::Ids => "THREAD_VIEW_IDS_ONLY",
+    }
+  }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum GmailDraftView {
+  Metadata,
+  Full,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum GmailFormat {
+  Plain,
+  Minimal,
+  Full,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -59,8 +97,13 @@ pub(crate) struct GmailCliInput {
   pub query: Option<String>,
   pub thread_id: Option<String>,
   pub message_id: Option<String>,
-  pub page_size: Option<u32>,
+  pub draft_id: Option<String>,
+  pub page_size: Option<i64>,
   pub page_token: Option<String>,
+  pub thread_view: Option<GmailThreadView>,
+  pub draft_view: Option<GmailDraftView>,
+  pub format: Option<GmailFormat>,
+  pub include_trash: Option<bool>,
 }
 
 #[derive(serde::Serialize)]
@@ -128,10 +171,6 @@ fn load_bundle(app: &tauri::AppHandle, reference: &str) -> Result<OAuthBundle, S
   parse_bundle(&raw)
 }
 
-fn unsupported(condition: bool, message: &str) -> Result<(), String> {
-  if condition { Err(message.to_string()) } else { Ok(()) }
-}
-
 fn checked_id<'a>(value: &'a Option<String>, field: &str) -> Result<&'a str, String> {
   let raw = value.as_deref().unwrap_or("");
   if raw.chars().any(char::is_whitespace) || raw.chars().any(char::is_control) {
@@ -147,95 +186,125 @@ fn checked_id<'a>(value: &'a Option<String>, field: &str) -> Result<&'a str, Str
   Ok(id)
 }
 
+fn optional_query(value: &Option<String>) -> Result<Option<String>, String> {
+  let Some(raw) = value.as_deref() else {
+    return Ok(None);
+  };
+  let query = raw.trim();
+  if query.is_empty() {
+    return Ok(None);
+  }
+  if query.len() > GMAIL_QUERY_LIMIT || query.contains('\0') {
+    return Err(format!("query must be at most {GMAIL_QUERY_LIMIT} bytes and contain no NUL bytes."));
+  }
+  Ok(Some(format!("--query={query}")))
+}
+
 fn checked_page_token(value: &Option<String>) -> Result<Option<String>, String> {
-  match value.as_deref() {
-    None => Ok(None),
-    Some(raw) => {
-      let token = raw.trim();
-      if token.is_empty() || token.len() > 2048 || token.chars().any(char::is_control) {
-        Err("pageToken must be 1..2048 characters without control characters.".to_string())
-      } else {
-        Ok(Some(format!("--pageToken={token}")))
-      }
-    }
+  let Some(raw) = value.as_deref() else {
+    return Ok(None);
+  };
+  let token = raw.trim();
+  if token.is_empty() {
+    return Ok(None);
+  }
+  if token.len() > 2048 || token.chars().any(char::is_control) {
+    Err("pageToken must be at most 2048 characters without control characters.".to_string())
+  } else {
+    Ok(Some(format!("--pageToken={token}")))
   }
 }
 
-fn checked_page_size(value: Option<u32>) -> Result<String, String> {
-  let size = value.unwrap_or(GMAIL_DEFAULT_PAGE_SIZE);
-  if !(1..=50).contains(&size) {
-    return Err("pageSize must be between 1 and 50.".to_string());
-  }
-  Ok(format!("--pageSize={size}"))
+/// Forgiving like `web_search`: 0 or omitted uses the default (20) and values
+/// above 50 clamp to 50 rather than bouncing the model with an error.
+fn page_size_arg(value: Option<i64>) -> String {
+  let size = match value {
+    Some(n) if n > 0 => (n.min(50)) as u32,
+    _ => GMAIL_DEFAULT_PAGE_SIZE,
+  };
+  format!("--pageSize={size}")
 }
 
+/// Fixed read-only subcommands only. Optional fields an action does not use
+/// are ignored rather than rejected, so a model passing a stray `pageSize`
+/// alongside `threadId` gets its answer instead of a validation round-trip.
 fn gmail_tool_argv(input: &GmailCliInput) -> Result<Vec<String>, String> {
   let s = |value: &str| value.to_string();
   match input.action {
     GmailAction::SearchThreads => {
-      unsupported(
-        input.thread_id.is_some() || input.message_id.is_some(),
-        "search_threads does not accept threadId or messageId.",
-      )?;
       let mut argv = vec![s("gmail"), s("search_threads")];
-      if let Some(raw) = input.query.as_deref() {
-        let query = raw.trim();
-        if query.is_empty() || query.len() > GMAIL_QUERY_LIMIT || query.chars().any(|c| c == '\0') {
-          return Err(format!(
-            "query must be 1..{GMAIL_QUERY_LIMIT} bytes and contain no NUL bytes."
-          ));
-        }
-        argv.push(format!("--query={query}"));
+      if let Some(query) = optional_query(&input.query)? {
+        argv.push(query);
       }
-      argv.push(checked_page_size(input.page_size)?);
-      if let Some(page_token) = checked_page_token(&input.page_token)? {
-        argv.push(page_token);
+      argv.push(page_size_arg(input.page_size));
+      if let Some(token) = checked_page_token(&input.page_token)? {
+        argv.push(token);
+      }
+      argv.push(format!(
+        "--view={}",
+        input.thread_view.unwrap_or(GmailThreadView::Minimal).cli_value()
+      ));
+      if input.include_trash == Some(true) {
+        argv.push(s("--includeTrash"));
       }
       Ok(argv)
     }
     GmailAction::GetThread => {
-      unsupported(
-        input.query.is_some()
-          || input.message_id.is_some()
-          || input.page_size.is_some()
-          || input.page_token.is_some(),
-        "get_thread accepts only threadId.",
-      )?;
       let id = checked_id(&input.thread_id, "threadId")?;
+      let format = match input.format.unwrap_or(GmailFormat::Plain) {
+        GmailFormat::Plain => "PLAIN_TEXT",
+        GmailFormat::Minimal => "MINIMAL",
+        GmailFormat::Full => "FULL_CONTENT",
+      };
       Ok(vec![
         s("gmail"),
         s("get_thread"),
         format!("--threadId={id}"),
-        s("--messageFormat=PLAIN_TEXT"),
+        format!("--messageFormat={format}"),
       ])
     }
     GmailAction::GetMessage => {
-      unsupported(
-        input.query.is_some()
-          || input.thread_id.is_some()
-          || input.page_size.is_some()
-          || input.page_token.is_some(),
-        "get_message accepts only messageId.",
-      )?;
       let id = checked_id(&input.message_id, "messageId")?;
+      let format = match input.format {
+        Some(GmailFormat::Full) => "FULL_CONTENT",
+        _ => "PLAIN_TEXT",
+      };
       Ok(vec![
         s("gmail"),
         s("get_message"),
         format!("--messageId={id}"),
-        s("--messageFormat=PLAIN_TEXT"),
+        format!("--messageFormat={format}"),
       ])
     }
-    GmailAction::ListLabels => {
-      unsupported(
-        input.query.is_some()
-          || input.thread_id.is_some()
-          || input.message_id.is_some()
-          || input.page_size.is_some()
-          || input.page_token.is_some(),
-        "list_labels takes no arguments.",
-      )?;
-      Ok(vec![s("gmail"), s("list_labels")])
+    GmailAction::ListLabels => Ok(vec![s("gmail"), s("list_labels")]),
+    GmailAction::ListDrafts => {
+      let mut argv = vec![s("gmail"), s("list_drafts")];
+      if let Some(query) = optional_query(&input.query)? {
+        argv.push(query);
+      }
+      argv.push(page_size_arg(input.page_size));
+      if let Some(token) = checked_page_token(&input.page_token)? {
+        argv.push(token);
+      }
+      if input.draft_view == Some(GmailDraftView::Full) {
+        argv.push(s("--view=DRAFT_VIEW_FULL"));
+      }
+      Ok(argv)
     }
+    GmailAction::GetDraft => {
+      let id = checked_id(&input.draft_id, "draftId")?;
+      let format = match input.format {
+        Some(GmailFormat::Full) => "FULL_CONTENT",
+        _ => "PLAIN_TEXT",
+      };
+      Ok(vec![
+        s("gmail"),
+        s("get_draft"),
+        format!("--draftId={id}"),
+        format!("--messageFormat={format}"),
+      ])
+    }
+    GmailAction::ListFilters => Ok(vec![s("gmail"), s("list_filters")]),
   }
 }
 
@@ -272,12 +341,110 @@ fn gws_content_text(stdout: &str) -> Option<String> {
   Some(parts.join("\n"))
 }
 
-fn run_gwscli_tool(
+/// Cap very long body strings inside a JSON value so one giant HTML newsletter
+/// cannot crowd out every other message or force mid-JSON truncation.
+fn cap_long_bodies(value: &mut Value) {
+  match value {
+    Value::Object(map) => {
+      for (key, child) in map.iter_mut() {
+        if (key == "plaintextBody" || key == "htmlBody")
+          && let Some(text) = child.as_str()
+        {
+          let chars: Vec<char> = text.chars().collect();
+          if chars.len() > 6000 {
+            let prefix: String = chars.into_iter().take(6000).collect();
+            *child = Value::String(format!("{prefix}\n… [truncated]"));
+          }
+        } else {
+          cap_long_bodies(child);
+        }
+      }
+    }
+    Value::Array(items) => {
+      for item in items {
+        cap_long_bodies(item);
+      }
+    }
+    _ => {}
+  }
+}
+
+fn json_len(value: &Value) -> usize {
+  serde_json::to_string(value).map(|s| s.len()).unwrap_or(usize::MAX)
+}
+
+/// Keep structured results valid JSON under `limit` instead of slicing raw
+/// text mid-object: cap long bodies first, then trim the largest list's item
+/// count (binary search) while preserving cursors like `nextPageToken`.
+fn compact_gmail_value(mut value: Value, limit: usize) -> Value {
+  if json_len(&value) <= limit {
+    return value;
+  }
+  cap_long_bodies(&mut value);
+  if json_len(&value) <= limit {
+    return value;
+  }
+
+  let array_key: Option<String> = match &value {
+    Value::Object(map) => {
+      let preferred = ["threads", "messages", "drafts", "labels", "filters"];
+      preferred
+        .iter()
+        .find(|key| {
+          map.get(**key)
+            .and_then(Value::as_array)
+            .is_some_and(|arr| !arr.is_empty())
+        })
+        .map(|key| (*key).to_string())
+        .or_else(|| {
+          map
+            .iter()
+            .filter(|(_, v)| v.as_array().is_some_and(|arr| !arr.is_empty()))
+            .max_by_key(|(_, v)| json_len(v))
+            .map(|(k, _)| k.clone())
+        })
+    }
+    _ => None,
+  };
+
+  if let Some(key) = array_key
+    && let Some(map) = value.as_object_mut()
+  {
+    let original = map
+      .get(&key)
+      .and_then(Value::as_array)
+      .cloned()
+      .unwrap_or_default();
+    let mut lo = 0usize;
+    let mut hi = original.len();
+    while lo < hi {
+      let mid = (lo + hi).div_ceil(2);
+      map.insert(key.clone(), Value::Array(original[..mid].to_vec()));
+      map.insert("truncated".to_string(), Value::Bool(true));
+      let size = serde_json::to_string(map).map(|s| s.len()).unwrap_or(usize::MAX);
+      if size <= limit {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    map.insert(key, Value::Array(original[..lo].to_vec()));
+    map.insert("truncated".to_string(), Value::Bool(true));
+    if json_len(&value) <= limit {
+      return value;
+    }
+  }
+
+  let text = serde_json::to_string(&value).unwrap_or_default();
+  Value::String(truncate_output(text, limit))
+}
+
+fn run_gwscli_value(
   app: &tauri::AppHandle,
   args: &[String],
   token: &str,
   timeout_ms: u64,
-) -> Result<String, String> {
+) -> Result<Value, String> {
   let run = run_gwscli(
     app,
     args,
@@ -315,9 +482,11 @@ fn run_gwscli_tool(
   }
   let text = extracted.unwrap_or_else(|| run.stdout.trim_end().to_string());
   if text.trim().is_empty() {
-    Ok("(no output)".to_string())
-  } else {
-    Ok(truncate_output(text, GMAIL_OUTPUT_LIMIT))
+    return Ok(Value::Object(serde_json::Map::new()));
+  }
+  match serde_json::from_str::<Value>(text.trim()) {
+    Ok(parsed) => Ok(compact_gmail_value(parsed, GMAIL_OUTPUT_LIMIT)),
+    Err(_) => Ok(Value::String(truncate_output(text, GMAIL_OUTPUT_LIMIT))),
   }
 }
 
@@ -756,7 +925,7 @@ pub(crate) async fn gmail_oauth_login(
   let verify_token = refreshed.access_token.clone();
   let list_args = vec!["gmail".to_string(), "list_labels".to_string()];
   tokio::task::spawn_blocking(move || {
-    run_gwscli_tool(&verify_app, &list_args, &verify_token, 30_000)
+    run_gwscli_value(&verify_app, &list_args, &verify_token, 30_000)
   })
   .await
   .map_err(|e| format!("Gmail verification task failed: {e}"))??;
@@ -854,7 +1023,7 @@ pub(crate) async fn gmail_cli_status(
           let call_app = app.clone();
           let list_args = vec!["gmail".to_string(), "list_labels".to_string()];
           match tokio::task::spawn_blocking(move || {
-            run_gwscli_tool(&call_app, &list_args, &token, 20_000)
+            run_gwscli_value(&call_app, &list_args, &token, 20_000)
           })
           .await
           {
@@ -881,12 +1050,12 @@ pub(crate) async fn gmail_cli(
   app: tauri::AppHandle,
   reference: String,
   input: GmailCliInput,
-) -> Result<String, String> {
+) -> Result<Value, String> {
   safe_name(&reference)?;
   let args = gmail_tool_argv(&input)?;
   let token = access_token_for(&app, &reference).await?;
   tokio::task::spawn_blocking(move || {
-    run_gwscli_tool(&app, &args, &token, GMAIL_TOOL_TIMEOUT_MS)
+    run_gwscli_value(&app, &args, &token, GMAIL_TOOL_TIMEOUT_MS)
   })
   .await
   .map_err(|e| format!("gwscli task failed: {e}"))?
@@ -902,20 +1071,32 @@ mod tests {
       query: None,
       thread_id: None,
       message_id: None,
+      draft_id: None,
       page_size: None,
       page_token: None,
+      thread_view: None,
+      draft_view: None,
+      format: None,
+      include_trash: None,
     }
   }
 
   #[test]
-  fn fixed_argv_binds_values_with_equals_and_readonly_format() {
+  fn fixed_argv_covers_all_seven_readonly_actions() {
     let mut search = input(GmailAction::SearchThreads);
-    search.query = Some("--help -is:unread".to_string());
+    search.query = Some("-is:starred from:alice".to_string());
     search.page_size = Some(5);
+    search.thread_view = Some(GmailThreadView::Summary);
+    search.include_trash = Some(true);
+    search.page_token = Some("tok 1".to_string());
     let argv = gmail_tool_argv(&search).unwrap();
     assert_eq!(argv[0..2], ["gmail", "search_threads"]);
-    assert!(argv.contains(&"--query=--help -is:unread".to_string()));
-    assert!(!argv.contains(&"--help".to_string()));
+    assert!(argv.contains(&"--query=-is:starred from:alice".to_string()));
+    assert!(argv.contains(&"--pageSize=5".to_string()));
+    assert!(argv.contains(&"--view=THREAD_VIEW_SUMMARY".to_string()));
+    assert!(argv.contains(&"--includeTrash".to_string()));
+    assert!(argv.contains(&"--pageToken=tok 1".to_string()));
+    assert!(!argv.contains(&"-is:starred".to_string()));
 
     let mut thread = input(GmailAction::GetThread);
     thread.thread_id = Some("19abc_def".to_string());
@@ -928,36 +1109,117 @@ mod tests {
         "--messageFormat=PLAIN_TEXT"
       ]
     );
+    thread.format = Some(GmailFormat::Minimal);
+    assert!(gmail_tool_argv(&thread).unwrap().contains(&"--messageFormat=MINIMAL".to_string()));
+    thread.format = Some(GmailFormat::Full);
+    assert!(gmail_tool_argv(&thread).unwrap().contains(&"--messageFormat=FULL_CONTENT".to_string()));
 
     let mut message = input(GmailAction::GetMessage);
     message.message_id = Some("19abc".to_string());
     let argv = gmail_tool_argv(&message).unwrap();
     assert!(argv.contains(&"--messageFormat=PLAIN_TEXT".to_string()));
-    assert!(!argv.iter().any(|a| a.contains("RAW") || a.contains("FULL_CONTENT")));
+    assert!(!argv.iter().any(|a| a.contains("RAW")));
+    message.format = Some(GmailFormat::Full);
+    assert!(gmail_tool_argv(&message).unwrap().contains(&"--messageFormat=FULL_CONTENT".to_string()));
+
+    assert_eq!(
+      gmail_tool_argv(&input(GmailAction::ListLabels)).unwrap(),
+      vec!["gmail", "list_labels"]
+    );
+    assert_eq!(
+      gmail_tool_argv(&input(GmailAction::ListFilters)).unwrap(),
+      vec!["gmail", "list_filters"]
+    );
+
+    let drafts_default = gmail_tool_argv(&input(GmailAction::ListDrafts)).unwrap();
+    assert_eq!(drafts_default[0..2], ["gmail", "list_drafts"]);
+    assert!(!drafts_default.iter().any(|a| a.starts_with("--view")));
+    let mut draft_full = input(GmailAction::ListDrafts);
+    draft_full.draft_view = Some(GmailDraftView::Full);
+    draft_full.query = Some("from:bob".to_string());
+    let argv = gmail_tool_argv(&draft_full).unwrap();
+    assert!(argv.contains(&"--view=DRAFT_VIEW_FULL".to_string()));
+    assert!(argv.contains(&"--query=from:bob".to_string()));
+
+    let mut get_draft = input(GmailAction::GetDraft);
+    get_draft.draft_id = Some("r-123_abc".to_string());
+    assert_eq!(
+      gmail_tool_argv(&get_draft).unwrap(),
+      vec!["gmail", "get_draft", "--draftId=r-123_abc", "--messageFormat=PLAIN_TEXT"]
+    );
   }
 
   #[test]
-  fn rejects_writeish_fields_bad_ids_and_bad_sizes() {
+  fn ignores_irrelevant_fields_and_clamps_page_size() {
+    let mut get = input(GmailAction::GetMessage);
+    get.message_id = Some("abc".to_string());
+    get.query = Some("unrelated query".to_string());
+    get.page_size = Some(50);
+    get.thread_id = Some("other".to_string());
+    let argv = gmail_tool_argv(&get).unwrap();
+    assert!(!argv.iter().any(|a| a.starts_with("--query") || a.starts_with("--pageSize") || a.starts_with("--threadId")));
+
     let mut search = input(GmailAction::SearchThreads);
-    search.page_size = Some(0);
-    assert!(gmail_tool_argv(&search).is_err());
-    search.page_size = Some(51);
-    assert!(gmail_tool_argv(&search).is_err());
+    for (given, expected) in [(Some(-3), "--pageSize=20"), (Some(0), "--pageSize=20"), (None, "--pageSize=20"), (Some(500), "--pageSize=50"), (Some(7), "--pageSize=7")] {
+      search.page_size = given;
+      assert!(gmail_tool_argv(&search).unwrap().contains(&expected.to_string()));
+    }
+    search.query = Some("   ".to_string());
+    search.page_token = Some("".to_string());
+    let argv = gmail_tool_argv(&search).unwrap();
+    assert!(!argv.iter().any(|a| a.starts_with("--query") || a.starts_with("--pageToken")));
+  }
+
+  #[test]
+  fn rejects_bad_required_ids_unknown_fields_and_non_readonly_enums() {
+    assert!(gmail_tool_argv(&input(GmailAction::GetThread)).is_err());
+    assert!(gmail_tool_argv(&input(GmailAction::GetDraft)).is_err());
 
     let mut get = input(GmailAction::GetMessage);
-    get.message_id = Some("--messageFormat=RAW".to_string());
-    assert!(gmail_tool_argv(&get).is_err());
-    get.message_id = Some("abc\n".to_string());
-    assert!(gmail_tool_argv(&get).is_err());
-    get.message_id = Some("abc".to_string());
-    get.query = Some("unexpected".to_string());
-    assert!(gmail_tool_argv(&get).is_err());
+    for bad in ["--messageFormat=RAW", "abc def", "abc\n", ""] {
+      get.message_id = Some(bad.to_string());
+      assert!(gmail_tool_argv(&get).is_err(), "{bad} should fail");
+    }
+
+    let mut search = input(GmailAction::SearchThreads);
+    search.query = Some("x".repeat(GMAIL_QUERY_LIMIT + 1));
+    assert!(gmail_tool_argv(&search).is_err());
 
     assert!(serde_json::from_value::<GmailCliInput>(serde_json::json!({
-      "action": "send_message",
-      "query": "hi"
+      "action": "get_message",
+      "messageId": "abc",
+      "to": "evil@example.com"
     }))
     .is_err());
+    for write_action in ["send_message", "reply", "create_draft", "trash_message", "label_message"] {
+      assert!(serde_json::from_value::<GmailCliInput>(serde_json::json!({
+        "action": write_action
+      }))
+      .is_err());
+    }
+  }
+
+  #[test]
+  fn compacts_oversized_payload_as_valid_json_and_keeps_cursor() {
+    let big = "body text ".repeat(3000);
+    let value = serde_json::json!({
+      "nextPageToken": "cursor-123",
+      "resultCountEstimate": 50,
+      "threads": (0..50).map(|i| serde_json::json!({
+        "id": format!("t{i}"),
+        "messages": [{ "plaintextBody": big, "subject": format!("Subject {i}") }]
+      })).collect::<Vec<_>>()
+    });
+    let compacted = compact_gmail_value(value, GMAIL_OUTPUT_LIMIT);
+    let serialized = serde_json::to_string(&compacted).unwrap();
+    assert!(serialized.len() <= GMAIL_OUTPUT_LIMIT, "len={}", serialized.len());
+    assert_eq!(compacted["nextPageToken"], "cursor-123");
+    assert_eq!(compacted["truncated"], true);
+
+    let single = serde_json::json!({ "id": "m1", "plaintextBody": "x".repeat(60_000) });
+    let compacted_single = compact_gmail_value(single, GMAIL_OUTPUT_LIMIT);
+    assert!(json_len(&compacted_single) <= GMAIL_OUTPUT_LIMIT);
+    assert!(compacted_single["plaintextBody"].as_str().unwrap().contains("[truncated]"));
   }
 
   #[test]

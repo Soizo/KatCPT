@@ -406,19 +406,78 @@ expiry margin; a rotated `refresh_token` from Google is persisted back via
 `set_secret`. Each gwscli child runs on a fresh isolated `HOME` (and
 `XDG_CONFIG_HOME`) with `GWSCLI_OAUTH_TOKEN=<access token>` in its
 environment — never on argv — and the token is redacted from captured output.
-Tool timeout is 60 s and output cap 32 KB.
+Tool timeout is 60 s.
 
-Fixed actions map to `gmail <cmd>` argv built with `--key=value` single
-arguments: `search_threads` (`--query=…` optional ≤1000 bytes, `--pageSize=`
-1..50 default 20, `--pageToken=…` ≤2048 bytes), `get_thread`
-(`--threadId=… --messageFormat=PLAIN_TEXT`), `get_message`
-(`--messageId=… --messageFormat=PLAIN_TEXT`) and `list_labels` (no flags).
-IDs must be non-empty ASCII letters/digits/`-`/`_` up to 256 characters; extra
-fields per action are rejected with `deny_unknown_fields` and combination
-checks. `PLAIN_TEXT` excludes HTML bodies and `RAW` is unreachable. gwscli
-emits MCP-shaped JSON (`content[].text`, `isError`); Rust joins `text` parts,
-treats `isError: true` as `Err` and falls back to raw stdout/stderr when no
-MCP envelope is present.
+### Gmail tool surface (all 7 official read-only tools)
+
+`gwscli` wraps Google's official Gmail MCP tools and reports `readOnlyHint` via
+`gwscli commands`. All 7 read-only tools are exposed through the single model
+tool `gmail` (`action` enum), matching `github`/`media` project convention and
+requiring **no extra OAuth scope** beyond the three existing readonly scopes
+(verified per command via `gwscli auth login "gmail <cmd>" --print-scope-only`):
+
+| `action`         | gwscli command and mapped flags                                                                                                                                                                                                                                                                                                                 | Required scope (verified) |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `search_threads` | `gmail search_threads` + optional `--query=…` (≤1000 bytes, NUL-free), `--pageSize=`, optional `--pageToken=…`, `--view=` from `threadView` (`minimal` default → `THREAD_VIEW_MINIMAL`, `metadata` → `THREAD_VIEW_METADATA_ONLY`, `summary` → `THREAD_VIEW_SUMMARY`, `ids` → `THREAD_VIEW_IDS_ONLY`), `--includeTrash` when `includeTrash:true` | `gmail.messages.readonly` |
+| `get_thread`     | `gmail get_thread --threadId=… --messageFormat=` from `format` (`plain` default → `PLAIN_TEXT`, `minimal` → `MINIMAL`, `full` → `FULL_CONTENT`)                                                                                                                                                                                                 | `gmail.messages.readonly` |
+| `get_message`    | `gmail get_message --messageId=… --messageFormat=` (`PLAIN_TEXT` default, `full` → `FULL_CONTENT`; `minimal` falls back to `PLAIN_TEXT`)                                                                                                                                                                                                        | `gmail.messages.readonly` |
+| `list_labels`    | `gmail list_labels`                                                                                                                                                                                                                                                                                                                             | `gmail.labels.readonly`   |
+| `list_drafts`    | `gmail list_drafts` + optional `--query=…`, `--pageSize=`, `--pageToken=` and `--view=DRAFT_VIEW_FULL` when `draftView:"full"` (default omits view = metadata)                                                                                                                                                                                  | `gmail.readonly`          |
+| `get_draft`      | `gmail get_draft --draftId=… --messageFormat=` (`PLAIN_TEXT` default, `full` → `FULL_CONTENT`)                                                                                                                                                                                                                                                  | `gmail.readonly`          |
+| `list_filters`   | `gmail list_filters`                                                                                                                                                                                                                                                                                                                            | `gmail.readonly`          |
+
+All flags use `--key=value` single arguments so values starting with `-`
+cannot inject flags. IDs must be non-empty ASCII letters/digits/`-`/`_` up to
+256 characters (`threadId`, `messageId` or `draftId` required only on their
+matching get action). Unknown object keys are still refused
+(`deny_unknown_fields`) and non-readonly `action` names cannot deserialize.
+**Optional fields irrelevant to an action are ignored, not errors**, and
+`pageSize` is forgiving: omitted, `0` or negative values become 20 and values
+above 50 clamp to 50 (`Option<i64>` in Rust so negative JSON integers never
+fail deserialization). `RAW` format is never constructed. Attachment bytes
+are not returned by official Gmail MCP tools; messages carry `attachments`
+metadata (`filename`, `mimeType`, `partId`) and `viewUrl` links.
+
+### Structured results and size compaction
+
+`gmail_cli` returns `serde_json::Value` over IPC and the TS `execute` resolves
+`{ data }` (errors return `{ error }`), so the model receives structured JSON
+instead of a JSON-encoded string inside a string. gwscli's MCP envelope
+(`content[].text`, `isError`) is unwrapped in Rust (`isError: true` → `Err`
+with the inner text). Empty text becomes `{}` (zero matches).
+
+The 32 KB `GMAIL_OUTPUT_LIMIT` never slices JSON mid-string. If compact JSON
+exceeds the limit, `compact_gmail_value` first caps `plaintextBody`/`htmlBody`
+strings at 6,000 chars with a `… [truncated]` suffix, then picks the first
+non-empty known array (`threads`, `messages`, `drafts`, `labels`, `filters`)
+or largest array field and binary-searches the largest item prefix that fits
+the limit, keeping sibling fields (`nextPageToken`, `messageCount`, etc.) and
+setting `"truncated": true`. Only pathological non-fitting objects fall back
+to a truncated string value.
+
+### Rich Gmail cards
+
+`src/app/gmail-tool.tsx` renders typed Luma `Item` cards via `ToolCard`
+(`src/app/gmail-card-data.ts` holds pure, unit-tested view-model parsers):
+
+- `search_threads` rows read `subject`/`sender`/`snippet` from the latest
+  message inside `threads[].messages` (official `Thread` top level carries
+  only `id`, `messageCount`, `messages`, `viewUrl`; sender display names come
+  from `addressDisplayNames` matched to `sender`). Rows show `Unread` badges,
+  paperclip icon, message count and short `YYYY-MM-DD HH:mm` date; status line
+  shows `"N threads"` and the fold stays closed by default.
+- `get_thread`/`get_message`/`get_draft` auto-open when results arrive and
+  render plain-text bodies in flat scrollable text (`whitespace-pre-wrap`,
+  never raw HTML), `From`/`To` lines, attachment filename chips and per-item
+  actions.
+- `list_labels` renders compact label chips with unread counts in
+  parentheses; `list_filters` renders `criteria` and `action` summaries.
+- **Link trust boundary**: `Open in Gmail` buttons call `openExternal` only
+  for URLs whose origin is exactly `https://mail.google.com`, otherwise
+  construct `https://mail.google.com/mail/u/0/#all/<validated id>` from a
+  strict ASCII thread/message id (email data cannot inject phishing buttons).
+- Legacy stored `{ output: string }` tool results are parsed through the same
+  pipeline (JSON strings become rich cards; non-JSON strings render `<pre>`).
 
 `gmail_cli_status` checks binary/version, refreshes an access token and calls
 `gmail list_labels` (20 s); invalid credentials mark `connected = false` and
