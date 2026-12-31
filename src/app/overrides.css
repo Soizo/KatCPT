@@ -325,21 +325,26 @@ p.text-destructive,
 
 /* ---- Motion performance ---- */
 
-/* Chat fold panels and their inner items open/close instantly: height keyframes
-   reflow markdown on every frame, and child blur/slide animations re-rasterize
-   text on WebKit. Message bubble roots carry no enter animation either (in
-   thread.aui.tsx). Base UI Collapsible.Panel treats animation: none as
-   animationType "none" and finishes open/close immediately (closed panels
-   unmount via shouldRender false), so animation: none never strands a panel
-   open or visible after close. */
-[data-slot="aui_thread-viewport"] .aui-tool-group-content > div > *,
+/* Chat fold panels and EVERY descendant inside them run no open/close CSS
+   animations, and the panel itself runs no CSS transitions: height keyframes
+   reflow markdown every frame and child blur/slide animations re-rasterize
+   text on WebKit. Message bubble roots and action bars carry no enter
+   animation either (in thread.aui.tsx). With animation: none and transition:
+   none, Base UI getFiniteAnimations() is empty so close resolves immediately
+   before paint without waiting an exit phase. */
 [data-slot="aui_thread-viewport"] [data-slot="collapsible-content"],
-[data-slot="aui_thread-viewport"] [data-slot="reasoning-text"],
-[data-slot="aui_thread-viewport"] [data-slot="tool-fallback-content"] > div {
+[data-slot="aui_thread-viewport"] [data-slot="collapsible-content"] * {
   animation: none !important;
 }
 
+[data-slot="aui_thread-viewport"] [data-slot="collapsible-content"],
 [data-slot="aui_thread-viewport"] [data-slot="reasoning-text"] {
+  transition: none !important;
+}
+
+/* Model selector popover opens/closes instantly (no zoom/slide/fade). */
+[data-slot="model-selector-content"] {
+  animation: none !important;
   transition: none !important;
 }
 

@@ -125,8 +125,9 @@ Two intentional curves: `pressable` `cubic-bezier(0.23,1,0.32,1)` for
 press/opacity (150–200ms controls, 300ms sidebar), and collapsible
 `cubic-bezier(0.32,0.72,0,1)` for expand/height (200ms). A slight scale on
 press. Every animation carries a `motion-reduce` fallback. Registry elements
-keep their upstream motion except chat message bubbles and chat fold panels,
-which open/close instantly (mechanics in [docs/ui.md](docs/ui.md)).
+keep their upstream motion except chat message bubbles, chat fold panels and
+model selector popovers, which open/close instantly (mechanics in
+[docs/ui.md](docs/ui.md)).
 
 ## Inspectability
 

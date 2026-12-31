@@ -129,18 +129,27 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   scheduled rAF scroll fired after the restore settled and dragged the view back
   to the bottom. A running session follows its live output (`turnAnchor="top"`
   holdFollow) and is not repositioned when the run ends.
-- Message bubbles and chat fold panels have **no show/hide animation** (decision
-  for WebKit frame pacing): `thread.aui.tsx` message roots
-  (`aui_user-message-root`, `aui_assistant-message-root`, `aui_compacted-message`)
-  omit `animate-in`/`slide-in-from-bottom-1`/`duration-150` (keep
-  `content-visibility: auto` and `contain-intrinsic-size`), and `overrides.css`
-  (`## Motion performance`) forces `animation: none !important` on viewport
-  `[data-slot="collapsible-content"]`, `.aui-tool-group-content > div > *`,
-  `[data-slot="reasoning-text"]` and `[data-slot="tool-fallback-content"] > div`
-  plus `transition: none !important` on `reasoning-text`. Base UI
-  `Collapsible.Panel` treats `animation: none` as `animationType: "none"` and
-  finishes open/close immediately (closed panels unmount via `shouldRender`
-  false), so CSS `animation: none` never leaves a closed panel visible or stuck.
+- Message bubbles, action bars, chat fold panels and the model selector popover
+  have **no show/hide animation** (decision for WebKit animation frame pacing):
+  `thread.aui.tsx` message roots (`aui_user-message-root`,
+  `aui_assistant-message-root`, `aui_compacted-message`) omit
+  `animate-in`/`slide-in-from-bottom-1`/`duration-150` and
+  `aui-assistant-action-bar-root` omits `animate-in fade-in duration-200` (keep
+  `content-visibility: auto` and `contain-intrinsic-size`). In `overrides.css`
+  (`## Motion performance`): viewport `[data-slot="collapsible-content"]` and
+  **every descendant inside it** get `animation: none !important` (panels plus
+  panel `*` catches tool-group, tool-fallback, reasoning, web-search and custom
+  tool content animations without selector whack-a-mole); the fold panel itself
+  and `reasoning-text` get `transition: none !important`; and
+  `[data-slot="model-selector-content"]` gets both `animation: none !important`
+  and `transition: none !important` (kills `zoom-in/out`, `slide-in`, and
+  `animate-in`/`animate-out`). Never use `keepMounted` or `autohide="never"` for
+  this (user-confirmed issue is CSS animation jank, not mount cost — action bars
+  already hide by immediate `return null` with no exit animation). Base UI's
+  `useAnimationsFinished` on close (`open=false`) skips the starting-style
+  frame and reads `getFiniteAnimations()`: with animation and transition `none`
+  that list is empty, so close resolves and unmounts immediately in a microtask
+  `flushSync` before paint — no stuck `ending` panels or popups.
 - `ConversationMap` caps its rail at half the measured container height and
   window-lists entries at the 14px tick pitch when the thread outgrows it,
   with an Apple-Watch-crown feel: wheel/keys/auto-follow move an integer
