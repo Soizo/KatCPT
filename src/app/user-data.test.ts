@@ -1212,6 +1212,31 @@ describe("dev mode", () => {
     expect(readPrefs().devMode).toBe(DEFAULT_PREFS.devMode);
   });
 
+  it("round-trips sidebarWidth through YAML and clamps stored bounds", async () => {
+    expect(readPrefs().sidebarWidth).toBe(DEFAULT_PREFS.sidebarWidth);
+    writePrefs({ ...readPrefs(), sidebarWidth: 420 });
+    await vi.waitFor(() => expect(yamlDoc).toContain("sidebarWidth: 420"));
+    await initUserData();
+    expect(readPrefs().sidebarWidth).toBe(420);
+
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      sidebarWidth: 5000",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().sidebarWidth).toBe(480);
+
+    yamlDoc = yamlDoc.replace("sidebarWidth: 5000", "sidebarWidth: 40");
+    await initUserData();
+    expect(readPrefs().sidebarWidth).toBe(256);
+  });
+
   it("shows the demo only in dev mode and never stores it", async () => {
     expect(readProviders().some((p) => p.format === "demo")).toBe(true);
 

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import {
   AssistantRuntimeProvider,
@@ -42,6 +43,8 @@ import { ComposerModelSelector } from "./model-selector";
 import { chatModel, runtimeOptions } from "./runtime";
 import { SelectionQuote } from "./selection-quote";
 import { SessionFindBar } from "./session-find";
+import { SidebarResizeHandle } from "./sidebar-resize-handle";
+import { clampSidebarWidth } from "./sidebar-width";
 import { createSessionAdapter } from "./session-storage";
 import { appToolkit } from "./toolkit";
 import { TrafficLightRegion, ToolbarTrafficLights } from "./traffic-lights";
@@ -278,6 +281,11 @@ function ChatShell({
     <SidebarProvider
       defaultOpen={!prefs.sidebarCollapsed}
       className="h-dvh overflow-hidden"
+      style={
+        {
+          "--sidebar-width": `${clampSidebarWidth(prefs.sidebarWidth)}px`,
+        } as CSSProperties
+      }
     >
       <ThreadListSidebar
         header={
@@ -299,6 +307,7 @@ function ChatShell({
           />
         }
       />
+      <SidebarResizeHandle />
       <SidebarInset className="h-full min-h-0 overflow-hidden">
         <header
           data-slot="aui_app-toolbar"

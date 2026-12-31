@@ -21,6 +21,7 @@ import {
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_PREFS, DEV_BUILD } from "./defaults";
 import { sanitizeAppearanceLinks } from "./profile-appearance";
+import { clampSidebarWidth } from "./sidebar-width";
 
 /** Web search and page-reading sources. Exa works keyless out of the box;
  * the others need a key in the OS keychain. Custom sources point at the
@@ -89,6 +90,8 @@ export type MailAccount = {
 export type Prefs = {
   /** Open the chat with the session list hidden. */
   sidebarCollapsed: boolean;
+  /** Expanded chat sidebar width in px (clamped to [256, 480]). */
+  sidebarWidth: number;
   /** Theme override; "system" follows the OS. */
   theme: "system" | "light" | "dark";
   /** UI locale; only English ships today. */
@@ -131,12 +134,12 @@ export type Prefs = {
       enabled: boolean;
     };
     /** Mail accounts through himalaya (IMAP/JMAP); passwords live in secrets.
-     * First enabled account is the tool's default; array order is priority. */
+     * Every enabled account is readable by the model simultaneously. */
     mail: {
       accounts: MailAccount[];
     };
-    /** Gmail accounts through gwscli; OAuth bundles live in secrets. First
-     * enabled account is the tool's default; array order is priority. */
+    /** Gmail accounts through gwscli; OAuth bundles live in secrets. Every
+     * enabled account is readable by the model simultaneously. */
     gmail: {
       accounts: GmailAccount[];
     };
@@ -712,6 +715,7 @@ const normalizePrefsForProfile = (
     prefs.language = DEFAULT_PREFS.language;
   if (typeof prefs.sidebarCollapsed !== "boolean")
     prefs.sidebarCollapsed = DEFAULT_PREFS.sidebarCollapsed;
+  prefs.sidebarWidth = clampSidebarWidth(prefs.sidebarWidth);
   if (typeof prefs.autoCompact !== "boolean")
     prefs.autoCompact = DEFAULT_PREFS.autoCompact;
   prefs.devMode =

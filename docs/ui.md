@@ -571,8 +571,36 @@ upgrade:
   layout/paint while the sidebar width animates. The toggle itself snaps the
   sidebar gap to its final width and slides the fixed panel with a compositor
   `transform` instead of animating the gap width, so the 300ms animation never
-  reflows the conversation per frame. Toggling writes no prefs and reloads no
-  threads.
+  reflows the conversation per frame. Open-state toggling writes no prefs and
+  reloads no threads.
+
+- Chat sidebar resize: `SidebarResizeHandle` (`src/app/sidebar-resize-handle.tsx`,
+  pure state machine in `sidebar-width.ts`) sits fixed on the sidebar's right
+  edge inside `ChatShell`'s `SidebarProvider`. The stock click-to-toggle
+  `SidebarRail` is hidden on the chat wrapper
+  (`[data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"]` in
+  `overrides.css`; Preferences' wrapper overrides `data-slot` to
+  `aui_preferences-page` so its rail is untouched). Clicking the handle never
+  toggles. Minimum expanded width equals default (`SIDEBAR_DEFAULT_WIDTH` =
+  `SIDEBAR_MIN_WIDTH` = 256 px); max is `SIDEBAR_MAX_WIDTH` = 480 px. Pointer
+  moves write `--sidebar-width` imperatively on the wrapper (no chat-tree
+  re-render per frame; `sidebar-container` transitions only `transform`, so
+  width tracks live). Hysteresis (`stepSidebarDrag`): raw width < 80 collapses
+  the preview (`setOpen(false)`), and once collapsed inside that same pointer
+  capture stays collapsed until raw width ≥ 256 reopens it. Release commits
+  via `commitSidebarDrag`: open clamps width to [256, 480] and persists
+  `prefs.sidebarWidth` through `writePrefs` (skipped when unchanged); collapsed
+  keeps `open` false and preserves prior committed width for toolbar
+  `SidebarTrigger` / ⌘B reopen. Collapse during drag holds the narrow preview
+  width through the 300ms slide-out (then restores committed width via a 320 ms
+  timer) so the panel never pops wider mid-slide; offscreen math stays
+  `left: 0` + `translateX(-100%)` so collapsed right edge sits at `x = 0`. When
+  collapsed and not dragging the handle is `pointer-events-none opacity-0`
+  (always mounted so mid-drag capture survives preview collapse). `Escape` /
+  `pointercancel` / unexpected capture loss cancel without writing prefs and
+  restore start open and width. `ArrowLeft`/`ArrowRight` (±16, Shift ±48)
+  resize while open; double-click resets to 256. Never edit
+  `src/components/ui/sidebar.tsx` for this.
 - The toolbar title (`aui_app-toolbar-title`) keeps `flex-1` for layout and the
   drag region, but only an inner content-sized span carries `onDoubleClick`, so
   double-clicking the empty space beside a short title does not start a rename.

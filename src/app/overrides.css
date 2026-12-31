@@ -500,6 +500,19 @@ p.text-destructive,
   }
 }
 
+/* Chat sidebar edge drag-resizes via SidebarResizeHandle; the stock
+   click-to-toggle SidebarRail is hidden only on the chat wrapper (the
+   Preferences wrapper overrides data-slot to aui_preferences-page). */
+[data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"] {
+  display: none;
+}
+
+body.aui-sidebar-resizing,
+body.aui-sidebar-resizing * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+
 /* ---- Emoji ---- */
 
 /* Twemoji Clean (artwork CC-BY-4.0, public/twemoji/PROVENANCE.md) paints every

@@ -10,6 +10,7 @@ export type Locale = (typeof LOCALES)[number]["id"];
 const en = {
   "preferences.title": "Preferences",
   "sidebar.toggle": "Toggle Sidebar",
+  "sidebar.resize": "Resize Sidebar",
   "preferences.item.licenses": "Open Source Licenses",
   "preferences.licenses.title": "Open Source Licenses",
   "preferences.licenses.view": "View",

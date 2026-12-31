@@ -5,6 +5,7 @@ import type { CatalogProvider } from "./model-catalog";
 import { DEFAULT_PERSONA } from "./prompt-template";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
+import { SIDEBAR_DEFAULT_WIDTH } from "./sidebar-width";
 import type { AgentConnectors, Prefs, Provider, UserData } from "./user-data";
 
 /** Dev builds seed Developer Tools on; release starts off but the user can
@@ -14,6 +15,7 @@ export const DEV_BUILD = import.meta.env.DEV;
 
 export const DEFAULT_PREFS: Prefs = {
   sidebarCollapsed: false,
+  sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
   theme: "system",
   language: "en",
   // Dev builds, including vitest, keep the demo; release builds do not.
