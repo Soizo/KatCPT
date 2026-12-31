@@ -30,25 +30,21 @@ export const clampSidebarWidth = (value: unknown): number => {
  * `rawWidth` is the unclamped desired width from pointer delta.
  * Hysteresis: open collapses only below COLLAPSE_WIDTH (80); once collapsed
  * inside this same drag it stays collapsed until the pointer returns to at
- * least MIN_WIDTH (256, the default minimum width). cssWidth is the live
- * preview width applied to `--sidebar-width` so the panel edge tracks the
- * pointer smoothly into the collapse zone. */
+ * least MIN_WIDTH (256, the default minimum width). While open, cssWidth
+ * never drops below MIN_WIDTH — between COLLAPSE_WIDTH and MIN_WIDTH the
+ * panel holds at minimum width rather than tracking the narrower cursor —
+ * and while collapsed cssWidth stays MIN_WIDTH through the offscreen slide. */
 export const stepSidebarDrag = (
   currentlyOpen: boolean,
   rawWidth: number,
 ): SidebarDragPreview => {
-  const cssWidth = Math.min(
-    SIDEBAR_MAX_WIDTH,
-    Math.max(24, Math.round(rawWidth)),
-  );
-  if (currentlyOpen) {
-    return rawWidth < SIDEBAR_COLLAPSE_WIDTH
-      ? { open: false, cssWidth }
-      : { open: true, cssWidth };
-  }
-  return rawWidth >= SIDEBAR_MIN_WIDTH
-    ? { open: true, cssWidth }
-    : { open: false, cssWidth };
+  const open = currentlyOpen
+    ? rawWidth >= SIDEBAR_COLLAPSE_WIDTH
+    : rawWidth >= SIDEBAR_MIN_WIDTH;
+  return {
+    open,
+    cssWidth: open ? clampSidebarWidth(rawWidth) : SIDEBAR_MIN_WIDTH,
+  };
 };
 
 /** Final committed state on pointer release. Expanded width snaps into

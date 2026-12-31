@@ -585,14 +585,16 @@ upgrade:
   `SIDEBAR_MIN_WIDTH` = 256 px); max is `SIDEBAR_MAX_WIDTH` = 480 px. Pointer
   moves write `--sidebar-width` imperatively on the wrapper (no chat-tree
   re-render per frame; `sidebar-container` transitions only `transform`, so
-  width tracks live). Hysteresis (`stepSidebarDrag`): raw width < 80 collapses
+  width tracks live). While open, preview width never drops below 256: for
+  raw width in [80, 256) the panel holds at minimum width rather than tracking
+  the narrower cursor. Hysteresis (`stepSidebarDrag`): raw width < 80 collapses
   the preview (`setOpen(false)`), and once collapsed inside that same pointer
   capture stays collapsed until raw width ≥ 256 reopens it. Release commits
   via `commitSidebarDrag`: open clamps width to [256, 480] and persists
   `prefs.sidebarWidth` through `writePrefs` (skipped when unchanged); collapsed
   keeps `open` false and preserves prior committed width for toolbar
-  `SidebarTrigger` / ⌘B reopen. Collapse during drag holds the narrow preview
-  width through the 300ms slide-out (then restores committed width via a 320 ms
+  `SidebarTrigger` / ⌘B reopen. Collapse during drag holds min width (256)
+  through the 300ms slide-out (then restores committed width via a 320 ms
   timer) so the panel never pops wider mid-slide; offscreen math stays
   `left: 0` + `translateX(-100%)` so collapsed right edge sits at `x = 0`. When
   collapsed and not dragging the handle is `pointer-events-none opacity-0`

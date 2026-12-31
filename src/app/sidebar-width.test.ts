@@ -33,14 +33,26 @@ describe("sidebar drag-resize hysteresis", () => {
   });
 
   it("collapses only near the left edge and reopens mid-drag only at min width", () => {
-    // Dragging left from min width tracks the edge, then snaps closed near
-    // the left edge (raw width < COLLAPSE_WIDTH).
-    const narrow = stepSidebarDrag(true, SIDEBAR_MIN_WIDTH - 40);
-    expect(narrow.open).toBe(true);
-    expect(stepSidebarDrag(true, SIDEBAR_COLLAPSE_WIDTH).open).toBe(true);
+    // Below min width but above the collapse line the panel holds steady at
+    // minimum width (never tracks the narrower mouse position), until the
+    // pointer reaches the full-collapse zone near the left edge.
+    for (const raw of [
+      SIDEBAR_COLLAPSE_WIDTH,
+      120,
+      SIDEBAR_MIN_WIDTH - 40,
+      SIDEBAR_MIN_WIDTH - 1,
+    ]) {
+      expect(stepSidebarDrag(true, raw)).toEqual({
+        open: true,
+        cssWidth: SIDEBAR_MIN_WIDTH,
+      });
+    }
 
     const collapsed = stepSidebarDrag(true, SIDEBAR_COLLAPSE_WIDTH - 1);
-    expect(collapsed.open).toBe(false);
+    expect(collapsed).toEqual({
+      open: false,
+      cssWidth: SIDEBAR_MIN_WIDTH,
+    });
 
     // Releasing while collapsed stays collapsed and keeps prior width for
     // button-reopen instead of restoring a tiny width.
@@ -72,8 +84,8 @@ describe("sidebar drag-resize hysteresis", () => {
       open: true,
       width: 300,
     });
-    // Released while narrow (below min but above collapse line) snaps back
-    // to minimum width rather than leaving a sub-minimum resting width.
+    // A sub-minimum preview still commits to minimum width (never leaves a
+    // resting width narrower than default).
     expect(commitSidebarDrag({ open: true, cssWidth: 140 }, 300)).toEqual({
       open: true,
       width: SIDEBAR_MIN_WIDTH,
