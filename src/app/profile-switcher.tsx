@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
-import { UserIcon } from "lucide-react";
+import { UserRoundIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +61,7 @@ export function ProfileSwitcher({
               />
             }
           >
-            <UserIcon className="text-muted-foreground size-3.5 shrink-0" />
+            <UserRoundIcon className="text-muted-foreground size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate text-start">
               {current?.name ?? ""}
             </span>

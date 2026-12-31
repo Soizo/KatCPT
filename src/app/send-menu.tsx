@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpIcon, HistoryIcon } from "lucide-react";
+import { ArrowUpIcon, RotateCwFadingClockIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { sendOnceWithoutHistory } from "./send-without-history";
@@ -190,7 +190,7 @@ export const SendMenuButton: FC<{ sendLabel: string }> = ({ sendLabel }) => {
               onMouseLeave={() => setHighlighted(false)}
               onClick={runOption}
             >
-              <HistoryIcon className="size-3.5" />
+              <RotateCwFadingClockIcon className="size-3.5" />
               {t("composer.sendWithoutHistory")}
             </Button>
           </div>,

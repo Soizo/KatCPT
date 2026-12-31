@@ -41,7 +41,7 @@ its diffs after a registry install.
   above the Send button (idea from iMessage's effect selector, Luma styling):
   portal `<div role="menu">` with transparent background (`flex flex-col
 items-end gap-2`), each option its own stock `Button` `variant="default"
-size="sm"` `rounded-full` ink pill (`HistoryIcon` + short label
+size="sm"` `rounded-full` ink pill (`RotateCwFadingClockIcon` + short label
   `composer.sendWithoutHistory` = `"No History"`). Never shown when sending is
   not allowed: when `!s.composer.canSend` right-click does not open it (and does
   not `preventDefault`, letting the global non-editable menu guard suppress
