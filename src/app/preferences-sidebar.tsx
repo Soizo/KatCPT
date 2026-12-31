@@ -7,6 +7,12 @@
 
 import { useTranslation } from "react-i18next";
 import {
+  AppWindowIcon,
+  BotIcon,
+  InfoIcon,
+  type LucideIcon,
+} from "lucide-react";
+import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -45,10 +51,12 @@ export type SectionId =
  * editors are children of their list pages, opened from a row. */
 export const NAV: {
   groupKey: string;
+  icon: LucideIcon;
   items: { id: SectionId; labelKey: string }[];
 }[] = [
   {
     groupKey: "preferences.group.application",
+    icon: AppWindowIcon,
     items: [
       { id: "profiles", labelKey: "preferences.item.profiles" },
       { id: "general", labelKey: "preferences.item.general" },
@@ -59,6 +67,7 @@ export const NAV: {
   },
   {
     groupKey: "preferences.group.assistant",
+    icon: BotIcon,
     items: [
       { id: "agents", labelKey: "preferences.item.agents" },
       { id: "models", labelKey: "preferences.item.models" },
@@ -69,6 +78,7 @@ export const NAV: {
   },
   {
     groupKey: "preferences.group.about",
+    icon: InfoIcon,
     items: [{ id: "about", labelKey: "preferences.item.about" }],
   },
 ];
@@ -104,7 +114,8 @@ export function PreferencesSidebar({
       <SidebarContent>
         {NAV.map((group) => (
           <SidebarGroup key={group.groupKey}>
-            <SidebarGroupLabel className="font-mono">
+            <SidebarGroupLabel className="gap-2 font-mono">
+              <group.icon />
               {t(group.groupKey)}
             </SidebarGroupLabel>
             <SidebarGroupContent>
