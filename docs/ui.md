@@ -590,7 +590,16 @@ upgrade:
   max is `SIDEBAR_MAX_WIDTH` = 480 px. Pointer
   moves write `--sidebar-width` imperatively on the wrapper (no chat-tree
   re-render per frame; `sidebar-container` transitions only `transform`, so
-  width tracks live). While open, preview width never drops below 256: for
+  width tracks live). Seam paint sync: `overrides.css` gives the in-flow
+  `sidebar-gap` `background-color: var(--sidebar)` (invisible at rest under
+  the z-10 fixed container or at width 0 when collapsed) and sets
+  `transition: none` on `sidebar-container` during `.aui-sidebar-resizing`,
+  plus `overflow-x: hidden` on `aui_preferences-detail` while resizing. This
+  keeps sidebar fill and detail fill on one flow paint pass at the same seam
+  (Preferences' detail is an `overflow-y-auto` scroll layer and otherwise
+  lags/repaints out of sync with the fixed sidebar layer when widening) and
+  prevents transient horizontal scrollbar oscillation. While open, preview
+  width never drops below 256: for
   raw width in [80, 256) the panel holds at minimum width rather than tracking
   the narrower cursor. Hysteresis (`stepSidebarDrag`): raw width < 80 collapses
   the preview (`setOpen(false)`), and once collapsed inside that same pointer

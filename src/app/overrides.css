@@ -482,8 +482,15 @@ p.text-destructive,
    300ms toggle (worst on wide screens). Snap the gap to its final width and
    slide the fixed panel with a compositor transform instead, so the animation
    never forces a per-frame reflow of the thread. Left sidebars only; the app
-   uses offcanvas, where the panel width is constant. */
+   uses offcanvas, where the panel width is constant.
+   `background-color` on the in-flow gap is invisible at rest (covered by the
+   z-10 fixed container when open, width 0 when collapsed) but guarantees the
+   sidebar fill and SidebarInset fill paint in the same flow pass at the exact
+   same seam during drag-resize, even if the fixed layer's inner content
+   repaints a frame later (Preferences SidebarInset is an overflow-y-auto
+   scroll layer, which otherwise desyncs from the fixed sidebar fill). */
 [data-slot="sidebar-gap"] {
+  background-color: var(--sidebar);
   transition: none;
 }
 [data-slot="sidebar-container"][data-side="left"] {
@@ -511,6 +518,18 @@ body.aui-sidebar-resizing,
 body.aui-sidebar-resizing * {
   cursor: ew-resize !important;
   user-select: none !important;
+}
+
+/* No transform transition while dragging: keeps sidebar-container on one
+   main-thread paint cadence instead of a compositor transition layer. */
+body.aui-sidebar-resizing [data-slot="sidebar-container"] {
+  transition: none !important;
+}
+
+/* Detail width shrinks every frame while widening: never spawn a transient
+   horizontal scrollbar that would toggle height and oscillate layout. */
+body.aui-sidebar-resizing [data-slot="aui_preferences-detail"] {
+  overflow-x: hidden;
 }
 
 /* ---- Emoji ---- */
