@@ -287,18 +287,16 @@ tool only while the connector and the agent's Connect switch are on.
 
 ### Shared CLI process runner
 
-`src-tauri/src/cli_runner.rs` runs `gh`, `himalaya` and `gwscli` with stdout and
-stderr redirected to files inside a unique per-invocation `run-*` directory
-under the connector's app-data folder (never pipes, which can fill and
-deadlock), a wall-clock deadline, an optional cancellation flag, secret
-redaction applied to both streams before any caller or truncation sees them,
-and removal of the whole `run-*` directory on every exit path. Binary lookup
-honours an optional path env override, `PATH`, standard Homebrew/system
-directories and `~/.local/bin`/`~/bin`. Arguments and environment values
-containing `{SCRATCH}` are replaced with the run's scratch directory path; the
-caller may pass a caller-owned `scratch_dir` to share scratch state across
-sequential invocations (OAuth setup then login), in which case the caller owns
-deleting it. Extra scratch files are written mode 0600 on Unix.
+`src-tauri/src/cli_runner.rs` runs `gh`, `himalaya` and `gwscli` with stdin on
+`/dev/null` and stdout/stderr redirected to files inside a unique per-invocation
+`run-*` directory (with `work/` and `scratch/` subdirectories) under the
+connector's app-data folder (never pipes, which can fill and deadlock), a
+wall-clock deadline, secret redaction applied to both streams before any
+caller or truncation sees them, and removal of the whole `run-*` directory on
+every exit path. Binary lookup honours an optional path env override, `PATH`,
+standard Homebrew/system directories and `~/.local/bin`/`~/bin`. Arguments and
+environment values containing `{SCRATCH}` are replaced with the run's scratch
+directory path. Extra scratch files are written mode 0600 on Unix.
 
 ## Mail
 
@@ -361,42 +359,43 @@ enabled on that project. The Connect page's **Create OAuth Client** button
 opens Google's Personal Mode setup link (`clientType=desktop&isAgent=true`);
 **Choose OAuth Client JSON…** picks the file through the dialog plugin
 (`dialog:allow-open` in `capabilities/default.json`) and starts sign-in.
-`validate_client_json_path` checks file size ≤1 MB, JSON shape and a
-`.apps.googleusercontent.com` client_id before launching anything.
+`read_client_credentials` checks file size ≤1 MB, JSON shape and a
+`.apps.googleusercontent.com` client_id, and reads `client_id` / `client_secret`
+straight from the selected JSON (`installed`/`web` or flat). Sign-in **never**
+runs `gwscli auth setup`/`auth login` or reads `token.json` — gwscli's private
+token cache omitted `refresh_token` even after consent succeeded, and its
+format is not an interface to build on. `gwscli` is used only for Gmail data
+commands (`GWSCLI_OAUTH_TOKEN`) and `version`.
 
-OAuth sign-in runs `gwscli` against a throwaway per-attempt `HOME`
-(`data_dir/connect/gwscli-oauth/session-*/home`, mode 0700), never the OS
-user's real `~` directory:
+OAuth sign-in is a standard authorization-code + PKCE loopback flow run by
+KatCPT itself (no temporary files at all):
 
-1. `gwscli auth setup --oauth_client_file=<path>` with stdin `Y\n` (30 s cap).
-2. `gwscli auth login gmail --bundle=readonly` (300 s cap), environment
-   `GWSCLI_TELEMETRY_ENABLED=0` and `HOME`/`XDG_CONFIG_HOME` pointed at the
-   isolated scratch. gwscli performs a discovery network call before printing
-   its URL (can take 15+ s on proxied networks); `run_cli`'s `on_stdout` polls
-   the stdout file every 150 ms, extracts an authorization URL only after
-   verifying scheme `https`, host `accounts.google.com` and exact path
-   `/o/oauth2/v2/auth`, appends `prompt=consent` (gwscli passes only
-   `access_type=offline` and no `prompt`, so Google omits `refresh_token` on
-   any non-first consent — appending `prompt=consent` without touching the
-   other query bytes forces a refresh token on every sign-in while keeping
-   PKCE/state/redirect intact), and opens it once through `opener`. A per-reference
-   login registry plus `Arc<AtomicBool>` cancellation supports the Cancel
-   button (`gmail_oauth_cancel`) and cleanup on component unmount; a second
+1. Bind `std::net::TcpListener` on `127.0.0.1:0`, build `redirect_uri` as
+   `http://127.0.0.1:<port>/`, generate a random 32-byte PKCE verifier and
+   state (base64url, no padding) and SHA-256 `code_challenge`. Build the
+   authorization URL at `https://accounts.google.com/o/oauth2/v2/auth` with
+   `response_type=code`, `scope` set to the read-only scopes, `access_type=offline`,
+   **`prompt=consent`** (forces Google to issue a refresh token on every
+   sign-in, not just the first), `state`, `code_challenge` and
+   `code_challenge_method=S256`, and open it immediately via `opener`.
+   Per-reference login registry plus `Arc<AtomicBool>` cancellation supports
+   the Cancel button (`gmail_oauth_cancel`) and cleanup on unmount; a second
    concurrent login for the same reference is refused. `LoginGuard` removes
    the registry entry on every exit.
-3. On exit Rust reads `token.json` and `client_credentials.json` (macOS
-   `Library/Application Support/gwscli/` or `.config/gwscli/` under the
-   scratch HOME), requires a non-empty `refresh_token` and a non-empty
-   `scopes` array wholly inside the three `gmail.readonly`,
-   `gmail.messages.readonly` and `gmail.labels.readonly` URLs. It **always
-   deletes the throwaway session directory first**, so plaintext `token.json`
-   never survives.
-4. Before storing anything, Rust exchanges the refresh token at
-   `https://oauth2.googleapis.com/token` and runs a live `gmail list_labels`
-   check (30 s). Only after both succeed is `{ clientId, clientSecret,
-refreshToken }` written to `secrets.enc` under `connect-<profileId>-gmail`.
-   The refresh token and client secret never cross into the webview during
-   login or tool calls.
+2. Loopback listener (300 s cap, checked every 100 ms) ignores favicon/other
+   paths and wrong-state requests (answering 204/400 without aborting the real
+   session), handles `error=…` callbacks as denial errors, verifies `state`,
+   returns the `code` and serves an "Authorization successful!" page.
+3. Rust POSTs `grant_type=authorization_code`, `code`, `redirect_uri`,
+   `client_id`, `code_verifier` (and `client_secret` when non-empty) directly
+   to `https://oauth2.googleapis.com/token` (20 s, no redirects) and reads
+   `refresh_token` from the Google JSON response. If `scope` is present every
+   scope must be in the read-only allowlist.
+4. Before storing anything, Rust exchanges the refresh token and runs a live
+   `gmail list_labels` check (30 s). Only after both succeed is
+   `{ clientId, clientSecret, refreshToken }` written to `secrets.enc` under
+   `connect-<profileId>-gmail`. The refresh token and client secret never cross
+   into the webview during login or tool calls.
 
 `gmail_cli` refreshes tokens in Rust (reqwest rustls, 20 s timeout,
 `redirect::Policy::none()`, form-urlencoded POST to the fixed Google token

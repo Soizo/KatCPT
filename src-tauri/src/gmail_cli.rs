@@ -1,23 +1,30 @@
 //! Read-only Gmail connector through Google's official `gwscli`.
 //!
-//! OAuth sign-in runs `gwscli` inside a throwaway isolated HOME so no other
-//! gwscli sign-in on the Mac is touched. Only `{clientId, clientSecret,
-//! refreshToken}` is kept — inside the encrypted secrets store — and the
-//! temporary plaintext `token.json` directory is always deleted. Tool calls
-//! mint short-lived access tokens in Rust and pass them only through
-//! `GWSCLI_OAUTH_TOKEN` in the child environment, with a fixed read-only argv.
+//! OAuth sign-in is a direct standard OAuth 2.0 authorization-code + PKCE
+//! loopback flow against Google's token endpoint (with prompt=consent so a
+//! refresh token is always issued). Only `{clientId, clientSecret,
+//! refreshToken}` is kept — inside the encrypted secrets store — with no
+//! intermediate `token.json` written at all. `gwscli` handles all Gmail data
+//! calls: Rust refreshes short-lived access tokens and passes them only
+//! through `GWSCLI_OAUTH_TOKEN` with fixed read-only argv.
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rand::RngCore;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::cli_runner::{CliRun, CliRunRequest, find_binary, redact_token, run_cli, unique_suffix};
+use crate::cli_runner::{CliRun, CliRunRequest, find_binary, redact_token, run_cli};
 use crate::git::truncate_output;
 use crate::secrets::{read_secret, remove_secret, set_secret};
 use crate::{data_dir, safe_name};
@@ -28,6 +35,7 @@ const GMAIL_OUTPUT_LIMIT: usize = 32_000;
 const GMAIL_QUERY_LIMIT: usize = 1000;
 const GMAIL_DEFAULT_PAGE_SIZE: u32 = 20;
 const GMAIL_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 
 const READONLY_SCOPES: [&str; 3] = [
   "https://www.googleapis.com/auth/gmail.readonly",
@@ -235,12 +243,8 @@ fn run_gwscli(
   app: &tauri::AppHandle,
   args: &[String],
   extra_envs: Vec<(String, String)>,
-  scratch_dir: Option<PathBuf>,
-  stdin_bytes: Option<Vec<u8>>,
   timeout_ms: u64,
-  cancel: Option<Arc<AtomicBool>>,
   redact: Vec<String>,
-  on_stdout: Option<Box<dyn FnMut(&str, &Path) -> Result<(), String> + Send>>,
 ) -> Result<CliRun, String> {
   let binary = gmail_binary()
     .ok_or("gwscli was not found; install it from https://developers.google.com/workspace/guides/workspace-cli.")?;
@@ -255,13 +259,9 @@ fn run_gwscli(
     base_dir: data_dir(app)?.join("connect").join("gwscli"),
     envs,
     scratch_env: Some("HOME"),
-    scratch_dir,
     extra_files: Vec::new(),
-    stdin_bytes,
     timeout_ms,
     redact,
-    cancel,
-    on_stdout,
   })
 }
 
@@ -282,12 +282,8 @@ fn run_gwscli_tool(
     app,
     args,
     vec![("GWSCLI_OAUTH_TOKEN".to_string(), token.to_string())],
-    None,
-    None,
     timeout_ms,
-    None,
     vec![token.to_string()],
-    None,
   )?;
   if run.timed_out {
     return Err(format!("gwscli did not finish within {} seconds.", timeout_ms / 1000));
@@ -441,104 +437,12 @@ async fn access_token_for(app: &tauri::AppHandle, reference: &str) -> Result<Str
   Ok(access_token)
 }
 
-fn extract_auth_url(stdout: &str) -> Option<String> {
-  let marker = "https://accounts.google.com/o/oauth2/v2/auth?";
-  let start = stdout.find(marker)?;
-  let candidate: String = stdout[start..]
-    .chars()
-    .take_while(|c| !c.is_whitespace() && *c != '"')
-    .collect();
-  let parsed = url::Url::parse(&candidate).ok()?;
-  if parsed.scheme() != "https"
-    || parsed.host_str() != Some("accounts.google.com")
-    || parsed.path() != "/o/oauth2/v2/auth"
-  {
-    return None;
-  }
-  // gwscli passes access_type=offline but omits prompt=consent, so Google
-  // returns refresh_token only on the first consent. Without forcing consent
-  // a re-connect (or re-run after an interrupted attempt) writes token.json
-  // with no refresh_token field. Append it without touching the original
-  // query encoding of PKCE/state/redirect_uri.
-  if !parsed.query_pairs().any(|(key, _)| key == "prompt") {
-    return Some(format!("{candidate}&prompt=consent"));
-  }
-  let kept: Vec<(String, String)> = parsed
-    .query_pairs()
-    .into_owned()
-    .filter(|(key, _)| key != "prompt")
-    .collect();
-  let mut forced = parsed;
-  forced
-    .query_pairs_mut()
-    .clear()
-    .extend_pairs(&kept)
-    .append_pair("prompt", "consent");
-  Some(forced.to_string())
+fn readonly_scope_text_allowed(text: &str) -> bool {
+  let scopes: Vec<&str> = text.split_whitespace().collect();
+  !scopes.is_empty() && scopes.iter().all(|s| READONLY_SCOPES.contains(s))
 }
 
-fn locate_gws_file(scratch: &Path, name: &str) -> Option<PathBuf> {
-  [
-    scratch.join("Library").join("Application Support").join("gwscli").join(name),
-    scratch.join(".config").join("gwscli").join(name),
-  ]
-  .into_iter()
-  .find(|path| path.is_file())
-}
-
-fn read_oauth_bundle_from_scratch(scratch: &Path) -> Result<OAuthBundle, String> {
-  let token_path = locate_gws_file(scratch, "token.json")
-    .ok_or("gwscli login finished without a token.json file.")?;
-  let client_path = locate_gws_file(scratch, "client_credentials.json")
-    .ok_or("gwscli login finished without client_credentials.json.")?;
-  let token_raw = fs::read_to_string(&token_path).map_err(|e| e.to_string())?;
-  let client_raw = fs::read_to_string(&client_path).map_err(|e| e.to_string())?;
-  let token: Value = serde_json::from_str(&token_raw).map_err(|_| "Invalid token.json from gwscli.")?;
-  let client: Value = serde_json::from_str(&client_raw).map_err(|_| "Invalid client_credentials.json from gwscli.")?;
-
-  let scopes: Vec<&str> = token
-    .get("scopes")
-    .and_then(Value::as_array)
-    .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-    .unwrap_or_default();
-  if scopes.is_empty()
-    || scopes
-      .iter()
-      .any(|scope| !READONLY_SCOPES.contains(scope))
-  {
-    return Err("gwscli returned non-read-only or missing OAuth scopes; refusing to store it.".to_string());
-  }
-
-  let client_fields = client
-    .get("installed")
-    .or_else(|| client.get("web"))
-    .unwrap_or(&client);
-  let client_id = client_fields
-    .get("client_id")
-    .and_then(Value::as_str)
-    .filter(|s| !s.is_empty())
-    .ok_or("OAuth client JSON is missing client_id.")?
-    .to_string();
-  let client_secret = client_fields
-    .get("client_secret")
-    .and_then(Value::as_str)
-    .unwrap_or("")
-    .to_string();
-  let refresh_token = token
-    .get("refresh_token")
-    .and_then(Value::as_str)
-    .filter(|s| !s.is_empty())
-    .ok_or("Google did not return a refresh token. Revoke the app's access in Google Account permissions and sign in again.")?
-    .to_string();
-
-  Ok(OAuthBundle {
-    client_id,
-    client_secret,
-    refresh_token,
-  })
-}
-
-fn validate_client_json_path(path: &str) -> Result<(), String> {
+fn read_client_credentials(path: &str) -> Result<(String, String), String> {
   let file = Path::new(path);
   if !file.is_file() {
     return Err("OAuth client JSON file does not exist.".to_string());
@@ -554,7 +458,240 @@ fn validate_client_json_path(path: &str) -> Result<(), String> {
   if !client_id.contains(".apps.googleusercontent.com") {
     return Err("Selected JSON is not a Google OAuth Desktop client file.".to_string());
   }
-  Ok(())
+  let client_secret = fields
+    .get("client_secret")
+    .and_then(Value::as_str)
+    .unwrap_or("")
+    .to_string();
+  Ok((client_id.to_string(), client_secret))
+}
+
+fn random_url_token() -> String {
+  let mut bytes = [0u8; 32];
+  rand::rngs::OsRng.fill_bytes(&mut bytes);
+  URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn pkce_challenge(verifier: &str) -> String {
+  URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+fn build_auth_url(
+  client_id: &str,
+  redirect_uri: &str,
+  state: &str,
+  challenge: &str,
+) -> String {
+  let mut url = url::Url::parse(GOOGLE_AUTH_URL).expect("fixed Google auth URL");
+  url
+    .query_pairs_mut()
+    .append_pair("client_id", client_id)
+    .append_pair("redirect_uri", redirect_uri)
+    .append_pair("response_type", "code")
+    .append_pair("scope", &READONLY_SCOPES.join(" "))
+    .append_pair("access_type", "offline")
+    .append_pair("prompt", "consent")
+    .append_pair("state", state)
+    .append_pair("code_challenge", challenge)
+    .append_pair("code_challenge_method", "S256");
+  url.to_string()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CallbackMatch {
+  Found(String),
+  Denied(String),
+  WrongState,
+  Ignore,
+}
+
+fn parse_callback_request(request: &str, expected_state: &str) -> CallbackMatch {
+  let first = request.split("\r\n").next().unwrap_or("");
+  let mut parts = first.split_whitespace();
+  let method = parts.next().unwrap_or("");
+  let target = parts.next().unwrap_or("");
+  if method != "GET" || target.is_empty() {
+    return CallbackMatch::Ignore;
+  }
+  let Ok(url) = url::Url::parse(&format!("http://127.0.0.1{target}")) else {
+    return CallbackMatch::Ignore;
+  };
+  if url.path() != "/" {
+    return CallbackMatch::Ignore;
+  }
+  let mut code = None;
+  let mut state = None;
+  let mut error = None;
+  for (key, value) in url.query_pairs() {
+    match key.as_ref() {
+      "code" => code = Some(value.into_owned()),
+      "state" => state = Some(value.into_owned()),
+      "error" => error = Some(value.into_owned()),
+      _ => {}
+    }
+  }
+  if let Some(err) = error {
+    return CallbackMatch::Denied(err);
+  }
+  if state.as_deref() != Some(expected_state) {
+    return CallbackMatch::WrongState;
+  }
+  match code {
+    Some(value) if !value.is_empty() => CallbackMatch::Found(value),
+    _ => CallbackMatch::WrongState,
+  }
+}
+
+fn write_http_response(stream: &mut TcpStream, status: &str, body: &str) {
+  let response = format!(
+    "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+    body.len()
+  );
+  let _ = stream.write_all(response.as_bytes());
+  let _ = stream.flush();
+}
+
+fn wait_for_code(
+  listener: TcpListener,
+  expected_state: String,
+  cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
+  listener
+    .set_nonblocking(true)
+    .map_err(|e| format!("Could not configure loopback listener: {e}"))?;
+  let deadline = Instant::now() + Duration::from_millis(GMAIL_LOGIN_TIMEOUT_MS);
+  loop {
+    if cancel.load(Ordering::Relaxed) {
+      return Err("Google sign-in was cancelled.".to_string());
+    }
+    if Instant::now() >= deadline {
+      return Err("Google sign-in timed out after 5 minutes; try again.".to_string());
+    }
+    match listener.accept() {
+      Ok((mut stream, _)) => {
+        let _ = stream.set_nonblocking(false);
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut raw = Vec::new();
+        let mut chunk = [0u8; 2048];
+        while raw.len() < 16_384 {
+          match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+              raw.extend_from_slice(&chunk[..n]);
+              if raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+              }
+            }
+            Err(_) => break,
+          }
+        }
+        let request = String::from_utf8_lossy(&raw);
+        match parse_callback_request(&request, &expected_state) {
+          CallbackMatch::Found(code) => {
+            write_http_response(
+              &mut stream,
+              "200 OK",
+              "<!doctype html><html><body><h2>Authorization successful!</h2><p>You may close this window and return to KatCPT.</p></body></html>",
+            );
+            return Ok(code);
+          }
+          CallbackMatch::Denied(err) => {
+            write_http_response(
+              &mut stream,
+              "400 Bad Request",
+              "<!doctype html><html><body><p>Google sign-in was cancelled or denied. You can close this window and retry in KatCPT.</p></body></html>",
+            );
+            return Err(format!("Google sign-in was not approved ({err})."));
+          }
+          CallbackMatch::WrongState => {
+            write_http_response(
+              &mut stream,
+              "400 Bad Request",
+              "<!doctype html><html><body><p>Stale sign-in request. Return to KatCPT to start a new sign-in.</p></body></html>",
+            );
+          }
+          CallbackMatch::Ignore => {
+            let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+          }
+        }
+      }
+      Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+        std::thread::sleep(Duration::from_millis(100));
+      }
+      Err(e) => return Err(format!("Loopback sign-in listener failed: {e}")),
+    }
+  }
+}
+
+async fn exchange_code_for_bundle(
+  client_id: String,
+  client_secret: String,
+  code: String,
+  redirect_uri: String,
+  verifier: String,
+) -> Result<OAuthBundle, String> {
+  let client = reqwest::Client::builder()
+    .timeout(Duration::from_secs(20))
+    .redirect(reqwest::redirect::Policy::none())
+    .build()
+    .map_err(|e| e.to_string())?;
+  let body = {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    serializer
+      .append_pair("grant_type", "authorization_code")
+      .append_pair("code", &code)
+      .append_pair("redirect_uri", &redirect_uri)
+      .append_pair("client_id", &client_id)
+      .append_pair("code_verifier", &verifier);
+    if !client_secret.is_empty() {
+      serializer.append_pair("client_secret", &client_secret);
+    }
+    serializer.finish()
+  };
+  let response = client
+    .post(GMAIL_TOKEN_URL)
+    .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+    .body(body)
+    .send()
+    .await
+    .map_err(|e| format!("Could not reach Google OAuth: {e}"))?;
+  let status = response.status();
+  let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+  let text = String::from_utf8_lossy(&bytes[..bytes.len().min(65_536)]).into_owned();
+  let value: Value = serde_json::from_str(&text).map_err(|_| {
+    format!(
+      "Google OAuth token exchange failed (HTTP {status}): {}",
+      truncate_output(redact_token(&text, Some(&client_secret)), 500)
+    )
+  })?;
+  if !status.is_success() {
+    let message = value
+      .get("error_description")
+      .and_then(Value::as_str)
+      .or_else(|| value.get("error").and_then(Value::as_str))
+      .unwrap_or("Token exchange failed");
+    return Err(format!(
+      "Google OAuth: {}",
+      redact_token(message, Some(&client_secret))
+    ));
+  }
+  if let Some(scope) = value.get("scope").and_then(Value::as_str)
+    && !readonly_scope_text_allowed(scope)
+  {
+    return Err("Google OAuth returned non-read-only scopes; refusing them.".to_string());
+  }
+  let refresh_token = value
+    .get("refresh_token")
+    .and_then(Value::as_str)
+    .filter(|s| !s.is_empty())
+    .ok_or("Google token response did not include refresh_token despite prompt=consent.")?
+    .to_string();
+
+  Ok(OAuthBundle {
+    client_id,
+    client_secret,
+    refresh_token,
+  })
 }
 
 #[tauri::command(async)]
@@ -564,7 +701,7 @@ pub(crate) async fn gmail_oauth_login(
   oauth_client_path: String,
 ) -> Result<String, String> {
   safe_name(&reference)?;
-  validate_client_json_path(&oauth_client_path)?;
+  let (client_id, client_secret) = read_client_credentials(&oauth_client_path)?;
   if gmail_binary().is_none() {
     return Err("gwscli was not found; install it before connecting Gmail.".to_string());
   }
@@ -583,114 +720,34 @@ pub(crate) async fn gmail_oauth_login(
     key: reference.clone(),
   };
 
-  let session_root = data_dir(&app)?
-    .join("connect")
-    .join("gwscli-oauth")
-    .join(format!("session-{}", unique_suffix()));
-  let scratch = session_root.join("home");
-  fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
-  #[cfg(unix)]
-  {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700));
-  }
+  let listener = TcpListener::bind("127.0.0.1:0")
+    .map_err(|e| format!("Could not start local sign-in listener: {e}"))?;
+  let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+  let redirect_uri = format!("http://127.0.0.1:{port}/");
+  let verifier = random_url_token();
+  let state = random_url_token();
+  let challenge = pkce_challenge(&verifier);
+  let auth_url = build_auth_url(&client_id, &redirect_uri, &state, &challenge);
 
-  let login_inner: Result<OAuthBundle, String> = async {
-    let setup_args = vec![
-      "auth".to_string(),
-      "setup".to_string(),
-      format!("--oauth_client_file={oauth_client_path}"),
-    ];
-    let setup_app = app.clone();
-    let setup_scratch = scratch.clone();
-    let setup_cancel = cancel.clone();
-    let setup = tokio::task::spawn_blocking(move || {
-      run_gwscli(
-        &setup_app,
-        &setup_args,
-        Vec::new(),
-        Some(setup_scratch),
-        Some(b"Y\n".to_vec()),
-        30_000,
-        Some(setup_cancel),
-        Vec::new(),
-        None,
-      )
-    })
-    .await
-    .map_err(|e| format!("OAuth setup task failed: {e}"))??;
-    if setup.cancelled || cancel.load(Ordering::Relaxed) {
-      return Err("Google sign-in was cancelled.".to_string());
-    }
-    if !setup.success {
-      let detail = setup.stderr.trim();
-      return Err(if detail.is_empty() {
-        "gwscli could not save the OAuth client credentials.".to_string()
-      } else {
-        truncate_output(detail.to_string(), 1000)
-      });
-    }
+  app
+    .opener()
+    .open_url(auth_url.as_str(), None::<&str>)
+    .map_err(|e| format!("Could not open Google sign-in in the browser: {e}"))?;
 
-    let login_args = vec![
-      "auth".to_string(),
-      "login".to_string(),
-      "gmail".to_string(),
-      "--bundle=readonly".to_string(),
-    ];
-    let login_app = app.clone();
-    let opener_app = app.clone();
-    let login_scratch = scratch.clone();
-    let login_cancel = cancel.clone();
-    let login = tokio::task::spawn_blocking(move || {
-      let mut opened = false;
-      let on_stdout = move |stdout: &str, _dir: &Path| -> Result<(), String> {
-        if !opened
-          && let Some(url) = extract_auth_url(stdout)
-        {
-          opener_app
-            .opener()
-            .open_url(url.as_str(), None::<&str>)
-            .map_err(|e| format!("Could not open Google sign-in in the browser: {e}"))?;
-          opened = true;
-        }
-        Ok(())
-      };
-      run_gwscli(
-        &login_app,
-        &login_args,
-        Vec::new(),
-        Some(login_scratch),
-        None,
-        GMAIL_LOGIN_TIMEOUT_MS,
-        Some(login_cancel),
-        Vec::new(),
-        Some(Box::new(on_stdout)),
-      )
-    })
-    .await
-    .map_err(|e| format!("OAuth login task failed: {e}"))??;
-    if login.cancelled || cancel.load(Ordering::Relaxed) {
-      return Err("Google sign-in was cancelled.".to_string());
-    }
-    if login.timed_out {
-      return Err("Google sign-in timed out after 5 minutes; try again.".to_string());
-    }
-    if !login.success {
-      let detail = login.stderr.trim();
-      return Err(if detail.is_empty() {
-        "Google sign-in did not complete.".to_string()
-      } else {
-        truncate_output(detail.to_string(), 1000)
-      });
-    }
-    read_oauth_bundle_from_scratch(&scratch)
-  }
-  .await;
+  let code = tokio::task::spawn_blocking(move || {
+    wait_for_code(listener, state, cancel)
+  })
+  .await
+  .map_err(|e| format!("OAuth listener task failed: {e}"))??;
 
-  // Always remove the throwaway HOME containing plaintext token.json first.
-  let _ = fs::remove_dir_all(&session_root);
-
-  let mut bundle = login_inner?;
+  let mut bundle = exchange_code_for_bundle(
+    client_id,
+    client_secret,
+    code,
+    redirect_uri,
+    verifier,
+  )
+  .await?;
   let refreshed = fetch_access_token(&bundle).await?;
   if let Some(new_refresh) = refreshed.new_refresh_token {
     bundle.refresh_token = new_refresh;
@@ -774,12 +831,8 @@ pub(crate) async fn gmail_cli_status(
       &version_app,
       &version_args,
       Vec::new(),
-      None,
-      None,
       15_000,
-      None,
       Vec::new(),
-      None,
     )
   })
   .await
@@ -918,54 +971,90 @@ mod tests {
   }
 
   #[test]
-  fn auth_url_forces_prompt_consent_preserving_pkce_and_state() {
-    // gwscli omits prompt=consent, so Google skips refresh_token on repeat consent.
-    let raw = "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&client_id=123.apps.googleusercontent.com&code_challenge=abc123_-&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A56051%2F&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.labels.readonly&state=s%3D%3D";
-    let opened = extract_auth_url(&format!("Please open:\n{raw}\nWaiting...")).unwrap();
-    assert_ne!(opened, raw);
-    let orig = url::Url::parse(raw).unwrap();
-    let fixed = url::Url::parse(&opened).unwrap();
-    for key in [
-      "access_type",
-      "client_id",
-      "code_challenge",
-      "code_challenge_method",
-      "redirect_uri",
-      "response_type",
-      "scope",
-      "state",
-    ] {
-      let before: Vec<_> = orig
-        .query_pairs()
-        .filter(|(k, _)| k == key)
-        .map(|(_, v)| v.into_owned())
-        .collect();
-      let after: Vec<_> = fixed
-        .query_pairs()
-        .filter(|(k, _)| k == key)
-        .map(|(_, v)| v.into_owned())
-        .collect();
-      assert_eq!(before, after, "{key} changed");
-    }
-    let prompts: Vec<_> = fixed
-      .query_pairs()
-      .filter(|(k, _)| k == "prompt")
-      .map(|(_, v)| v.into_owned())
-      .collect();
-    assert_eq!(prompts, vec!["consent".to_string()]);
-
-    // Re-extracting an already-forced URL never duplicates prompt.
-    let twice = extract_auth_url(&opened).unwrap();
+  fn pkce_challenge_matches_rfc7636_vector() {
     assert_eq!(
-      url::Url::parse(&twice)
-        .unwrap()
-        .query_pairs()
-        .filter(|(k, _)| k == "prompt")
-        .count(),
-      1
+      pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     );
+  }
 
-    assert!(extract_auth_url("https://evil.example.com/o/oauth2/v2/auth?x=1").is_none());
+  #[test]
+  fn auth_url_requests_offline_consent_pkce_and_readonly_scopes() {
+    let raw = build_auth_url(
+      "123.apps.googleusercontent.com",
+      "http://127.0.0.1:45678/",
+      "state123",
+      "challenge456",
+    );
+    let url = url::Url::parse(&raw).unwrap();
+    assert_eq!(url.host_str(), Some("accounts.google.com"));
+    let get = |key: &str| -> Vec<String> {
+      url
+        .query_pairs()
+        .filter(|(k, _)| k == key)
+        .map(|(_, v)| v.into_owned())
+        .collect()
+    };
+    assert_eq!(get("prompt"), vec!["consent"]);
+    assert_eq!(get("access_type"), vec!["offline"]);
+    assert_eq!(get("response_type"), vec!["code"]);
+    assert_eq!(get("code_challenge"), vec!["challenge456"]);
+    assert_eq!(get("code_challenge_method"), vec!["S256"]);
+    assert_eq!(get("redirect_uri"), vec!["http://127.0.0.1:45678/"]);
+    assert_eq!(get("state"), vec!["state123"]);
+    let scope = get("scope");
+    assert!(readonly_scope_text_allowed(&scope[0]));
+    assert!(!scope[0].contains("modify") && !scope[0].contains("compose"));
+  }
+
+  #[test]
+  fn loopback_listener_ignores_favicon_and_returns_decoded_code() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = std::thread::spawn(move || {
+      wait_for_code(
+        listener,
+        "expected-state".to_string(),
+        Arc::new(AtomicBool::new(false)),
+      )
+    });
+
+    let mut fav = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    fav
+      .set_read_timeout(Some(Duration::from_secs(3)))
+      .unwrap();
+    fav
+      .write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n")
+      .unwrap();
+    let mut buf = [0u8; 128];
+    let _ = fav.read(&mut buf).unwrap();
+
+    let mut cb = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    cb.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    cb
+      .write_all(
+        b"GET /?code=abc%2F123&state=expected-state HTTP/1.1\r\nHost: localhost\r\n\r\n",
+      )
+      .unwrap();
+    let mut response = String::new();
+    cb.read_to_string(&mut response).unwrap();
+    assert!(response.contains("Authorization successful!"));
+    assert_eq!(handle.join().unwrap().unwrap(), "abc/123");
+
+    assert_eq!(
+      parse_callback_request(
+        "GET /?code=x&state=wrong HTTP/1.1\r\n\r\n",
+        "expected-state"
+      ),
+      CallbackMatch::WrongState
+    );
+    assert_eq!(
+      parse_callback_request(
+        "GET /?error=access_denied&state=expected-state HTTP/1.1\r\n\r\n",
+        "expected-state"
+      ),
+      CallbackMatch::Denied("access_denied".to_string())
+    );
   }
 
   #[test]

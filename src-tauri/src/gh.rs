@@ -142,13 +142,9 @@ fn run_gh(
     base_dir: data_dir(app)?.join("connect").join("gh"),
     envs,
     scratch_env: Some("GH_CONFIG_DIR"),
-    scratch_dir: None,
     extra_files: Vec::new(),
-    stdin_bytes: None,
     timeout_ms,
     redact: token.map(|value| vec![value.to_string()]).unwrap_or_default(),
-    cancel: None,
-    on_stdout: None,
   })
 }
 

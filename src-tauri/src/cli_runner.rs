@@ -7,8 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) struct CliRun {
@@ -17,7 +16,6 @@ pub(crate) struct CliRun {
   pub stdout: String,
   pub stderr: String,
   pub timed_out: bool,
-  pub cancelled: bool,
 }
 
 pub(crate) struct CliRunRequest<'a> {
@@ -26,19 +24,13 @@ pub(crate) struct CliRunRequest<'a> {
   /// Persistent app-data root that holds per-invocation `run-*` directories.
   pub base_dir: PathBuf,
   pub envs: Vec<(String, String)>,
-  /// If set, point this environment variable at `scratch_dir`.
+  /// If set, point this environment variable at the run's scratch directory.
   pub scratch_env: Option<&'static str>,
-  /// Caller-owned scratch directory shared across sequential runs (e.g.
-  /// OAuth setup + login). Caller is responsible for deleting it afterwards.
-  pub scratch_dir: Option<PathBuf>,
-  /// Extra files written inside `scratch_dir` (0600 on Unix) before spawn.
-  /// `{SCRATCH}` in `args` is replaced with the scratch directory path.
+  /// Extra files written inside the scratch directory (0600 on Unix) before
+  /// spawn. `{SCRATCH}` in `args` and env values is replaced with its path.
   pub extra_files: Vec<(String, String)>,
-  pub stdin_bytes: Option<Vec<u8>>,
   pub timeout_ms: u64,
   pub redact: Vec<String>,
-  pub cancel: Option<Arc<AtomicBool>>,
-  pub on_stdout: Option<Box<dyn FnMut(&str, &Path) -> Result<(), String> + Send>>,
 }
 
 static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -130,7 +122,7 @@ fn clean_child(child: &mut std::process::Child) {
   let _ = child.wait();
 }
 
-pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> {
+pub(crate) fn run_cli(request: CliRunRequest<'_>) -> Result<CliRun, String> {
   fs::create_dir_all(&request.base_dir).map_err(|e| e.to_string())?;
   let run_dir = request
     .base_dir
@@ -138,10 +130,7 @@ pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> 
   let work_dir = run_dir.join("work");
   fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
 
-  let scratch_dir = request
-    .scratch_dir
-    .clone()
-    .unwrap_or_else(|| run_dir.join("scratch"));
+  let scratch_dir = run_dir.join("scratch");
   if let Err(e) = fs::create_dir_all(&scratch_dir) {
     let _ = fs::remove_dir_all(&run_dir);
     return Err(e.to_string());
@@ -192,13 +181,9 @@ pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> 
     .current_dir(&work_dir)
     .env("NO_COLOR", "1")
     .env("CLICOLOR", "0")
+    .stdin(Stdio::null())
     .stdout(Stdio::from(out))
     .stderr(Stdio::from(err));
-  if request.stdin_bytes.is_some() {
-    command.stdin(Stdio::piped());
-  } else {
-    command.stdin(Stdio::null());
-  }
   for (key, value) in &request.envs {
     command.env(key, value.replace("{SCRATCH}", &scratch_text));
   }
@@ -221,19 +206,8 @@ pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> 
     }
   };
 
-  if let Some(bytes) = request.stdin_bytes
-    && let Some(mut stdin) = child.stdin.take()
-  {
-    if let Err(e) = stdin.write_all(&bytes) {
-      clean_child(&mut child);
-      cleanup();
-      return Err(format!("Could not write to CLI stdin: {e}"));
-    }
-  }
-
   let deadline = Instant::now() + Duration::from_millis(request.timeout_ms);
   let mut timed_out = false;
-  let mut cancelled = false;
   let status = loop {
     match child.try_wait() {
       Ok(Some(status)) => break Some(status),
@@ -244,27 +218,10 @@ pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> 
         return Err(format!("Could not wait for CLI: {e}"));
       }
     }
-    if request
-      .cancel
-      .as_ref()
-      .is_some_and(|flag| flag.load(Ordering::Relaxed))
-    {
-      clean_child(&mut child);
-      cancelled = true;
-      break None;
-    }
     if Instant::now() >= deadline {
       clean_child(&mut child);
       timed_out = true;
       break None;
-    }
-    if let Some(callback) = request.on_stdout.as_deref_mut() {
-      let current = fs::read_to_string(&out_path).unwrap_or_default();
-      if let Err(message) = callback(&current, &scratch_dir) {
-        clean_child(&mut child);
-        cleanup();
-        return Err(message);
-      }
     }
     std::thread::sleep(Duration::from_millis(150));
   };
@@ -283,6 +240,5 @@ pub(crate) fn run_cli(mut request: CliRunRequest<'_>) -> Result<CliRun, String> 
     stdout: redact_secrets(&stdout_raw, &request.redact),
     stderr: redact_secrets(&stderr_raw, &request.redact),
     timed_out,
-    cancelled,
   })
 }

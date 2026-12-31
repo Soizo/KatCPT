@@ -421,7 +421,7 @@ models.dev catalog cache, setup and the app builder) plus feature modules:
 `git.rs` (the libgit2 sandbox), `secrets.rs` (the keychain master key and the
 encrypted secrets file, including the macOS Security-framework FFI),
 `cli_runner.rs` (shared file-backed CLI child runner with deadlines,
-cancellation and secret redaction), `gh.rs` (the GitHub CLI runner), `mail_cli.rs`
+isolated scratch dirs and secret redaction), `gh.rs` (the GitHub CLI runner), `mail_cli.rs`
 (the read-only Himalaya runner), `gmail_cli.rs` (the read-only gwscli runner and
 OAuth token lifecycle), `session_runs.rs` (per-session run leases) and
 `model_fetch.rs` (native model-URL egress and byte caps). The commands are

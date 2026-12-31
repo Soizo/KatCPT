@@ -250,13 +250,9 @@ fn run_himalaya(
     base_dir: data_dir(app)?.join("connect").join("himalaya"),
     envs: vec![("XDG_CONFIG_HOME".to_string(), "{SCRATCH}/xdg".to_string())],
     scratch_env: Some("HOME"),
-    scratch_dir: None,
     extra_files: vec![("config.toml".to_string(), config)],
-    stdin_bytes: None,
     timeout_ms,
     redact: vec![password.to_string()],
-    cancel: None,
-    on_stdout: None,
   })
 }
 
@@ -341,13 +337,9 @@ pub(crate) fn mail_cli_status(
     base_dir: data_dir(&app)?.join("connect").join("himalaya"),
     envs: Vec::new(),
     scratch_env: Some("HOME"),
-    scratch_dir: None,
     extra_files: Vec::new(),
-    stdin_bytes: None,
     timeout_ms: 15_000,
     redact: Vec::new(),
-    cancel: None,
-    on_stdout: None,
   };
   if let Ok(run) = run_cli(version_req)
     && run.success
