@@ -249,14 +249,13 @@ const en = {
   "session.duplicateTitle": "{{title}} (copy)",
   "session.forkTitle": "{{title}} (fork)",
   "session.dev": "Dev",
-  "composer.sendWithoutHistory": "Send without Earlier Turns",
+  "composer.sendWithoutHistory": "No History",
   "message.deleted": "Message deleted",
   "session.removeTitle": "Remove {{title}}?",
   "session.removeDescription":
     "Deletes this session and its {{count}} messages ({{size}}), including its workspace. Cannot be undone.",
   "session.removeUnknownDescription":
     "Deletes this session and its workspace. Cannot be undone.",
-  "composer.sendOptions": "More Send Options",
   "session.copySessionId": "Copy Session ID",
   "session.revealFolder": "Open Session Folder",
   "session.titleEmpty": "The model returned an empty title.",

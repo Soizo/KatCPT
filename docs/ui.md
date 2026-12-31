@@ -32,14 +32,29 @@ its diffs after a registry install.
 
 - `ComposerAddAttachment` accepts children rendered inside its menu after the
   stock item.
-- `ComposerSendStop` in `thread.aui.tsx` wraps the stock Send button in a radix
-  `ContextMenu` (inside a `<span>` trigger wrapper) plus an adjacent chevron
-  `DropdownMenu` (`aria-label` from `composer.sendOptions`). Both call
-  `sendOnceWithoutHistory(aui)`, which snapshots `composer.runConfig`, sets
-  `custom.omitHistory: true`, calls `aui.composer.send()` and restores the
-  previous `runConfig` synchronously in `finally` (base composer captures
-  `runConfig` synchronously at `send()`, so queued submissions keep it and
-  later sends never inherit it). No session flag is written.
+- `ComposerSendStop` idle branch renders `SendMenuButton` (`src/app/send-menu.tsx`)
+  around stock `ComposerPrimitive.Send`: **one Send button only — no chevron
+  triangle, no DropdownMenu, no Radix ContextMenu, no long-press/left-click
+  menu**. Right-clicking Send (`onContextMenu` on the wrapper `span` with
+  `preventDefault` + `stopPropagation` so `SelectionQuote`'s document listener
+  stands down) opens a vertical column of floating capsule bubbles directly
+  above the Send button (idea from iMessage's effect selector, Luma styling):
+  portal `<div role="menu">` with transparent background (`flex flex-col
+items-end gap-2`), each option its own stock `Button` `variant="default"
+size="sm"` `rounded-full` ink pill (`HistoryIcon` + short label
+  `composer.sendWithoutHistory` = `"No History"`), disabled when
+  `!s.composer.canSend`. Positioned with `@floating-ui/dom` (`strategy: "fixed"`,
+  `placement: "top-end"`, `offset(8)`, `flip`/`shift` padding 8) via imperative
+  `transform` + `opacity = 1` with `transition-none` (instant open/close, no
+  animation). Never moves DOM focus (`onMouseDown` `preventDefault()`); closes on
+  option click, outside `pointerdown` (so left-clicking Send closes the menu and
+  sends normally), outside `contextmenu` (right-clicking menu itself
+  `preventDefault()`s so native menu never appears), Escape, Arrow keys/Enter
+  keyboard support while open, scroll or window blur. The option calls
+  `sendOnceWithoutHistory(aui.composer)` from `src/app/send-without-history.ts`
+  (snapshots `runConfig`, merges `custom.omitHistory: true`, calls `send()`,
+  restores previous `runConfig` synchronously in `finally` — pinned by
+  `send-without-history.test.ts`). No session flag is written.
 - `DeleteMessageMenuItem` in `thread.aui.tsx` captures `aui.thread.export()`
   before and after `aui.thread.deleteMessage` and publishes a `MessageUndoBar`
   offer (`src/app/message-undo.ts`) rendered above `<Composer />` in the docked
