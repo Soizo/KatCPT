@@ -14,9 +14,15 @@ function MailToolUI({
   if (status.type === "incomplete") return null;
   const running = status.type === "running";
   const failed = !running && Boolean(result?.error);
-  const detail = [args.action, args.mailbox, args.id, args.query]
+  const detail = [
+    result?.account?.label,
+    args.action,
+    args.mailbox,
+    args.id,
+    args.query,
+  ]
     .filter(Boolean)
-    .join(" ");
+    .join(" · ");
 
   return (
     <CliToolCard

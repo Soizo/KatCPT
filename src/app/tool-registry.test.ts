@@ -345,17 +345,22 @@ describe("tool registry", () => {
     const on = {
       github: { enabled: true },
       mail: {
-        enabled: true,
-        backend: "imap" as const,
-        server: "imaps://imap.example.com",
-        username: "a@example.com",
+        accounts: [
+          {
+            id: "default",
+            enabled: true,
+            backend: "imap" as const,
+            server: "imaps://imap.example.com",
+            username: "a@example.com",
+          },
+        ],
       },
-      gmail: { enabled: true },
+      gmail: { accounts: [{ id: "default", enabled: true }] },
     };
     const off = {
       ...on,
       github: { enabled: false },
-      gmail: { enabled: false },
+      gmail: { accounts: [{ id: "default", enabled: false }] },
     };
     const allow = { github: true, mail: true, gmail: true };
     expect(enabledConnectors(allow, on)).toEqual(["github", "mail", "gmail"]);
@@ -366,6 +371,65 @@ describe("tool registry", () => {
       ),
     ).toEqual([]);
     expect(enabledConnectors(allow, off)).toEqual(["mail"]);
+  });
+
+  it("offers Mail and Gmail while at least one usable account is enabled", () => {
+    const allow = { github: false, mail: true, gmail: true };
+    const empty = {
+      github: { enabled: false },
+      mail: { accounts: [] },
+      gmail: { accounts: [] },
+    };
+    expect(enabledConnectors(allow, empty)).toEqual([]);
+
+    // One account on + one off still offers the connector.
+    expect(
+      enabledConnectors(allow, {
+        ...empty,
+        mail: {
+          accounts: [
+            {
+              id: "a",
+              enabled: false,
+              backend: "imap",
+              server: "imaps://imap.a.test",
+              username: "a@a.test",
+            },
+            {
+              id: "b",
+              enabled: true,
+              backend: "imap",
+              server: "imaps://imap.b.test",
+              username: "b@b.test",
+            },
+          ],
+        },
+        gmail: {
+          accounts: [
+            { id: "x", enabled: false },
+            { id: "y", enabled: true },
+          ],
+        },
+      }),
+    ).toEqual(["mail", "gmail"]);
+
+    // Mail accounts missing server or username do not count as connected.
+    expect(
+      enabledConnectors(allow, {
+        ...empty,
+        mail: {
+          accounts: [
+            {
+              id: "draft",
+              enabled: true,
+              backend: "imap",
+              server: "",
+              username: "draft@a.test",
+            },
+          ],
+        },
+      }),
+    ).toEqual([]);
   });
 
   it("maps switches to model-facing tool names and deduplicates read", () => {

@@ -67,6 +67,59 @@ describe("Gmail card data parser", () => {
     );
   });
 
+  it("targets Open in Gmail links at the bound account's address, not u/0", () => {
+    // A u/0 viewUrl returned by Google for a second account must not open the
+    // browser's first signed-in account.
+    expect(
+      gmailViewUrl(
+        "https://mail.google.com/mail/u/0/#inbox/19abc",
+        "19abc",
+        "work@example.com",
+      ),
+    ).toBe(
+      "https://mail.google.com/mail/?authuser=work%40example.com#all/19abc",
+    );
+    // Without a safe id, strip the u/<n> prefix and set authuser on the URL.
+    const rewritten = gmailViewUrl(
+      "https://mail.google.com/mail/u/0/#drafts/r-1",
+      undefined,
+      "work+tag@example.com",
+    );
+    const url = new URL(rewritten!);
+    expect(url.pathname).toBe("/mail/");
+    expect(url.searchParams.get("authuser")).toBe("work+tag@example.com");
+    expect(url.hash).toBe("#drafts/r-1");
+    // Untrusted origins never become links even with an account email.
+    expect(
+      gmailViewUrl("https://evil.example/x", undefined, "work@example.com"),
+    ).toBeUndefined();
+    // Non-email accountEmail strings never reach query strings.
+    expect(
+      gmailViewUrl(
+        "https://mail.google.com/mail/u/0/#inbox/abc",
+        "abc",
+        "bad email",
+      ),
+    ).toBe("https://mail.google.com/mail/u/0/#inbox/abc");
+
+    const model = parseGmailCardModel(
+      "get_thread",
+      {
+        id: "t1",
+        messages: [{ id: "m1", subject: "Hi" }],
+      },
+      "work@example.com",
+    );
+    expect(model.kind).toBe("thread");
+    if (model.kind !== "thread") return;
+    expect(model.viewUrl).toBe(
+      "https://mail.google.com/mail/?authuser=work%40example.com#all/t1",
+    );
+    expect(model.items[0].viewUrl).toBe(
+      "https://mail.google.com/mail/?authuser=work%40example.com#all/m1",
+    );
+  });
+
   it("parses messages, drafts, labels and filters shapes", () => {
     const message = parseGmailCardModel("get_message", {
       id: "m1",

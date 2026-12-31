@@ -10,17 +10,20 @@ import { normalizeBaseUrl, providerBaseUrl } from "./provider-endpoints";
 import {
   copyProviderKey,
   githubConnectRefFor,
-  gmailConnectRefFor,
+  gmailAccountRefFor,
   hasProviderKey,
-  mailConnectRefFor,
+  mailAccountRefFor,
   providerKeyRefFor,
   searchKeyRefFor,
   ttsKeyRefFor,
 } from "./provider-keys";
+import { nextAccountId } from "./connect-accounts";
 import {
   applyAndPersist,
   readUserData,
   reloadUserData,
+  type GmailAccount,
+  type MailAccount,
   type Profile,
   type Provider,
   type SearchSource,
@@ -39,8 +42,8 @@ export type CredentialGiftSource =
   | { kind: "search"; sourceProfileId: string; sourceId: string }
   | { kind: "tts"; sourceProfileId: string }
   | { kind: "github"; sourceProfileId: string }
-  | { kind: "mail"; sourceProfileId: string }
-  | { kind: "gmail"; sourceProfileId: string };
+  | { kind: "mail"; sourceProfileId: string; accountId: string }
+  | { kind: "gmail"; sourceProfileId: string; accountId: string };
 
 export type CredentialGiftSpec = CredentialGiftSource & {
   targetProfileId: string;
@@ -90,6 +93,53 @@ const findSourceSearch = (profile: Profile, sourceId: string): SearchSource => {
   return source;
 };
 
+const findSourceGmailAccount = (
+  profile: Profile,
+  accountId: string,
+): GmailAccount => {
+  const account = profile.prefs.connect.gmail.accounts.find(
+    (a) => a.id === accountId,
+  );
+  if (!account) throw new Error(i18n.t("credentialGift.notFound"));
+  return account;
+};
+
+const findSourceMailAccount = (
+  profile: Profile,
+  accountId: string,
+): MailAccount => {
+  const account = profile.prefs.connect.mail.accounts.find(
+    (a) => a.id === accountId,
+  );
+  if (!account) throw new Error(i18n.t("credentialGift.notFound"));
+  return account;
+};
+
+/** The target account a gift updates (matched by mailbox address/username so
+ * a different mailbox on the target is never clobbered), or undefined when
+ * the gift will append a new account entry. */
+const findTargetGmailMatch = (
+  target: Profile,
+  source: GmailAccount,
+): GmailAccount | undefined => {
+  const email = source.email?.trim().toLowerCase();
+  if (!email) return undefined;
+  return target.prefs.connect.gmail.accounts.find(
+    (a) => a.email?.trim().toLowerCase() === email,
+  );
+};
+
+const findTargetMailMatch = (
+  target: Profile,
+  source: MailAccount,
+): MailAccount | undefined => {
+  const username = source.username.trim().toLowerCase();
+  if (!username) return undefined;
+  return target.prefs.connect.mail.accounts.find(
+    (a) => a.username.trim().toLowerCase() === username,
+  );
+};
+
 /** The reference the source actually reads its secret from today. */
 export const credentialGiftSourceRef = (
   data: UserData,
@@ -109,10 +159,14 @@ export const credentialGiftSourceRef = (
       return profile.prefs.services.tts.keyRef ?? ttsKeyRefFor(profile.id);
     case "github":
       return githubConnectRefFor(profile.id);
-    case "mail":
-      return mailConnectRefFor(profile.id);
-    case "gmail":
-      return gmailConnectRefFor(profile.id);
+    case "mail": {
+      const account = findSourceMailAccount(profile, source.accountId);
+      return account.keyRef ?? mailAccountRefFor(profile.id, account.id);
+    }
+    case "gmail": {
+      const account = findSourceGmailAccount(profile, source.accountId);
+      return account.keyRef ?? gmailAccountRefFor(profile.id, account.id);
+    }
   }
 };
 
@@ -143,12 +197,44 @@ const targetCandidateRefs = (
     case "github":
       refs.push(githubConnectRefFor(target.id));
       break;
-    case "mail":
-      refs.push(mailConnectRefFor(target.id));
+    case "mail": {
+      const sourceAccount = findSourceMailAccount(
+        findSourceProfile(data, spec.sourceProfileId),
+        spec.accountId,
+      );
+      const match = findTargetMailMatch(target, sourceAccount);
+      if (match) {
+        refs.push(match.keyRef);
+        refs.push(mailAccountRefFor(target.id, match.id));
+      } else {
+        refs.push(
+          mailAccountRefFor(
+            target.id,
+            nextAccountId(target.prefs.connect.mail.accounts),
+          ),
+        );
+      }
       break;
-    case "gmail":
-      refs.push(gmailConnectRefFor(target.id));
+    }
+    case "gmail": {
+      const sourceAccount = findSourceGmailAccount(
+        findSourceProfile(data, spec.sourceProfileId),
+        spec.accountId,
+      );
+      const match = findTargetGmailMatch(target, sourceAccount);
+      if (match) {
+        refs.push(match.keyRef);
+        refs.push(gmailAccountRefFor(target.id, match.id));
+      } else {
+        refs.push(
+          gmailAccountRefFor(
+            target.id,
+            nextAccountId(target.prefs.connect.gmail.accounts),
+          ),
+        );
+      }
       break;
+    }
   }
   return [...new Set(refs.filter((r): r is string => Boolean(r)))];
 };
@@ -276,40 +362,107 @@ export const buildCredentialGiftPlan = (
       itemName = i18n.t("connect.github");
       break;
     case "mail": {
-      const sourceMail = sourceProfile.prefs.connect.mail;
-      targetRef = mailConnectRefFor(targetProfile.id);
+      const sourceMail = findSourceMailAccount(sourceProfile, spec.accountId);
+      const match = findTargetMailMatch(targetProfile, sourceMail);
+      const accounts = targetProfile.prefs.connect.mail.accounts;
+      let nextAccounts: MailAccount[];
+      if (match) {
+        targetRef = mailAccountRefFor(targetProfile.id, match.id);
+        nextAccounts = accounts.map((a) =>
+          a.id === match.id
+            ? {
+                id: match.id,
+                enabled: true,
+                backend: sourceMail.backend,
+                server: sourceMail.server,
+                username: sourceMail.username,
+                keyRef: targetRef,
+                ...((match.name ?? sourceMail.name)
+                  ? { name: (match.name ?? sourceMail.name)! }
+                  : {}),
+              }
+            : a,
+        );
+      } else {
+        const id = nextAccountId(accounts);
+        targetRef = mailAccountRefFor(targetProfile.id, id);
+        nextAccounts = [
+          ...accounts,
+          {
+            id,
+            enabled: true,
+            backend: sourceMail.backend,
+            server: sourceMail.server,
+            username: sourceMail.username,
+            keyRef: targetRef,
+            ...(sourceMail.name ? { name: sourceMail.name } : {}),
+          },
+        ];
+      }
       nextTarget = {
         ...targetProfile,
         prefs: {
           ...targetProfile.prefs,
           connect: {
             ...targetProfile.prefs.connect,
-            mail: {
-              enabled: true,
-              backend: sourceMail.backend,
-              server: sourceMail.server,
-              username: sourceMail.username,
-            },
+            mail: { accounts: nextAccounts },
           },
         },
       };
-      itemName = i18n.t("connect.mail");
+      itemName = sourceMail.username;
       break;
     }
-    case "gmail":
-      targetRef = gmailConnectRefFor(targetProfile.id);
+    case "gmail": {
+      const sourceGmail = findSourceGmailAccount(sourceProfile, spec.accountId);
+      const match = findTargetGmailMatch(targetProfile, sourceGmail);
+      const accounts = targetProfile.prefs.connect.gmail.accounts;
+      let nextAccounts: GmailAccount[];
+      if (match) {
+        targetRef = gmailAccountRefFor(targetProfile.id, match.id);
+        const name = match.name ?? sourceGmail.name;
+        nextAccounts = accounts.map((a) =>
+          a.id === match.id
+            ? {
+                id: match.id,
+                enabled: true,
+                ...(name ? { name } : {}),
+                ...(sourceGmail.email
+                  ? { email: sourceGmail.email }
+                  : match.email
+                    ? { email: match.email }
+                    : {}),
+                keyRef: targetRef,
+              }
+            : a,
+        );
+      } else {
+        const id = nextAccountId(accounts);
+        targetRef = gmailAccountRefFor(targetProfile.id, id);
+        nextAccounts = [
+          ...accounts,
+          {
+            id,
+            enabled: true,
+            ...(sourceGmail.name ? { name: sourceGmail.name } : {}),
+            ...(sourceGmail.email ? { email: sourceGmail.email } : {}),
+            keyRef: targetRef,
+          },
+        ];
+      }
       nextTarget = {
         ...targetProfile,
         prefs: {
           ...targetProfile.prefs,
           connect: {
             ...targetProfile.prefs.connect,
-            gmail: { ...targetProfile.prefs.connect.gmail, enabled: true },
+            gmail: { accounts: nextAccounts },
           },
         },
       };
-      itemName = i18n.t("connect.gmail");
+      itemName =
+        sourceGmail.email || sourceGmail.name || i18n.t("connect.gmail");
       break;
+    }
   }
 
   return {

@@ -89,3 +89,22 @@ export const gmailConnectRefFor = (profileId: string): string =>
 
 export const gmailConnectRef = (): string =>
   gmailConnectRefFor(activeProfile(readUserData()).id);
+
+/** Per-account connector refs: the `"default"` account keeps the legacy
+ * Profile-level ref so pre-multi-account secrets keep working in place; other
+ * accounts get their own `<kind>-<accountId>` ref under the same Profile. */
+export const gmailAccountRefFor = (
+  profileId: string,
+  accountId: string,
+): string =>
+  accountId === "default"
+    ? gmailConnectRefFor(profileId)
+    : `connect-${profileId}-gmail-${accountId}`;
+
+export const mailAccountRefFor = (
+  profileId: string,
+  accountId: string,
+): string =>
+  accountId === "default"
+    ? mailConnectRefFor(profileId)
+    : `connect-${profileId}-mail-${accountId}`;

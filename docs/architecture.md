@@ -190,8 +190,10 @@ A Profile is an independent workspace: own `prefs` (appearance, language,
 shortcuts, services, search sources, connect flags), `providers`, `agents`
 (and `activeAgentId`), and sessions stored under `agents/<profileId>/`.
 Provider/search/connect/TTS keychain references are scoped by `profile.id`
-(`providerKeyRef`, `searchKeyRef`, `githubConnectRef`, `mailConnectRef`,
-`gmailConnectRef`, `ttsKeyRef` read `activeProfile(readUserData()).id`); new Profiles create fresh Kat (unique
+(`providerKeyRef`, `searchKeyRef`, `githubConnectRef`, `mailAccountRefFor`,
+`gmailAccountRefFor`, `ttsKeyRef` — Mail/Gmail refs are scoped per account
+`id` under the Profile, with account id `"default"` mapping to
+`connect-<pid>-mail` / `connect-<pid>-gmail`); new Profiles create fresh Kat (unique
 agent id when `kat` is taken), empty `providers`, `DEFAULT_AGENT_TOOLS` and
 cloned `DEFAULT_PREFS` — never another Profile's `keyRef`.
 
@@ -332,7 +334,8 @@ without writing when source is missing, and never sends plaintext to the
 webview. Target always receives a secret in target's own canonical ref
 (`providerKeyRefFor(target, id)`, `searchKeyRefFor(target, instanceId)`,
 `ttsKeyRefFor(target)`, `githubConnectRefFor(target)`,
-`mailConnectRefFor(target)`, `gmailConnectRefFor(target)`) and target's `keyRef`
+`mailAccountRefFor(target, accountId)`,
+`gmailAccountRefFor(target, accountId)`) and target's `keyRef`
 is pointed at that canonical ref — so two Profiles never share a mutable
 `keyRef` (deleting a provider/search key on one cannot delete the other's),
 `profileKeysToDelete` ownership stays accurate, and later edits on one side do
@@ -355,13 +358,26 @@ not affect the other. Rules per kind (pure `buildCredentialGiftPlan`):
 - GitHub (`ConnectSection` row): copies to `connect-<target>-github` and sets
   target `prefs.connect.github.enabled = true`; target per-agent connector
   switches are unchanged.
-- Mail (`ConnectSection` row): copies the password to
-  `connect-<target>-mail`, copies the non-secret `backend`, `server` and
-  `username` from source `prefs.connect.mail` and sets target
-  `prefs.connect.mail.enabled = true`.
-- Gmail (`ConnectSection` row): copies the OAuth credential bundle JSON to
-  `connect-<target>-gmail` and sets `prefs.connect.gmail.enabled = true`.
-  Target per-agent connector switches are unchanged for all three.
+- Mail (`MailEditSection` row, `source` carries `accountId`): reads source
+  account by `accountId` (`keyRef ?? mailAccountRefFor`). Target matches an
+  existing account by `username` (case-insensitive): if found, updates only
+  that account's `backend`, `server`, `username`, `enabled = true` and
+  canonical `keyRef = mailAccountRefFor(target.id, match.id)`; if not found,
+  appends a new account with fresh `nextAccountId` (`"default"`,
+  `"account-2"`, …) and target canonical `keyRef`. Copies the password to that
+  target canonical ref. Never overwrites a different mailbox on target.
+- Gmail (`GmailEditSection` row, `source` carries `accountId`): same shape,
+  matching target accounts by `email` (case-insensitive, only when source
+  `email` is known). Updates a matched account's `email`/`name` (keeping
+  target `name` when set), `enabled = true` and canonical `keyRef =
+gmailAccountRefFor(target.id, match.id)` (so gifting never leaves two
+  Profiles sharing a mutable `keyRef` even when updating an existing target
+  account whose `keyRef` pointed elsewhere), or appends a fresh account with
+  target canonical `keyRef` and copies the OAuth bundle JSON there.
+  Source `accountId` collisions with a different target mailbox never
+  overwrite target's existing account. Target per-agent connector switches
+  are unchanged for all three; target candidate overwrite checks inspect
+  the matched account's current `keyRef` and its target canonical ref.
 
 `inspectCredentialGift` checks `has_secret` on the source and target candidate
 refs live; an empty `confirmReasons` runs immediately, otherwise
@@ -425,9 +441,15 @@ isolated scratch dirs and secret redaction), `gh.rs` (the GitHub CLI runner), `m
 (the read-only Himalaya runner), `gmail_cli.rs` (the read-only gwscli runner and
 OAuth token lifecycle), `session_runs.rs` (per-session run leases) and
 `model_fetch.rs` (native model-URL egress and byte caps). The commands are
-registered in `lib.rs`. Connector secrets live under canonical Profile-scoped
-refs `connect-<pid>-github`, `connect-<pid>-mail` and `connect-<pid>-gmail` and
-are included in `profileKeysToDelete`'s owned and still-used sets.
+registered in `lib.rs`. Connector secrets live under Profile-scoped canonical
+refs: `connect-<pid>-github` plus per-account Mail/Gmail canonical refs from
+`mailAccountRefFor` / `gmailAccountRefFor` (`connect-<pid>-mail[-<accountId>]`
+and `connect-<pid>-gmail[-<accountId>]` with `"default"` mapping to the
+unsuffixed ref). `profileKeysToDelete` adds canonical refs for every account in
+the Profile's `accounts` arrays, legacy `connect-<pid>-mail`/`gmail` refs and
+any account `keyRef` starting with `connect-<pid>-mail`/`connect-<pid>-gmail`,
+and excludes every canonical ref and `keyRef` still referenced by other live
+Profiles (`stillUsed`).
 
 The larger frontend files are facades over focused modules. `runtime.ts` is
 just the chat adapter: title generation lives in `session-title.ts`,

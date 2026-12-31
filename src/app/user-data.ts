@@ -24,7 +24,11 @@ import {
 import { DEFAULT_PERSONA } from "./prompt-template";
 import i18n from "./i18n";
 import { errorMessage } from "./error-message";
-import { removeProviderKey } from "./provider-keys";
+import {
+  gmailAccountRefFor,
+  mailAccountRefFor,
+  removeProviderKey,
+} from "./provider-keys";
 import { getActivity } from "./session-activity";
 import { hasActiveCommandRun } from "./command-runs";
 import {
@@ -97,6 +101,8 @@ export type {
   Agent,
   AgentConnectors,
   AgentTools,
+  GmailAccount,
+  MailAccount,
   ModelSelection,
   Prefs,
   Profile,
@@ -146,9 +152,11 @@ export {
   getProviderKey,
   githubConnectRef,
   githubConnectRefFor,
+  gmailAccountRefFor,
   gmailConnectRef,
   gmailConnectRefFor,
   hasProviderKey,
+  mailAccountRefFor,
   mailConnectRef,
   mailConnectRefFor,
   providerKeyHint,
@@ -810,6 +818,16 @@ export const profileKeysToDelete = (
   own.add(`connect-${p}-github`);
   own.add(`connect-${p}-mail`);
   own.add(`connect-${p}-gmail`);
+  for (const account of profile.prefs.connect.mail.accounts) {
+    own.add(mailAccountRefFor(p, account.id));
+    if (account.keyRef?.startsWith(`connect-${p}-mail`))
+      own.add(account.keyRef);
+  }
+  for (const account of profile.prefs.connect.gmail.accounts) {
+    own.add(gmailAccountRefFor(p, account.id));
+    if (account.keyRef?.startsWith(`connect-${p}-gmail`))
+      own.add(account.keyRef);
+  }
   own.add(`tts-${p}`);
   if (
     profile.prefs.services.tts.keyRef &&
@@ -830,6 +848,14 @@ export const profileKeysToDelete = (
     stillUsed.add(`connect-${other.id}-github`);
     stillUsed.add(`connect-${other.id}-mail`);
     stillUsed.add(`connect-${other.id}-gmail`);
+    for (const account of other.prefs.connect.mail.accounts) {
+      stillUsed.add(mailAccountRefFor(other.id, account.id));
+      if (account.keyRef) stillUsed.add(account.keyRef);
+    }
+    for (const account of other.prefs.connect.gmail.accounts) {
+      stillUsed.add(gmailAccountRefFor(other.id, account.id));
+      if (account.keyRef) stillUsed.add(account.keyRef);
+    }
     stillUsed.add(`tts-${other.id}`);
   }
   return [...own].filter((ref) => !stillUsed.has(ref));

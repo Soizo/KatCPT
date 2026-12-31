@@ -11,9 +11,12 @@ import { DEFAULT_PREFS, DEMO_PROVIDER } from "./defaults";
 import {
   exportUserData,
   getProviderKey,
+  gmailAccountRefFor,
   hasProviderKey,
   initUserData,
   invalidateSessionLogCache,
+  mailAccountRefFor,
+  profileKeysToDelete,
   providerKeyRef,
   readAgents,
   readPrefs,
@@ -949,13 +952,109 @@ describe("connect prefs", () => {
       "activeProfileId: default",
     ].join("\n");
     await initUserData();
-    expect(readPrefs().connect.mail).toEqual({
-      enabled: false,
-      backend: "imap",
-      server: "",
-      username: "",
+    expect(readPrefs().connect.mail).toEqual({ accounts: [] });
+    expect(readPrefs().connect.gmail).toEqual({
+      accounts: [{ id: "default", enabled: true }],
     });
-    expect(readPrefs().connect.gmail).toEqual({ enabled: true });
+  });
+
+  it("migrates legacy connected mail and gmail into default accounts keeping canonical refs", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      connect:",
+      "        mail:",
+      "          enabled: true",
+      "          backend: imap",
+      '          server: "imaps://imap.example.com:993"',
+      '          username: "old@example.com"',
+      "        gmail:",
+      "          enabled: true",
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().connect.mail.accounts).toEqual([
+      {
+        id: "default",
+        enabled: true,
+        backend: "imap",
+        server: "imaps://imap.example.com:993",
+        username: "old@example.com",
+      },
+    ]);
+    expect(readPrefs().connect.gmail.accounts).toEqual([
+      { id: "default", enabled: true },
+    ]);
+    // "default" accounts resolve to the pre-existing legacy secret refs.
+    expect(gmailAccountRefFor("default", "default")).toBe(
+      "connect-default-gmail",
+    );
+    expect(mailAccountRefFor("default", "default")).toBe(
+      "connect-default-mail",
+    );
+    expect(gmailAccountRefFor("default", "account-2")).toBe(
+      "connect-default-gmail-account-2",
+    );
+  });
+
+  it("cleans, dedupes and round-trips multi-account lists", async () => {
+    yamlDoc = [
+      "profiles:",
+      "  - id: default",
+      "    name: Default",
+      "    prefs:",
+      "      connect:",
+      "        gmail:",
+      "          accounts:",
+      "            - id: default",
+      "              enabled: true",
+      '              email: "a@gmail.test"',
+      '              name: "Personal"',
+      "            - id: default",
+      "              enabled: true",
+      '            - id: "../evil"',
+      "              enabled: true",
+      "            - id: account-2",
+      "              enabled: false",
+      '              keyRef: "connect-default-gmail-account-2"',
+      "            - id: account-3",
+      "              enabled: true",
+      '              keyRef: "bad key ref with spaces!"',
+      "    agents: [kat]",
+      "    activeAgentId: kat",
+      "activeProfileId: default",
+    ].join("\n");
+    await initUserData();
+    expect(readPrefs().connect.gmail.accounts).toEqual([
+      {
+        id: "default",
+        enabled: true,
+        email: "a@gmail.test",
+        name: "Personal",
+      },
+      {
+        id: "account-2",
+        enabled: false,
+        keyRef: "connect-default-gmail-account-2",
+      },
+      { id: "account-3", enabled: true },
+    ]);
+
+    const profile = readUserData().profiles[0];
+    const other = structuredClone(profile);
+    other.id = "other";
+    other.prefs.connect.gmail.accounts = [
+      { id: "default", enabled: true, keyRef: "connect-default-gmail-shared" },
+    ];
+    const keys = profileKeysToDelete(profile, [other]);
+    // The other Profile still references this keyRef, so it is never deleted.
+    expect(keys).not.toContain("connect-default-gmail-shared");
+    expect(keys).toContain("connect-default-gmail");
+    expect(keys).toContain("connect-default-gmail-account-2");
   });
 
   it("round-trips the GitHub connector flag through the YAML", async () => {

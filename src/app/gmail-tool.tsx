@@ -437,14 +437,21 @@ function GmailToolUI({
   const hasPayload = rawPayload !== undefined && rawPayload !== null;
   const model =
     !failed && action
-      ? parseGmailCardModel(action, hasPayload ? rawPayload : null)
+      ? parseGmailCardModel(
+          action,
+          hasPayload ? rawPayload : null,
+          result?.account?.email,
+        )
       : null;
 
-  const detail =
+  const baseDetail =
     (action === "search_threads" || action === "list_drafts") &&
     args?.query?.trim()
       ? args.query.trim()
       : t((action && ACTION_LABEL_KEYS[action]) || "gmail.title");
+  const detail = [result?.account?.label, baseDetail]
+    .filter(Boolean)
+    .join(" · ");
 
   const doneSummary = () => {
     if (!model) return t("gmail.done");

@@ -188,15 +188,22 @@ const MODEL_TOOL_NAMES: Record<ToolId, readonly string[]> = {
   question: ["question"],
 };
 
-/** The connectors this agent may use: the profile connection is on and the
- * agent allows it. Names match the tool each connector offers. */
+/** The connectors this agent may use: the profile has at least one enabled
+ * connection (for Mail: with server and username filled) and the agent
+ * allows it. Names match the tool each connector offers. */
 export const enabledConnectors = (
   connectors: AgentConnectors,
   connect: Prefs["connect"],
 ): string[] => [
   ...(connect.github.enabled && connectors.github ? ["github"] : []),
-  ...(connect.mail.enabled && connectors.mail ? ["mail"] : []),
-  ...(connect.gmail.enabled && connectors.gmail ? ["gmail"] : []),
+  ...(connect.mail.accounts.some(
+    (a) => a.enabled && a.server.trim() && a.username.trim(),
+  ) && connectors.mail
+    ? ["mail"]
+    : []),
+  ...(connect.gmail.accounts.some((a) => a.enabled) && connectors.gmail
+    ? ["gmail"]
+    : []),
 ];
 
 /** The model-facing tool list for the `{{tools}}` variable: catalogue order,

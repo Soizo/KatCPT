@@ -878,12 +878,39 @@ describe("chat runtime", () => {
       connect: {
         ...readPrefs().connect,
         mail: {
-          enabled: true,
-          backend: "imap",
-          server: "imaps://imap.example.com:993",
-          username: "alice@example.com",
+          accounts: [
+            {
+              id: "default",
+              enabled: true,
+              backend: "imap",
+              server: "imaps://imap.example.com:993",
+              username: "alice@example.com",
+            },
+            {
+              id: "account-2",
+              enabled: true,
+              name: "Work IMAP",
+              backend: "imap",
+              server: "imaps://imap.work.test:993",
+              username: "work@work.test",
+            },
+          ],
         },
-        gmail: { enabled: true },
+        gmail: {
+          accounts: [
+            {
+              id: "default",
+              enabled: true,
+              email: "alice@gmail.test",
+            },
+            {
+              id: "account-2",
+              enabled: true,
+              name: "Work",
+              email: "alice@work.test",
+            },
+          ],
+        },
       },
     });
     const config = { providerId: "local", modelId: "m" };
@@ -906,6 +933,44 @@ describe("chat runtime", () => {
       },
       input: { action: "mailbox_list" },
     });
+
+    // Selecting a non-default account routes to that account's secret ref and
+    // connection, and strips the selector before Rust's strict input parser.
+    mockInvoke.mockClear();
+    mockInvoke.mockResolvedValueOnce('{"envelopes":[]}' as never);
+    await mounted.mail.execute(
+      { action: "envelope_list", account: "work@work.test", limit: 5 },
+      {},
+    );
+    expect(mockInvoke).toHaveBeenCalledWith("mail_cli", {
+      reference: "connect-default-mail-account-2",
+      connection: {
+        backend: "imap",
+        server: "imaps://imap.work.test:993",
+        username: "work@work.test",
+      },
+      input: { action: "envelope_list", limit: 5 },
+    });
+
+    mockInvoke.mockClear();
+    mockInvoke.mockResolvedValueOnce({ threads: [] } as never);
+    await mounted.gmail.execute(
+      { action: "search_threads", account: "Work", query: "from:bob" },
+      {},
+    );
+    expect(mockInvoke).toHaveBeenCalledWith("gmail_cli", {
+      reference: "connect-default-gmail-account-2",
+      input: { action: "search_threads", query: "from:bob" },
+    });
+
+    // Unknown account names fail cleanly with the valid choices listed.
+    mockInvoke.mockClear();
+    const badAccount = (await mounted.gmail.execute(
+      { action: "list_labels", account: "nobody@nowhere.test" },
+      {},
+    )) as { error?: string };
+    expect(badAccount.error).toContain("alice@gmail.test");
+    expect(mockInvoke).not.toHaveBeenCalled();
     // Password/OAuth material never crosses into tool arguments from JS.
     expect(JSON.stringify(mockInvoke.mock.calls)).not.toContain("password");
 

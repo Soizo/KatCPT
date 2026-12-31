@@ -10,6 +10,12 @@ import {
 } from "./prompt-template";
 import { normalizeShortcuts, type Shortcuts } from "./shortcuts";
 import {
+  cleanOptionalAccountText,
+  hasControlChars,
+  isValidAccountId,
+  isValidSecretRef,
+} from "./connect-accounts";
+import {
   normalizeAgentTools as cleanAgentTools,
   type AgentTools,
 } from "./tool-registry";
@@ -57,6 +63,29 @@ export type SearchPrefs = {
   sources: SearchSource[];
 };
 
+/** One bound Gmail account. `email` is the authenticated address learned from
+ * Google's read-only profile endpoint (never typed by hand as a credential);
+ * `keyRef` points into the encrypted secrets store, never holds a token. */
+export type GmailAccount = {
+  id: string;
+  enabled: boolean;
+  name?: string;
+  email?: string;
+  keyRef?: string;
+};
+
+/** One bound IMAP/JMAP account. `username` is the login/email shown to the
+ * user; the password/token lives under `keyRef` in the secrets store. */
+export type MailAccount = {
+  id: string;
+  enabled: boolean;
+  name?: string;
+  backend: "imap" | "jmap";
+  server: string;
+  username: string;
+  keyRef?: string;
+};
+
 export type Prefs = {
   /** Open the chat with the session list hidden. */
   sidebarCollapsed: boolean;
@@ -93,24 +122,23 @@ export type Prefs = {
       format: string;
     };
   };
-  /** CLI connectors. The token itself lives in the OS keychain; the document
-   * only remembers whether the connector is on. */
+  /** CLI connectors. Tokens/passwords live in the encrypted secrets store;
+   * the document holds non-secret account entries and `enabled` switches. */
   connect: {
     /** GitHub through the gh CLI, with a read-only token. */
     github: {
       /** Offer the model the github tool. */
       enabled: boolean;
     };
-    /** Mail through himalaya; non-secret server fields only, password in secrets. */
+    /** Mail accounts through himalaya (IMAP/JMAP); passwords live in secrets.
+     * First enabled account is the tool's default; array order is priority. */
     mail: {
-      enabled: boolean;
-      backend: "imap" | "jmap";
-      server: string;
-      username: string;
+      accounts: MailAccount[];
     };
-    /** Gmail through gwscli with OAuth read-only tokens in the secrets store. */
+    /** Gmail accounts through gwscli; OAuth bundles live in secrets. First
+     * enabled account is the tool's default; array order is priority. */
     gmail: {
-      enabled: boolean;
+      accounts: GmailAccount[];
     };
   };
   /** Web search and page-reading source; keys live in the OS keychain. */
@@ -447,13 +475,107 @@ export const normalizeAgentPlaceholders = (input: {
   return result;
 };
 
-/** A hand-edited connector flag falls back to off; the keychain remains the
- * source of truth for whether a token exists. */
+/** Keep inner/edge spacing while the user types; display helpers trim. */
+const cleanAccountName = (value: unknown): string | undefined =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  value.length <= 120 &&
+  !hasControlChars(value)
+    ? value
+    : undefined;
+
+const cleanGmailAccount = (value: unknown): GmailAccount | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Partial<GmailAccount>;
+  if (!isValidAccountId(raw.id)) return null;
+  const account: GmailAccount = {
+    id: raw.id,
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
+  };
+  const name = cleanAccountName(raw.name);
+  if (name) account.name = name;
+  const email = cleanOptionalAccountText(raw.email, 320);
+  if (email && email.includes("@") && !/\s/.test(email)) account.email = email;
+  if (isValidSecretRef(raw.keyRef)) account.keyRef = raw.keyRef;
+  return account;
+};
+
+const cleanMailAccount = (value: unknown): MailAccount | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Partial<MailAccount>;
+  if (!isValidAccountId(raw.id)) return null;
+  const server = typeof raw.server === "string" ? raw.server.trim() : "";
+  const username = typeof raw.username === "string" ? raw.username.trim() : "";
+  const account: MailAccount = {
+    id: raw.id,
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
+    backend: raw.backend === "jmap" ? "jmap" : "imap",
+    server: server.length <= 2048 && !hasControlChars(server) ? server : "",
+    username:
+      username.length <= 320 && !hasControlChars(username) ? username : "",
+  };
+  const name = cleanAccountName(raw.name);
+  if (name) account.name = name;
+  if (isValidSecretRef(raw.keyRef)) account.keyRef = raw.keyRef;
+  return account;
+};
+
+const dedupeAccounts = <T extends { id: string }>(
+  values: unknown,
+  clean: (value: unknown) => T | null,
+): T[] => {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const value of values) {
+    const item = clean(value);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+};
+
+/** Multi-account connector prefs. Legacy single-account `gmail: { enabled }`
+ * and `mail: { enabled, backend, server, username }` blocks migrate to a
+ * `"default"` account that resolves to the legacy canonical secret ref, so
+ * existing connections keep working without re-entering credentials. */
 const normalizeConnect = (value: unknown): Prefs["connect"] => {
-  const connect = (value ?? {}) as Partial<Prefs["connect"]>;
-  const github = (connect.github ?? {}) as Partial<Prefs["connect"]["github"]>;
-  const mail = (connect.mail ?? {}) as Partial<Prefs["connect"]["mail"]>;
-  const gmail = (connect.gmail ?? {}) as Partial<Prefs["connect"]["gmail"]>;
+  const connect = (value ?? {}) as Record<string, unknown>;
+  const github = (connect.github ?? {}) as Partial<{ enabled: unknown }>;
+
+  const rawMail = (connect.mail ?? {}) as Record<string, unknown>;
+  let mailAccounts: MailAccount[];
+  if (Array.isArray(rawMail.accounts)) {
+    mailAccounts = dedupeAccounts(rawMail.accounts, cleanMailAccount);
+  } else {
+    const server =
+      typeof rawMail.server === "string" ? rawMail.server.trim() : "";
+    const username =
+      typeof rawMail.username === "string" ? rawMail.username.trim() : "";
+    mailAccounts =
+      server && username
+        ? [
+            {
+              id: "default",
+              enabled: rawMail.enabled === true,
+              backend: rawMail.backend === "jmap" ? "jmap" : "imap",
+              server,
+              username,
+            },
+          ]
+        : [];
+  }
+
+  const rawGmail = (connect.gmail ?? {}) as Record<string, unknown>;
+  let gmailAccounts: GmailAccount[];
+  if (Array.isArray(rawGmail.accounts)) {
+    gmailAccounts = dedupeAccounts(rawGmail.accounts, cleanGmailAccount);
+  } else {
+    gmailAccounts =
+      rawGmail.enabled === true ? [{ id: "default", enabled: true }] : [];
+  }
+
   return {
     github: {
       enabled:
@@ -461,27 +583,8 @@ const normalizeConnect = (value: unknown): Prefs["connect"] => {
           ? github.enabled
           : DEFAULT_PREFS.connect.github.enabled,
     },
-    mail: {
-      enabled:
-        typeof mail.enabled === "boolean"
-          ? mail.enabled
-          : DEFAULT_PREFS.connect.mail.enabled,
-      backend: mail.backend === "jmap" ? "jmap" : "imap",
-      server:
-        typeof mail.server === "string"
-          ? mail.server
-          : DEFAULT_PREFS.connect.mail.server,
-      username:
-        typeof mail.username === "string"
-          ? mail.username
-          : DEFAULT_PREFS.connect.mail.username,
-    },
-    gmail: {
-      enabled:
-        typeof gmail.enabled === "boolean"
-          ? gmail.enabled
-          : DEFAULT_PREFS.connect.gmail.enabled,
-    },
+    mail: { accounts: mailAccounts },
+    gmail: { accounts: gmailAccounts },
   };
 };
 

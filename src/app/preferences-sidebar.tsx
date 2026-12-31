@@ -33,6 +33,8 @@ export type SectionId =
   | "search"
   | "search-edit"
   | "connect"
+  | "gmail-edit"
+  | "mail-edit"
   | "services"
   | "data"
   | "about"

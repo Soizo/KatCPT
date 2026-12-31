@@ -57,9 +57,10 @@ import { githubTool } from "./github";
 import { mailTool } from "./mail";
 import { gmailTool } from "./gmail";
 import {
+  currentProfileId,
   githubConnectRef,
-  gmailConnectRef,
-  mailConnectRef,
+  gmailAccountRefFor,
+  mailAccountRefFor,
   readAgents,
   readPrefs,
   readSessionMessages,
@@ -346,11 +347,25 @@ export const chatModel: ChatModelAdapter = {
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const connectPrefs = readPrefs().connect;
     const connects = enabledConnectors(connectors, connectPrefs);
-    const mailConnection = {
-      backend: connectPrefs.mail.backend,
-      server: connectPrefs.mail.server,
-      username: connectPrefs.mail.username,
-    };
+    const profileId = currentProfileId();
+    const mailAccounts = connectPrefs.mail.accounts
+      .filter((a) => a.enabled && a.server.trim() && a.username.trim())
+      .map((a) => ({
+        id: a.id,
+        ...(a.name ? { name: a.name } : {}),
+        backend: a.backend,
+        server: a.server,
+        username: a.username,
+        reference: a.keyRef || mailAccountRefFor(profileId, a.id),
+      }));
+    const gmailAccounts = connectPrefs.gmail.accounts
+      .filter((a) => a.enabled)
+      .map((a) => ({
+        id: a.id,
+        ...(a.name ? { name: a.name } : {}),
+        ...(a.email ? { email: a.email } : {}),
+        reference: a.keyRef || gmailAccountRefFor(profileId, a.id),
+      }));
     const { provider, modelId, key, capabilities } = await resolveModel(
       config,
       sessionId,
@@ -649,13 +664,13 @@ export const chatModel: ChatModelAdapter = {
                   ...(connects.includes("github")
                     ? { github: githubTool(githubConnectRef()) }
                     : {}),
-                  ...(connects.includes("mail")
+                  ...(connects.includes("mail") && mailAccounts.length > 0
                     ? {
-                        mail: mailTool(mailConnectRef(), mailConnection),
+                        mail: mailTool(mailAccounts),
                       }
                     : {}),
-                  ...(connects.includes("gmail")
-                    ? { gmail: gmailTool(gmailConnectRef()) }
+                  ...(connects.includes("gmail") && gmailAccounts.length > 0
+                    ? { gmail: gmailTool(gmailAccounts) }
                     : {}),
                 },
                 stopWhen: ({ steps }) => {

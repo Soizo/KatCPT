@@ -301,16 +301,58 @@ directory path. Extra scratch files are written mode 0600 on Unix.
 ## Mail
 
 Mail is read-only through Himalaya 3 (`himalaya`), model-facing tool `mail`
-(`src/app/mail.ts`, `mail_cli.rs`, `mail-tool.tsx`). Connect stores non-secret
-`backend` (`"imap"` or `"jmap"`), `server` and `username` in
-`prefs.connect.mail` and the password/app password/JMAP token in `secrets.enc`
-under `connect-<profileId>-mail`; `mailConnectRef()` resolves the active
-webview's Profile. `server` is normalized and validated in Rust: IMAP accepts
-`imaps://` (default port 993) or `imap://` with `imap.starttls = true` forced
-(default 143), never cleartext without STARTTLS, and rejects URL userinfo,
-query, fragment or non-root path; JMAP accepts only `https://` URLs without
+(`src/app/mail.ts`, `mail_cli.rs`, `mail-tool.tsx`). A Profile binds multiple
+Mail accounts in `prefs.connect.mail.accounts`, each `{ id, enabled, name?,
+backend, server, username, keyRef? }` holding non-secret fields only; the
+password/app password/JMAP token lives in `secrets.enc` under
+`account.keyRef ?? mailAccountRefFor(profileId, account.id)` where
+`mailAccountRefFor` maps `"default"` to `connect-<pid>-mail` (so legacy
+`{ enabled, backend, server, username }` blocks normalize to one `"default"`
+account keeping their stored password in place) and other ids to
+`connect-<pid>-mail-<accountId>`. Account `id`s are unique per array, ≤32 chars
+and `[A-Za-z0-9][A-Za-z0-9_-]*` (`isValidAccountId` in `connect-accounts.ts`);
+`normalize` dedupes by `id` and drops unsafe ids or malformed `keyRef`s.
+`server` is normalized and validated in Rust: IMAP accepts `imaps://` (default
+port 993) or `imap://` with `imap.starttls = true` forced (default 143), never
+cleartext without STARTTLS, and rejects URL userinfo, query, fragment or
+non-root path; JMAP accepts only `https://` URLs without
 userinfo/query/fragment. Usernames are 1..320 characters without control
 characters.
+
+The single `mail` tool mounts only while `mail` is in `enabledConnectors`
+(at least one account with `enabled: true` and non-empty `server` and
+`username`, and agent `connectors.mail` true). `mailTool(accounts)` receives
+the enabled accounts in stored array order: `accounts[0]` is the default
+account (first row on Connect). `MailArgs.account` is optional; omitting or
+passing blank selects the default, and an explicit value resolves by
+case-insensitive username first, then `id`, then `name`
+(`resolveAccountSelection`). Only when more than one enabled account exists
+does the tool description append a deterministic roster (`id`, `username`,
+`server`, optional `label`, `default` marker on the first entry) plus rules
+that ids belong to one mailbox only. `execute` resolves `account`, strips it
+from `input` before calling `mail_cli` (`MailCliInput` denies unknown fields)
+and invokes with `{ reference, connection: { backend, server, username },
+input }`, returning `{ output, account: { id, label } }` or `{ error,
+account }`. An unknown `account` returns an error naming valid accounts
+without invoking Rust. The card leads `detail` with the account label.
+
+Preferences → Connect → Mail renders the account `ItemGroup`/`Item` list
+(`mail-connect-fieldset.tsx`): dnd-kit drag order (first enabled row is
+default, marked with a Default pill), a user-owned `enabled` `Switch`, Edit
+and Remove buttons and an `Add Account` legend action that appends a disabled
+`imap` draft (`nextAccountId`: `"default"`, then `account-2`, `account-3`, …)
+and opens the `mail-edit` subpage (`mail-edit-section.tsx`, child of
+`connect`, `SectionId` `"mail-edit"`). Remove confirms in an `AlertDialog`,
+calls `remove_secret` on the account's ref and drops the entry (keeping YAML
+and secret removal in sync: YAML drops the entry only after secret removal
+succeeds). Mail Edit persists `name` live and holds `backend`, `server` and
+`username` as local form drafts so half-typed servers never reach runtime;
+Connect commits them together with `enabled: true` only after `mail_cli_check`
+
+- `set_secret` succeed (typed password), or after `mail_cli_status` verifies
+  the stored secret when left blank with a saved password. Disconnect removes
+  the stored password and sets `enabled: false`. Status probes never write
+  `enabled` — only Switch, Connect, Disconnect or Remove change it.
 
 Each invocation generates a TOML config via `toml` crate serialization with
 one `katcpt` account (`default = true`, only the selected `imap` or `jmap`
@@ -393,9 +435,10 @@ KatCPT itself (no temporary files at all):
    scope must be in the read-only allowlist.
 4. Before storing anything, Rust exchanges the refresh token and runs a live
    `gmail list_labels` check (30 s). Only after both succeed is
-   `{ clientId, clientSecret, refreshToken }` written to `secrets.enc` under
-   `connect-<profileId>-gmail`. The refresh token and client secret never cross
-   into the webview during login or tool calls.
+   `{ clientId, clientSecret, refreshToken }` written to `secrets.enc` under the
+   login's `reference` (the account's `gmailAccountRefFor` ref). The refresh
+   token and client secret never cross into the webview during login or tool
+   calls.
 
 `gmail_cli` refreshes tokens in Rust (reqwest rustls, 20 s timeout,
 `redirect::Policy::none()`, form-urlencoded POST to the fixed Google token
@@ -407,6 +450,52 @@ expiry margin; a rotated `refresh_token` from Google is persisted back via
 `XDG_CONFIG_HOME`) with `GWSCLI_OAUTH_TOKEN=<access token>` in its
 environment — never on argv — and the token is redacted from captured output.
 Tool timeout is 60 s.
+
+### Gmail multi-account binding and model routing
+
+A Profile binds multiple Gmail accounts in `prefs.connect.gmail.accounts`,
+each `{ id, enabled, name?, email?, keyRef? }`. Legacy `{ enabled: true }`
+normalizes to `[{ id: "default", enabled: true }]` and `{ enabled: false }` to
+`[]`. OAuth bundles are stored per account under
+`account.keyRef ?? gmailAccountRefFor(profileId, account.id)`:
+`gmailAccountRefFor` maps `"default"` to `connect-<pid>-gmail` (legacy secret
+keeps working in place) and other ids to `connect-<pid>-gmail-<accountId>`.
+`gmail_oauth_login`, `gmail_cli`, `gmail_cli_status` and `gmail_disconnect` all
+take that account's `reference`; Rust's per-reference login registry keys
+concurrent logins by `reference`, so different slots can sign in independently
+while one slot refuses overlapping logins.
+
+`email` is the authenticated Gmail address, never typed as a credential.
+`gmail_cli_status` runs after its `list_labels` check and also GETs
+`https://gmail.googleapis.com/gmail/v1/users/me/profile` with the bearer access
+token (15 s timeout, no redirects) — `users.getProfile` accepts the existing
+`gmail.readonly` scope, so learning the address adds **no OAuth scope**.
+`parse_profile_email` requires `emailAddress` with `@`, no whitespace/control
+characters and ≤320 chars. A profile fetch failure leaves `connected = true`
+and `email: null`. `GmailCliStatus` carries `email: string | null`; Connect and
+Gmail Edit backfill non-secret `account.email` into prefs when it differs
+(never touching `enabled`), so Connect rows and Gmail Edit show the real
+address immediately and remember it across restarts. Connect rows show
+`email || name` (Default pill on first enabled account), custom `name` as
+secondary text, and never overwrite `enabled` from probe results.
+
+The single `gmail` tool mounts while `gmail` is in `enabledConnectors` (at least
+one `enabled` account and agent `connectors.gmail` true).
+`gmailTool(accounts)` receives enabled accounts in Connect order;
+`accounts[0]` is the default. `GmailArgs.account` is optional and resolves
+through `resolveAccountSelection` by case-insensitive `email`, then `id`, then
+`name`; omitting it uses `accounts[0]`. With >1 enabled account the description
+appends a roster (`id`, `email`, `label`, `default` marker first) and warns that
+`threadId`/`messageId`/`draftId`/`pageToken` values belong to one mailbox only.
+`execute` strips `account` before invoking `gmail_cli` (`GmailCliInput` denies
+unknown fields) with that account's `reference` and returns `{ data, account:
+{ id, label, email? } }` (errors `{ error, account }`). The Connect Gmail list
+uses the same dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
+`gmail_disconnect` then YAML removal) as Mail; `Add Account` appends a disabled
+entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding
+Name, Account address/status + Disconnect, OAuth sign-in (Create OAuth Client /
+Choose OAuth Client JSON…, Cancel while waiting, cancelling on unmount for the
+active reference), CLI status and per-account `GiftCredentialRow`.
 
 ### Gmail tool surface (all 7 official read-only tools)
 
@@ -472,20 +561,31 @@ to a truncated string value.
   actions.
 - `list_labels` renders compact label chips with unread counts in
   parentheses; `list_filters` renders `criteria` and `action` summaries.
+- **Account badge and multi-account links**: `GmailToolUI` passes
+  `result.account.email` to `parseGmailCardModel(action, input, accountEmail)`
+  and leads card `detail` with `result.account.label`. When `accountEmail` is a
+  valid address and the item has a strict ASCII id, `gmailViewUrl` builds
+  `https://mail.google.com/mail/?authuser=<encoded email>#all/<id>`; with a
+  trusted `mail.google.com` URL but no valid id it strips any `/mail/u/<n>/`
+  prefix and sets `authuser` query param. Without a known `accountEmail` it
+  keeps the legacy URL or `u/0` fallback. Google's `u/0` links otherwise open
+  whichever account is first in the browser, not the account that was read.
 - **Link trust boundary**: `Open in Gmail` buttons call `openExternal` only
   for URLs whose origin is exactly `https://mail.google.com`, otherwise
-  construct `https://mail.google.com/mail/u/0/#all/<validated id>` from a
-  strict ASCII thread/message id (email data cannot inject phishing buttons).
+  construct fallback links only from a strict ASCII thread/message id
+  (`gmail-card-data.ts`); email data cannot inject phishing buttons or foreign
+  origins.
 - Legacy stored `{ output: string }` tool results are parsed through the same
   pipeline (JSON strings become rich cards; non-JSON strings render `<pre>`).
 
 `gmail_cli_status` checks binary/version, refreshes an access token and calls
-`gmail list_labels` (20 s); invalid credentials mark `connected = false` and
-the Connect page syncs `prefs.connect.gmail.enabled` to that truth.
-`gmail_disconnect` clears the in-memory token cache and removes the local
-secret through `remove_secret`. It deliberately does **not** revoke at Google
-(because Credential Gift can copy the same refresh token to another Profile
-that must keep working), matching GitHub Disconnect semantics.
+`gmail list_labels` (20 s); invalid credentials mark `connected = false` for
+that account ref. The probe never rewrites `account.enabled` (user-owned
+switch). `gmail_disconnect` clears the in-memory token cache entry for that
+`reference` and removes that local secret through `remove_secret`. It
+deliberately does **not** revoke at Google (because Credential Gift can copy
+the same refresh token to another Profile that must keep working), matching
+GitHub Disconnect semantics.
 
 ## Media
 
@@ -618,10 +718,11 @@ non-default differences to V2 and removes the legacy slot.
 The runtime sends a `tools` block only when `capabilities.toolCall` is true
 and `hasEnabledTools(tools) || connects.length > 0` — `hasEnabledTools` checks
 every current catalogue ID, so a leftover `files` key never counts.
-Connectors stay profile connections (`prefs.connect.<id>.enabled` for
-`github`, `mail` and `gmail`) plus agent Connects allowances
-(`connectors.<id>`, default on and normalized on for missing keys), not
-session tool menu entries. `enabledConnectors` and `modelToolNames` order
+Connectors stay profile connections (`prefs.connect.github.enabled` for
+`github`, and at least one usable `enabled` entry in
+`prefs.connect.mail.accounts` / `prefs.connect.gmail.accounts` for `mail` /
+`gmail`) plus agent Connects allowances (`connectors.<id>`, default on and
+normalized on for missing keys), not session tool menu entries. `enabledConnectors` and `modelToolNames` order
 connector names deterministically as `github`, `mail`, `gmail` after the
 catalogue tools, and runtime mounts `github`, `mail`, `gmail` tool objects
 under the same per-agent gating. A one-shot `omitHistory` run also drops

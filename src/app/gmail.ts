@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { jsonSchema, tool } from "ai";
 import { errorMessage } from "./error-message";
+import { resolveAccountSelection } from "./connect-accounts";
 
 export type GmailAction =
   | "search_threads"
@@ -18,6 +19,7 @@ export type GmailAction =
 
 export type GmailArgs = {
   action: GmailAction;
+  account?: string;
   query?: string;
   threadId?: string;
   messageId?: string;
@@ -33,8 +35,18 @@ export type GmailArgs = {
 export type GmailToolResult = {
   data?: unknown;
   error?: string;
+  /** Which bound account produced `data`/`error` (for card badges and links). */
+  account?: { id: string; label: string; email?: string };
   /** Legacy transcripts stored string results under `output`. */
   output?: string;
+};
+
+/** One enabled Gmail account resolved by the runtime for tool execution. */
+export type GmailToolAccount = {
+  id: string;
+  name?: string;
+  email?: string;
+  reference: string;
 };
 
 const GMAIL_DESCRIPTION = `Read Gmail through Google's official read-only tool surface (7 actions): search_threads, get_thread, get_message, list_labels, list_drafts, get_draft and list_filters. OAuth scopes are read-only and Rust runs a fixed allowlist of gwscli read subcommands, so sending, replying, drafting, labeling, marking read/spam and trashing are impossible. Results are structured JSON objects (no stringified JSON to re-parse). Optional fields not used by an action are ignored; pageSize defaults to 20 and clamps to 1..50.
@@ -62,6 +74,12 @@ const GMAIL_SCHEMA = jsonSchema<GmailArgs>({
         "list_filters",
       ],
       description: "The read-only Gmail operation to run.",
+    },
+    account: {
+      type: "string",
+      maxLength: 320,
+      description:
+        'Which bound Gmail account to read, given as its email address, id or label (see "Bound Gmail accounts" in the description). Omit for the default account.',
     },
     query: {
       type: "string",
@@ -121,16 +139,44 @@ const GMAIL_SCHEMA = jsonSchema<GmailArgs>({
   required: ["action"],
 });
 
-export const gmailTool = (reference: string) =>
-  tool({
-    description: GMAIL_DESCRIPTION,
+const accountRosterText = (accounts: readonly GmailToolAccount[]): string =>
+  accounts
+    .map((a, index) => {
+      const parts = [`id=${a.id}`];
+      if (a.email) parts.push(`email=${a.email}`);
+      if (a.name) parts.push(`label="${a.name.replace(/"/g, "'")}"`);
+      if (index === 0) parts.push("default");
+      return `- ${parts.join(", ")}`;
+    })
+    .join("\n");
+
+export const gmailTool = (accounts: readonly GmailToolAccount[]) => {
+  const description =
+    accounts.length > 1
+      ? `${GMAIL_DESCRIPTION}\n\nBound Gmail accounts: pass one account's email, id or label as "account" to read that mailbox (omit "account" for the default account). IDs and pageTokens belong to one mailbox only — never reuse a threadId/messageId/draftId/pageToken returned by one account on another account. To check all mailboxes, call once per account.\n${accountRosterText(accounts)}`
+      : GMAIL_DESCRIPTION;
+  return tool({
+    description,
     inputSchema: GMAIL_SCHEMA,
     execute: async (input): Promise<GmailToolResult> => {
+      const { account: selector, ...rest } = input;
+      const resolved = resolveAccountSelection(accounts, selector);
+      if (!resolved.account) return { error: resolved.error };
+      const target = resolved.account;
+      const accountInfo = {
+        id: target.id,
+        label: target.email || target.name || target.id,
+        ...(target.email ? { email: target.email } : {}),
+      };
       try {
-        const data = await invoke<unknown>("gmail_cli", { reference, input });
-        return { data };
+        const data = await invoke<unknown>("gmail_cli", {
+          reference: target.reference,
+          input: rest,
+        });
+        return { data, account: accountInfo };
       } catch (cause) {
-        return { error: errorMessage(cause) };
+        return { error: errorMessage(cause), account: accountInfo };
       }
     },
   });
+};

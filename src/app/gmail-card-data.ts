@@ -3,6 +3,7 @@
  * inside `threads[].messages`) are unit-testable against real schema output. */
 
 import type { GmailAction } from "./gmail";
+import { hasControlChars } from "./connect-accounts";
 
 export type AttachmentSummary = { filename: string; mimeType?: string };
 
@@ -84,23 +85,54 @@ const strArray = (value: unknown): string[] => {
 const num = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
-/** Only mail.google.com links may render as a trusted "Open in Gmail" button. */
+const GMAIL_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+const validAccountEmail = (value: string | undefined): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  const email = value.trim();
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+$/.test(email)) return undefined;
+  if (hasControlChars(email)) return undefined;
+  return email;
+};
+
+/** Only mail.google.com links may render as a trusted "Open in Gmail" button.
+ * When the bound account's email is known, links target that mailbox via
+ * `?authuser=<email>` instead of `u/0` (which is whichever account the browser
+ * happens to have signed in first). */
 export const gmailViewUrl = (
   raw: unknown,
   fallbackId?: string,
+  accountEmail?: string,
 ): string | undefined => {
+  const email = validAccountEmail(accountEmail);
+  let trusted: URL | undefined;
   if (typeof raw === "string" && raw.startsWith("https://")) {
     try {
       const url = new URL(raw);
       if (url.protocol === "https:" && url.hostname === "mail.google.com") {
-        return url.toString();
+        trusted = url;
       }
     } catch {
       // Fall through to thread id fallback.
     }
   }
-  if (fallbackId && /^[A-Za-z0-9_-]{1,256}$/.test(fallbackId)) {
-    return `https://mail.google.com/mail/u/0/#all/${fallbackId}`;
+  const validId =
+    fallbackId && GMAIL_ID_PATTERN.test(fallbackId) ? fallbackId : undefined;
+
+  if (email && validId) {
+    return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${validId}`;
+  }
+  if (trusted) {
+    if (email) {
+      trusted.pathname = trusted.pathname.replace(
+        /^\/mail\/u\/\d+(?=\/|$)/,
+        "/mail",
+      );
+      trusted.searchParams.set("authuser", email);
+    }
+    return trusted.toString();
+  }
+  if (validId) {
+    return `https://mail.google.com/mail/u/0/#all/${validId}`;
   }
   return undefined;
 };
@@ -132,7 +164,10 @@ const snippetOf = (rec: Record<string, unknown>): string =>
   str(rec.snippet).replace(/\s+/g, " ").trim() ||
   str(rec.plaintextBody).replace(/\s+/g, " ").trim().slice(0, 160);
 
-const parseMessage = (raw: Record<string, unknown>): MessageSummary => {
+const parseMessage = (
+  raw: Record<string, unknown>,
+  accountEmail?: string,
+): MessageSummary => {
   const labelIds = strArray(raw.labelIds);
   const attachments: AttachmentSummary[] = Array.isArray(raw.attachments)
     ? raw.attachments.filter(isRecord).map((a) => ({
@@ -155,7 +190,7 @@ const parseMessage = (raw: Record<string, unknown>): MessageSummary => {
     attachmentCount: Math.max(attachments.length, attachmentIds.length),
     unread: labelIds.includes("UNREAD"),
     labelIds,
-    viewUrl: gmailViewUrl(raw.viewUrl),
+    viewUrl: gmailViewUrl(raw.viewUrl, str(raw.id) || undefined, accountEmail),
   };
 };
 
@@ -176,7 +211,10 @@ const latestRecord = (
   return best;
 };
 
-const parseThread = (raw: Record<string, unknown>): ThreadSummary => {
+const parseThread = (
+  raw: Record<string, unknown>,
+  accountEmail?: string,
+): ThreadSummary => {
   const messages = Array.isArray(raw.messages)
     ? raw.messages.filter(isRecord)
     : [];
@@ -184,7 +222,7 @@ const parseThread = (raw: Record<string, unknown>): ThreadSummary => {
   const firstSubject =
     messages.map((m) => str(m.subject).trim()).find(Boolean) ?? "";
   const id = str(raw.id);
-  const parsedMessages = messages.map(parseMessage);
+  const parsedMessages = messages.map((m) => parseMessage(m, accountEmail));
   const rootLabels = strArray(raw.labelIds);
   return {
     id,
@@ -201,11 +239,14 @@ const parseThread = (raw: Record<string, unknown>): ThreadSummary => {
     ...(num(raw.messageCount) !== undefined
       ? { messageCount: num(raw.messageCount) }
       : {}),
-    viewUrl: gmailViewUrl(raw.viewUrl, id),
+    viewUrl: gmailViewUrl(raw.viewUrl, id, accountEmail),
   };
 };
 
-const parseDraft = (raw: Record<string, unknown>): DraftSummary => {
+const parseDraft = (
+  raw: Record<string, unknown>,
+  accountEmail?: string,
+): DraftSummary => {
   const id = str(raw.id);
   return {
     id,
@@ -215,7 +256,11 @@ const parseDraft = (raw: Record<string, unknown>): DraftSummary => {
     body:
       str(raw.plaintextBody).trim() ||
       str(raw.snippet).replace(/\s+/g, " ").trim(),
-    viewUrl: gmailViewUrl(raw.viewUrl, str(raw.messageId) || undefined),
+    viewUrl: gmailViewUrl(
+      raw.viewUrl,
+      str(raw.messageId) || undefined,
+      accountEmail,
+    ),
   };
 };
 
@@ -250,6 +295,7 @@ const summarizeRecord = (value: unknown): string => {
 export const parseGmailCardModel = (
   action: GmailAction,
   input: unknown,
+  accountEmail?: string,
 ): GmailCardModel => {
   let data = input;
   if (typeof input === "string") {
@@ -270,19 +316,25 @@ export const parseGmailCardModel = (
   switch (action) {
     case "search_threads": {
       const items = Array.isArray(data.threads)
-        ? data.threads.filter(isRecord).map(parseThread)
+        ? data.threads.filter(isRecord).map((t) => parseThread(t, accountEmail))
         : [];
       return { kind: "threads", items, nextPageToken, truncated };
     }
     case "get_thread": {
       const items = Array.isArray(data.messages)
-        ? data.messages.filter(isRecord).map(parseMessage)
+        ? data.messages
+            .filter(isRecord)
+            .map((m) => parseMessage(m, accountEmail))
         : [];
-      const viewUrl = gmailViewUrl(data.viewUrl, str(data.id) || undefined);
+      const viewUrl = gmailViewUrl(
+        data.viewUrl,
+        str(data.id) || undefined,
+        accountEmail,
+      );
       return { kind: "thread", items, viewUrl };
     }
     case "get_message":
-      return { kind: "message", item: parseMessage(data) };
+      return { kind: "message", item: parseMessage(data, accountEmail) };
     case "list_labels": {
       const items = Array.isArray(data.labels)
         ? data.labels
@@ -303,12 +355,12 @@ export const parseGmailCardModel = (
     }
     case "list_drafts": {
       const items = Array.isArray(data.drafts)
-        ? data.drafts.filter(isRecord).map(parseDraft)
+        ? data.drafts.filter(isRecord).map((d) => parseDraft(d, accountEmail))
         : [];
       return { kind: "drafts", items, nextPageToken };
     }
     case "get_draft":
-      return { kind: "draft", item: parseDraft(data) };
+      return { kind: "draft", item: parseDraft(data, accountEmail) };
     case "list_filters": {
       const items = Array.isArray(data.filters)
         ? data.filters.filter(isRecord).map((filter) => ({

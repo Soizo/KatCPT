@@ -11,6 +11,8 @@ describe("preferences navigation", () => {
     expect(parentSection("agent-edit")).toBe("agents");
     expect(parentSection("model-edit")).toBe("models");
     expect(parentSection("search-edit")).toBe("search");
+    expect(parentSection("gmail-edit")).toBe("connect");
+    expect(parentSection("mail-edit")).toBe("connect");
     expect(parentSection("general")).toBe("general");
   });
 
@@ -39,6 +41,19 @@ describe("preferences navigation", () => {
     nav = selectNavItem(nav, "general");
     nav = selectNavItem(nav, "agents");
     expect(nav.section).toBe("agents");
+  });
+
+  it("maps Connect child pages to Connect and remembers them independently", () => {
+    let nav = visitSection(initialPreferencesNav, "connect");
+    nav = visitSection(nav, "gmail-edit");
+    nav = selectNavItem(nav, "agents");
+    expect(nav.section).toBe("agents");
+    nav = selectNavItem(nav, "connect");
+    expect(nav.section).toBe("gmail-edit");
+
+    // Two child pages share the same parent section, so visiting mail-edit
+    // replaces gmail-edit as Connect's last subpage rather than nesting.
+    expect(parentSection(nav.section)).toBe("connect");
   });
 
   it("keeps each section's remembered subpage independent", () => {

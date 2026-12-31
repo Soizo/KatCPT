@@ -40,8 +40,8 @@ export const DEFAULT_PREFS: Prefs = {
   // offered to the model only while its connector is on.
   connect: {
     github: { enabled: false },
-    mail: { enabled: false, backend: "imap", server: "", username: "" },
-    gmail: { enabled: false },
+    mail: { accounts: [] },
+    gmail: { accounts: [] },
   },
   // Keyless Exa searches out of the box; more sources join the fallback chain.
   search: { sources: [{ id: "exa", kind: "exa", enabled: true }] },

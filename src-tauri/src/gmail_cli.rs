@@ -36,6 +36,10 @@ const GMAIL_QUERY_LIMIT: usize = 1000;
 const GMAIL_DEFAULT_PAGE_SIZE: u32 = 20;
 const GMAIL_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+// users.getProfile accepts gmail.readonly (already in READONLY_SCOPES), so
+// learning the bound address needs no extra OAuth scope or consent item.
+const GMAIL_PROFILE_URL: &str =
+  "https://gmail.googleapis.com/gmail/v1/users/me/profile";
 
 const READONLY_SCOPES: [&str; 3] = [
   "https://www.googleapis.com/auth/gmail.readonly",
@@ -112,6 +116,7 @@ pub(crate) struct GmailCliStatus {
   path: Option<String>,
   version: Option<String>,
   connected: bool,
+  email: Option<String>,
   error: Option<String>,
 }
 
@@ -606,6 +611,53 @@ async fn access_token_for(app: &tauri::AppHandle, reference: &str) -> Result<Str
   Ok(access_token)
 }
 
+fn parse_profile_email(value: &Value) -> Result<String, String> {
+  let email = value
+    .get("emailAddress")
+    .and_then(Value::as_str)
+    .unwrap_or("")
+    .trim();
+  if email.is_empty()
+    || email.len() > 320
+    || !email.contains('@')
+    || email.chars().any(char::is_whitespace)
+    || email.chars().any(char::is_control)
+  {
+    return Err("Gmail profile response did not include a valid emailAddress.".to_string());
+  }
+  Ok(email.to_string())
+}
+
+/// Read the authenticated Gmail address via `users.getProfile`. Covered by the
+/// existing `gmail.readonly` scope; never requests wider scopes.
+async fn fetch_account_email(access_token: &str) -> Result<String, String> {
+  let client = reqwest::Client::builder()
+    .timeout(Duration::from_secs(15))
+    .redirect(reqwest::redirect::Policy::none())
+    .build()
+    .map_err(|e| e.to_string())?;
+  let response = client
+    .get(GMAIL_PROFILE_URL)
+    .bearer_auth(access_token)
+    .send()
+    .await
+    .map_err(|e| {
+      format!(
+        "Could not reach Gmail profile endpoint: {}",
+        redact_token(&e.to_string(), Some(access_token))
+      )
+    })?;
+  let status = response.status();
+  let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+  let text = String::from_utf8_lossy(&bytes[..bytes.len().min(65_536)]).into_owned();
+  let value: Value = serde_json::from_str(&text)
+    .map_err(|_| format!("Gmail profile returned an unreadable response (HTTP {status})."))?;
+  if !status.is_success() {
+    return Err(format!("Gmail profile request failed (HTTP {status})."));
+  }
+  parse_profile_email(&value)
+}
+
 fn readonly_scope_text_allowed(text: &str) -> bool {
   let scopes: Vec<&str> = text.split_whitespace().collect();
   !scopes.is_empty() && scopes.iter().all(|s| READONLY_SCOPES.contains(s))
@@ -986,6 +1038,7 @@ pub(crate) async fn gmail_cli_status(
     path: None,
     version: None,
     connected: false,
+    email: None,
     error: None,
   };
   let Some(binary) = gmail_binary() else {
@@ -1021,13 +1074,19 @@ pub(crate) async fn gmail_cli_status(
       match token_result {
         Ok(token) => {
           let call_app = app.clone();
+          let call_token = token.clone();
           let list_args = vec!["gmail".to_string(), "list_labels".to_string()];
           match tokio::task::spawn_blocking(move || {
-            run_gwscli_value(&call_app, &list_args, &token, 20_000)
+            run_gwscli_value(&call_app, &list_args, &call_token, 20_000)
           })
           .await
           {
-            Ok(Ok(_)) => status.connected = true,
+            Ok(Ok(_)) => {
+              status.connected = true;
+              // Best-effort address lookup: a transient profile failure must
+              // never mark a working token disconnected; UI keeps prior email.
+              status.email = fetch_account_email(&token).await.ok();
+            }
             Ok(Err(e)) => status.error = Some(e),
             Err(e) => status.error = Some(e.to_string()),
           }
@@ -1317,6 +1376,24 @@ mod tests {
       ),
       CallbackMatch::Denied("access_denied".to_string())
     );
+  }
+
+  #[test]
+  fn parses_only_valid_profile_email_addresses() {
+    assert_eq!(
+      parse_profile_email(&serde_json::json!({ "emailAddress": "  Alice@gmail.com " })).unwrap(),
+      "Alice@gmail.com"
+    );
+    for bad in [
+      serde_json::json!({}),
+      serde_json::json!({ "emailAddress": "" }),
+      serde_json::json!({ "emailAddress": "not-an-email" }),
+      serde_json::json!({ "emailAddress": "a b@example.com" }),
+      serde_json::json!({ "emailAddress": "a\n@example.com" }),
+      serde_json::json!({ "emailAddress": 42 }),
+    ] {
+      assert!(parse_profile_email(&bad).is_err(), "{bad} should fail");
+    }
   }
 
   #[test]

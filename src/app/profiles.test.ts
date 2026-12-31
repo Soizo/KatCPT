@@ -1335,7 +1335,111 @@ describe("credential gift between Profiles", () => {
     expect(keychain.get("connect-default-github")).toBe("gh-source-token");
     expect(findProfile(work.id).prefs.connect.github.enabled).toBe(true);
 
-    // Mail gift copies both the secret and its non-secret server settings.
+    // Mail gift appends a new account on target without touching other mailboxes.
+    await applyAndPersist({
+      ...readUserData(),
+      profiles: readUserData().profiles.map((p) => {
+        if (p.id === "default") {
+          return {
+            ...p,
+            prefs: {
+              ...p.prefs,
+              connect: {
+                ...p.prefs.connect,
+                mail: {
+                  accounts: [
+                    {
+                      id: "default",
+                      enabled: true,
+                      backend: "imap" as const,
+                      server: "imaps://imap.example.test:993",
+                      username: "alice@example.test",
+                    },
+                  ],
+                },
+              },
+            },
+          };
+        }
+        if (p.id === work.id) {
+          return {
+            ...p,
+            prefs: {
+              ...p.prefs,
+              connect: {
+                ...p.prefs.connect,
+                mail: {
+                  accounts: [
+                    {
+                      id: "default",
+                      enabled: true,
+                      backend: "imap" as const,
+                      server: "imaps://imap.work.test:993",
+                      username: "other@work.test",
+                    },
+                  ],
+                },
+              },
+            },
+          };
+        }
+        return p;
+      }),
+    });
+    await setProviderKey(`connect-default-mail`, "mail-app-password");
+    await setProviderKey(
+      `connect-${work.id}-mail`,
+      "target-existing-mail-password",
+    );
+    const mailSpec = {
+      kind: "mail" as const,
+      sourceProfileId: "default",
+      accountId: "default",
+      targetProfileId: work.id,
+    };
+    await executeCredentialGift(mailSpec, { confirmOverwrite: false });
+    const targetMail = findProfile(work.id).prefs.connect.mail.accounts;
+    expect(targetMail).toHaveLength(2);
+    expect(targetMail[0].username).toBe("other@work.test");
+    expect(keychain.get(`connect-${work.id}-mail`)).toBe(
+      "target-existing-mail-password",
+    );
+    expect(targetMail[1]).toMatchObject({
+      enabled: true,
+      username: "alice@example.test",
+      server: "imaps://imap.example.test:993",
+      keyRef: targetMail[1].keyRef,
+    });
+    expect(targetMail[1].keyRef).not.toBe("connect-default-mail");
+    expect(keychain.get(targetMail[1].keyRef!)).toBe("mail-app-password");
+    expect(keychain.get("connect-default-mail")).toBe("mail-app-password");
+    expect(
+      profileKeysToDelete(findProfile("default"), [findProfile(work.id)]),
+    ).not.toContain(targetMail[1].keyRef);
+
+    // Re-gifting the same mailbox updates the matched account only after
+    // confirmation, never duplicating it or overwriting another account.
+    expect(await inspectCredentialGift(mailSpec)).toMatchObject({
+      confirmReasons: ["targetKey"],
+    });
+    await expect(
+      executeCredentialGift(mailSpec, { confirmOverwrite: false }),
+    ).rejects.toBeInstanceOf(GiftNeedsConfirmationError);
+    await setProviderKey(`connect-default-mail`, "mail-password-v2");
+    await executeCredentialGift(mailSpec, { confirmOverwrite: true });
+    expect(findProfile(work.id).prefs.connect.mail.accounts).toHaveLength(2);
+    expect(keychain.get(targetMail[1].keyRef!)).toBe("mail-password-v2");
+
+    // Gmail gift: source "default" (alice) and target "default" (bob) share the
+    // account id but hold different mailboxes — gift must never clobber bob.
+    await setProviderKey(
+      `connect-default-gmail`,
+      '{"clientId":"c","refreshToken":"r1"}',
+    );
+    await setProviderKey(
+      `connect-${work.id}-gmail`,
+      '{"clientId":"c","refreshToken":"bob-refresh"}',
+    );
     await applyAndPersist({
       ...readUserData(),
       profiles: readUserData().profiles.map((p) =>
@@ -1346,47 +1450,71 @@ describe("credential gift between Profiles", () => {
                 ...p.prefs,
                 connect: {
                   ...p.prefs.connect,
-                  mail: {
-                    enabled: true,
-                    backend: "imap",
-                    server: "imaps://imap.example.test:993",
-                    username: "alice@example.test",
+                  gmail: {
+                    accounts: [
+                      {
+                        id: "default",
+                        enabled: true,
+                        email: "alice@gmail.test",
+                        name: "Personal",
+                      },
+                    ],
                   },
                 },
               },
             }
-          : p,
+          : p.id === work.id
+            ? {
+                ...p,
+                prefs: {
+                  ...p.prefs,
+                  connect: {
+                    ...p.prefs.connect,
+                    gmail: {
+                      accounts: [
+                        {
+                          id: "default",
+                          enabled: true,
+                          email: "bob@gmail.test",
+                        },
+                      ],
+                    },
+                  },
+                },
+              }
+            : p,
       ),
     });
-    await setProviderKey(`connect-default-mail`, "mail-app-password");
-    const mailSpec = {
-      kind: "mail" as const,
-      sourceProfileId: "default",
-      targetProfileId: work.id,
-    };
-    await executeCredentialGift(mailSpec, { confirmOverwrite: false });
-    expect(keychain.get(`connect-${work.id}-mail`)).toBe("mail-app-password");
-    expect(findProfile(work.id).prefs.connect.mail).toEqual(
-      findProfile("default").prefs.connect.mail,
-    );
-    expect(
-      profileKeysToDelete(findProfile("default"), [findProfile(work.id)]),
-    ).not.toContain(`connect-${work.id}-mail`);
-
-    // Gmail gift copies the OAuth bundle into an independent target ref.
-    await setProviderKey(
-      `connect-default-gmail`,
-      '{"clientId":"c","refreshToken":"r1"}',
-    );
     const gmailSpec = {
       kind: "gmail" as const,
       sourceProfileId: "default",
+      accountId: "default",
       targetProfileId: work.id,
     };
     await executeCredentialGift(gmailSpec, { confirmOverwrite: false });
-    expect(keychain.get(`connect-${work.id}-gmail`)).toBe(
+    const targetGmail = findProfile(work.id).prefs.connect.gmail.accounts;
+    expect(targetGmail).toHaveLength(2);
+    expect(targetGmail[0]).toMatchObject({
+      id: "default",
+      email: "bob@gmail.test",
+      enabled: true,
+    });
+    expect(targetGmail[1]).toMatchObject({
+      email: "alice@gmail.test",
+      name: "Personal",
+      enabled: true,
+    });
+    expect(targetGmail[1].keyRef).toBe(
+      `connect-${work.id}-gmail-${targetGmail[1].id}`,
+    );
+    expect(keychain.get(targetGmail[1].keyRef!)).toBe(
       keychain.get("connect-default-gmail"),
     );
-    expect(findProfile(work.id).prefs.connect.gmail.enabled).toBe(true);
+    expect(keychain.get(`connect-${work.id}-gmail`)).toBe(
+      '{"clientId":"c","refreshToken":"bob-refresh"}',
+    );
+    expect(keychain.get("connect-default-gmail")).toBe(
+      '{"clientId":"c","refreshToken":"r1"}',
+    );
   });
 });

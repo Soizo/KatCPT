@@ -71,6 +71,16 @@ const SearchEditSection = lazy(() =>
     default: module.SearchEditSection,
   })),
 );
+const GmailEditSection = lazy(() =>
+  import("./gmail-edit-section").then((module) => ({
+    default: module.GmailEditSection,
+  })),
+);
+const MailEditSection = lazy(() =>
+  import("./mail-edit-section").then((module) => ({
+    default: module.MailEditSection,
+  })),
+);
 const ServiceAgentsSection = lazy(() =>
   import("./service-agents-section").then((module) => ({
     default: module.ServiceAgentsSection,
@@ -102,6 +112,8 @@ const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   "agent-edit": "preferences.item.agentEdit",
   "model-edit": "preferences.item.modelEdit",
   "search-edit": "preferences.item.searchEdit",
+  "gmail-edit": "preferences.item.gmailEdit",
+  "mail-edit": "preferences.item.mailEdit",
   licenses: "preferences.item.licenses",
 };
 
@@ -140,6 +152,8 @@ export function PreferencesPage({
   const [agentEditId, setAgentEditId] = useState<string | null>(null);
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [searchEditId, setSearchEditId] = useState<string | null>(null);
+  const [gmailEditId, setGmailEditId] = useState<string | null>(null);
+  const [mailEditId, setMailEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [version, setVersion] = useState("");
   const [exportError, setExportError] = useState<string | null>(null);
@@ -152,9 +166,13 @@ export function PreferencesPage({
         ? ["models", "model-edit"]
         : section === "search-edit"
           ? ["search", "search-edit"]
-          : section === "licenses"
-            ? ["about", "licenses"]
-            : [section];
+          : section === "gmail-edit"
+            ? ["connect", "gmail-edit"]
+            : section === "mail-edit"
+              ? ["connect", "mail-edit"]
+              : section === "licenses"
+                ? ["about", "licenses"]
+                : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -168,12 +186,15 @@ export function PreferencesPage({
     subscribeUserData,
     () => readUserData().profiles,
   );
+  const resetChildSelections = () => {
+    setAgentEditId(null);
+    setModelEditId(null);
+    setSearchEditId(null);
+    setGmailEditId(null);
+    setMailEditId(null);
+  };
   const changeTargetProfile = (id: string) => {
-    if (switchLocalProfile(id)) {
-      setAgentEditId(null);
-      setModelEditId(null);
-      setSearchEditId(null);
-    }
+    if (switchLocalProfile(id)) resetChildSelections();
   };
 
   useEffect(() => {
@@ -186,6 +207,8 @@ export function PreferencesPage({
           setAgentEditId(null);
           setModelEditId(null);
           setSearchEditId(null);
+          setGmailEditId(null);
+          setMailEditId(null);
         }
         const nextSection = payload.section as SectionId | undefined;
         if (nextSection) {
@@ -497,7 +520,30 @@ export function PreferencesPage({
                 }}
               />
             )}
-            {section === "connect" && <ConnectSection />}
+            {section === "connect" && (
+              <ConnectSection
+                onEditGmail={(accountId) => {
+                  setGmailEditId(accountId);
+                  visit("gmail-edit");
+                }}
+                onEditMail={(accountId) => {
+                  setMailEditId(accountId);
+                  visit("mail-edit");
+                }}
+              />
+            )}
+            {section === "gmail-edit" && (
+              <GmailEditSection
+                selectedId={gmailEditId}
+                onSelect={setGmailEditId}
+              />
+            )}
+            {section === "mail-edit" && (
+              <MailEditSection
+                selectedId={mailEditId}
+                onSelect={setMailEditId}
+              />
+            )}
             {section === "services" && <ServiceAgentsSection />}
             {section === "data" && (
               <>
