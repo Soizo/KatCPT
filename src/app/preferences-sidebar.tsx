@@ -11,7 +11,7 @@ import {
   BotIcon,
   InfoIcon,
   type LucideIcon,
-} from "lucide-react";
+} from "@filled-lucide/react";
 import {
   Sidebar,
   SidebarContent,

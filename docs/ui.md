@@ -214,8 +214,11 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
 - `PreferencesSidebar` (`src/app/preferences-sidebar.tsx`) `NAV` groups carry an
   `icon: LucideIcon` rendered inside `SidebarGroupLabel` (`gap-2 font-mono`;
   label's built-in `[&>svg]:size-4 [&>svg]:shrink-0` sizes it): `application` →
-  `AppWindowIcon`, `assistant` → `BotIcon`, `about` → `InfoIcon`. Nav item rows
-  and page headers stay icon-free.
+  `AppWindowIcon`, `assistant` → `BotIcon`, `about` → `InfoIcon`. These three
+  import from `@filled-lucide/react` (filled/solid Lucide silhouettes, ISC
+  license; never alias `lucide-react` to it globally — outline `lucide-react`
+  stays the default everywhere else). Nav item rows and page headers stay
+  icon-free.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
 - Structured quote uses assistant-ui's official quote channel, never composer
