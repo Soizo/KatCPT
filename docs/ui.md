@@ -583,7 +583,15 @@ upgrade:
   inline). The stock click-to-toggle `SidebarRail` is hidden on the chat
   wrapper (`[data-slot="sidebar-wrapper"] [data-slot="sidebar-rail"]` in
   `overrides.css`) and omitted directly in `PreferencesSidebar`
-  (`preferences-sidebar.tsx`). Both sidebars share `prefs.sidebarWidth`
+  (`preferences-sidebar.tsx`). Landmine: never pass `data-slot` to `<Sidebar>`
+  — registry `Sidebar` spreads `{...props}` onto its fixed panel and
+  overwrites `data-slot="sidebar-container"`, silently disabling every
+  `[data-slot="sidebar-container"]` rule in `overrides.css` (stock
+  `transition-[left,right,width] duration-300` then runs during drags and the
+  panel fill trails detail by up to ~224 px). `SidebarProvider` on Preferences
+  overrides `data-slot` to `aui_preferences-page` on the wrapper only, which
+  holds no transition rules; handle matches both wrapper values. Pin:
+  `preferences-sidebar.test.tsx`. Both sidebars share `prefs.sidebarWidth`
   (per Profile, synced across windows); their open/collapsed runtime states
   stay independent. Clicking the handle never toggles. Minimum expanded width
   equals default (`SIDEBAR_DEFAULT_WIDTH` = `SIDEBAR_MIN_WIDTH` = 256 px);

@@ -91,8 +91,11 @@ export function PreferencesSidebar({
 }) {
   const { t } = useTranslation();
   const { isMobile, setOpenMobile } = useSidebar();
+  // Never pass `data-slot` to <Sidebar>: registry Sidebar spreads {...props}
+  // onto its fixed panel and would overwrite data-slot="sidebar-container",
+  // which breaks every width-transition/resize rule in overrides.css.
   return (
-    <Sidebar data-slot="aui_preferences-nav">
+    <Sidebar>
       <SidebarHeader
         data-slot="aui_preferences-header"
         data-tauri-drag-region="deep"
