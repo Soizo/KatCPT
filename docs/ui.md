@@ -210,7 +210,10 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   `profileMenu` beside a compact icon-only Settings `SidebarMenuButton`
   (`aui_sidebar-footer-settings`) in one row; without it the original full
   Settings row renders unchanged. `src/app/profile-switcher.tsx` supplies
-  `ProfileSwitcher` from `ChatShell` in `App.tsx`.
+  `ProfileSwitcher` from `ChatShell` in `App.tsx`. `overrides.css` gives
+  `sidebar-menu-item` buttons inside `sidebar-content` (including
+  `aui_preferences-nav-*`) the same compact row metrics as the profile
+  trigger (32px height, 8px inset, 6px radius, weight 400).
 - `PreferencesSidebar` (`src/app/preferences-sidebar.tsx`) `NAV` groups carry an
   `icon: LucideIcon` rendered inside `SidebarGroupLabel` (`gap-2 font-mono`;
   label's built-in `[&>svg]:size-4 [&>svg]:shrink-0` sizes it): `application` →
