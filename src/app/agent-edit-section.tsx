@@ -494,57 +494,61 @@ export function AgentEditSection({
 
       <PreferencesSection title={t("agent.delimiters")}>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-delimiter-open">
-              {t("agent.delimiterOpen")}
-            </FieldLabel>
-            <Input
-              id="aui-agent-delimiter-open"
-              value={draft.open}
-              onChange={(e) =>
-                setStoredDraft({ ...draft, open: e.target.value })
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeComposing(e)) commitDelimiters();
-                if (e.key === "Escape") {
-                  setStoredDraft({
-                    source: delimiterSource,
-                    open: delimiters.open,
-                    close: delimiters.close,
-                    invalid: false,
-                  });
+          <Field orientation="horizontal" className="justify-between">
+            <div className="flex items-center gap-2">
+              <FieldLabel htmlFor="aui-agent-delimiter-open">
+                {t("agent.delimiterOpen")}
+              </FieldLabel>
+              <Input
+                id="aui-agent-delimiter-open"
+                value={draft.open}
+                onChange={(e) =>
+                  setStoredDraft({ ...draft, open: e.target.value })
                 }
-              }}
-              onBlur={commitDelimiters}
-              className={cn(monoField, "w-full max-w-sm text-xs")}
-              data-slot="aui_agent-delimiter-open"
-            />
-          </Field>
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-delimiter-close">
-              {t("agent.delimiterClose")}
-            </FieldLabel>
-            <Input
-              id="aui-agent-delimiter-close"
-              value={draft.close}
-              onChange={(e) =>
-                setStoredDraft({ ...draft, close: e.target.value })
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeComposing(e)) commitDelimiters();
-                if (e.key === "Escape") {
-                  setStoredDraft({
-                    source: delimiterSource,
-                    open: delimiters.open,
-                    close: delimiters.close,
-                    invalid: false,
-                  });
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeComposing(e))
+                    commitDelimiters();
+                  if (e.key === "Escape") {
+                    setStoredDraft({
+                      source: delimiterSource,
+                      open: delimiters.open,
+                      close: delimiters.close,
+                      invalid: false,
+                    });
+                  }
+                }}
+                onBlur={commitDelimiters}
+                className={cn(monoField, "w-24 text-xs")}
+                data-slot="aui_agent-delimiter-open"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <FieldLabel htmlFor="aui-agent-delimiter-close">
+                {t("agent.delimiterClose")}
+              </FieldLabel>
+              <Input
+                id="aui-agent-delimiter-close"
+                value={draft.close}
+                onChange={(e) =>
+                  setStoredDraft({ ...draft, close: e.target.value })
                 }
-              }}
-              onBlur={commitDelimiters}
-              className={cn(monoField, "w-full max-w-sm text-xs")}
-              data-slot="aui_agent-delimiter-close"
-            />
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeComposing(e))
+                    commitDelimiters();
+                  if (e.key === "Escape") {
+                    setStoredDraft({
+                      source: delimiterSource,
+                      open: delimiters.open,
+                      close: delimiters.close,
+                      invalid: false,
+                    });
+                  }
+                }}
+                onBlur={commitDelimiters}
+                className={cn(monoField, "w-24 text-xs")}
+                data-slot="aui_agent-delimiter-close"
+              />
+            </div>
           </Field>
           {draft.invalid && (
             <p role="alert" className="text-destructive text-sm">
