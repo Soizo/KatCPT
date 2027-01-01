@@ -18,12 +18,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
-import {
   Item,
   ItemActions,
   ItemContent,
@@ -32,7 +26,7 @@ import {
 } from "@/components/ui/item";
 import { AgentAvatar } from "./agent-avatar-view";
 import { errorMessage } from "./error-message";
-import { isImeComposing } from "./ime";
+import { FilterAddInput } from "./filter-add-input";
 import { PreferencesSection } from "./preferences-section";
 import {
   createProfile,
@@ -110,9 +104,18 @@ export function ProfilesSection({
 
   const add = () =>
     void run(async () => {
-      await createProfile(newName);
+      await createProfile(newName.trim());
       setNewName("");
     });
+
+  const query = newName.trim().toLowerCase();
+  const visibleProfiles = query
+    ? profiles.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.id.toLowerCase().includes(query),
+      )
+    : profiles;
 
   const makeDefault = (id: string) =>
     void run(async () => {
@@ -146,89 +149,80 @@ export function ProfilesSection({
   return (
     <div className="flex flex-col gap-5" data-slot="aui_profiles-section">
       <PreferencesSection title={t("preferences.item.profiles")}>
-        <div>
-          <InputGroup className="w-full max-w-md">
-            <InputGroupInput
-              value={newName}
-              placeholder={t("profile.namePlaceholder")}
-              aria-label={t("profile.namePlaceholder")}
-              onChange={(event) => setNewName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !isImeComposing(event)) add();
-              }}
-              data-slot="aui_profile-new-name"
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
+        <FilterAddInput
+          value={newName}
+          onChange={setNewName}
+          onAdd={add}
+          placeholder={t("profile.namePlaceholder")}
+          disabled={busy}
+          inputSlot="aui_profile-new-name"
+          addSlot="aui_profile-create"
+        />
+        {visibleProfiles.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t("filter.noMatches")}
+          </p>
+        ) : (
+          <ItemGroup>
+            {visibleProfiles.map((profile) => (
+              <Item
+                key={profile.id}
+                variant="outline"
                 size="sm"
-                onClick={() => void add()}
-                disabled={!newName.trim() || busy}
-                data-slot="aui_profile-create"
+                data-slot={`aui_profile-row-${profile.id}`}
               >
-                {t("profile.add")}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-        </div>
-        <ItemGroup>
-          {profiles.map((profile) => (
-            <Item
-              key={profile.id}
-              variant="outline"
-              size="sm"
-              data-slot={`aui_profile-row-${profile.id}`}
-            >
-              <AgentAvatar
-                avatar={profile.avatar}
-                name={profile.name}
-                dataSlot="aui_profile-avatar"
-              />
-              <ItemContent className="min-w-0">
-                <ItemTitle className="flex items-center gap-2">
-                  <span className="truncate">{profile.name}</span>
-                  {profile.id === defaultId && (
-                    <span className="text-muted-foreground text-xs font-normal">
-                      {t("profile.defaultBadge")}
-                    </span>
+                <AgentAvatar
+                  avatar={profile.avatar}
+                  name={profile.name}
+                  dataSlot="aui_profile-avatar"
+                />
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="flex items-center gap-2">
+                    <span className="truncate">{profile.name}</span>
+                    {profile.id === defaultId && (
+                      <span className="text-muted-foreground text-xs font-normal">
+                        {t("profile.defaultBadge")}
+                      </span>
+                    )}
+                  </ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  {profile.id !== defaultId && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => makeDefault(profile.id)}
+                      data-slot={`aui_profile-set-default-${profile.id}`}
+                    >
+                      {t("profile.setDefault")}
+                    </Button>
                   )}
-                </ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                {profile.id !== defaultId && (
                   <Button
                     variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => makeDefault(profile.id)}
-                    data-slot={`aui_profile-set-default-${profile.id}`}
+                    size="icon-sm"
+                    aria-label={t("profile.edit")}
+                    onClick={() => onEdit(profile.id)}
+                    data-slot={`aui_profile-edit-${profile.id}`}
                   >
-                    {t("profile.setDefault")}
+                    <Pencil />
                   </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("profile.edit")}
-                  onClick={() => onEdit(profile.id)}
-                  data-slot={`aui_profile-edit-${profile.id}`}
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="hover:text-destructive"
-                  aria-label={t("action.remove")}
-                  disabled={profiles.length <= 1 || busy}
-                  onClick={() => askRemove(profile)}
-                  data-slot={`aui_profile-delete-${profile.id}`}
-                >
-                  <Trash2 />
-                </Button>
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hover:text-destructive"
+                    aria-label={t("action.remove")}
+                    disabled={profiles.length <= 1 || busy}
+                    onClick={() => askRemove(profile)}
+                    data-slot={`aui_profile-delete-${profile.id}`}
+                  >
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        )}
         {error && removing === null && purgingId === null && (
           <p role="alert" className="text-destructive text-xs">
             {error}

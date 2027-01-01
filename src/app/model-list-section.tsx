@@ -41,6 +41,7 @@ import {
   type CatalogProvider,
 } from "./model-catalog";
 import { EnabledSwitch, PreferencesSection } from "./preferences-section";
+import { FilterAddInput } from "./filter-add-input";
 import { ProviderIcon } from "./provider-icon";
 import {
   providerKeyRef,
@@ -61,7 +62,8 @@ export function ModelsSection({
   // The demo is read-only and lives only in memory while dev mode is on.
   const providers = allProviders.filter((p) => p.format !== "demo");
   const catalog = useSyncExternalStore(subscribeCatalog, readCatalog);
-  const [adding, setAdding] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
@@ -113,11 +115,11 @@ export function ModelsSection({
         models: entry.models.map((m) => ({ id: m.id, enabled: true })),
       },
     ]);
-    setAdding(false);
+    setCatalogOpen(false);
     onEdit?.(entry.id);
   };
 
-  const addCustom = () => {
+  const addCustom = (rawName?: string) => {
     let n = 1;
     while (providers.some((p) => p.id === `custom-${n}`)) n++;
     const id = `custom-${n}`;
@@ -125,16 +127,39 @@ export function ModelsSection({
       ...providers,
       {
         id,
-        name: t("models.custom"),
+        name: rawName?.trim() || t("models.custom"),
         format: "openai-compatible",
         keyRef: providerKeyRef(id),
         enabled: true,
         models: [],
       },
     ]);
-    setAdding(false);
+    setCatalogOpen(false);
     onEdit?.(id);
   };
+
+  const addFromInput = () => {
+    const name = query.trim();
+    if (!name) return;
+    const lower = name.toLowerCase();
+    const match = catalog.providers.find(
+      (c) =>
+        !providers.some((p) => p.id === c.id) &&
+        (c.id.toLowerCase() === lower || c.name.toLowerCase() === lower),
+    );
+    if (match) addFromCatalog(match);
+    else addCustom(name);
+    setQuery("");
+  };
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleProviders = normalizedQuery
+    ? providers.filter(
+        (p) =>
+          p.name.toLowerCase().includes(normalizedQuery) ||
+          p.id.toLowerCase().includes(normalizedQuery),
+      )
+    : providers;
 
   const doRefresh = async () => {
     setError(null);
@@ -153,15 +178,26 @@ export function ModelsSection({
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => setAdding((open) => !open)}
-            data-slot="aui_models-add"
+            onClick={() => setCatalogOpen((open) => !open)}
+            data-slot="aui_models-catalog"
           >
-            {t("models.add")}
+            {t("models.catalog")}
           </Button>
         }
       >
-        {adding && (
-          <div className="flex flex-col gap-3" data-slot="aui_models-add-panel">
+        <FilterAddInput
+          value={query}
+          onChange={setQuery}
+          onAdd={addFromInput}
+          placeholder={t("models.filterAddPlaceholder")}
+          inputSlot="aui_models-filter"
+          addSlot="aui_models-add-submit"
+        />
+        {catalogOpen && (
+          <div
+            className="flex flex-col gap-3"
+            data-slot="aui_models-catalog-panel"
+          >
             <div className={cn(paper, "overflow-hidden rounded-3xl p-1")}>
               <Command className="rounded-none bg-transparent p-0">
                 <CommandInput
@@ -208,7 +244,7 @@ export function ModelsSection({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setAdding(false)}
+                onClick={() => setCatalogOpen(false)}
               >
                 {t("action.close")}
               </Button>
@@ -218,9 +254,13 @@ export function ModelsSection({
         )}
         {providers.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
+        ) : visibleProviders.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t("filter.noMatches")}
+          </p>
         ) : (
           <ItemGroup>
-            {providers.map((provider) => (
+            {visibleProviders.map((provider) => (
               <Item
                 key={provider.id}
                 variant="outline"

@@ -49,6 +49,12 @@ const setProfileAvatarMock = vi.fn(
   },
 );
 
+const createProfileMock = vi.fn(async (name: string) => {
+  const id = `p${profiles.length + 1}`;
+  profiles = [...profiles, makeProfile(id, name)];
+  emit();
+});
+
 const EMPTY_TRASH: unknown[] = [];
 
 vi.mock("./user-data", () => ({
@@ -61,7 +67,7 @@ vi.mock("./user-data", () => ({
   readProfileTrash: () => EMPTY_TRASH,
   readProfileSessions: () => [],
   ensureSessionIndex: async () => {},
-  createProfile: async () => {},
+  createProfile: (name: string) => createProfileMock(name),
   deleteProfile: async () => {},
   deleteTrashedProfileForever: async () => {},
   restoreProfileFromTrash: async () => {},
@@ -106,6 +112,7 @@ describe("Profiles list and Profile Edit subpage", () => {
     ];
     renameProfileMock.mockClear();
     setProfileAvatarMock.mockClear();
+    createProfileMock.mockClear();
   });
 
   it("list rows hide missing avatars, drop inline rename and route Edit to the subpage", async () => {
@@ -128,6 +135,66 @@ describe("Profiles list and Profile Edit subpage", () => {
       await fireClick(host.querySelector("[data-slot='aui_profile-edit-p2']"));
       expect(onEdit).toHaveBeenCalledWith("p2");
       expect(host.querySelector("input[value='Work']")).toBeNull();
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("unified filter-add input filters on type, never adds on Enter, adds on button click and clears filter", async () => {
+    const { host, unmount } = await mount(
+      <ProfilesSection onEdit={() => {}} />,
+    );
+    try {
+      const input = host.querySelector<HTMLInputElement>(
+        "[data-slot='aui_profile-new-name']",
+      )!;
+      const addButton = host.querySelector<HTMLButtonElement>(
+        "[data-slot='aui_profile-create']",
+      )!;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      const type = async (text: string) => {
+        await act(async () => {
+          setter.call(input, text);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      };
+
+      await type("wor");
+      expect(host.querySelector("[data-slot='aui_profile-row-p1']")).toBeNull();
+      expect(
+        host.querySelector("[data-slot='aui_profile-row-p2']"),
+      ).not.toBeNull();
+      expect(createProfileMock).not.toHaveBeenCalled();
+
+      await act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      expect(createProfileMock).not.toHaveBeenCalled();
+
+      await act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+      expect(input.value).toBe("");
+      expect(
+        host.querySelector("[data-slot='aui_profile-row-p1']"),
+      ).not.toBeNull();
+
+      await type("Research");
+      expect(addButton.disabled).toBe(false);
+      await fireClick(addButton);
+      expect(createProfileMock).toHaveBeenCalledTimes(1);
+      expect(createProfileMock).toHaveBeenCalledWith("Research");
+      expect(input.value).toBe("");
+      expect(
+        host.querySelector("[data-slot='aui_profile-row-p3']"),
+      ).not.toBeNull();
     } finally {
       await unmount();
     }

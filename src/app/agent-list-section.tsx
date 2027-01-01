@@ -39,12 +39,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
-import {
   Item,
   ItemActions,
   ItemContent,
@@ -58,9 +52,8 @@ import {
   AGENT_TEMPLATES,
   type AgentTemplate,
 } from "./defaults";
-import { useFieldHistory } from "./field-history";
-import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
+import { FilterAddInput } from "./filter-add-input";
 import { ChoicePicker } from "./choice-picker";
 import { PreferencesSection } from "./preferences-section";
 import { AgentAvatar } from "./agent-avatar-view";
@@ -212,7 +205,6 @@ export function AgentsSection({
     () => readAgents().agents,
   );
   const [newName, setNewName] = useState("");
-  const [adding, setAdding] = useState(false);
   const [templateId, setTemplateId] = useState<AgentTemplate["id"]>("default");
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
@@ -226,12 +218,6 @@ export function AgentsSection({
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
 
-  const newNameHistory = useFieldHistory(
-    "agentList:newName",
-    newName,
-    setNewName,
-  );
-
   const sensors = useSensors(
     // A small distance keeps plain clicks selecting, not dragging.
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -239,20 +225,6 @@ export function AgentsSection({
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-
-  const chooseTemplate = (next: AgentTemplate["id"]) => {
-    const previousLabel = t(
-      AGENT_TEMPLATES.find((tpl) => tpl.id === templateId)?.labelKey ??
-        "agent.template.default",
-    );
-    setTemplateId(next);
-    const tpl = AGENT_TEMPLATES.find((item) => item.id === next);
-    // Prefill the template's name only while the field is empty or still holds
-    // the previous template's preset label; never overwrite a typed name.
-    if (!newName.trim() || newName === previousLabel) {
-      setNewName(tpl?.name ?? "");
-    }
-  };
 
   const add = () => {
     const name = newName.trim();
@@ -277,8 +249,16 @@ export function AgentsSection({
     });
     setNewName("");
     setTemplateId("default");
-    setAdding(false);
   };
+
+  const query = newName.trim().toLowerCase();
+  const visibleAgents = query
+    ? agents.filter(
+        (a) =>
+          a.name.toLowerCase().includes(query) ||
+          a.id.toLowerCase().includes(query),
+      )
+    : agents;
 
   const onDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -357,102 +337,62 @@ export function AgentsSection({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_agents-section">
-      <PreferencesSection
-        title={t("preferences.section.agents")}
-        action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setTemplateId("default");
-              setAdding((open) => !open);
-            }}
-            data-slot="aui_agent-add"
-          >
-            {t("agent.add")}
-          </Button>
-        }
-      >
-        {adding && (
-          <div className="flex flex-col gap-2">
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              data-slot="aui_agent-template-picker"
-            >
-              {AGENT_TEMPLATES.map((tpl) => (
-                <Button
-                  key={tpl.id}
-                  type="button"
-                  variant={templateId === tpl.id ? "default" : "outline"}
-                  size="xs"
-                  onClick={() => chooseTemplate(tpl.id)}
-                  data-slot={`aui_agent-template-${tpl.id}`}
-                >
-                  {t(tpl.labelKey)}
-                </Button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <InputGroup className="max-w-sm">
-                <InputGroupInput
-                  autoFocus
-                  value={newName}
-                  {...newNameHistory}
-                  aria-label={t("agent.addPlaceholder")}
-                  placeholder={t("agent.addPlaceholder")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !isImeComposing(e)) add();
-                    newNameHistory.onKeyDown(e);
-                  }}
-                  data-slot="aui_agent-add-name"
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="sm"
-                    onClick={add}
-                    disabled={!newName.trim()}
-                  >
-                    {t("action.add")}
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setAdding(false);
-                  setNewName("");
-                }}
-              >
-                {t("action.cancel")}
-              </Button>
-            </div>
-          </div>
-        )}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={onDragEnd}
+      <PreferencesSection title={t("preferences.section.agents")}>
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          data-slot="aui_agent-template-picker"
         >
-          <SortableContext
-            items={agents.map((a) => a.id)}
-            strategy={verticalListSortingStrategy}
+          {AGENT_TEMPLATES.map((tpl) => (
+            <Button
+              key={tpl.id}
+              type="button"
+              variant={templateId === tpl.id ? "default" : "outline"}
+              size="xs"
+              onClick={() => setTemplateId(tpl.id)}
+              data-slot={`aui_agent-template-${tpl.id}`}
+            >
+              {t(tpl.labelKey)}
+            </Button>
+          ))}
+        </div>
+        <FilterAddInput
+          value={newName}
+          onChange={setNewName}
+          onAdd={add}
+          placeholder={t("agent.addPlaceholder")}
+          inputSlot="aui_agent-add-name"
+          addSlot="aui_agent-add-submit"
+        />
+        {visibleAgents.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t("filter.noMatches")}
+          </p>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={onDragEnd}
           >
-            <ItemGroup>
-              {agents.map((agent) => (
-                <SortableAgentRow
-                  key={agent.id}
-                  agent={agent}
-                  lastOne={agents.length <= 1}
-                  moveDisabled={agents.length <= 1 || profiles.length < 2}
-                  onEdit={(a) => onEdit(a.id)}
-                  onRemove={(a) => void askRemove(a)}
-                  onTransfer={openTransfer}
-                />
-              ))}
-            </ItemGroup>
-          </SortableContext>
-        </DndContext>
+            <SortableContext
+              items={visibleAgents.map((a) => a.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ItemGroup>
+                {visibleAgents.map((agent) => (
+                  <SortableAgentRow
+                    key={agent.id}
+                    agent={agent}
+                    lastOne={agents.length <= 1}
+                    moveDisabled={agents.length <= 1 || profiles.length < 2}
+                    onEdit={(a) => onEdit(a.id)}
+                    onRemove={(a) => void askRemove(a)}
+                    onTransfer={openTransfer}
+                  />
+                ))}
+              </ItemGroup>
+            </SortableContext>
+          </DndContext>
+        )}
         {transfer && (
           <div
             className="flex flex-col gap-2"

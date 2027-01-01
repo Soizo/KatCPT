@@ -830,8 +830,22 @@ All
 entity lists (Agents, Models, Model Edit models, Search, Connect accounts) put
 `EnabledSwitch` before full-contrast ghost icon buttons (`Switch → Edit →
 Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
-`ProfilesSection` puts its name `InputGroup` with inline `New Profile`
-`InputGroupButton` directly above the list (no legend-header create button).
+Profiles, Agents and Providers list sections share `FilterAddInput`
+(`src/app/filter-add-input.tsx`: stock `InputGroup` with an inline-end `Add`
+`InputGroupButton` labeled `action.add`, no legend-header add toggle): typing
+filters rows live by case-insensitive substring over `name`/`id` (never
+creates), Enter does not create, Escape clears the input/filter, and only
+clicking `Add` calls `onAdd` (disabled while input is blank), clearing the
+input on success; zero matches show `filter.noMatches`. Slot pairs: Profiles
+`aui_profile-new-name`/`aui_profile-create` (`createProfile`), Agents
+`aui_agent-add-name`/`aui_agent-add-submit` (with an always-visible
+`AGENT_TEMPLATES` `xs` preset button row above that selects `templateId`
+without overwriting input text), Providers
+`aui_models-filter`/`aui_models-add-submit` (exact un-added catalog `id`/`name`
+match → `addFromCatalog`, else `addCustom` named by input, then `onEdit` to
+Model Edit; catalog browser + Refresh Catalog stay behind the header ghost
+`Catalog` button `aui_models-catalog`). Pinned by
+`profile-edit-section.test.tsx`.
 `ProfilesSection` rows render `AgentAvatar` (`dataSlot="aui_profile-avatar"`,
 nothing rendered when `avatar` is unset) and order `Set as Default` (non-default
 rows) → Edit (`Pencil`, `aria-label` `profile.edit`, opens `profile-edit`) →
