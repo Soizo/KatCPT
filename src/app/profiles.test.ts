@@ -221,7 +221,13 @@ const mockBackend = async (
     }
     case "move_profile_folder": {
       const profileId = a.profile as string;
-      const toTrash = a.to_trash as boolean;
+      // Tauri v2 commands take camelCase JS arg keys (`to_trash` -> `toTrash`);
+      // reject anything else like the real deserializer does.
+      if (typeof a.toTrash !== "boolean")
+        throw new Error(
+          "invalid args `toTrash` for command `move_profile_folder`",
+        );
+      const toTrash = a.toTrash;
       const srcRoot = toTrash ? liveRoot(profileId) : trashRoot(profileId);
       const dstRoot = toTrash ? trashRoot(profileId) : liveRoot(profileId);
       const srcPrefix = `${srcRoot}/`;

@@ -1170,7 +1170,7 @@ export const deleteProfile = async (
   }
 
   // Recoverable Trash: move folder first (rollback on CAS failure), keys stay.
-  await invoke("move_profile_folder", { profile: profileId, to_trash: true });
+  await invoke("move_profile_folder", { profile: profileId, toTrash: true });
   const detached = detachFollowersOf(data.profiles, profileId);
   const trashedPrefs = { ...profile.prefs };
   if (trashedPrefs.appearanceSourceId) {
@@ -1205,7 +1205,7 @@ export const deleteProfile = async (
     setLocalProfileId(prevLocal);
     await invoke("move_profile_folder", {
       profile: profileId,
-      to_trash: false,
+      toTrash: false,
     }).catch(() => {});
     await reloadUserData().catch(() => {});
     throw new Error("could not move Profile into Trash");
@@ -1226,7 +1226,7 @@ export const restoreProfileFromTrash = async (
   // Restore folder first so disk location is ready before YAML points at it.
   await invoke("move_profile_folder", {
     profile: profileId,
-    to_trash: false,
+    toTrash: false,
   });
   // Hydrate agents from the restored folder (and seed their disk baselines)
   // BEFORE persisting YAML so stub Trash agent entries never overwrite the
@@ -1252,7 +1252,7 @@ export const restoreProfileFromTrash = async (
   if (!ok) {
     await invoke("move_profile_folder", {
       profile: profileId,
-      to_trash: true,
+      toTrash: true,
     }).catch(() => {});
     resetAgentDocs();
     await reloadUserData().catch(() => {});

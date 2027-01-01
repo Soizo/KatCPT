@@ -196,6 +196,11 @@ picks up new names and capabilities.
 
 ## Profiles, per-window context and Trash
 
+Tauri v2 command arguments are camelCase on the JS side unless the command
+sets `rename_all` (e.g. Rust `to_trash: bool` requires `{ toTrash }`, not
+`{ to_trash }`). Test `invoke` mocks enforce expected key names for any command
+they handle.
+
 A Profile is an independent workspace: own `prefs` (appearance, language,
 shortcuts, services, search sources, connect flags), `providers`, `agents`
 (and `activeAgentId`), and sessions stored under `agents/<profileId>/`.
@@ -261,12 +266,12 @@ Trash and deletion (`deleteProfile`, `restoreProfileFromTrash`,
 - Delete dialog (`AlertDialog`) shows agent/provider/session counts and a
   checkbox "Also delete API keys" defaulting unchecked.
 - `deleteKeys: false` (default): keys stay in keychain; native
-  `move_profile_folder({ to_trash: true })` moves `agents/<pid>` to
+  `move_profile_folder({ profile, toTrash: true })` moves `agents/<pid>` to
   `profile-trash/<pid>` under locks and tombstones its sessions so in-flight
   writes cannot recreate live folders; folder move happens before YAML
   (`profileTrash` entry keeps full Profile metadata including `keyRef`s and
   `sessionCount`), rolling folder back on CAS failure. Restore moves folder
-  back (`move_profile_folder({ to_trash: false })`, which also clears its
+  back (`move_profile_folder({ profile, toTrash: false })`, which also clears its
   tombstones) and hydrates agents from the restored folder (seeding file
   baselines) BEFORE writing YAML so stub Trash agent entries never overwrite
   restored persona/reminder files. KeyRefs stay untouched throughout, so keys
