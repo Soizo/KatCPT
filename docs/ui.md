@@ -673,11 +673,19 @@ upgrade:
   (`animate-pulse`) `HelpCircleIcon` with the `thread.questionPending` label.
 - An agent's default model is one `Model` row in Agent Edit
   (`agent-edit-section.tsx`): `ModelPicker` (app wrapper `src/app/model-selector.tsx`,
-  registry untouched) passes `allowDeselect` and optional `placeholder` to
+  registry untouched) passes `allowDeselect` and `placeholder="Last Used"` to
   `ModelSelectorTrigger`'s `ModelSelectorValue`; empty value shows `Last Used`,
   choosing a model sets `defaultModel` (and keeps effort), clearing or
   deselecting sets `defaultModel` to `undefined` (new sessions reopen on
-  `lastModel`). The registry picker stays unmodified. Section master switches
+  `lastModel`). Because second-click deselect alone is undiscoverable,
+  `ModelPicker` also renders an explicit clear `CommandItem`
+  (`data-slot="model-selector-last-used"`) labeled with `placeholder` at the top
+  of `ModelSelectorList` whenever BOTH `allowDeselect` and `placeholder` are
+  set: it shows a checkmark while `value` is empty and calls
+  `onValueChange("")` + `setOpen(false)` on select (pinned by
+  `model-picker-deselect.test.tsx`). The Namer picker passes `allowDeselect`
+  without `placeholder` (its unset state is "use first user message as title",
+  not Last Used) and gets no clear row. The registry picker stays unmodified. Section master switches
   also ride `PreferencesSection`'s legend `action` consistently: Agent Tools and
   Connectors, Model Edit `Connection` (`Enabled`), Namer (`Auto Name`) and TTS
   (`Enable Read Aloud`) — none takes a duplicate row inside the body. TTS body

@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { CheckIcon } from "lucide-react";
 import type { TFunction } from "i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
@@ -25,6 +26,7 @@ import {
   useModelSelectorContext,
   type ModelSelectorRootProps,
 } from "@/components/assistant-ui/elements/model-selector";
+import { CommandItem } from "@/components/ui/command";
 import { readCatalog, subscribeCatalog, type Catalog } from "./model-catalog";
 import { setCurrentModel } from "./model-capabilities";
 import { currentChatAgent } from "./chat-agents";
@@ -82,10 +84,39 @@ export const buildModelGroups = (
     })
     .filter((g) => g.models.length > 0);
 
+function ModelClearOption({
+  label,
+  onClear,
+}: {
+  label: string;
+  onClear: () => void;
+}) {
+  const { value, setOpen } = useModelSelectorContext();
+  return (
+    <CommandItem
+      data-slot="model-selector-last-used"
+      value={label}
+      onSelect={() => {
+        onClear();
+        setOpen(false);
+      }}
+      className="relative items-center gap-2 rounded-2xl py-2 ps-3 pe-9"
+    >
+      <span className="truncate font-medium">{label}</span>
+      {!value && (
+        <span className="absolute end-3 flex size-4 items-center justify-center">
+          <CheckIcon className="size-4" />
+        </span>
+      )}
+    </CommandItem>
+  );
+}
+
 /** The stock picker panel, controlled or uncontrolled. Children ride inside
  * the root so context consumers work in both hosts (composer, preferences).
- * `allowDeselect` lets a second click on the selected model clear the choice,
- * for helper pickers where "no model" is a valid fallback. */
+ * `allowDeselect` lets a second click on the selected model clear the choice;
+ * when `placeholder` is also set (Agent Edit's Last Used), an explicit clear
+ * row with that label sits at the top of the list. */
 export function ModelPicker({
   groups,
   children,
@@ -120,6 +151,12 @@ export function ModelPicker({
       <ModelSelectorContent searchable>
         <ModelSelectorSearch />
         <ModelSelectorList>
+          {allowDeselect && placeholder ? (
+            <ModelClearOption
+              label={placeholder}
+              onClear={() => onValueChange?.("")}
+            />
+          ) : null}
           <ModelSelectorEmpty />
           {groups.map((group) => (
             <ModelSelectorGroup key={group.heading} heading={group.heading}>
