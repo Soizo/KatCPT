@@ -69,8 +69,11 @@ switches sit in `PreferencesSection` legend
 emphasis — primary `default`, secondary `outline`, text/help `ghost` — and never
 repeat the row label. Paired short inputs share one row under one label
 (e.g. `Symbol` left/right inputs with `aria-label`s); a button belonging to an
-input sits inside its `InputGroup`. Copyable metadata uses `CopyTextButton`
-(click text, brief `✓` on success, no tooltip bubble). List row actions order
+input sits inside its `InputGroup`. Standalone copyable text values (version
+numbers) use `CopyTextButton` (click the value text itself, brief `✓`, no
+tooltip bubble); a copy action inside an `InputGroup` addon instead uses a
+stock `InputGroupButton` with a `Copy` icon that swaps to `Check`, never
+`CopyTextButton`. List row actions order
 `EnabledSwitch` (`preferences-section.tsx`, explicit label) → Edit → Remove (or
 `⋯`), always at full icon contrast (never opacity-dimmed). Followed appearance
 locks only `APPEARANCE_FIELDS` and explains itself with the approved

@@ -802,9 +802,10 @@ Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 Data and About wrap standard `Field` rows in `card` group cards: Data Location
 stacks a label/actions row (`User Data` left, `outline` Reveal and quiet `ghost`
 Reload right) above a full-width read-only mono `InputGroup` (`w-full`, focus
-selects full path, inline `CopyTextButton` with short `label={t("action.copy")}`
-copies full path via `aui_preferences-data-copy` — never share the path row
-with Reveal/Reload buttons, which starve the input down to a few characters);
+selects full path, addon `InputGroupButton` `size="icon-xs"` with `Copy`→`Check`
+icon copies full path via `aui_preferences-data-copy` — never put `CopyTextButton`
+inside an `InputGroupAddon`, and never share the path row with Reveal/Reload
+buttons, which starve the input down to a few characters);
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
 (`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),
@@ -825,8 +826,10 @@ live region; a failed write leaves `copied` false and logs the cause. When
 `disabled={missing || checking}` so transient `Checking…` and error text are
 never interactive. Because
 buttons are non-selectable under the text whitelist, clicking never selects
-adjacent chrome text. Use it for version strings and similar copy-worthy
-values; do not add custom copy handlers per row.
+adjacent chrome text. Use it for standalone copyable text values such as the
+About version number (its `-right-4` Check sits outside text flow); never use
+`CopyTextButton` inside an `InputGroupAddon` — use stock `InputGroupButton`
+with a `Copy`/`Check` icon there.
 
 ## Text selection whitelist
 

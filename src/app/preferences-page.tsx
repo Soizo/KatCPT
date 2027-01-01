@@ -3,6 +3,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -18,8 +19,10 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { Check, Copy } from "lucide-react";
 import {
   SidebarInset,
   SidebarProvider,
@@ -148,6 +151,25 @@ export function PreferencesPage({
   const [gmailEditId, setGmailEditId] = useState<string | null>(null);
   const [mailEditId, setMailEditId] = useState<string | null>(null);
   const [path, setPath] = useState("");
+  const [pathCopied, setPathCopied] = useState(false);
+  const pathCopyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (pathCopyTimer.current !== null) clearTimeout(pathCopyTimer.current);
+    },
+    [],
+  );
+  const copyDataPath = async () => {
+    if (!path) return;
+    try {
+      await navigator.clipboard.writeText(path);
+      setPathCopied(true);
+      if (pathCopyTimer.current !== null) clearTimeout(pathCopyTimer.current);
+      pathCopyTimer.current = setTimeout(() => setPathCopied(false), 1600);
+    } catch (cause) {
+      console.error("[preferences] path copy failed", cause);
+    }
+  };
   const [version, setVersion] = useState("");
   const [exportError, setExportError] = useState<string | null>(null);
   const isFollowingAppearance = Boolean(prefs.appearanceSourceId);
@@ -499,12 +521,22 @@ export function PreferencesPage({
                         align="inline-end"
                         className="py-0 pr-1.5"
                       >
-                        <CopyTextButton
-                          text={path}
-                          label={t("action.copy")}
-                          className="text-xs"
-                          dataSlot="aui_preferences-data-copy"
-                        />
+                        <InputGroupButton
+                          size="icon-xs"
+                          variant="ghost"
+                          type="button"
+                          disabled={!path}
+                          aria-label={
+                            pathCopied ? t("action.copied") : t("action.copy")
+                          }
+                          title={
+                            pathCopied ? t("action.copied") : t("action.copy")
+                          }
+                          onClick={() => void copyDataPath()}
+                          data-slot="aui_preferences-data-copy"
+                        >
+                          {pathCopied ? <Check /> : <Copy />}
+                        </InputGroupButton>
                       </InputGroupAddon>
                     </InputGroup>
                   </div>
