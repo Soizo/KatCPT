@@ -12,7 +12,8 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Upload, X } from "lucide-react";
+import { ChevronDown, Mail, Upload, X } from "lucide-react";
+import { GitHubIcon } from "@/components/icons/github";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -36,6 +37,7 @@ import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { AgentAvatar } from "./agent-avatar-view";
+import { GmailIcon } from "./gmail-icon";
 import { emojiToTwemojiValue } from "./agent-avatar";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
@@ -597,53 +599,68 @@ export function AgentEditSection({
 
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.connectors")}</FieldLegend>
-        <FieldGroup className="gap-3">
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-github">
-              {t("agent.connector.github")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-github"
-              checked={connectors.github}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  connectors: { ...connectors, github: value },
-                })
-              }
-              data-slot="aui_agent-connector-github"
-            />
-          </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-mail">
-              {t("agent.connector.mail")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-mail"
-              checked={connectors.mail}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  connectors: { ...connectors, mail: value },
-                })
-              }
-              data-slot="aui_agent-connector-mail"
-            />
-          </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-gmail">
-              {t("agent.connector.gmail")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-gmail"
-              checked={connectors.gmail}
-              onCheckedChange={(value) =>
-                updateAgent(current.id, {
-                  connectors: { ...connectors, gmail: value },
-                })
-              }
-              data-slot="aui_agent-connector-gmail"
-            />
-          </Field>
-        </FieldGroup>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            id="aui-agent-github"
+            type="button"
+            size="sm"
+            variant={connectors.github ? "secondary" : "ghost"}
+            aria-pressed={connectors.github}
+            onClick={() =>
+              updateAgent(current.id, {
+                connectors: { ...connectors, github: !connectors.github },
+              })
+            }
+            className={cn(
+              "justify-start",
+              !connectors.github && "text-muted-foreground opacity-70",
+            )}
+            data-slot="aui_agent-connector-github"
+          >
+            <GitHubIcon />
+            {t("agent.connector.github")}
+          </Button>
+          <Button
+            id="aui-agent-mail"
+            type="button"
+            size="sm"
+            variant={connectors.mail ? "secondary" : "ghost"}
+            aria-pressed={connectors.mail}
+            onClick={() =>
+              updateAgent(current.id, {
+                connectors: { ...connectors, mail: !connectors.mail },
+              })
+            }
+            className={cn(
+              "justify-start",
+              !connectors.mail && "text-muted-foreground opacity-70",
+            )}
+            data-slot="aui_agent-connector-mail"
+          >
+            <Mail />
+            {t("agent.connector.mail")}
+          </Button>
+          <Button
+            id="aui-agent-gmail"
+            type="button"
+            size="sm"
+            variant={connectors.gmail ? "secondary" : "ghost"}
+            aria-pressed={connectors.gmail}
+            onClick={() =>
+              updateAgent(current.id, {
+                connectors: { ...connectors, gmail: !connectors.gmail },
+              })
+            }
+            className={cn(
+              "justify-start",
+              !connectors.gmail && "text-muted-foreground opacity-70",
+            )}
+            data-slot="aui_agent-connector-gmail"
+          >
+            <GmailIcon />
+            {t("agent.connector.gmail")}
+          </Button>
+        </div>
       </FieldSet>
 
       <PreferencesSection title={t("agent.delimiters")}>
