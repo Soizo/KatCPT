@@ -799,11 +799,12 @@ entity lists (Agents, Models, Model Edit models, Search, Connect accounts) put
 Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `ProfilesSection` puts its name `InputGroup` with inline `New Profile`
 `InputGroupButton` directly above the list (no legend-header create button).
-Data and About wrap standard `Field` rows in `card` group cards: Data Location is a read-only
-mono `InputGroup` (focus selects full path, inline `CopyTextButton` with short
-`label={t("action.copy")}` — never default `text` label in a narrow addon, which
-would overflow the group — copies full path via `aui_preferences-data-copy`)
-with `outline` Reveal and quiet `ghost` Reload;
+Data and About wrap standard `Field` rows in `card` group cards: Data Location
+stacks a label/actions row (`User Data` left, `outline` Reveal and quiet `ghost`
+Reload right) above a full-width read-only mono `InputGroup` (`w-full`, focus
+selects full path, inline `CopyTextButton` with short `label={t("action.copy")}`
+copies full path via `aui_preferences-data-copy` — never share the path row
+with Reveal/Reload buttons, which starve the input down to a few characters);
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
 (`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),

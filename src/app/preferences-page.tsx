@@ -457,50 +457,57 @@ export function PreferencesPage({
                   title={t("preferences.section.location")}
                   card
                 >
-                  <Field orientation="horizontal" className="justify-between">
-                    <FieldLabel>{t("preferences.data.title")}</FieldLabel>
-                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                      <InputGroup className="w-auto min-w-0 max-w-md flex-1">
-                        <InputGroupInput
-                          readOnly
-                          value={path || t("preferences.data.title")}
-                          aria-label={t("preferences.data.title")}
-                          onFocus={(event) => event.currentTarget.select()}
-                          className="font-mono text-xs"
-                          data-slot="aui_preferences-data-path"
-                        />
-                        <InputGroupAddon
-                          align="inline-end"
-                          className="py-0 pr-1.5"
+                  <div
+                    className="flex flex-col gap-2.5"
+                    data-slot="aui_preferences-data-row"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium">
+                        {t("preferences.data.title")}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void revealUserData()}
+                          data-slot="aui_preferences-reveal"
                         >
-                          <CopyTextButton
-                            text={path}
-                            label={t("action.copy")}
-                            className="text-xs"
-                            dataSlot="aui_preferences-data-copy"
-                          />
-                        </InputGroupAddon>
-                      </InputGroup>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void revealUserData()}
-                        data-slot="aui_preferences-reveal"
-                      >
-                        {t("preferences.data.reveal")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleReload()}
-                        data-slot="aui_preferences-reload"
-                      >
-                        {t("preferences.data.reload")}
-                      </Button>
+                          {t("preferences.data.reveal")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleReload()}
+                          data-slot="aui_preferences-reload"
+                        >
+                          {t("preferences.data.reload")}
+                        </Button>
+                      </div>
                     </div>
-                  </Field>
+                    <InputGroup className="w-full">
+                      <InputGroupInput
+                        readOnly
+                        value={path || t("preferences.data.title")}
+                        aria-label={t("preferences.data.title")}
+                        onFocus={(event) => event.currentTarget.select()}
+                        className="font-mono text-xs"
+                        data-slot="aui_preferences-data-path"
+                      />
+                      <InputGroupAddon
+                        align="inline-end"
+                        className="py-0 pr-1.5"
+                      >
+                        <CopyTextButton
+                          text={path}
+                          label={t("action.copy")}
+                          className="text-xs"
+                          dataSlot="aui_preferences-data-copy"
+                        />
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </div>
                   {dataError && (
                     <p role="alert" className="text-destructive text-xs">
                       {t(
