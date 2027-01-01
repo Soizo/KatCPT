@@ -3,14 +3,18 @@
  *  serrated ticks on the left rail; click the centered row or `Jump` to scroll
  *  the sidebar to that time's threads and flash a brief highlight. */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 export type TimeDialStop = {
@@ -88,7 +92,10 @@ const TimeDialBody = ({
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = initialIndex * ROW_H;
+    if (el) {
+      el.scrollTop = initialIndex * ROW_H;
+      el.focus({ preventScroll: true });
+    }
   }, [initialIndex]);
 
   const scrollToStop = (index: number) => {
@@ -215,6 +222,84 @@ const TimeDialBody = ({
   );
 };
 
+/** Detached floating wheel card: spawns at the clicked stamp's viewport spot,
+ *  then stays put (never tethered to the anchor on scroll, never returns focus
+ *  to the trigger on close). Closes on outside pointerdown or Escape. */
+const DetachedDialCard = ({
+  originRect,
+  triggerRef,
+  ariaLabel,
+  onClose,
+  children,
+}: {
+  originRect: DOMRect;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  ariaLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+}) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({
+    left: originRect.left,
+    top: originRect.top,
+  });
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const margin = 8;
+    const maxLeft = Math.max(
+      margin,
+      window.innerWidth - card.offsetWidth - margin,
+    );
+    const maxTop = Math.max(
+      margin,
+      window.innerHeight - card.offsetHeight - margin,
+    );
+    const left = Math.min(maxLeft, Math.max(margin, originRect.left));
+    const top = Math.min(maxTop, Math.max(margin, originRect.top));
+    setPos((prev) =>
+      prev.left === left && prev.top === top ? prev : { left, top },
+    );
+  }, [originRect]);
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (cardRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target)) return;
+      onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [onClose, triggerRef]);
+
+  return createPortal(
+    <div
+      ref={cardRef}
+      role="dialog"
+      aria-label={ariaLabel}
+      className="bg-popover text-popover-foreground fixed z-50 flex w-56 flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10"
+      style={{ left: pos.left, top: pos.top }}
+      data-slot="aui_thread-time-dial-popover"
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+};
+
 export function ThreadTimeDialLabel({
   label,
   groupKey,
@@ -225,35 +310,41 @@ export function ThreadTimeDialLabel({
   stops: readonly TimeDialStop[];
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [originRect, setOriginRect] = useState<DOMRect | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOriginRect(null), []);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label={`${label}: ${t("session.timeDialLabel")}`}
-            data-slot="aui_thread-list-group-label"
-            className="h-auto w-full cursor-pointer bg-transparent px-2.5 pt-3 pb-1 text-left font-mono text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground aria-expanded:text-foreground"
-          />
-        }
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={originRect !== null}
+        aria-label={`${label}: ${t("session.timeDialLabel")}`}
+        data-slot="aui_thread-list-group-label"
+        className="h-auto w-full cursor-pointer bg-transparent px-2.5 pt-3 pb-1 text-left font-mono text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground aria-expanded:text-foreground"
+        onClick={() => {
+          if (originRect) setOriginRect(null);
+          else if (triggerRef.current)
+            setOriginRect(triggerRef.current.getBoundingClientRect());
+        }}
       >
         {label}
-      </PopoverTrigger>
-      <PopoverContent
-        side="right"
-        align="start"
-        sideOffset={6}
-        className="w-56 gap-2 rounded-2xl p-2"
-        data-slot="aui_thread-time-dial-popover"
-      >
-        <TimeDialBody
-          currentGroupKey={groupKey}
-          stops={stops}
-          onClose={() => setOpen(false)}
-        />
-      </PopoverContent>
-    </Popover>
+      </button>
+      {originRect && (
+        <DetachedDialCard
+          originRect={originRect}
+          triggerRef={triggerRef}
+          ariaLabel={t("session.timeDialLabel")}
+          onClose={close}
+        >
+          <TimeDialBody
+            currentGroupKey={groupKey}
+            stops={stops}
+            onClose={close}
+          />
+        </DetachedDialCard>
+      )}
+    </>
   );
 }
