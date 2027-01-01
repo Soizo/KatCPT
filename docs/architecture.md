@@ -496,11 +496,16 @@ pending-deletions bookkeeping. The Demo is a normal provider shown only while
 Preferences → About → **Developer Tools** is on **in a dev build**; `readProviders`
 gates the Demo provider on `DEV_BUILD && prefs.devMode`, so release never surfaces
 the mock whatever the stored flag. Its canned replies live in `demo-provider.ts`,
-with no runtime branch: short single-line prompts echo verbatim, prompts starting
-with `prompt`/`messages`/`上下文` dump the full `doStream` options (long strings and
-binary parts summarized), `env`/`环境` dumps observable webview environment fields,
-`reasoning` streams a reasoning block first, and longer or multi-line prompts
-rotate through markdown edge-case fixtures (plus mock `web_search` when enabled).
+with no runtime branch. Triggers match keywords anywhere in the prompt (`echo …`
+replays the remainder verbatim; `slow`/`慢` and `fast`/`快` vary stream pacing;
+`image`/`图片` emits native file parts plus data-URI markdown images; `python` and
+`tool`/`工具` call a mounted tool and summarize the tool result on continuation,
+embedding returned workspace image paths; `markdown` renders a kitchen-sink reply;
+`prompt`/`上下文` dumps the full `doStream` options with long strings and binary
+summarized; `env`/`环境` dumps webview environment fields; `reasoning`/`思考`
+streams reasoning first). Inputs matching no trigger rotate randomly over those
+fixtures and mounted tool calls. Only a trailing tool message is treated as a
+tool-continuation step so older tool results never hijack a new prompt.
 
 **Developer Tools** (`prefs.devMode`) is a diagnostic switch in every build:
 `DEFAULT_PREFS` seeds it from `DEV_BUILD` (on in dev builds, off in release) and

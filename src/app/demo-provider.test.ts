@@ -22,10 +22,9 @@ const webSearchTool = {
 };
 
 describe("demo provider", () => {
-  it("echoes a short prompt verbatim", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0.1);
+  it("echoes the payload of an echo trigger verbatim", async () => {
     const source = "**bold** `code` $x$ 👨‍👩‍👧‍👦";
-    const parts = await collect({ prompt: prompt(source) });
+    const parts = await collect({ prompt: prompt(`echo ${source}`) });
     const text = parts
       .filter((part) => part.type === "text-delta")
       .map((part) => (part as { delta: string }).delta)
@@ -36,6 +35,120 @@ describe("demo provider", () => {
       type: "finish",
       finishReason: { unified: "stop" },
     });
+  });
+
+  it("falls back to random fixtures when no trigger keyword matches", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const parts = await collect({ prompt: prompt("Hello") });
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(text).toContain("## Markdown overview");
+  });
+
+  it("paces slow and fast streams with different chunk delays", async () => {
+    const slow = await demoModel("showcase").doStream({
+      prompt: prompt("please output slow"),
+    } as never);
+    const reader = slow.stream.getReader();
+    const start = Date.now();
+    for (let i = 0; i < 6; i++) await reader.read();
+    const elapsed = Date.now() - start;
+    await reader.cancel();
+
+    expect(elapsed).toBeGreaterThanOrEqual(100);
+
+    const fastParts = await collect({ prompt: prompt("fast") });
+    expect(
+      fastParts.filter((p) => p.type === "text-delta").length,
+    ).toBeLessThan(30);
+  });
+
+  it("emits native image files and inline markdown images for image", async () => {
+    const parts = await collect({ prompt: prompt("image please") });
+    const files = parts.filter((part) => part.type === "file");
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(files).toHaveLength(3);
+    expect(text).toContain("data:image/png;base64,");
+  });
+
+  it("renders the combined markdown fixture for the markdown trigger", async () => {
+    const parts = await collect({ prompt: prompt("markdown 测试") });
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(text).toContain("Markdown kitchen sink");
+    expect(text).toContain("```mermaid");
+    expect(text).toContain("$$");
+  });
+
+  it("calls python and summarizes its plot output on continuation", async () => {
+    const pythonTool = {
+      type: "function" as const,
+      name: "python",
+      inputSchema: { type: "object" as const },
+    };
+    const parts = await collect({
+      prompt: prompt("run python for me"),
+      tools: [pythonTool],
+    });
+    const call = parts.find((part) => part.type === "tool-call") as
+      { toolName: string; input: string } | undefined;
+    expect(call?.toolName).toBe("python");
+    expect(JSON.parse(call?.input ?? "{}").code).toContain("matplotlib");
+
+    const followUp = await collect({
+      prompt: [
+        ...prompt("run python for me"),
+        {
+          role: "assistant" as const,
+          content: [
+            {
+              type: "tool-call" as const,
+              toolCallId: "demo-python",
+              toolName: "python",
+              input: JSON.stringify({ code: "print(1)" }),
+            },
+          ],
+        },
+        {
+          role: "tool" as const,
+          content: [
+            {
+              type: "tool-result" as const,
+              toolCallId: "demo-python",
+              toolName: "python",
+              output: {
+                type: "json",
+                value: {
+                  stdout: "samples=200\n",
+                  files: [{ path: ".katcpt/plots/figure-1.png" }],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      tools: [pythonTool],
+    });
+    const text = followUp
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(followUp.some((part) => part.type === "tool-call")).toBe(false);
+    expect(text).toContain("samples=200");
+    expect(text).toContain(
+      "![Workspace output](/workspace/.katcpt/plots/figure-1.png)",
+    );
   });
 
   it("streams reasoning parts before text for the reasoning trigger", async () => {

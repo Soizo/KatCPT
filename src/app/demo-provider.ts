@@ -210,10 +210,15 @@ const finishPart = (
   finishReason: { unified: reason, raw: reason },
 });
 
-const textParts = (text: string): LanguageModelV4StreamPart[] => {
-  const id = "demo-text";
+let textSeq = 0;
+
+const textParts = (
+  text: string,
+  chunkSize?: number,
+): LanguageModelV4StreamPart[] => {
+  const id = `demo-text-${++textSeq}`;
   // Keep large JSON dumps streaming for a few seconds rather than a minute.
-  const step = Math.max(CHUNK_CHARS, Math.ceil(text.length / 400));
+  const step = chunkSize ?? Math.max(CHUNK_CHARS, Math.ceil(text.length / 400));
   const parts: LanguageModelV4StreamPart[] = [
     { type: "stream-start", warnings: [] },
     { type: "text-start", id },
@@ -253,19 +258,226 @@ const reasoningParts = (text: string): LanguageModelV4StreamPart[] => {
   return parts;
 };
 
-/** A tool result from the prior step means the search already ran, so the
- * demo answers instead of calling again. */
+/** Only a trailing tool message is a tool-continuation step; older settled
+ * searches in history must not hijack a brand-new user request. */
+const trailingToolResults = (prompt: DemoOptions["prompt"]) => {
+  const last = prompt.at(-1);
+  if (last?.role !== "tool") return [];
+  return last.content.filter((part) => part.type === "tool-result");
+};
+
 const hasSettledSearch = (prompt: DemoOptions["prompt"]): boolean =>
-  prompt.some(
-    (message) =>
-      message.role === "tool" &&
-      message.content.some(
-        (part) => part.type === "tool-result" && part.toolName === "web_search",
-      ),
-  );
+  trailingToolResults(prompt).some((part) => part.toolName === "web_search");
 
 const hasWebSearch = (options: DemoOptions): boolean =>
   options.tools?.some((entry) => entry.name === "web_search") ?? false;
+
+const SAMPLE_PNGS = [
+  "iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAAArElEQVR42u3RAQ0AAAjDsLtDCP41gAMEkCZTsGa69LhYAFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNgFwAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AACzBgARZgARZgARZgwAIswAIswAKsqwWWkaHOkiO3fQAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAAAq0lEQVR42u3RAQ0AAAjDsEtEIk7BAQJIkylYUz16XCwALMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDFiABViABViAAQuwAAuwAAuwAAMWYAEWYAEWYAEG7AJgARZgARZgARZgwAIswAIswAIswIAFWIAFWIAFWIAFGLAAC7AAC7AACzBgARZgARZgAdbVAqVLCs2jrghTAAAAAElFTkSuQmCC",
+  "iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAAArElEQVR42u3RAQ0AAAjDsOtECRKRhQMEkCZTsKam9bhYAFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNgFwAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AACzBgARZgARZgARZgwAIswAIswAKsqwUWlh2hESlZIgAAAABJRU5ErkJggg==",
+];
+
+const IMAGE_REPLY = `## Image output
+
+Native \`file\` stream parts are attached alongside inline Markdown images (data URIs work offline and pass CSP):
+
+![Coral swatch](data:image/png;base64,${SAMPLE_PNGS[0]})
+
+![Blue swatch](data:image/png;base64,${SAMPLE_PNGS[1]})`;
+
+const SLOW_REPLY = `## Slow stream fixture
+
+Each chunk here is tiny and paced with a long delay, so you can watch partial Markdown formatting settle while it arrives.
+
+- **Bold** and *italic* span across chunk boundaries.
+- Inline \`code\` and $e^{i\\pi} + 1 = 0$ arrive mid-stream.
+- Links like [assistant-ui](https://www.assistant-ui.com) assemble token by token.
+
+> If you stop generation mid-way, the partial text above should stay coherent.
+
+\`\`\`ts
+export const pacing = { chunkChars: 3, delayMs: 50 };
+\`\`\`
+
+The closing sentence finishes the slow stream cleanly.`;
+
+const FAST_REPLY = `## Fast stream burst
+
+This response jumps out in large chunks with almost no inter-chunk delay — closer to a cached or non-streaming endpoint.
+
+${REPLIES[1]}`;
+
+const MARKDOWN_MEGA = `# H1 · Markdown kitchen sink
+
+## H2 · Inline & block basics
+
+### H3 · Emphasis, code and links
+
+Plain paragraph with **bold**, *italic*, ***both***, ~~strike~~, \`inline()\` code, H~2~O-ish escapes, a [link](https://www.assistant-ui.com "title"), and an autolink https://example.com.
+
+#### H4 · Lists & quotes
+
+##### H5 · Deep heading
+
+###### H6 · Deep heading
+
+1. Ordered item
+   1. Nested ordered
+2. Second item
+   - [ ] Open task
+   - [x] Done task
+
+> Level one quote
+> > Level two with **bold**
+> > - quoted bullet
+
+---
+
+| Left | Center | Right |
+| :--- | :---: | ---: |
+| text | \`a\\|b\` | 123 |
+| 中文换行测试内容 | [link](https://example.com) | 4.5 |
+
+Inline math $a^2+b^2=c^2$ and block math:
+
+$$
+\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}
+$$
+
+\`\`\`python
+def fib(n: int) -> int:
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+\`\`\`
+
+\`\`\`mermaid
+flowchart LR
+  A[Prompt] --> B{Trigger?}
+  B -- yes --> C[Fixture]
+  B -- no --> D[Random]
+\`\`\``;
+
+const imageStreamPlan = (): StreamPlan => {
+  const files: LanguageModelV4StreamPart[] = SAMPLE_PNGS.map((png) => ({
+    type: "file",
+    mediaType: "image/png",
+    data: { type: "data", data: png },
+  }));
+  return {
+    chunks: [...textParts(IMAGE_REPLY), ...files, finishPart("stop")],
+    chunkDelayInMs: 5,
+  };
+};
+
+const PYTHON_DEMO_CODE = `import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(0, 4 * np.pi, 200)
+y = np.sin(x) * np.exp(-x / 10)
+plt.figure(figsize=(6, 3))
+plt.plot(x, y, label="damped sin(x)")
+plt.title("KatCPT showcase signal")
+plt.xlabel("t")
+plt.legend()
+plt.tight_layout()
+print(f"samples={len(x)}, peak={float(y.max()):.4f}")`;
+
+const toolCallParts = (
+  toolName: string,
+  input: Record<string, unknown>,
+): LanguageModelV4StreamPart[] => {
+  const toolCallId = `demo-${toolName}-${Date.now().toString(36)}`;
+  const json = JSON.stringify(input);
+  return [
+    { type: "stream-start", warnings: [] },
+    { type: "tool-input-start", id: toolCallId, toolName },
+    { type: "tool-input-delta", id: toolCallId, delta: json },
+    { type: "tool-input-end", id: toolCallId },
+    { type: "tool-call", toolCallId, toolName, input: json },
+    finishPart("tool-calls"),
+  ];
+};
+
+/** Minimal schema-shaped dummy arguments for generic `tool` triggers. */
+const sampleInput = (
+  toolName: string,
+  schema: unknown,
+): Record<string, unknown> => {
+  if (toolName === "python") return { code: PYTHON_DEMO_CODE };
+  if (toolName === "web_search") return { query: DEMO_QUERY };
+  const build = (node: unknown, depth: number, key = ""): unknown => {
+    if (!node || typeof node !== "object" || depth > 4) return "sample";
+    const s = node as Record<string, unknown>;
+    if (Array.isArray(s.enum) && s.enum.length > 0) return s.enum[0];
+    if (s.type === "object" || s.properties) {
+      const props = (s.properties ?? {}) as Record<string, unknown>;
+      const keys = (
+        Array.isArray(s.required) ? s.required : Object.keys(props)
+      ).slice(0, 5) as string[];
+      return Object.fromEntries(
+        keys.map((k) => [k, build(props[k], depth + 1, k)]),
+      );
+    }
+    if (s.type === "integer" || s.type === "number") return 1;
+    if (s.type === "boolean") return true;
+    if (s.type === "array") return [];
+    if (/url|href/i.test(key)) return "https://example.com";
+    if (/path|file/i.test(key)) return "README.md";
+    return "showcase";
+  };
+  const result = build(schema, 0);
+  return result && typeof result === "object" && !Array.isArray(result)
+    ? (result as Record<string, unknown>)
+    : {};
+};
+
+const collectImagePaths = (
+  value: unknown,
+  out = new Set<string>(),
+): string[] => {
+  if (typeof value === "string") {
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(value) && value.length < 300)
+      out.add(
+        value.startsWith("/workspace/")
+          ? value
+          : `/workspace/${value.replace(/^\.?\//, "")}`,
+      );
+  } else if (Array.isArray(value)) {
+    value.forEach((item) => collectImagePaths(item, out));
+  } else if (value && typeof value === "object") {
+    Object.values(value).forEach((item) => collectImagePaths(item, out));
+  }
+  return [...out];
+};
+
+const unwrapToolOutput = (output: unknown): unknown => {
+  if (output && typeof output === "object" && "value" in output)
+    return (output as { value: unknown }).value;
+  if (typeof output === "string") {
+    try {
+      return JSON.parse(output);
+    } catch {
+      return output;
+    }
+  }
+  return output;
+};
+
+const toolFollowUp = (
+  results: ReturnType<typeof trailingToolResults>,
+): string => {
+  const images = new Set<string>();
+  const sections = results.map((part) => {
+    const value = unwrapToolOutput(part.output);
+    collectImagePaths(value, images);
+    const rendered =
+      typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    const clipped = (rendered ?? "").slice(0, 1500);
+    return `### \`${part.toolName}\` result\n\n\`\`\`text\n${clipped || "(empty result)"}\n\`\`\``;
+  });
+  const imageBlocks = [...images].map((path) => `![Workspace output](${path})`);
+  return `## Tool run finished\n\nExecuted tool(s) returned control to the model, and this final answer ends the tool loop.\n\n${sections.join("\n\n")}${imageBlocks.length ? `\n\n### Referenced workspace images\n\n${imageBlocks.join("\n\n")}` : ""}`;
+};
 
 /** JSON view of everything passed to doStream. Binary parts and huge base64
  * payloads are summarized so the dump stays readable and streamable. */
@@ -371,62 +583,140 @@ ${JSON.stringify(snapshot, null, 2)}
 \`\`\``;
 };
 
-const chunksFor = (options: DemoOptions): LanguageModelV4StreamPart[] => {
-  if (hasSettledSearch(options.prompt))
-    return [...textParts(OUTRO), finishPart("stop")];
+type StreamPlan = {
+  chunks: LanguageModelV4StreamPart[];
+  chunkDelayInMs: number;
+};
 
-  const input = latestUserText(options.prompt)?.trim();
-  const command = input?.toLowerCase() ?? "";
-  // Explicit fixture triggers make edge cases reproducible and beat echo.
-  if (/^(prompt|input|messages|上下文)/i.test(command))
-    return [...textParts(promptDump(options)), finishPart("stop")];
-  if (/^(env|environment|环境)/i.test(command))
-    return [...textParts(environmentDump()), finishPart("stop")];
-  if (command.startsWith("reasoning"))
-    return [
-      { type: "stream-start", warnings: [] },
-      ...reasoningParts(REASONING_TEXT),
-      ...textParts(REASONING_REPLY).slice(1),
-      finishPart("stop"),
-    ];
+const reasoningStream = (): LanguageModelV4StreamPart[] => [
+  { type: "stream-start", warnings: [] },
+  ...reasoningParts(REASONING_TEXT),
+  ...textParts(REASONING_REPLY).slice(1),
+  finishPart("stop"),
+];
 
-  // Short single-line prompts echo verbatim, so markdown/unicode pasted into
-  // the composer round-trips through the stream unchanged.
-  if (input && input.length <= 120 && !input.includes("\n"))
-    return [...textParts(input), finishPart("stop")];
+const searchCall = (): LanguageModelV4StreamPart[] => [
+  ...textParts(INTRO),
+  // A couple of pings pace the pause before the call.
+  { type: "ping" },
+  { type: "ping" },
+  ...toolCallParts("web_search", { query: DEMO_QUERY }).slice(1),
+];
 
-  const canSearch = hasWebSearch(options);
-  // Keep slot 0 reserved for the reasoning fixture only via explicit trigger.
-  const slots = REPLIES.length + (canSearch ? 1 : 0);
-  const pick = Math.min(Math.floor(Math.random() * slots), slots - 1);
-  if (canSearch && pick === REPLIES.length)
-    return [
-      ...textParts(INTRO),
-      // A couple of pings pace the pause before the call.
-      { type: "ping" },
-      { type: "ping" },
-      {
-        type: "tool-call",
-        toolCallId: "demo-web-search",
-        toolName: "web_search",
-        input: JSON.stringify({ query: DEMO_QUERY }),
-      },
-      finishPart("tool-calls"),
-    ];
+const planStream = (options: DemoOptions): StreamPlan => {
+  // A trailing tool message is the automatic continuation after execution;
+  // summarize the results and stop instead of calling tools forever.
+  const settledResults = trailingToolResults(options.prompt);
+  if (settledResults.length > 0)
+    return {
+      chunks: [
+        ...textParts(
+          hasSettledSearch(options.prompt)
+            ? OUTRO
+            : toolFollowUp(settledResults),
+        ),
+        finishPart("stop"),
+      ],
+      chunkDelayInMs: CHUNK_DELAY_MS,
+    };
 
-  return [...textParts(REPLIES[pick]), finishPart("stop")];
+  const input = latestUserText(options.prompt) ?? "";
+  const lower = input.toLowerCase();
+  const includesAny = (words: string[]) =>
+    words.some((word) => lower.includes(word));
+  const tools = options.tools ?? [];
+  const hasTool = (name: string) => tools.some((t) => t.name === name);
+  const text = (body: string, chunkDelayInMs = CHUNK_DELAY_MS): StreamPlan => ({
+    chunks: [...textParts(body), finishPart("stop")],
+    chunkDelayInMs,
+  });
+
+  // Keyword fixtures: matched by substring anywhere in the prompt.
+  if (includesAny(["slow", "慢"]))
+    return {
+      chunks: [...textParts(SLOW_REPLY, 3), finishPart("stop")],
+      chunkDelayInMs: 50,
+    };
+  if (includesAny(["fast", "快"]))
+    return {
+      chunks: [...textParts(FAST_REPLY, 200), finishPart("stop")],
+      chunkDelayInMs: 0,
+    };
+  if (includesAny(["markdown", "md测试", "排版"])) return text(MARKDOWN_MEGA);
+  if (includesAny(["image", "图片", "图像", "出图"])) return imageStreamPlan();
+  if (includesAny(["python"])) {
+    if (hasTool("python"))
+      return {
+        chunks: toolCallParts("python", { code: PYTHON_DEMO_CODE }),
+        chunkDelayInMs: 5,
+      };
+    return text(
+      `## Python tool not mounted\n\nThe current agent does not expose the \`python\` tool to this run. Turn on the agent's **Python** tool switch and retry. Currently visible tools: ${tools.map((t) => `\`${t.name}\``).join(", ") || "(none)"}.`,
+    );
+  }
+  if (includesAny(["tool", "工具", "execute"])) {
+    const callable = tools.filter((t) => t.name !== "question");
+    const chosen = callable[Math.floor(Math.random() * callable.length)];
+    if (chosen)
+      return {
+        chunks: toolCallParts(
+          chosen.name,
+          sampleInput(
+            chosen.name,
+            chosen.type === "function" ? chosen.inputSchema : {},
+          ),
+        ),
+        chunkDelayInMs: 5,
+      };
+    return text(
+      "No callable tools are mounted on this run, so there is nothing to execute. Enable tools on the agent (for example Web Search or Python) and retry.",
+    );
+  }
+  if (includesAny(["prompt", "input", "messages", "上下文"]))
+    return text(promptDump(options));
+  if (includesAny(["env", "environment", "环境"]))
+    return text(environmentDump());
+  if (includesAny(["reasoning", "思考"]))
+    return {
+      chunks: reasoningStream(),
+      chunkDelayInMs: CHUNK_DELAY_MS,
+    };
+  if (lower.trimStart().startsWith("echo")) {
+    const echoed = input.replace(/^\s*echo\s?/i, "") || input;
+    return text(echoed);
+  }
+
+  // No trigger keyword matched: pick randomly across markdown fixtures,
+  // reasoning, images and (when mounted) tool calls.
+  const pool: (() => StreamPlan)[] = [
+    ...REPLIES.map((reply) => () => text(reply)),
+    () => text(MARKDOWN_MEGA),
+    () => ({ chunks: reasoningStream(), chunkDelayInMs: CHUNK_DELAY_MS }),
+    imageStreamPlan,
+  ];
+  if (hasWebSearch(options))
+    pool.push(() => ({ chunks: searchCall(), chunkDelayInMs: CHUNK_DELAY_MS }));
+  if (hasTool("python"))
+    pool.push(() => ({
+      chunks: toolCallParts("python", { code: PYTHON_DEMO_CODE }),
+      chunkDelayInMs: 5,
+    }));
+  return pool[Math.floor(Math.random() * pool.length)]!();
 };
 
 const showcase = new MockLanguageModelV4({
   provider: DEMO.providerId,
   modelId: DEMO.modelId,
-  doStream: async (options) => ({
-    stream: simulateReadableStream({
-      chunks: chunksFor(options),
-      initialDelayInMs: 20,
-      chunkDelayInMs: CHUNK_DELAY_MS,
-    }),
-  }),
+  doStream: async (options) => {
+    const plan = planStream(options);
+    return {
+      stream: simulateReadableStream({
+        chunks: plan.chunks,
+        initialDelayInMs: 20,
+        chunkDelayInMs: plan.chunkDelayInMs,
+      }),
+    };
+  },
   // Background summaries use generateText; keep the demo usable off-stream.
   doGenerate: async () => ({
     content: [
