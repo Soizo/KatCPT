@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Eraser, Mail, Upload } from "lucide-react";
+import { ArrowUpFromLine, ChevronDown, Eraser, Mail } from "lucide-react";
 import { GitHubIcon } from "@/components/icons/github";
 import { Button } from "@/components/ui/button";
 import {
@@ -443,7 +443,7 @@ export function AgentEditSection({
                 onClick={() => avatarFileRef.current?.click()}
                 data-slot="aui_agent-avatar-upload"
               >
-                <Upload />
+                <ArrowUpFromLine />
               </Button>
               {current.avatar && (
                 <Button
