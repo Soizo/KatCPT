@@ -33,7 +33,6 @@ import {
 } from "@/components/assistant-ui/elements/collapsible-root";
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
-import { CodeInput } from "./code-input";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { AgentAvatar } from "./agent-avatar-view";
@@ -789,42 +788,34 @@ export function AgentEditSection({
       >
         <FieldGroup className="gap-3">
           <Field>
-            <CodeInput
+            <Textarea
               id="aui-agent-prompt"
               aria-label={t("agent.prompt")}
               value={current.systemPrompt ?? ""}
-              onChange={(value) =>
-                updateAgent(current.id, { systemPrompt: value || undefined })
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPrompt: e.target.value || undefined,
+                })
               }
-              language="markdown"
-              multiline
               readOnly={externalEditing}
-              className={cn(
-                monoField,
-                "field-sizing-fixed min-h-96 resize-y text-xs",
-              )}
+              className="min-h-96 resize-y"
               data-slot="aui_agent-prompt"
             />
           </Field>
           <Field>
             {/* The user's own addition: appended to the persona verbatim at
                 send time, untouched by Reset, and empty without a placeholder. */}
-            <CodeInput
+            <Textarea
               id="aui-agent-prompt-extra"
               aria-label={t("agent.promptExtra")}
               value={current.systemPromptExtra ?? ""}
-              onChange={(value) =>
+              onChange={(e) =>
                 updateAgent(current.id, {
-                  systemPromptExtra: value || undefined,
+                  systemPromptExtra: e.target.value || undefined,
                 })
               }
-              language="markdown"
-              multiline
               readOnly={externalEditing}
-              className={cn(
-                monoField,
-                "field-sizing-fixed min-h-32 resize-y text-xs",
-              )}
+              className="min-h-32 resize-y"
               data-slot="aui_agent-prompt-extra"
             />
           </Field>
