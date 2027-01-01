@@ -380,9 +380,16 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   reachable.
 - `MarkdownText`'s image renderer resolves `/workspace/<path>` sources through
   the open session's workspace.
-- `MarkdownText`'s remark/rehype plugin lists live in
-  `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
-  pipeline and a registry upgrade keeps the lists.
+- `MarkdownText`'s remark/rehype plugin lists and `urlTransform` live in
+  `src/app/markdown-plugins.ts`; the copy imports them and passes
+  `urlTransform={markdownUrlTransform}` to `MarkdownTextPrimitive` (re-apply
+  that prop after a registry install) so tests run the exact pipeline and a
+  registry upgrade keeps the lists. `markdownUrlTransform` delegates to
+  `react-markdown`'s `defaultUrlTransform` and additionally allows safe
+  `data:image/...` URLs on `<img src>` only: the default blanks `data:` to
+  `""`, which made inline base64 images render nothing even though CSP
+  `img-src` allows `data:`. Links and non-image `data:` payloads stay stripped
+  (pinned by `src/app/markdown-image.test.tsx`).
 - `CodeInput` (`src/app/code-input.tsx`) renders remaining settings code fields:
   a native textarea/input over a Shiki mirror that shares `defaultCodeTheme`
   with markdown code blocks. Agent Edit's System Prompt and Additional System

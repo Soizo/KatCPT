@@ -26,6 +26,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import {
   markdownRehypePlugins,
   markdownRemarkPlugins,
+  markdownUrlTransform,
 } from "@/app/markdown-plugins";
 import { WorkspaceImage } from "@/app/workspace-image";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
@@ -85,6 +86,7 @@ const MarkdownTextImpl: FC<MarkdownTextProps> = ({
     <MarkdownTextPrimitive
       remarkPlugins={markdownRemarkPlugins}
       rehypePlugins={markdownRehypePlugins}
+      urlTransform={markdownUrlTransform}
       className="aui-md"
       components={markdownComponents}
       componentsByLanguage={markdownComponentsByLanguage}
