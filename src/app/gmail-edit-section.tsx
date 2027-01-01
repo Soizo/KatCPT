@@ -303,10 +303,8 @@ function GmailAccountEditor({
           />
         </FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal">
-            <FieldTitle className="flex-none">
-              {t("connect.gmail.account")}
-            </FieldTitle>
+          <Field orientation="horizontal" data-slot="aui_gmail-account-row">
+            <FieldTitle>{t("connect.gmail.account")}</FieldTitle>
             <span
               title={email}
               className={
