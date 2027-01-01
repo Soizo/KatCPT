@@ -86,7 +86,6 @@ import { clampSidebarWidth } from "./sidebar-width";
 import { ToolbarTrafficLights } from "./traffic-lights";
 import {
   exportUserData,
-  reloadUserData,
   revealUserData,
   subscribeUserData,
   userDataLoadFailed,
@@ -240,11 +239,6 @@ export function PreferencesPage({
       .then(setVersion)
       .catch(() => {});
   }, []);
-
-  /** Re-read the file the user may have edited; store flags drive the UI. */
-  const handleReload = () => {
-    void reloadUserData().catch(() => {});
-  };
 
   /** Export is a backup copy; the live file stays the source of truth. */
   const handleExport = async () => {
@@ -481,26 +475,15 @@ export function PreferencesPage({
                       <span className="text-sm font-medium">
                         {t("preferences.data.title")}
                       </span>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => void revealUserData()}
-                          data-slot="aui_preferences-reveal"
-                        >
-                          {t("preferences.data.reveal")}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleReload()}
-                          data-slot="aui_preferences-reload"
-                        >
-                          {t("preferences.data.reload")}
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void revealUserData()}
+                        data-slot="aui_preferences-reveal"
+                      >
+                        {t("preferences.data.reveal")}
+                      </Button>
                     </div>
                     <div className="bg-input/40 flex w-full items-start gap-2 rounded-xl px-3 py-2">
                       <span

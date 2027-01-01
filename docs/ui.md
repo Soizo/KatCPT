@@ -800,8 +800,8 @@ Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `ProfilesSection` puts its name `InputGroup` with inline `New Profile`
 `InputGroupButton` directly above the list (no legend-header create button).
 Data and About wrap standard `Field` rows in `card` group cards: Data Location
-stacks a label/actions row (`User Data` left, `outline` Reveal and quiet `ghost`
-Reload right) above a full-width soft path strip (`bg-input/40 rounded-xl px-3
+stacks a label/actions row (`User Data` left and `outline` Reveal right — no
+`Reload` button in the Data Location UI) above a full-width soft path strip (`bg-input/40 rounded-xl px-3
 py-2`) rendering the whole path wrapped in mono `text-xs break-all` with
 `select-text` (`aui_preferences-data-path` is a wrapping `<span>`, never a
 single-line `<input>` which cuts long paths behind horizontal scrolling) plus a
