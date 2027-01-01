@@ -773,6 +773,7 @@ const TONES = [
 /** Native-script passages across major, minority and historical languages. */
 type LocaleSample = {
   name: string;
+  title: string;
   text: string;
   list: [string, string, string];
   rtl?: boolean;
@@ -781,6 +782,7 @@ type LocaleSample = {
 const LOCALES: LocaleSample[] = [
   {
     name: "中文",
+    title: "雨后的老街",
     text: "雨停以后，老街上的梧桐叶被风一吹，路面上便亮起一片片碎金似的光。",
     list: [
       "清晨去巷口吃一碗热面",
@@ -790,11 +792,13 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "漢文",
+    title: "蘭亭雅集",
     text: "天朗氣清，惠風和暢。仰觀宇宙之大，俯察品類之盛，所以遊目騁懷，足以極視聽之娛，信可樂也。",
     list: ["惠風和暢，天朗氣清", "曲水流觴，列坐其次", "羣賢畢至，少長咸集"],
   },
   {
     name: "粵語",
+    title: "收工之後嘅街市",
     text: "而家啱啱停雨，街市嗰邊嘅燈光映喺濕漉漉嘅石板上，成條街都暖笠笠咁。",
     list: [
       "朝早去茶樓飲杯普洱、食件燒賣",
@@ -804,6 +808,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Bahasa Melayu",
+    title: "Selepas hujan",
     text: "Selepas hujan turun, jalan di kampung menjadi licin dan udara dipenuhi bau tanah yang basah.",
     list: [
       "Pergi ke pasar pagi membeli buah",
@@ -813,6 +818,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "日本語",
+    title: "夜明けの港",
     text: "夜明け前の港は静かで、水面に灯台の光がゆらゆらと揺れている。",
     list: [
       "朝の市場で魚を選ぶ",
@@ -822,6 +828,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "한국어",
+    title: "안개가 걷히는 아침",
     text: "새벽 안개가 걷히면 산 능선이 한 겹씩 드러나고, 마을에는 불이 켜진다.",
     list: [
       "따뜻한 국물 끓이기",
@@ -831,6 +838,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Français",
+    title: "La pluie du matin",
     text: "Sous la pluie fine, les pavés de la vieille ville brillent comme des écailles.",
     list: [
       "Cueillir des châtaignes",
@@ -840,6 +848,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Español",
+    title: "Viento del sur",
     text: "El viento del sur trae olor a azahar y voces de los patios abiertos.",
     list: [
       "Trazar una ruta costera",
@@ -849,6 +858,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Português",
+    title: "Maré baixa",
     text: "A maré baixa descobre rochas cobertas de algas e pequenas poças de água clara.",
     list: [
       "Ouvir o rádio antigo",
@@ -858,6 +868,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Deutsch",
+    title: "Morgennebel im Wald",
     text: "Im Morgennebel erscheint der Wald schrittweise, als würde jemand ein Bild aufrollen.",
     list: [
       "Brot im Ofen backen",
@@ -867,6 +878,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Русский",
+    title: "Утро после снега",
     text: "За ночь снег припорошил тропинку, и первые следы оленей ведут к реке.",
     list: [
       "Растопить печь до рассвета",
@@ -876,11 +888,13 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Ελληνικά",
+    title: "Στο λιμάνι",
     text: "Στο λιμάνι του νησιού, τα καΐκια ταλαντεύονται απαλά στο φως του απογεύματος.",
     list: ["Ψάρεμα στην αυγή", "Περπάτημα στα στενά", "Παρατήρηση αστεριών"],
   },
   {
     name: "Tiếng Việt",
+    title: "Sớm mai bên biển",
     text: "Sương sớm phủ trên bãi biển, tiếng mái chèo chạm vào mặt nước nghe rất khẽ.",
     list: [
       "Pha một ấm trà sen",
@@ -890,16 +904,19 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "ไทย",
+    title: "ยามเช้าตลาดลอย",
     text: "ยามเช้าตลาดลอยเต็มไปด้วยเรือไม้ กลิ่นกาแฟและดอกไม้ลอยมาตามสายน้ำ",
     list: ["ตักบาตรยามเช้า", "เดินชมตลาดริมคลอง", "นั่งเรือดูพระอาทิตย์ตก"],
   },
   {
     name: "हिन्दी",
+    title: "सुबह की धूप",
     text: "सुबह की धूप में नदी का पानी चाँदी की तरह चमकता है और नाविक अपनी डोरियाँ सँभालते हैं।",
     list: ["बाज़ार से फूल खरीदना", "मिट्टी के दीपक जलाना", "पुराने किले की दीवारें देखना"],
   },
   {
     name: "বাংলা",
+    title: "বর্ষার পরের বিকেল",
     text: "বর্ষার পরে পুকুরের ধারে সবুজ ঘাস জনে, বিকেলের আলোয় জল ফোঁটায় ঝিলিমিলি করে।",
     list: [
       "ভোরে নদীর ঘাটে যাওয়া",
@@ -909,6 +926,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "தமிழ்",
+    title: "மழை நின்ற பிறகு",
     text: "மழை நின்றதும் சாலையோர மரங்களின் இலைகளில் துளிகள் மின்னிக் கொண்டிருக்கின்றன.",
     list: [
       "காலையில் கோயில் கோபுரம் பார்த்தல்",
@@ -918,16 +936,19 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "తెలుగు",
+    title: "ఉదయం వెలుగు",
     text: "ఉదయం వెలుగులో పొలాలు పచ్చని నాణేర్లవలె మెరిసిపోతాయి, చీమలు వరుసలో నడుస్తాయి.",
     list: ["మూగబోయిన పుస్తకాలు చదవడం", "చెట్ల నీడలో విశ్రమించడం", "పల్లెటూరు వీధులు చూడడం"],
   },
   {
     name: "മലയാളം",
+    title: "മഴയ്ക്ക് ശേഷം",
     text: "മഴയത്ത് പാലത്തിന്റെ നിഴൽ വെള്ളത്തിൽ പതിയുന്നു. കാട്ടിൽ കാട്ടുവല്ലിയുടെ മണം പരത്തുന്നു.",
     list: ["പുഴയുടെ തീരത്ത് നടക്കുക", "പഴമയുള്ള കടകൾ കാണുക", "മഴക്കാലത്ത് ചായ കുടിക്കുക"],
   },
   {
     name: "Kiswahili",
+    title: "Baada ya mvua",
     text: "Baada ya mvua kubwa, njia za kijiji zinakuwa safi na harufu ya udongo unaganda.",
     list: [
       "Kupanda mti wa matunda",
@@ -937,6 +958,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Yorùbá",
+    title: "Ọwọ́ ọwọ́ a máa ṣeun",
     text: "Agbajo ọwọ́ la fi ń sọ̀ṣọ̀, àjọjọ ọwọ́ la fi ń sọ ayọ̀.",
     list: [
       "Kílọ Ọlọ́run ní ìrètí",
@@ -946,6 +968,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Cymraeg",
+    title: "Niwl ar y mynydd",
     text: "Mae'r niwl yn codi o'r cwm ar fore oer, a daw lleisiau'r defaid i glustiau'r dre.",
     list: [
       "Cerdded ar hyd y bryn",
@@ -955,6 +978,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Gàidhlig",
+    title: "Uisge air na beinntean",
     text: "Tha an t-uisge a' tuiteam gu bog air na beinntean, agus tha na craobhan a' glasadh.",
     list: [
       "Dèan tì deas le lus",
@@ -964,6 +988,7 @@ const LOCALES: LocaleSample[] = [
   },
   {
     name: "Íslenska",
+    title: "Eldur og ís",
     text: "Ísland er land elds og íss, þar sem jöklar og fjöll mætast undir loftinu.",
     list: [
       "Hitta gamla vin á kaffihúsi",
@@ -972,7 +997,8 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "Davvisámegiella ",
+    name: "Davvisámegiella",
+    title: "Buorre beaivi",
     text: "Buorre beaivi! Mii leat Sámis, ja mii ovdánahttit min giella ja kultuvrra.",
     list: [
       "Viežžat bohccot vuođđun",
@@ -981,7 +1007,8 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "Euskara ",
+    name: "Euskara",
+    title: "Itsasaldean",
     text: "Itsas labarrean olatuak harri beltzen aurka jotzen dira, eta itsasbeak urrutira duħutzen du.",
     list: [
       "Goizu argiztapena ikusi",
@@ -990,12 +1017,14 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "አማርኛ ",
+    name: "አማርኛ",
+    title: "የዝናብ ወቅት",
     text: "በሌሊቱ ዝናብ ከተማው ተጠርቶታል፤ በነጋው ጠዋት ቡና ወደ ቤቶች ይቀመሣል።",
     list: ["በገበታ ላይ ለመቀመጥ", "የቆንጆ መንገድ ጉዳይ መናገር", "ለወንድሞች መልክት መላክ"],
   },
   {
-    name: "ქართული ",
+    name: "ქართული",
+    title: "მთების ღამე",
     text: "მთებში ღამის სიცივე ჯერ კიდევ იგრძნობა, ხოლო ვაზის ყურძენი უკვე მოუმწიფარია.",
     list: [
       "ახალი ღვინის დაგემოვნება",
@@ -1004,7 +1033,8 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "Հայերեն ",
+    name: "Հայերեն",
+    title: "Արևամուտք",
     text: "Արևամուտքին Արարատը մշուշի մեջ է կորչում, և քաղաքի ձայները խորանում են։",
     list: [
       "Կաթսա լավ հաց պատրաստել",
@@ -1013,42 +1043,50 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "සිංහල ",
+    name: "සිංහල",
+    title: "උදෑසන සිසිල",
     text: "මම උදෑසනට පොකුණ වෙත යනවා. ගමේ පාරේ පිරිමි සෙල්ලම් කරනවා.",
     list: ["පොකුණ වෙත යාම", "පොකුණේ මල් නෙළීම", "කුඹුරෙන් නිවෙස්ට පැමිණීම"],
   },
   {
-    name: "မြန်မာဘာသာ ",
+    name: "မြန်မာဘာသာ",
+    title: "နံနက်ခင်း",
     text: "နံနက်ခင်းတွင် မြစ်ကြီးပေါ်ကို နေရောင်ကျလာသည်။ ကျေးရွာသားများ လယ်ယာသို့ သွားကြသည်။",
     list: ["မြန်မာသီချင်းနားထောင်ခြင်း", "ရေတွင်းဘေးတွင် သစ်ပင်စိုက်ခြင်း", "နံနက်စစ်ခရီးထွက်ခြင်း"],
   },
   {
-    name: "ភាសាខ្មែរ ",
+    name: "ភាសាខ្មែរ",
+    title: "ព្រឹកព្រលឹម",
     text: "នៅព្រឹកព្រលឹម ការដើរតាមផ្លូវភូមិតែងតែមានអារម្មណ៍ថ្មីជានិច្ច។",
     list: ["ដើរមើលប្រាសាទចាស់", "ញាំបាយជាមួយគ្រួសារ", "ស្តាប់សំឡេងចម្រៀងផ្ទះបាយ"],
   },
   {
-    name: "ພາສາລາວ ",
+    name: "ພາສາລາວ",
+    title: "ຕອນຕົ້ນມື້",
     text: "ທຸກຄົນມາຮວມກັນຢູ່ບ້ານພວກເຮົາ ພ້ອມທັງຮຽນວັດທະນະທຳທ້ອງຖິ່ນ.",
     list: ["ຕື່ນຂຶ້ນມາເຮັດວຽກກ່ອນເຊົ້າ", "ຍ່າງຕາມທາງບ້ານຊົມວິວພູຜາ", "ນັ່ງຮັບຟັງສຽງຂັນທີ່ພາກພື້ນ"],
   },
   {
-    name: "ᐃᓄᒃᑎᑐᑦ ",
+    name: "ᐃᓄᒃᑎᑐᑦ",
+    title: "ᓄᓇᖓᑦ",
     text: "ᓄᓇᖓᑦ ᖁᕐᓂᖅᑐᖅ, ᓴᓂᐊᒧᑦ ᑕᑯᓂᖅᐸᓪᓗᐊᑎᒍᑦ.",
     list: ["ᖃᕐᓂᖅ ᐊᕙᑎᓂᒃ ᓇᐃᓈᕐᓂᖅ", "ᐅᔾᔨᕐᓂᖅ ᖁᐊᕐᓂᖅ", "ᐊᓂᐊᑎᒍᑦ ᑎᑭᙵᓂᖅ"],
   },
   {
-    name: "ᏣᎳᎩ ",
+    name: "ᏣᎳᎩ",
+    title: "ᎤᎾᏓᏩᏛ",
     text: "ᏙᎯᏄᎪ ᎤᏪᏍᏕ ᎦᏙᎯ ᎡᎶᎯ, ᏍᎩᏓ ᎤᏓᏢ ᎠᎴ ᎠᎹ ᎤᎾᏓᏩᏛ.",
     list: ["ᎠᎵᏍᎩᏍᏗ ᎦᏃᏥᎢᏍᏕᎢ", "ᏚᎬᏚᏛᎢ ᎠᏓᎵᏙᏢᎢ", "ᎤᎦᏔᎦᏘᏗ ᎡᎲᎢ"],
   },
   {
-    name: "ꆈꌠ꒿ ",
+    name: "ꆈꌠ꒿",
+    title: "ꋍꑍꋒ",
     text: "ꆈꌠꅇꂷ ꊨꏦꃅꄹꎆ, ꑿꆈꌠꁍꁠꎔꇁꃨꀕ.",
     list: ["ꋍꑍꋒꃅꀕꇁꂘꅍ", "ꄔꆹꊖꆱꑍꋌꅐꇁ", "ꂘꆈꌠꅇꂷꌌꂘꊐ"],
   },
   {
-    name: "Рунарунја ",
+    name: "Монгол хэл",
+    title: "Нутаг",
     text: "Монгол улс нутаг дэвсгэрээрээ уудам тал, хөх тэнгэртэй эх орон юм.",
     list: [
       "Сүү чанахад зөгий амсаад үлдээх",
@@ -1057,12 +1095,14 @@ const LOCALES: LocaleSample[] = [
     ],
   },
   {
-    name: "Монгол бичиг ",
+    name: "Монгол бичиг",
+    title: "ᠰᠠᠷ᠎ᠠ",
     text: "ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ ᠮᠥᠩᠭᠣᠯ ᠦᠨᠳᠦᠰᠦᠲᠡᠨ ᠦ ᠰᠤᠷᠪᠤᠯᠵᠢ ᠮᠥᠷᠲᠡᠭᠡ ᠪᠣᠯᠤᠨ᠎ᠠ᠃",
     list: ["ᠲᠡᠯᠡᠭᠡ ᠶᠢᠨ ᠰᠠᠭᠤᠯᠭ᠎ᠠ", "ᠨᠤᠲᠤᠭ ᠤᠨ ᠲᠠᠯ᠎ᠠ", "ᠮᠥᠷᠢᠨ ᠤᠵᠠᠢ"],
   },
   {
-    name: "العربية ",
+    name: "العربية",
+    title: "بعد العاصفة",
     text: "بعد انقشاع الغبار، ظهرت القافلة على حافة الصحراء وقد خفّ صوت الأجراس.",
     list: [
       "شرب قهوة الهيل عند الفجر",
@@ -1072,7 +1112,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "فارسی ",
+    name: "فارسی",
+    title: "باد کوهستان",
     text: "بادِ کوهستانی بو‌ی یاس را از باغ‌های دِرَه به کوچه‌های تنگ می‌رساند.",
     list: [
       "چای با بهارنارنج نوشیدن",
@@ -1082,7 +1123,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "اردو ",
+    name: "اردو",
+    title: "بارش کے بعد",
     text: "بارش کے بعد پرانے لاہور کی گلیاں گلاب اور مٹی کی خوشبو سے مہک اُٹھتی ہیں۔",
     list: [
       "فجر کی سبزی منڈی جانا",
@@ -1092,7 +1134,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "עברית ",
+    name: "עברית",
+    title: "אור הערב",
     text: "אור הערב נופל על אבני הכותל והעיר מתמלאת קולות של צעדים ושירה.",
     list: [
       "לשתות תה עם נענע בשוק",
@@ -1102,7 +1145,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "ئۇيغۇرچە ",
+    name: "ئۇيغۇرچە",
+    title: "كېچىلىك سالماق",
     text: "تاغ ئېتەكلىرىدە كېچىلىك سالماق ئەڭ سېلىقلىق كەيپىياتقا تولدى.",
     list: [
       "چايخانىدا نان بىلەن چاي ئىچىش",
@@ -1112,7 +1156,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "پښتو ",
+    name: "پښتو",
+    title: "د غرونو باد",
     text: "د غرونو له بادونو وروسته، د كلي غلیانې ته د سندرو غږ رسېږي.",
     list: [
       "د چاي دکان ته زيارت",
@@ -1122,7 +1167,8 @@ const LOCALES: LocaleSample[] = [
     rtl: true,
   },
   {
-    name: "ދިވެހި ",
+    name: "ދިވެހި",
+    title: "ފަލަސްތަމި",
     text: "މި ރާއްޖެގެ ފަލަސްތަމީއަށް ފައްޓަވާ ގިފުތުގެން ކުރިއަށް ދާނެ އެވެ.",
     list: ["މިސްކިތަށް ދިއުން", "ކަނޑު ބުނިކޮތައް އެނގުން", "ރަނގަޅު ވަރަކަށް ހިފެހެއްޓުން"],
     rtl: true,
@@ -1288,8 +1334,12 @@ const polyglotSection = (): string => {
   return `### 🌐 Voices from elsewhere\n\n${lines.join("\n>\n")}`;
 };
 
-const rtlStressSection = (): string =>
-  `### ⇄ Written against the current\n\n${pick(LOCALES.filter((l) => l.rtl)).text}\n\n- ${pick(RTL_SNIPPETS)}\n- ${pick(RTL_SNIPPETS)}\n- \`const dir = "rtl";\` sits between Latin text and **${pick(["مرحبا", "שלום", "سلام"])}**\n\n| زبان | مقدار | کد |\n| --- | ---: | --- |\n| فارسی | ۱۲۳ | \`x = 1\` |\n| العربية | ٤٥٦ | \`y = 2\` |`;
+const rtlStressSection = (): string => {
+  const pool = LOCALES.filter((l) => l.rtl);
+  const first = pick(pool);
+  const second = pick(pool.filter((l) => l.name !== first.name));
+  return `### ${"\u200f"}${first.title}\n\n${rtlLine(first)}\n\n- ${pick(RTL_SNIPPETS)}\n- ${pick(RTL_SNIPPETS)}\n- ${"\u200f"}**${second.list[0]}** · ${second.list[1]} · ${second.list[2]}\n\n| زبان | مقدار | کد |\n| --- | ---: | --- |\n| فارسی | ۱۲۳ | \`x = 1\` |\n| العربية | ٤٥٦ | \`y = 2\` |`;
+};
 
 const rareScriptsSection = (): string => {
   const pool = [...RARE_SCRIPTS];
@@ -1303,12 +1353,16 @@ const rareScriptsSection = (): string => {
 const symbolStressSection = (): string =>
   `### ✦ Glyph atlas\n\n${randomSymbols(18)}\n\n\`\`\`text\n╔══════════════╦══════════╗\n║  ↺ ⟹ ◈ ⬡ ⚙  ║ ${randomSymbols(3).padEnd(9)} ║\n╠══════════════╬══════════╣\n║  ${randomSymbols(6)}   ║ ∞ ≠ ∇ ≈  ║\n╚══════════════╩══════════╝\n\`\`\`\n\nMath, currency and alchemical glyphs: $\\forall \\varepsilon > 0,\\ \\exists \\delta$ · ${randomSymbols(12)}`;
 
-const polyglotArticle = (): string => {
-  const sample = pick(LOCALES);
+const polyglotArticle = (exclude?: string): string => {
+  const choices = exclude ? LOCALES.filter((l) => l.name !== exclude) : LOCALES;
+  const sample = pick(choices);
+  const rlm = sample.rtl ? "\u200f" : "";
   const items = sample.list
-    .map((item, i) => `${i + 1}. ${sample.rtl ? "\u200f" : ""}${item}`)
+    .map((item, i) => `${i + 1}. ${rlm}${item}`)
     .join("\n");
-  return `## ${sample.name} · Polyglot specimen\n\n${rtlLine(sample)}\n\n${sample.rtl ? "\u200f" : ""}${sample.list[0]} — **${sample.list[1]}**\n\n${items}\n\n> ${rtlLine(sample)}\n\n\`\`\`text\ntags: [${sample.name.replace(/[^\p{L}\p{N}]+/gu, "-")}, showcase, polyglot]\n\`\`\``;
+  const boldItem = sample.list[1];
+  const line = sample.rtl ? `${rlm}**${boldItem}**` : `**${boldItem}**`;
+  return `## ${rlm}${sample.title}\n\n${rtlLine(sample)}\n\n${line}\n\n${items}\n\n> ${rlm}${sample.text}`;
 };
 
 const SECTION_GENERATORS: ((topic: string) => string)[] = [
@@ -1424,18 +1478,12 @@ const planStream = (options: DemoOptions): StreamPlan => {
       chunks: [...textParts(FAST_REPLY, 200), finishPart("stop")],
       chunkDelayInMs: 0,
     };
-  if (includesAny(["polyglot", "multilingual", "多语言", "多语", "语种"]))
-    return text(
-      composeReply("") +
-        "\n\n" +
-        polyglotArticle() +
-        "\n\n" +
-        rtlStressSection() +
-        "\n\n" +
-        rareScriptsSection() +
-        "\n\n" +
-        symbolStressSection(),
-    );
+  if (includesAny(["polyglot", "multilingual", "多语言", "多语", "语种"])) {
+    const first = polyglotArticle();
+    const firstTitle = first.split("\n", 1)[0]!;
+    const second = polyglotArticle(firstTitle);
+    return text(`${first}\n\n---\n\n${second}\n\n${symbolStressSection()}`);
+  }
   if (includesAny(["markdown", "md测试", "排版"])) return text(MARKDOWN_MEGA);
   if (includesAny(["image", "图片", "图像", "出图"])) return imageStreamPlan();
   if (includesAny(["python"])) {
