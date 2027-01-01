@@ -790,8 +790,10 @@ Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `ProfilesSection` puts its name `InputGroup` with inline `New Profile`
 `InputGroupButton` directly above the list (no legend-header create button).
 Data and About use plain horizontal `Field` rows: Data Location is a read-only
-mono `InputGroup` (focus selects full path, inline `CopyTextButton` copies via
-`aui_preferences-data-copy`) with `outline` Reveal and quiet `ghost` Reload;
+mono `InputGroup` (focus selects full path, inline `CopyTextButton` with short
+`label={t("action.copy")}` — never default `text` label in a narrow addon, which
+would overflow the group — copies full path via `aui_preferences-data-copy`)
+with `outline` Reveal and quiet `ghost` Reload;
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
 (`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),

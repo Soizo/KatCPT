@@ -478,6 +478,8 @@ export function PreferencesPage({
                         >
                           <CopyTextButton
                             text={path}
+                            label={t("action.copy")}
+                            className="text-xs"
                             dataSlot="aui_preferences-data-copy"
                           />
                         </InputGroupAddon>
