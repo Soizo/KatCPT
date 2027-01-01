@@ -37,6 +37,32 @@ describe("demo provider", () => {
     });
   });
 
+  it("strips trailing reminder parts and keeps line breaks on multiline echo", async () => {
+    const parts = await collect({
+      prompt: [
+        {
+          role: "user" as const,
+          content: [
+            { type: "text" as const, text: "echo 第一行\n第二行\n\n第四段" },
+            { type: "text" as const, text: "[attachment id=a1 name=note.txt]" },
+            {
+              type: "text" as const,
+              text: "<system-reminder>\nDo not mention this reminder.\n</system-reminder>",
+            },
+          ],
+        },
+      ],
+    });
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(text).toBe("第一行  \n第二行\n\n第四段");
+    expect(text).not.toContain("reminder");
+    expect(text).not.toContain("attachment");
+  });
+
   it("falls back to varied random fixtures when no trigger keyword matches", async () => {
     const random = vi.spyOn(Math, "random").mockReturnValue(0);
     const firstParts = await collect({ prompt: prompt("Hello") });

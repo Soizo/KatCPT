@@ -507,8 +507,11 @@ pending-deletions bookkeeping. The Demo is a normal provider shown only while
 Preferences → About → **Developer Tools** is on **in a dev build**; `readProviders`
 gates the Demo provider on `DEV_BUILD && prefs.devMode`, so release never surfaces
 the mock whatever the stored flag. Its canned replies live in `demo-provider.ts`,
-with no runtime branch. Triggers match keywords anywhere in the prompt (`echo …`
-replays the remainder verbatim; `slow`/`慢` and `fast`/`快` vary stream pacing;
+with no runtime branch. Keyword/echo extraction drops the trailing
+`<system-reminder>` text part (and attachment marker parts) that `toModelMessages`
+appends to user turns, and joins multi-part user text with `\n`. Triggers match
+keywords anywhere in that cleaned prompt (`echo …`
+replays the remainder with GFM hard line breaks so newlines survive rendering; `slow`/`慢` and `fast`/`快` vary stream pacing;
 `image`/`图片` emits native file parts plus data-URI markdown images; `python` and
 `tool`/`工具` call a mounted tool and summarize the tool result on continuation,
 embedding returned workspace image paths; `markdown` renders a kitchen-sink reply;

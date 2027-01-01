@@ -233,14 +233,28 @@ const textParts = (
   return parts;
 };
 
+const REMINDER_PART_RE =
+  /^\s*<[\w:-]*reminder(?:\s[^>]*)?>[\s\S]*?<\/[\w:-]*reminder>\s*$/i;
+
+/** User-authored text only: toModelMessages appends the agent's reminder as a
+ * separate trailing text part (after attachments), which must not leak into
+ * keyword matching or echoes. Multiple text parts join with newlines. */
 const latestUserText = (prompt: DemoOptions["prompt"]): string | undefined => {
   for (let i = prompt.length - 1; i >= 0; i--) {
     const message = prompt[i];
     if (message.role !== "user") continue;
-    return message.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("");
+    const joined = message.content
+      .flatMap((part) =>
+        part.type === "text" &&
+        !REMINDER_PART_RE.test(part.text) &&
+        !part.text.startsWith("[attachment id=")
+          ? [part.text]
+          : [],
+      )
+      .join("\n");
+    return joined
+      .replace(/<[\w:-]*reminder\b[^>]*>[\s\S]*?<\/[\w:-]*reminder>/gi, "")
+      .trim();
   }
   return undefined;
 };
@@ -893,8 +907,11 @@ const planStream = (options: DemoOptions): StreamPlan => {
       chunkDelayInMs: CHUNK_DELAY_MS,
     };
   if (lower.trimStart().startsWith("echo")) {
-    const echoed = input.replace(/^\s*echo\s?/i, "") || input;
-    return text(echoed);
+    // Strip only horizontal whitespace after `echo`, never its newline; turn
+    // single newlines into GFM hard breaks so Markdown doesn't collapse lines.
+    const raw =
+      input.replace(/^[ \t]*echo(?:[ \t]+|[ \t]*\n[ \t]*)?/i, "") || input;
+    return text(raw.replace(/([^\n])\n(?!\n)/g, "$1  \n"));
   }
 
   // No trigger keyword matched: weighted pool with procedural mashups,
