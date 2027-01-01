@@ -675,7 +675,8 @@ does. `question.test.ts` pins the pause/answer/dismiss/abort paths.
 ## Tool gating
 
 `tool-registry.ts` (`TOOL_DEFINITIONS`) is the single catalogue behind both
-Preferences → Agent Edit (agent defaults) and the Upload & Tools menu (session
+Preferences → Agent Edit (icon-button grid of agent defaults; icons from
+`src/app/tool-icons.ts`) and the Upload & Tools `Tools` submenu (session
 overrides). New agents seed `DEFAULT_AGENT_TOOLS` (`= DEFAULT_TOOLS`) from the
 safe defaults below, not from the legacy all-on set. `seed()` also writes
 `DEFAULT_AGENT_TOOLS` explicitly onto fresh-install agents so the legacy

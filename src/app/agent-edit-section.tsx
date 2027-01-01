@@ -60,6 +60,7 @@ import {
   TOOL_DEFINITIONS,
   type ToolId,
 } from "./tool-registry";
+import { TOOL_ICONS } from "./tool-icons";
 import {
   readAgents,
   readPrefs,
@@ -416,29 +417,35 @@ export function AgentEditSection({
 
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
-        <FieldGroup className="gap-3">
-          {TOOL_DEFINITIONS.map((tool) => (
-            <Field
-              key={tool.id}
-              orientation="horizontal"
-              className="justify-between"
-            >
-              <FieldLabel htmlFor={`aui-agent-tool-${tool.id}`}>
-                {t(tool.labelKey)}
-              </FieldLabel>
-              <Switch
-                id={`aui-agent-tool-${tool.id}`}
-                checked={tools[tool.id as ToolId]}
-                onCheckedChange={(value) =>
+        <div className="grid grid-cols-2 gap-2">
+          {TOOL_DEFINITIONS.map((tool) => {
+            const id = tool.id as ToolId;
+            const enabled = tools[id];
+            const Icon = TOOL_ICONS[id];
+            return (
+              <Button
+                key={id}
+                type="button"
+                size="sm"
+                variant={enabled ? "secondary" : "ghost"}
+                aria-pressed={enabled}
+                onClick={() =>
                   updateAgent(current.id, {
-                    tools: { ...tools, [tool.id]: value },
+                    tools: { ...tools, [id]: !enabled },
                   })
                 }
-                data-slot={`aui_agent-tool-${tool.id}`}
-              />
-            </Field>
-          ))}
-        </FieldGroup>
+                className={cn(
+                  "justify-start",
+                  !enabled && "text-muted-foreground opacity-70",
+                )}
+                data-slot={`aui_agent-tool-${id}`}
+              >
+                <Icon />
+                {t(tool.labelKey)}
+              </Button>
+            );
+          })}
+        </div>
       </FieldSet>
 
       <FieldSet className="gap-3">
