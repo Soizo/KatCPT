@@ -37,15 +37,25 @@ describe("demo provider", () => {
     });
   });
 
-  it("falls back to random fixtures when no trigger keyword matches", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
-    const parts = await collect({ prompt: prompt("Hello") });
-    const text = parts
+  it("falls back to varied random fixtures when no trigger keyword matches", async () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const firstParts = await collect({ prompt: prompt("Hello") });
+    const first = firstParts
       .filter((part) => part.type === "text-delta")
       .map((part) => (part as { delta: string }).delta)
       .join("");
 
-    expect(text).toContain("## Markdown overview");
+    random.mockReturnValue(0.45);
+    const secondParts = await collect({ prompt: prompt("Hello") });
+    const second = secondParts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(first.length).toBeGreaterThan(40);
+    expect(second.length).toBeGreaterThan(40);
+    expect(first).not.toBe(second);
+    expect(secondParts.at(-1)).toMatchObject({ type: "finish" });
   });
 
   it("paces slow and fast streams with different chunk delays", async () => {
@@ -103,7 +113,7 @@ describe("demo provider", () => {
     const call = parts.find((part) => part.type === "tool-call") as
       { toolName: string; input: string } | undefined;
     expect(call?.toolName).toBe("python");
-    expect(JSON.parse(call?.input ?? "{}").code).toContain("matplotlib");
+    expect(JSON.parse(call?.input ?? "{}").code).toContain("plt");
 
     const followUp = await collect({
       prompt: [

@@ -278,13 +278,42 @@ const SAMPLE_PNGS = [
   "iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAAArElEQVR42u3RAQ0AAAjDsOtECRKRhQMEkCZTsKam9bhYAFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNgFwAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AACzBgARZgARZgARZgwAIswAIswAKsqwUWlh2hESlZIgAAAABJRU5ErkJggg==",
 ];
 
-const IMAGE_REPLY = `## Image output
+const svgCardUri = (label: string, bg: string, fg: string): string =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="280" viewBox="0 0 640 280"><rect width="640" height="280" rx="24" fill="${bg}"/><circle cx="540" cy="70" r="44" fill="${fg}" opacity="0.25"/><text x="40" y="150" font-family="sans-serif" font-size="30" fill="${fg}">${label}</text></svg>`,
+  )}`;
 
-Native \`file\` stream parts are attached alongside inline Markdown images (data URIs work offline and pass CSP):
+const remoteImageUrls = (): string[] => {
+  const seed = int(1, 9999);
+  const bg = pick(["e11d48", "2563eb", "059669", "7c3aed", "ea580c"]);
+  return [
+    `https://picsum.photos/seed/${seed}/640/360`,
+    `https://placehold.co/640x320/${bg}/ffffff.png?text=Showcase+${seed}`,
+  ];
+};
 
-![Coral swatch](data:image/png;base64,${SAMPLE_PNGS[0]})
+const imageReplyBody = (): string => {
+  const remote = remoteImageUrls();
+  return `## Image output
 
-![Blue swatch](data:image/png;base64,${SAMPLE_PNGS[1]})`;
+A mix of image sources and transports: native \`file\` stream parts (attached), remote \`https:\` URLs, and inline SVG/PNG data URIs.
+
+### Remote HTTPS photo & placeholder
+
+![Seeded photo ${Math.random().toString(36).slice(2, 6)}](${remote[0]})
+
+![HTTPS placeholder](${remote[1]})
+
+### Inline SVG data URI
+
+![Vector badge](${svgCardUri(pick(["Vector SVG", "几何色卡", "Inline Card"]), "#111827", "#f9fafb")})
+
+### Inline PNG data URI
+
+![Coral PNG](data:image/png;base64,${SAMPLE_PNGS[0]})
+
+![Blue PNG](data:image/png;base64,${SAMPLE_PNGS[1]})`;
+};
 
 const SLOW_REPLY = `## Slow stream fixture
 
@@ -364,7 +393,7 @@ const imageStreamPlan = (): StreamPlan => {
     data: { type: "data", data: png },
   }));
   return {
-    chunks: [...textParts(IMAGE_REPLY), ...files, finishPart("stop")],
+    chunks: [...textParts(imageReplyBody()), ...files, finishPart("stop")],
     chunkDelayInMs: 5,
   };
 };
@@ -382,21 +411,32 @@ plt.legend()
 plt.tight_layout()
 print(f"samples={len(x)}, peak={float(y.max()):.4f}")`;
 
+let toolSeq = 0;
+
+const multiToolCallParts = (
+  calls: { toolName: string; input: Record<string, unknown> }[],
+): LanguageModelV4StreamPart[] => {
+  const parts: LanguageModelV4StreamPart[] = [
+    { type: "stream-start", warnings: [] },
+  ];
+  for (const call of calls) {
+    const toolCallId = `demo-${call.toolName}-${Date.now().toString(36)}-${++toolSeq}`;
+    const json = JSON.stringify(call.input);
+    parts.push(
+      { type: "tool-input-start", id: toolCallId, toolName: call.toolName },
+      { type: "tool-input-delta", id: toolCallId, delta: json },
+      { type: "tool-input-end", id: toolCallId },
+      { type: "tool-call", toolCallId, toolName: call.toolName, input: json },
+    );
+  }
+  parts.push(finishPart("tool-calls"));
+  return parts;
+};
+
 const toolCallParts = (
   toolName: string,
   input: Record<string, unknown>,
-): LanguageModelV4StreamPart[] => {
-  const toolCallId = `demo-${toolName}-${Date.now().toString(36)}`;
-  const json = JSON.stringify(input);
-  return [
-    { type: "stream-start", warnings: [] },
-    { type: "tool-input-start", id: toolCallId, toolName },
-    { type: "tool-input-delta", id: toolCallId, delta: json },
-    { type: "tool-input-end", id: toolCallId },
-    { type: "tool-call", toolCallId, toolName, input: json },
-    finishPart("tool-calls"),
-  ];
-};
+): LanguageModelV4StreamPart[] => multiToolCallParts([{ toolName, input }]);
 
 /** Minimal schema-shaped dummy arguments for generic `tool` triggers. */
 const sampleInput = (
@@ -583,6 +623,41 @@ ${JSON.stringify(snapshot, null, 2)}
 \`\`\``;
 };
 
+const pick = <T>(items: readonly T[]): T =>
+  items[Math.floor(Math.random() * items.length)]!;
+const int = (min: number, max: number): number =>
+  min + Math.floor(Math.random() * (max - min + 1));
+const chance = (p: number): boolean => Math.random() < p;
+
+const PYTHON_SCRIPTS = [
+  PYTHON_DEMO_CODE,
+  `import math
+import matplotlib.pyplot as plt
+import random
+
+random.seed(${int(1, 999)})
+xs = [random.uniform(-1, 1) for _ in range(600)]
+ys = [random.uniform(-1, 1) for _ in range(600)]
+inside = [x*x + y*y <= 1 for x, y in zip(xs, ys)]
+plt.figure(figsize=(4, 4))
+plt.scatter(xs, ys, c=["#2a9d8f" if ok else "#e76f51" for ok in inside], s=6)
+plt.title("Monte Carlo pi")
+plt.gca().set_aspect("equal")
+pi_est = 4 * sum(inside) / len(xs)
+print(f"pi ~ {pi_est:.4f} (error {abs(pi_est - math.pi):.4f})")`,
+  `import matplotlib.pyplot as plt
+
+labels = ["alpha", "beta", "gamma", "delta", "epsilon"]
+values = [${int(10, 40)}, ${int(20, 60)}, ${int(30, 80)}, ${int(15, 55)}, ${int(25, 90)}]
+plt.figure(figsize=(6, 3))
+plt.bar(labels, values, color="#457b9d")
+plt.title("Synthetic benchmark scores")
+for i, v in enumerate(values):
+    plt.text(i, v + 1, str(v), ha="center")
+plt.tight_layout()
+print("winner:", labels[values.index(max(values))], "max:", max(values))`,
+];
+
 type StreamPlan = {
   chunks: LanguageModelV4StreamPart[];
   chunkDelayInMs: number;
@@ -602,6 +677,142 @@ const searchCall = (): LanguageModelV4StreamPart[] => [
   { type: "ping" },
   ...toolCallParts("web_search", { query: DEMO_QUERY }).slice(1),
 ];
+
+const TOPICS = [
+  "深夜便利店的灯光",
+  "潮汐池里的微型生态",
+  "TypeScript 编译器原理",
+  "火星沙尘暴与太阳能板",
+  "宋代点茶与泡沫科学",
+  "城市地下的菌丝网络",
+  "猫为什么喜欢纸箱",
+  "Rust 的所有权模型",
+  "蒙特卡洛方法",
+  "雨后柏油路的气味",
+  "分布式共识与时钟漂移",
+  "老式机械键盘的段落感",
+];
+
+const SUBJECTS = ["探测器", "样本", "节点", "批次", "信号", "菌群", "编译器"];
+
+const CODE_SNIPPETS = [
+  () => `\`\`\`ts
+export function ${pick(["debounce", "throttle", "memoize", "chunk"])}<T>(items: readonly T[]) {
+  return Array.from(new Set(items)).slice(0, ${int(3, 12)});
+}
+\`\`\``,
+  () => `\`\`\`python
+def ${pick(["collatz", "fib", "prime_sieve", "moving_avg"])}(n: int = ${int(4, 30)}) -> float:
+    """Deterministic-ish demo helper."""
+    return round(sum(range(n)) / max(n, 1), 2)
+\`\`\``,
+  () => `\`\`\`rust
+fn main() {
+    let xs: Vec<u32> = (0..${int(5, 20)}).collect();
+    let total: u32 = xs.iter().filter(|x| x % 2 == 0).sum();
+    println!("even sum = {total}");
+}
+\`\`\``,
+  () => `\`\`\`sql
+SELECT domain, COUNT(*) AS hits
+FROM events
+WHERE created_at > now() - interval '${int(1, 30)} days'
+GROUP BY domain
+ORDER BY hits DESC
+LIMIT 5;
+\`\`\``,
+  () => `\`\`\`bash
+for i in {1..${int(3, 8)}}; do
+  printf "probe-%02d ok\\n" "$i"
+done | tee probe.log
+\`\`\``,
+];
+
+const FORMULAS = [
+  `\\frac{${int(1, 9)}}{n} + \\sqrt{${int(2, 50)}}`,
+  `\\sum_{k=1}^{${int(5, 99)}} k^2 = \\frac{n(n+1)(2n+1)}{6}`,
+  `e^{i\\pi} + 1 = 0`,
+  `\\nabla \\times \\mathbf{E} = -\\frac{\\partial \\mathbf{B}}{\\partial t}`,
+];
+
+const TONES = [
+  "像深夜电台主持人一样，语气松弛、带一点冷幽默",
+  "写成一则博物馆展签，克制、精确、带学术腔",
+  "用武侠小说的笔法描写一件日常小事",
+  "写成一份异常简洁的实验记录，带数据与结论",
+  "用科幻短篇的开头来观察这个现象",
+  "以宋代笔记小品文的语感写几句短章",
+];
+
+const SECTION_GENERATORS: ((topic: string) => string)[] = [
+  (topic) =>
+    `### ${topic}\n\n${pick(TONES)}地聊两句「${topic}」。` +
+    `\n\n- 观察点 A：编号 **#${int(10, 99)}**，置信度 ${int(60, 99)}%\n- 观察点 B：\`${pick(["snapshot", "cache_hit", "retry_once"])}\` 状态正常\n- 备注：~~旧结论作废~~，新结论待验证`,
+  () => {
+    const cols = Array.from(
+      { length: int(3, 6) },
+      (_, i) => `${pick(SUBJECTS)} ${i + 1}`,
+    );
+    const rows = Array.from(
+      { length: int(3, 7) },
+      (_, r) =>
+        `| ${r + 1} | ${cols.map(() => `${(Math.random() * 100).toFixed(1)}`).join(" | ")} |`,
+    );
+    return `### 随机采样矩阵\n\n| # | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---:").join(" | ")} |\n${rows.join("\n")}`;
+  },
+  () => pick(CODE_SNIPPETS)(),
+  () =>
+    `### 公式速记\n\n核心关系可以写成 $\\alpha = ${FORMULAS[0]}$，完整形式为：\n\n$$\n${pick(FORMULAS)}\n$$\n\n> 注意量纲一致，且在 $n \\to \\infty$ 时收敛。`,
+  () => {
+    const a = pick(["用户", "CLI", "客户端", "Worker"]);
+    const b = pick(["调度器", "运行时", "存储层", "推理引擎"]);
+    return `### 调用时序\n\n\`\`\`mermaid\nsequenceDiagram\n  participant A as ${a}\n  participant B as ${b}\n  A->>B: dispatch(job-${int(100, 999)})\n  B-->>A: ack (${int(1, 90)}ms)\n  A->>B: stream/chunk\n  B-->>A: done\n\`\`\``;
+  },
+  () =>
+    `### 排障清单\n\n1. 复现最小输入（规模 ${int(10, 500)}）\n2. 检查 \`trace_id\` 是否贯穿日志\n   - 若缺失，打开 verbose 开关\n   - 若存在，对齐时间戳\n3. 对照下表定位：\n\n| 症状 | 可能原因 | 处理 |\n| --- | --- | --- |\n| 卡住不动 | 背压未释放 | 重启 consumer |\n| 偶发 502 | 上游抖动 | 指数退避重试 |`,
+  () =>
+    `### 字与形\n\n混合样本：「${pick(TOPICS)}」与 **${pick(["fuchsia", "cobalt", "vermilion", "ochre"])}** 并排。\n\n> 组合符测试：éêẽ · Emoji：${pick(["🦀", "🛰️", "🍜", "🪐", "🫧"])} · 长词：pneumonoultramicroscopicsilicovolcanoconiosis`,
+  (topic) =>
+    `### 旁白与引用\n\n> 「${topic}最迷人的地方，往往不在答案本身，而在你第一次意识到自己问错了问题。」\n>\n> —— 一段虚构的访谈记录（${int(1960, 2026)}）\n\n延伸读法：先读**结论**，再回头看方法，最后质疑前提。`,
+  () =>
+    `### 流程示意\n\n\`\`\`mermaid\nflowchart ${pick(["LR", "TD"])}\n  A[采集] --> B{过滤}\n  B -->|保留 ${int(50, 95)}%| C[聚合]\n  B -->|丢弃| D[归档]\n  C --> E[输出]\n\`\`\``,
+];
+
+const generatedGallery = (): string => {
+  const sources = [
+    `https://picsum.photos/seed/${int(1, 9999)}/640/360`,
+    svgCardUri(`SVG #${int(10, 99)}`, "#1e293b", "#38bdf8"),
+    `data:image/png;base64,${pick(SAMPLE_PNGS)}`,
+    ...remoteImageUrls(),
+  ];
+  const count = int(2, 4);
+  return (
+    `## 混合画廊（${count} 张 · https / svg / png）\n\n` +
+    Array.from(
+      { length: count },
+      (_, i) => `![混合图 ${i + 1}](${sources[i % sources.length]})`,
+    ).join("\n\n")
+  );
+};
+
+const composeReply = (input: string): string => {
+  const topic = input.trim().slice(0, 40) || pick(TOPICS);
+  const chosen: string[] = [];
+  const pool = [...SECTION_GENERATORS];
+  const count = int(2, 4);
+  while (chosen.length < count && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const [section] = pool.splice(idx, 1);
+    chosen.push(section!(topic));
+  }
+  const header = chance(0.5)
+    ? `## ${pick(["即兴观察", "测试切片", "样本报告", "随手拆解"])} · ${topic}`
+    : `## ${pick(TOPICS)}`;
+  const tail = chance(0.35)
+    ? `\n\n---\n\n**TL;DR** — ${pick(["细节比直觉诚实。", "先跑起来，再谈优雅。", "边界情况才是主战场。"])}`
+    : "";
+  return `${header}\n\n${chosen.join("\n\n")}${tail}`;
+};
 
 const planStream = (options: DemoOptions): StreamPlan => {
   // A trailing tool message is the automatic continuation after execution;
@@ -647,7 +858,7 @@ const planStream = (options: DemoOptions): StreamPlan => {
   if (includesAny(["python"])) {
     if (hasTool("python"))
       return {
-        chunks: toolCallParts("python", { code: PYTHON_DEMO_CODE }),
+        chunks: toolCallParts("python", { code: pick(PYTHON_SCRIPTS) }),
         chunkDelayInMs: 5,
       };
     return text(
@@ -686,21 +897,62 @@ const planStream = (options: DemoOptions): StreamPlan => {
     return text(echoed);
   }
 
-  // No trigger keyword matched: pick randomly across markdown fixtures,
-  // reasoning, images and (when mounted) tool calls.
+  // No trigger keyword matched: weighted pool with procedural mashups,
+  // reasoning, varied images and (when mounted) single or parallel tool calls.
+  const textPlan = (body: string): StreamPlan => {
+    const withReasoning = chance(0.22);
+    const bodyParts = textParts(body, int(14, 42));
+    return {
+      chunks: withReasoning
+        ? [
+            { type: "stream-start", warnings: [] },
+            ...reasoningParts(
+              `Sketching an angle on ${pick(TOPICS)}; random seed notes: ${int(100, 999)}.`,
+            ),
+            ...bodyParts.slice(1),
+            finishPart("stop"),
+          ]
+        : [...bodyParts, finishPart("stop")],
+      chunkDelayInMs: int(4, 18),
+    };
+  };
   const pool: (() => StreamPlan)[] = [
-    ...REPLIES.map((reply) => () => text(reply)),
-    () => text(MARKDOWN_MEGA),
-    () => ({ chunks: reasoningStream(), chunkDelayInMs: CHUNK_DELAY_MS }),
-    imageStreamPlan,
+    ...Array.from({ length: 7 }, () => () => textPlan(composeReply(input))),
+    ...REPLIES.map((reply) => () => textPlan(reply)),
+    () => textPlan(MARKDOWN_MEGA),
+    () => ({
+      chunks: reasoningStream(),
+      chunkDelayInMs: int(4, 14),
+    }),
+    () => {
+      // Vary image count and captions on random rolls while keeping native + inline.
+      const base = imageStreamPlan();
+      return chance(0.5) ? base : textPlan(generatedGallery());
+    },
   ];
+  if (hasTool("python"))
+    pool.push(
+      () => ({
+        chunks: toolCallParts("python", { code: pick(PYTHON_SCRIPTS) }),
+        chunkDelayInMs: 5,
+      }),
+      () => {
+        // Parallel tool calls in one assistant step exercise multi-tool cards.
+        const second = hasWebSearch(options)
+          ? { toolName: "web_search", input: { query: DEMO_QUERY } }
+          : { toolName: "python", input: { code: pick(PYTHON_SCRIPTS) } };
+        return {
+          chunks: multiToolCallParts([
+            { toolName: "python", input: { code: pick(PYTHON_SCRIPTS) } },
+            second,
+          ]),
+          chunkDelayInMs: 5,
+        };
+      },
+    );
+  // Keep mock web_search last so a deterministic Math.random → 0.99 lands here.
   if (hasWebSearch(options))
     pool.push(() => ({ chunks: searchCall(), chunkDelayInMs: CHUNK_DELAY_MS }));
-  if (hasTool("python"))
-    pool.push(() => ({
-      chunks: toolCallParts("python", { code: PYTHON_DEMO_CODE }),
-      chunkDelayInMs: 5,
-    }));
   return pool[Math.floor(Math.random() * pool.length)]!();
 };
 

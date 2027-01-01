@@ -503,8 +503,11 @@ replays the remainder verbatim; `slow`/`慢` and `fast`/`快` vary stream pacing
 embedding returned workspace image paths; `markdown` renders a kitchen-sink reply;
 `prompt`/`上下文` dumps the full `doStream` options with long strings and binary
 summarized; `env`/`环境` dumps webview environment fields; `reasoning`/`思考`
-streams reasoning first). Inputs matching no trigger rotate randomly over those
-fixtures and mounted tool calls. Only a trailing tool message is treated as a
+streams reasoning first). Inputs matching no trigger draw from a weighted random
+mix: procedural multi-section markdown mashups (random topics, tables, code
+languages, formulas, mermaid diagrams, tones and pacing, sometimes preceded by
+reasoning), classic fixtures, varied galleries, and single or parallel calls to
+mounted tools. Only a trailing tool message is treated as a
 tool-continuation step so older tool results never hijack a new prompt.
 
 **Developer Tools** (`prefs.devMode`) is a diagnostic switch in every build:
