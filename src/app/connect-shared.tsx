@@ -13,6 +13,7 @@ import { field } from "@/components/assistant-ui/elements/surfaces";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { CopyTextButton } from "./copy-text-button";
 import { openExternal } from "./external-link";
 
 export function ReadOnlyPill() {
@@ -29,16 +30,15 @@ export function ReadOnlyPill() {
   );
 }
 
-/** Quiet footer for a connector's CLI dependency: a subordinate status line
- *  when healthy, and a visible Install action only when missing. */
+/** Quiet footer for a connector's CLI dependency: just the binary status
+ *  string (e.g. `gwscli 1.0.24…`) as a faint click-to-copy value when healthy,
+ *  and plain muted text plus an Install action when missing. */
 export function CliStatusRow({
-  label,
   status,
   missing,
   installLabel,
   installUrl,
 }: {
-  label: string;
   status: string;
   missing: boolean;
   installLabel: string;
@@ -46,12 +46,20 @@ export function CliStatusRow({
 }) {
   return (
     <div
-      className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground"
+      className="flex items-center justify-between gap-3 px-1 text-xs"
       data-slot="aui_connect-cli-status"
     >
-      <span className="min-w-0 truncate" title={`${label} · ${status}`}>
-        {label} · {status}
-      </span>
+      {missing ? (
+        <span className="text-muted-foreground/70 min-w-0 truncate">
+          {status}
+        </span>
+      ) : (
+        <CopyTextButton
+          text={status}
+          className="text-muted-foreground/70 -ml-1.5 min-w-0 hover:text-foreground"
+          dataSlot="aui_connect-cli-version"
+        />
+      )}
       {missing && (
         <Button
           type="button"

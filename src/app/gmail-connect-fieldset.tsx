@@ -360,7 +360,6 @@ export function GmailConnectFieldset({
             </DndContext>
           )}
           <CliStatusRow
-            label={t("connect.gmail.cli")}
             status={cliStatus}
             missing={cliMissing}
             installLabel={t("connect.gmail.install")}

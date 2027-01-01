@@ -352,8 +352,11 @@ Preferences → Connect shares one information hierarchy across GitHub, Mail and
 Gmail (`connect-shared.tsx`, `PreferencesSection`): the legend carries brand
 icon + name + an `outline size="sm"` header action (`Create Token` on GitHub
 while disconnected, `+ Add Account` on Mail/Gmail). Accounts/credential fields
-are the primary body; CLI dependency status is a quiet 12px muted footer
-(`CliStatusRow`) only elevated to an `Install` `outline` button when missing.
+are the primary body; CLI dependency status is a quiet 12px footer
+(`CliStatusRow`) rendering just the binary status string (e.g.
+`gwscli 1.0.24…`) in faint `text-muted-foreground/70` as a `CopyTextButton`
+(click text to copy the value, no icon) when healthy, and plain muted text +
+an `outline` `Install` button only when missing.
 GitHub renders one horizontal Token `InputGroup` row with inline `Connect` in
 `InputGroupAddon` (connected state: right-aligned `Connected as` + `ReadOnlyPill`
 

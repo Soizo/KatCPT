@@ -767,6 +767,17 @@ stay unedited because this runtime guard covers them. Every project input
 `Enter` handler also checks `isImeComposing`; new Enter handlers must do the
 same and never rely on `preventDefault` to cancel IME commit.
 
+## Copy text value primitive
+
+`CopyTextButton` (`src/app/copy-text-button.tsx`) is the settings primitive for
+copyable values such as CLI versions: a stock ghost `Button` (`size="xs"`) with
+no icon that renders `label ?? text` as plain text, underlines subtly on hover,
+writes `text` via `navigator.clipboard.writeText` on click, and shows `Copy` /
+`Copied` in its `Tooltip` plus a `role="status"` live region. Because buttons
+are non-selectable under the text whitelist, clicking never selects adjacent
+chrome text. Use it for version strings and similar copy-worthy values; do not
+add custom copy handlers per row.
+
 ## Text selection whitelist
 
 Text selection uses a whitelist in `src/app/overrides.css`, never a chrome

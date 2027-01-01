@@ -377,7 +377,6 @@ export function MailConnectFieldset({
             </DndContext>
           )}
           <CliStatusRow
-            label={t("connect.mail.cli")}
             status={cliStatus}
             missing={cliMissing}
             installLabel={t("connect.mail.install")}

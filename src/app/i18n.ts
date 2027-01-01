@@ -316,6 +316,7 @@ const en = {
   "contextMenu.collapseQuote": "Collapse Quote",
   "contextMenu.quoteSource": "Go to Quoted Text",
   "action.copy": "Copy",
+  "action.copied": "Copied",
   "action.move": "Move",
   "action.copyLatex": "Copy LaTeX",
   "action.copyTable": "Copy Table",

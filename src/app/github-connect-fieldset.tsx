@@ -259,7 +259,6 @@ export function GithubConnectFieldset() {
             </Field>
           )}
           <CliStatusRow
-            label={t("connect.github.cli")}
             status={cliStatus}
             missing={cliMissing}
             installLabel={t("connect.github.install")}
