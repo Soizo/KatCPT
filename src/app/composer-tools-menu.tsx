@@ -5,6 +5,8 @@
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
+import { Mail } from "lucide-react";
+import { GitHubIcon } from "@/components/icons/github";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
@@ -40,12 +42,13 @@ import {
   type ToolOverrides,
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
+import { GmailIcon } from "./gmail-icon";
 import type { AgentConnectors } from "./user-data-schema";
 
 const CONNECTOR_ITEMS = [
-  { id: "github", labelKey: "agent.connector.github" },
-  { id: "mail", labelKey: "agent.connector.mail" },
-  { id: "gmail", labelKey: "agent.connector.gmail" },
+  { id: "github", labelKey: "agent.connector.github", icon: GitHubIcon },
+  { id: "mail", labelKey: "agent.connector.mail", icon: Mail },
+  { id: "gmail", labelKey: "agent.connector.gmail", icon: GmailIcon },
 ] as const;
 import { readAgents, readSessionMeta, subscribeUserData } from "./user-data";
 
@@ -249,18 +252,24 @@ export function ComposerToolsMenu() {
           </span>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          {CONNECTOR_ITEMS.map((item) => (
-            <DropdownMenuCheckboxItem
-              key={item.id}
-              checked={mergedConnectors[item.id]}
-              onCheckedChange={(value) => setConnector(item.id, value === true)}
-              closeOnClick={false}
-              disabled={disabled}
-              data-slot={`aui_composer-connector-${item.id}`}
-            >
-              {t(item.labelKey)}
-            </DropdownMenuCheckboxItem>
-          ))}
+          {CONNECTOR_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <DropdownMenuCheckboxItem
+                key={item.id}
+                checked={mergedConnectors[item.id]}
+                onCheckedChange={(value) =>
+                  setConnector(item.id, value === true)
+                }
+                closeOnClick={false}
+                disabled={disabled}
+                data-slot={`aui_composer-connector-${item.id}`}
+              >
+                <Icon className="text-muted-foreground" />
+                {t(item.labelKey)}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>
