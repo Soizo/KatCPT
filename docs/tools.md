@@ -516,11 +516,12 @@ mailboxes and return the single matching account's `{ data, account }` (or
 when no selected account has that id. The Connect Gmail list uses the same
 dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
 `gmail_disconnect` then YAML removal) as Mail; `Add Account` appends a disabled
-entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding
-Name, Account address/status + Disconnect, OAuth sign-in (Create OAuth Client /
-Choose OAuth Client JSON…, Cancel while waiting, cancelling on unmount for the
-active reference), CLI status and per-account `GiftCredentialMenu` (Copy icon
-in the Account row).
+entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding the inline Name input
+in the legend (`aria-label` Name, placeholder = email), Account address
+(`flex-none` label so the full email shows) + status + Disconnect +
+`GiftCredentialMenu` icon, OAuth sign-in (Create OAuth Client / Choose OAuth
+Client JSON…, Cancel while waiting, cancelling on unmount for the active
+reference) and CLI status.
 
 ### Gmail tool surface (all 7 official read-only tools)
 

@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldGroup,
-  FieldLabel,
   FieldLegend,
   FieldSet,
   FieldTitle,
@@ -269,7 +268,6 @@ function GmailAccountEditor({
   const cliMissing = status !== null && !status.cli;
   const connected = status?.connected ?? false;
   const email = status?.email || account.email;
-  const legendText = account.name || email || t("connect.gmail");
   const message = error ?? (connected ? null : (status?.error ?? null));
   const cliStatus =
     checking && status === null
@@ -291,29 +289,26 @@ function GmailAccountEditor({
   return (
     <div className="flex flex-col gap-5" data-slot="aui_gmail-edit-section">
       <FieldSet className="gap-3" data-slot="aui_gmail-account-fieldset">
-        <FieldLegend className="flex items-center gap-2">
-          <GmailIcon className="size-4" />
-          {legendText}
+        <FieldLegend className="flex w-full items-center gap-2.5">
+          <GmailIcon className="size-4 shrink-0" />
+          <Input
+            id={`aui-gmail-name-${account.id}`}
+            aria-label={t("connect.name")}
+            value={account.name ?? ""}
+            {...nameHistory}
+            placeholder={email ?? t("connect.gmail.namePlaceholder")}
+            className="h-8 max-w-sm font-medium"
+            spellCheck={false}
+            data-slot="aui_gmail-edit-name"
+          />
         </FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <FieldLabel htmlFor={`aui-gmail-name-${account.id}`}>
-              {t("connect.name")}
-            </FieldLabel>
-            <Input
-              id={`aui-gmail-name-${account.id}`}
-              value={account.name ?? ""}
-              {...nameHistory}
-              placeholder={email ?? t("connect.gmail.namePlaceholder")}
-              className="w-full max-w-md"
-              spellCheck={false}
-              data-slot="aui_gmail-edit-name"
-            />
-          </Field>
-
-          <Field orientation="horizontal">
-            <FieldTitle>{t("connect.gmail.account")}</FieldTitle>
+            <FieldTitle className="flex-none">
+              {t("connect.gmail.account")}
+            </FieldTitle>
             <span
+              title={email}
               className={
                 email
                   ? "text-foreground min-w-0 flex-1 truncate text-sm"
