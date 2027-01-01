@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
 import { UserRoundIcon } from "lucide-react";
+import { AgentAvatar } from "./agent-avatar-view";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +62,15 @@ export function ProfileSwitcher({
               />
             }
           >
-            <UserRoundIcon className="text-muted-foreground size-3.5 shrink-0" />
+            {current?.avatar ? (
+              <AgentAvatar
+                avatar={current.avatar}
+                className="size-4 shrink-0"
+                dataSlot="aui_profile-avatar"
+              />
+            ) : (
+              <UserRoundIcon className="text-muted-foreground size-3.5 shrink-0" />
+            )}
             <span className="min-w-0 flex-1 truncate text-start">
               {current?.name ?? ""}
             </span>
@@ -82,7 +91,12 @@ export function ProfileSwitcher({
                   closeOnClick
                   data-slot={`aui_profile-switch-${p.id}`}
                 >
-                  {p.name}
+                  <AgentAvatar
+                    avatar={p.avatar}
+                    className="size-4 shrink-0"
+                    dataSlot="aui_profile-avatar"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

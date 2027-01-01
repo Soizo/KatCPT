@@ -47,6 +47,11 @@ const AgentEditSection = lazy(() =>
     default: module.AgentEditSection,
   })),
 );
+const ProfileEditSection = lazy(() =>
+  import("./profile-edit-section").then((module) => ({
+    default: module.ProfileEditSection,
+  })),
+);
 const ModelEditSection = lazy(() =>
   import("./model-edit-section").then((module) => ({
     default: module.ModelEditSection,
@@ -96,6 +101,7 @@ import {
 
 /** Child pages have breadcrumb labels but no sidebar row of their own. */
 const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
+  "profile-edit": "preferences.item.profileEdit",
   "agent-edit": "preferences.item.agentEdit",
   "model-edit": "preferences.item.modelEdit",
   "search-edit": "preferences.item.searchEdit",
@@ -139,6 +145,7 @@ export function PreferencesPage({
   const [agentEditId, setAgentEditId] = useState<string | null>(
     initialAgentEditId ?? null,
   );
+  const [profileEditId, setProfileEditId] = useState<string | null>(null);
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [searchEditId, setSearchEditId] = useState<string | null>(null);
   const [gmailEditId, setGmailEditId] = useState<string | null>(null);
@@ -170,17 +177,19 @@ export function PreferencesPage({
   const trail: SectionId[] =
     section === "agent-edit"
       ? ["agents", "agent-edit"]
-      : section === "model-edit"
-        ? ["models", "model-edit"]
-        : section === "search-edit"
-          ? ["search", "search-edit"]
-          : section === "gmail-edit"
-            ? ["connect", "gmail-edit"]
-            : section === "mail-edit"
-              ? ["connect", "mail-edit"]
-              : section === "licenses"
-                ? ["about", "licenses"]
-                : [section];
+      : section === "profile-edit"
+        ? ["profiles", "profile-edit"]
+        : section === "model-edit"
+          ? ["models", "model-edit"]
+          : section === "search-edit"
+            ? ["search", "search-edit"]
+            : section === "gmail-edit"
+              ? ["connect", "gmail-edit"]
+              : section === "mail-edit"
+                ? ["connect", "mail-edit"]
+                : section === "licenses"
+                  ? ["about", "licenses"]
+                  : [section];
   // Live store flags: a broken file or a failed write shows up immediately.
   const dataError = useSyncExternalStore(subscribeUserData, () =>
     userDataLoadFailed() ? "invalid" : userDataSaveFailed() ? "save" : null,
@@ -196,6 +205,7 @@ export function PreferencesPage({
   );
   const resetChildSelections = () => {
     setAgentEditId(null);
+    setProfileEditId(null);
     setModelEditId(null);
     setSearchEditId(null);
     setGmailEditId(null);
@@ -215,6 +225,7 @@ export function PreferencesPage({
       if (!payload) return;
       if (payload.profileId && switchLocalProfile(payload.profileId)) {
         setAgentEditId(null);
+        setProfileEditId(null);
         setModelEditId(null);
         setSearchEditId(null);
         setGmailEditId(null);
@@ -358,7 +369,17 @@ export function PreferencesPage({
                 }
               />
             )}
-            {section === "profiles" && <ProfilesSection />}
+            {section === "profiles" && (
+              <ProfilesSection
+                onEdit={(profileId) => {
+                  setProfileEditId(profileId);
+                  visit("profile-edit");
+                }}
+              />
+            )}
+            {section === "profile-edit" && (
+              <ProfileEditSection selectedId={profileEditId} />
+            )}
             {section === "fonts" && (
               <>
                 {isFollowingAppearance && (

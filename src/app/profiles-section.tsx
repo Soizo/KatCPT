@@ -1,6 +1,6 @@
-/** Settings → Profiles: create, rename and delete independent Profiles,
- * and manage Trash (Restore brings folders and keyRefs back; permanent
- * delete cleans remaining keys). */
+/** Settings → Profiles: create and delete independent Profiles and open a
+ * Profile's edit subpage (rename, avatar, default), plus manage Trash
+ * (Restore brings folders and keyRefs back; permanent delete cleans keys). */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -31,6 +30,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item";
+import { AgentAvatar } from "./agent-avatar-view";
 import { errorMessage } from "./error-message";
 import { isImeComposing } from "./ime";
 import { PreferencesSection } from "./preferences-section";
@@ -43,14 +43,17 @@ import {
   readProfileSessions,
   readProfileTrash,
   readUserData,
-  renameProfile,
   restoreProfileFromTrash,
   setDefaultProfileId,
   subscribeUserData,
   type Profile,
 } from "./user-data";
 
-export function ProfilesSection() {
+export function ProfilesSection({
+  onEdit,
+}: {
+  onEdit: (profileId: string) => void;
+}) {
   const { t } = useTranslation();
   const profiles = useSyncExternalStore(subscribeUserData, listProfiles);
   const trash = useSyncExternalStore(subscribeUserData, readProfileTrash);
@@ -60,8 +63,6 @@ export function ProfilesSection() {
   );
   const [indexReady, setIndexReady] = useState(false);
   const [newName, setNewName] = useState("");
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
   const [removing, setRemoving] = useState<{
     profile: Profile;
     sessionCount: number;
@@ -111,12 +112,6 @@ export function ProfilesSection() {
     void run(async () => {
       await createProfile(newName);
       setNewName("");
-    });
-
-  const commitRename = (id: string) =>
-    void run(async () => {
-      await renameProfile(id, renameDraft);
-      setRenamingId(null);
     });
 
   const makeDefault = (id: string) =>
@@ -183,85 +178,54 @@ export function ProfilesSection() {
               size="sm"
               data-slot={`aui_profile-row-${profile.id}`}
             >
+              <AgentAvatar
+                avatar={profile.avatar}
+                name={profile.name}
+                dataSlot="aui_profile-avatar"
+              />
               <ItemContent className="min-w-0">
-                {renamingId === profile.id ? (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      autoFocus
-                      value={renameDraft}
-                      aria-label={t("profile.renameTitle")}
-                      onChange={(event) => setRenameDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && !isImeComposing(event))
-                          commitRename(profile.id);
-                        if (event.key === "Escape") setRenamingId(null);
-                      }}
-                    />
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={!renameDraft.trim() || busy}
-                      onClick={() => commitRename(profile.id)}
-                    >
-                      {t("action.save")}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setRenamingId(null)}
-                    >
-                      {t("action.cancel")}
-                    </Button>
-                  </div>
-                ) : (
-                  <ItemTitle className="flex items-center gap-2">
-                    <span className="truncate">{profile.name}</span>
-                    {profile.id === defaultId && (
-                      <span className="text-muted-foreground text-xs font-normal">
-                        {t("profile.defaultBadge")}
-                      </span>
-                    )}
-                  </ItemTitle>
-                )}
-              </ItemContent>
-              {renamingId !== profile.id && (
-                <ItemActions>
-                  {profile.id !== defaultId && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={busy}
-                      onClick={() => makeDefault(profile.id)}
-                      data-slot={`aui_profile-set-default-${profile.id}`}
-                    >
-                      {t("profile.setDefault")}
-                    </Button>
+                <ItemTitle className="flex items-center gap-2">
+                  <span className="truncate">{profile.name}</span>
+                  {profile.id === defaultId && (
+                    <span className="text-muted-foreground text-xs font-normal">
+                      {t("profile.defaultBadge")}
+                    </span>
                   )}
+                </ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                {profile.id !== defaultId && (
                   <Button
                     variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("profile.renameTitle")}
-                    onClick={() => {
-                      setRenamingId(profile.id);
-                      setRenameDraft(profile.name);
-                    }}
-                    data-slot={`aui_profile-rename-${profile.id}`}
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => makeDefault(profile.id)}
+                    data-slot={`aui_profile-set-default-${profile.id}`}
                   >
-                    <Pencil />
+                    {t("profile.setDefault")}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="hover:text-destructive"
-                    aria-label={t("action.remove")}
-                    disabled={profiles.length <= 1 || busy}
-                    onClick={() => askRemove(profile)}
-                    data-slot={`aui_profile-delete-${profile.id}`}
-                  >
-                    <Trash2 />
-                  </Button>
-                </ItemActions>
-              )}
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("profile.edit")}
+                  onClick={() => onEdit(profile.id)}
+                  data-slot={`aui_profile-edit-${profile.id}`}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="hover:text-destructive"
+                  aria-label={t("action.remove")}
+                  disabled={profiles.length <= 1 || busy}
+                  onClick={() => askRemove(profile)}
+                  data-slot={`aui_profile-delete-${profile.id}`}
+                >
+                  <Trash2 />
+                </Button>
+              </ItemActions>
             </Item>
           ))}
         </ItemGroup>

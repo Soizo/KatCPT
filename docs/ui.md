@@ -821,8 +821,9 @@ takes an explicit `label` prop and renders `EnabledSwitch` text + Switch).
 border border-border/60 p-4`) below the legend row and its `action` valve/button.
 It is enabled on form sections only: General (`Interface`, `Conversation`),
 Data (`Location`, `Backup`), About (`Application`, `Developer`), Agent Edit
-(`Agent`, `System Prompt`, `Reminder`, `Placeholders`), Model Edit
-(`Connection`, `Credentials`) and Services (`Namer`, `Read Aloud`). Entity-list
+(`Agent`, `System Prompt`, `Reminder`, `Placeholders`), Profile Edit
+(`Profile`), Model Edit (`Connection`, `Credentials`) and Services
+(`Namer`, `Read Aloud`). Entity-list
 sections (Agents, Models, Search, Connect accounts, Profiles) and Tools /
 Connectors tile grids pass no `card` so `Item` cards never nest inside a card.
 All
@@ -831,6 +832,23 @@ entity lists (Agents, Models, Model Edit models, Search, Connect accounts) put
 Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `ProfilesSection` puts its name `InputGroup` with inline `New Profile`
 `InputGroupButton` directly above the list (no legend-header create button).
+`ProfilesSection` rows render `AgentAvatar` (`dataSlot="aui_profile-avatar"`,
+nothing rendered when `avatar` is unset) and order `Set as Default` (non-default
+rows) → Edit (`Pencil`, `aria-label` `profile.edit`, opens `profile-edit`) →
+Remove (`Trash2`); inline rename is removed. `Profile Edit`
+(`src/app/profile-edit-section.tsx`, `SectionId` `profile-edit` with
+`PARENT_SECTION` `profiles`, `CHILD_PAGE_KEYS` `preferences.item.profileEdit`
+and breadcrumb `Profiles > Profile Edit`, lazy-loaded in `preferences-page.tsx`
+with `profileEditId` reset on target-profile change) edits the row's Profile by
+`profile.id` via `renameProfile` (Name draft commits on blur/Enter, Escape
+reverts, never per keystroke) and shared `AvatarEditor` (`setProfileAvatar`).
+Agent Edit and Profile Edit share `AvatarEditor`
+(`src/app/avatar-editor.tsx`: Emoji Twemoji input, URL input on blur/Enter,
+PNG/SVG ≤2 MB upload, Eraser clear button rendered only when `avatar` is set)
+keyed by `entityKey` and `dataSlotPrefix` (`aui_agent-avatar` vs
+`aui_profile-avatar` + `-emoji`/`-url`/`-upload`/`-clear`). `ProfileSwitcher`
+shows `AgentAvatar` (`size-4`) before names in dropdown items only when set, and
+swaps its trigger's `UserRoundIcon` for the avatar only when set.
 Data and About wrap standard `Field` rows in `card` group cards: Data Location
 stacks a label/actions row (`User Data` left and `outline` Reveal right — no
 `Reload` button in the Data Location UI) above a full-width soft path strip (`bg-input/40 rounded-xl px-3

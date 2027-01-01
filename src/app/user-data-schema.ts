@@ -281,6 +281,7 @@ export type Provider = {
 export type Profile = {
   id: string;
   name: string;
+  avatar?: string;
   prefs: Prefs;
   agents: Agent[];
   activeAgentId: string;
@@ -792,13 +793,17 @@ export const normalize = (data: UserData): UserData => {
       ? profile.activeAgentId
       : profile.agents[0].id;
     const agents = profile.agents.map(normalizeAgentEntry);
-    return {
+    const avatar = normalizeAgentAvatar(profile.avatar);
+    const nextProfile: Profile = {
       ...profile,
       prefs,
       agents,
       activeAgentId,
       providers: normalizeProviders(profile.providers),
     };
+    if (avatar) nextProfile.avatar = avatar;
+    else delete nextProfile.avatar;
+    return nextProfile;
   });
   const profiles = sanitizeAppearanceLinks(rawProfiles);
   const activeProfileId = profiles.some((p) => p.id === data.activeProfileId)
@@ -822,6 +827,7 @@ export const normalize = (data: UserData): UserData => {
     const agentIds: Agent[] = raw.agents.map((a) =>
       typeof a === "string" ? { id: a, name: a } : normalizeAgentEntry(a),
     );
+    const trashAvatar = normalizeAgentAvatar(raw.avatar);
     const profile: Profile = {
       ...raw,
       prefs: normalizePrefsForProfile(raw.id, raw.prefs),
@@ -831,6 +837,8 @@ export const normalize = (data: UserData): UserData => {
         : (agentIds[0]?.id ?? ""),
       providers: normalizeProviders(raw.providers),
     };
+    if (trashAvatar) profile.avatar = trashAvatar;
+    else delete profile.avatar;
     trash.push({
       profile,
       deletedAt: entry.deletedAt,

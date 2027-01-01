@@ -6,6 +6,7 @@ import type { SectionId } from "./preferences-sidebar";
 
 /** Child pages belong to the sidebar section that lists them. */
 const PARENT_SECTION: Partial<Record<SectionId, SectionId>> = {
+  "profile-edit": "profiles",
   "agent-edit": "agents",
   "model-edit": "models",
   "search-edit": "search",

@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpFromLine, ChevronDown, Eraser, Mail } from "lucide-react";
+import { ChevronDown, Mail } from "lucide-react";
 import { GitHubIcon } from "@/components/icons/github";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,8 +36,8 @@ import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { AgentAvatar } from "./agent-avatar-view";
+import { AvatarEditor } from "./avatar-editor";
 import { GmailIcon } from "./gmail-icon";
-import { emojiToTwemojiValue } from "./agent-avatar";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
@@ -160,51 +160,6 @@ export function AgentEditSection({
     current.name,
     (v) => updateAgent(current.id, { name: v }),
   );
-
-  const avatarFileRef = useRef<HTMLInputElement | null>(null);
-  const [avatarError, setAvatarError] = useState(false);
-  const [emojiInput, setEmojiInput] = useState<{
-    id: string;
-    text: string;
-  } | null>(null);
-  const [avatarUrlState, setAvatarUrlState] = useState<{
-    id: string;
-    value: string;
-  } | null>(null);
-  const currentExternalUrl =
-    current.avatar &&
-    current.avatar.startsWith("http") &&
-    !current.avatar.startsWith("twemoji:")
-      ? current.avatar
-      : "";
-  const avatarUrl =
-    avatarUrlState?.id === current.id
-      ? avatarUrlState.value
-      : currentExternalUrl;
-  const commitAvatarUrl = () => {
-    const trimmed = avatarUrl.trim();
-    if (trimmed !== currentExternalUrl) {
-      updateAgent(current.id, { avatar: trimmed || undefined });
-    }
-  };
-  const onAvatarFile = (file: File | undefined) => {
-    if (!file) return;
-    const okType =
-      file.type === "image/png" ||
-      file.type === "image/svg+xml" ||
-      /\.(png|svg)$/i.test(file.name);
-    if (!okType || file.size > 2 * 1024 * 1024) {
-      setAvatarError(true);
-      return;
-    }
-    setAvatarError(false);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string")
-        updateAgent(current.id, { avatar: reader.result });
-    };
-    reader.readAsDataURL(file);
-  };
 
   // External editing of system.txt: one session per field, stopped when the
   // agent switches or the view unmounts. Closing the editor applies the result;
@@ -395,89 +350,12 @@ export function AgentEditSection({
               data-slot="aui_agent-id"
             />
           </Field>
-          <Field className="gap-1">
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={t("agent.avatarEmojiPlaceholder")}
-                value={emojiInput?.id === current.id ? emojiInput.text : ""}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  setEmojiInput({ id: current.id, text });
-                  const value = emojiToTwemojiValue(text);
-                  if (value) {
-                    setAvatarError(false);
-                    updateAgent(current.id, { avatar: value });
-                  }
-                }}
-                placeholder={t("agent.avatarEmojiPlaceholder")}
-                className="w-24 shrink-0"
-                data-slot="aui_agent-avatar-emoji"
-              />
-              <Input
-                aria-label={t("agent.avatarUrlPlaceholder")}
-                value={avatarUrl}
-                onChange={(e) =>
-                  setAvatarUrlState({ id: current.id, value: e.target.value })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !isImeComposing(e))
-                    commitAvatarUrl();
-                  if (e.key === "Escape") {
-                    setAvatarUrlState({
-                      id: current.id,
-                      value: currentExternalUrl,
-                    });
-                  }
-                }}
-                onBlur={commitAvatarUrl}
-                placeholder={t("agent.avatarUrlPlaceholder")}
-                className="min-w-0 flex-1"
-                data-slot="aui_agent-avatar-url"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={t("agent.avatarUpload")}
-                aria-label={t("agent.avatarUpload")}
-                onClick={() => avatarFileRef.current?.click()}
-                data-slot="aui_agent-avatar-upload"
-              >
-                <ArrowUpFromLine />
-              </Button>
-              {current.avatar && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t("agent.avatarClear")}
-                  aria-label={t("agent.avatarClear")}
-                  onClick={() => {
-                    setEmojiInput({ id: current.id, text: "" });
-                    updateAgent(current.id, { avatar: undefined });
-                  }}
-                  data-slot="aui_agent-avatar-clear"
-                >
-                  <Eraser />
-                </Button>
-              )}
-            </div>
-            <input
-              ref={avatarFileRef}
-              type="file"
-              accept="image/png,image/svg+xml,.png,.svg"
-              className="hidden"
-              onChange={(e) => {
-                onAvatarFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            {avatarError && (
-              <p role="alert" className="text-destructive text-xs">
-                {t("agent.avatarTooLarge")}
-              </p>
-            )}
-          </Field>
+          <AvatarEditor
+            entityKey={current.id}
+            avatar={current.avatar}
+            onChange={(avatar) => updateAgent(current.id, { avatar })}
+            dataSlotPrefix="aui_agent-avatar"
+          />
           <Field orientation="horizontal" className="justify-between">
             <FieldLabel>{t("preferences.service.model")}</FieldLabel>
             <ModelPicker

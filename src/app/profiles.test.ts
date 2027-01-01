@@ -26,8 +26,10 @@ import {
   readProfileTrash,
   readSessionMessages,
   readUserData,
+  renameProfile,
   restoreProfileFromTrash,
   searchKeyRefFor,
+  setProfileAvatar,
   setAppearanceFollow,
   setDefaultProfileId,
   setLocalProfileId,
@@ -1021,6 +1023,41 @@ describe("default Profile selection", () => {
     setLocalProfileId(null);
     await initUserData();
     expect(currentProfileId()).toBe(work.id);
+  });
+});
+
+describe("profile avatar", () => {
+  it("persists, normalizes and clears Profile avatar through YAML and Trash", async () => {
+    const work = await createProfile("Work");
+    expect(work.avatar).toBeUndefined();
+
+    await setProfileAvatar(work.id, "twemoji:1f408");
+    expect(findProfile(work.id).avatar).toBe("twemoji:1f408");
+    expect(yamlDoc).toContain("avatar: twemoji:1f408");
+
+    // A cold read from persisted YAML keeps the avatar.
+    await initUserData();
+    expect(findProfile(work.id).avatar).toBe("twemoji:1f408");
+
+    // Non-avatar strings normalize away instead of landing in YAML.
+    await setProfileAvatar(work.id, "javascript:alert(1)");
+    expect(findProfile(work.id).avatar).toBeUndefined();
+    expect(yamlDoc).not.toContain("javascript:alert(1)");
+
+    await setProfileAvatar(work.id, "https://example.com/p.png");
+    await renameProfile(work.id, "Renamed Work");
+    expect(findProfile(work.id).name).toBe("Renamed Work");
+    expect(findProfile(work.id).avatar).toBe("https://example.com/p.png");
+
+    await deleteProfile(work.id, { deleteKeys: false });
+    expect(
+      readProfileTrash().find((e) => e.profile.id === work.id)?.profile.avatar,
+    ).toBe("https://example.com/p.png");
+
+    await setProfileAvatar("default", "https://example.com/def.png");
+    await setProfileAvatar("default", undefined);
+    expect(findProfile("default").avatar).toBeUndefined();
+    expect(yamlDoc).not.toContain("https://example.com/def.png");
   });
 });
 

@@ -28,6 +28,7 @@ import { TrafficLightRegion } from "./traffic-lights";
 
 export type SectionId =
   | "profiles"
+  | "profile-edit"
   | "general"
   | "fonts"
   | "shortcuts"

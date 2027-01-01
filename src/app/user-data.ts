@@ -22,6 +22,7 @@ import {
   seed,
 } from "./defaults";
 import { DEFAULT_PERSONA } from "./prompt-template";
+import { normalizeAgentAvatar } from "./agent-avatar";
 import i18n from "./i18n";
 import { errorMessage } from "./error-message";
 import {
@@ -1073,6 +1074,29 @@ export const renameProfile = async (
     ),
   });
   if (!ok) throw new Error("could not save Profile rename");
+};
+
+/** Set or clear a Profile's avatar (`normalizeAgentAvatar` values: twemoji,
+ *  http(s) or data:image/png|svg). Omitting/invalid avatar removes the key. */
+export const setProfileAvatar = async (
+  profileId: string,
+  avatar: string | undefined,
+): Promise<void> => {
+  const nextAvatar = avatar ? normalizeAgentAvatar(avatar) : undefined;
+  const data = readUserData();
+  if (!data.profiles.some((p) => p.id === profileId))
+    throw new Error("Profile not found");
+  const ok = await applyAndPersist({
+    ...data,
+    profiles: data.profiles.map((p) => {
+      if (p.id !== profileId) return p;
+      const next = { ...p };
+      if (nextAvatar) next.avatar = nextAvatar;
+      else delete next.avatar;
+      return next;
+    }),
+  });
+  if (!ok) throw new Error("could not save Profile avatar");
 };
 
 const dropProfileSessionsFromMemory = (profile: Profile): void => {

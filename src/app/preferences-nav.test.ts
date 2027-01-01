@@ -9,6 +9,7 @@ import {
 describe("preferences navigation", () => {
   it("maps child pages to their sidebar section", () => {
     expect(parentSection("agent-edit")).toBe("agents");
+    expect(parentSection("profile-edit")).toBe("profiles");
     expect(parentSection("model-edit")).toBe("models");
     expect(parentSection("search-edit")).toBe("search");
     expect(parentSection("gmail-edit")).toBe("connect");

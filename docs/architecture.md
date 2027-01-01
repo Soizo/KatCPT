@@ -37,7 +37,10 @@ id not currently present is ignored.
 and `avatar` (`twemoji:<code>` mapped to the `@twemoji/api` jsDelivr SVG URL via
 `emojiToTwemojiValue` input conversion, an `https:` URL, or a PNG/SVG `data:`
 URL; `normalizeAgentAvatar` in `agent-avatar.ts` filters values and
-`agent-avatar-view.tsx` renders them; Kat seeds `KAT_DEFAULT_AVATAR` 🐈).
+`agent-avatar-view.tsx` renders them; Kat seeds `KAT_DEFAULT_AVATAR` 🐈). Optional
+`Profile.avatar` uses the same value format, `normalizeAgentAvatar` and view
+component, but lives on the Profile in `user-data.yaml` (persisted via
+`setProfileAvatar` in `user-data.ts`, never in `agent.yaml`).
 `agent.yaml` carries the per-agent 10-switch `tools` block. New agents and
 fresh seeds get the safe defaults (`websearch`, `fetch`, `filesRead`, `recall`,
 `media`, `question` on; `python`, `git`, `filesWrite`, `filesDelete` off, see
@@ -236,6 +239,9 @@ and never writes `activeProfileId` (data edits do broadcast via
 `notifyUserDataChanged` on persist, syncing caches without changing bindings).
 `Manage Profiles…` opens Preferences on the `profiles` section (`Profiles`
 page in `profiles-section.tsx`, plus `Manage Profiles…` in bottom dropdown).
+`Profiles` rows open the `profile-edit` child page (`profile-edit-section.tsx`,
+editing by `profile.id` via `renameProfile` and `setProfileAvatar` regardless of
+the target Profile); rename no longer lives inline on list rows.
 
 Session index tracks `sessionProfiles` (`sessionId -> profileId`), rebuilt
 atomically by scanning `list_sessions({ profile })` for every live Profile
