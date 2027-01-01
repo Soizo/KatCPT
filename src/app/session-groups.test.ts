@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { activeDialIndex } from "./thread-time-dial";
 import {
   formatSessionTimestamp,
   groupByTimestampStamps,
@@ -82,6 +83,15 @@ describe("formatSessionTimestamp and ordinalDay", () => {
     expect(
       formatSessionTimestamp(new Date(2026, 0, 2, 9).getTime(), now, translate),
     ).toBe("Jan 2nd");
+  });
+
+  it("snaps dial scroll offsets to clamped detent indices", () => {
+    expect(activeDialIndex(0, 28, 5)).toBe(0);
+    expect(activeDialIndex(13, 28, 5)).toBe(0);
+    expect(activeDialIndex(15, 28, 5)).toBe(1);
+    expect(activeDialIndex(28 * 3 + 2, 28, 5)).toBe(3);
+    expect(activeDialIndex(-20, 28, 5)).toBe(0);
+    expect(activeDialIndex(999, 28, 5)).toBe(4);
   });
 
   it("handles English ordinal exceptions", () => {

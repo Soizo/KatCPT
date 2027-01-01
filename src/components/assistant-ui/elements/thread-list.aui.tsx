@@ -26,6 +26,10 @@ import {
   formatSessionTimestamp,
   groupByTimestampStamps,
 } from "@/app/session-groups";
+import {
+  ThreadTimeDialLabel,
+  type TimeDialStop,
+} from "@/app/thread-time-dial";
 import { errorMessage } from "@/app/error-message";
 import {
   AlertDialog,
@@ -588,6 +592,14 @@ const ThreadListItemGroups: FC<{
     );
   }
 
+  const dialStops: TimeDialStop[] = groups
+    ? groups.map((group, idx) => ({
+        groupKey:
+          threadIds[group.indices[0] ?? -1] ?? `group-${idx}`,
+        label: group.label,
+      }))
+    : [];
+
   return (
     <ThreadListSnippetContext.Provider value={NO_SEARCH}>
       {!groups
@@ -598,25 +610,31 @@ const ThreadListItemGroups: FC<{
               components={{ ThreadListItem }}
             />
           ))
-        : groups.map((group) => (
-            <Fragment
-              key={threadIds[group.indices[0] ?? -1] ?? group.label}
-            >
+        : groups.map((group) => {
+            const groupKey =
+              threadIds[group.indices[0] ?? -1] ?? group.label;
+            return (
               <div
-                data-slot="aui_thread-list-group-label"
-                className="text-muted-foreground px-2.5 pt-3 pb-1 font-mono text-xs font-medium"
+                key={groupKey}
+                className="contents"
+                data-slot="aui_thread-list-group"
+                data-group-key={groupKey}
               >
-                {group.label}
-              </div>
-              {group.indices.map((index) => (
-                <ThreadListPrimitive.ItemByIndex
-                  key={threadIds[index]}
-                  index={index}
-                  components={{ ThreadListItem }}
+                <ThreadTimeDialLabel
+                  label={group.label}
+                  groupKey={groupKey}
+                  stops={dialStops}
                 />
-              ))}
-            </Fragment>
-          ))}
+                {group.indices.map((index) => (
+                  <ThreadListPrimitive.ItemByIndex
+                    key={threadIds[index]}
+                    index={index}
+                    components={{ ThreadListItem }}
+                  />
+                ))}
+              </div>
+            );
+          })}
     </ThreadListSnippetContext.Provider>
   );
 };

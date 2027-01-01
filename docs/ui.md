@@ -814,6 +814,25 @@ About Application rows are `KatCPT` + version `CopyTextButton`
 
 ## Session sidebar grouping & rename
 
+Date-stamp time dial (`src/app/thread-time-dial.tsx` `ThreadTimeDialLabel`):
+each group stamp in `ThreadListItemGroups` renders as a stock ghost `Button`
+(`data-slot="aui_thread-list-group-label"`) wrapped in a Base UI `Popover`
+(`side="right"` beside the sidebar so it never covers the threads it jumps to).
+Inside is `TimeDialBody`: a 5-row vertical `scroll-snap` wheel (`ROW_H = 28`,
+`VIEW_H = 140`, top/bottom spacer 56px so first and last stops center) with
+serrated tick bars on each row's left that widen/darken toward the active detent
+(`activeDialIndex` rounds `scrollTop / ROW_H`), top/bottom mask fade, keyboard
+ArrowUp/Down/Enter on the listbox. Stops are all sidebar date-stamp groups
+(`{ groupKey, label }` where `groupKey` is the first thread id); each group wraps
+its label + items in a `display: contents` div with `data-group-key` (zero layout
+impact, queryable). Clicking an off-center row scrolls it to center; clicking
+the centered row, pressing Enter or clicking `Jump` finds `[data-group-key]` in
+`aui_thread-list-items`, smooth-scrolls its stamp into view (`block: "start"`,
+`auto` under reduced motion) and applies `data-reveal-highlight` to the group's
+thread items (reusing `overrides.css`'s existing 1500ms fade keyframe), then
+closes the popover. On open `useLayoutEffect` sets `scrollTop = initialIndex *
+ROW_H` so the wheel starts centered on the clicked stamp with no jump.
+
 Both live partly in allowlisted `thread-list.aui.tsx` (re-apply after a registry
 install alongside the copy-only diff):
 

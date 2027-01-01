@@ -268,6 +268,8 @@ const en = {
   "session.lastWeek": "last week",
   "session.weeksAgo": "{{count}} weeks ago",
   "session.lastMonth": "last month",
+  "session.jumpToTime": "Jump",
+  "session.timeDialLabel": "Scroll to a time, click to jump",
   "session.earlier": "earlier",
   "thread.loading": "Loading conversation",
   "thread.voice": "Voice conversation",
