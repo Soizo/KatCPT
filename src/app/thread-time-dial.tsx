@@ -239,28 +239,18 @@ const DetachedDialCard = ({
   children: ReactNode;
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({
-    left: originRect.left,
-    top: originRect.top,
-  });
+  const [top, setTop] = useState(originRect.top);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
     if (!card) return;
     const margin = 8;
-    const maxLeft = Math.max(
-      margin,
-      window.innerWidth - card.offsetWidth - margin,
-    );
     const maxTop = Math.max(
       margin,
       window.innerHeight - card.offsetHeight - margin,
     );
-    const left = Math.min(maxLeft, Math.max(margin, originRect.left));
-    const top = Math.min(maxTop, Math.max(margin, originRect.top));
-    setPos((prev) =>
-      prev.left === left && prev.top === top ? prev : { left, top },
-    );
+    const nextTop = Math.min(maxTop, Math.max(margin, originRect.top));
+    setTop((prev) => (prev === nextTop ? prev : nextTop));
   }, [originRect]);
 
   useEffect(() => {
@@ -291,7 +281,7 @@ const DetachedDialCard = ({
       role="dialog"
       aria-label={ariaLabel}
       className="bg-popover text-popover-foreground fixed z-50 flex w-56 flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10"
-      style={{ left: pos.left, top: pos.top }}
+      style={{ left: originRect.left, top }}
       data-slot="aui_thread-time-dial-popover"
     >
       {children}
