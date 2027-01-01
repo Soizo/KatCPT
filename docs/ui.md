@@ -681,8 +681,11 @@ upgrade:
   `ModelPicker` also renders an explicit clear `CommandItem`
   (`data-slot="model-selector-last-used"`) labeled with `placeholder` at the top
   of `ModelSelectorList` whenever BOTH `allowDeselect` and `placeholder` are
-  set: it shows a checkmark while `value` is empty and calls
-  `onValueChange("")` + `setOpen(false)` on select (pinned by
+  set: it sits inside its own heading-less `ModelSelectorGroup` with the exact
+  same row classes and inner structure as `ModelSelectorItem` (so group
+  `p-1.5` inset, row padding and checkmark position align and inter-group
+  spacing matches model groups), shows a checkmark while `value` is empty, and
+  calls `onValueChange("")` + `setOpen(false)` on select (pinned by
   `model-picker-deselect.test.tsx`). The Namer picker passes `allowDeselect`
   without `placeholder` (its unset state is "use first user message as title",
   not Last Used) and gets no clear row. The registry picker stays unmodified. Section master switches

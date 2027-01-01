@@ -75,6 +75,16 @@ describe("ModelPicker Last Used option", () => {
       );
       expect(lastUsed?.textContent).toBe("Last Used");
 
+      // Same group wrapper (p-1.5 inset) and row classes as model items, so
+      // text, highlight pill and checkmark align and spacing matches groups.
+      const showcaseItem = document.body.querySelector(
+        "[data-slot='model-selector-item']",
+      );
+      expect(lastUsed?.parentElement?.getAttribute("data-slot")).toBe(
+        showcaseItem?.parentElement?.getAttribute("data-slot"),
+      );
+      expect(lastUsed?.className).toBe(showcaseItem?.className);
+
       await click(lastUsed);
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith("");

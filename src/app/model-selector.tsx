@@ -93,22 +93,26 @@ function ModelClearOption({
 }) {
   const { value, setOpen } = useModelSelectorContext();
   return (
-    <CommandItem
-      data-slot="model-selector-last-used"
-      value={label}
-      onSelect={() => {
-        onClear();
-        setOpen(false);
-      }}
-      className="relative items-center gap-2 rounded-2xl py-2 ps-3 pe-9"
-    >
-      <span className="truncate font-medium">{label}</span>
-      {!value && (
-        <span className="absolute end-3 flex size-4 items-center justify-center">
-          <CheckIcon className="size-4" />
+    <ModelSelectorGroup>
+      <CommandItem
+        data-slot="model-selector-last-used"
+        value={label}
+        onSelect={() => {
+          onClear();
+          setOpen(false);
+        }}
+        className="relative items-start gap-2 rounded-2xl py-2 ps-3 pe-9 [&_svg:not([class*='size-'])]:size-3.5"
+      >
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{label}</span>
         </span>
-      )}
-    </CommandItem>
+        {!value && (
+          <span className="absolute end-3 top-2.5 flex size-4 items-center justify-center">
+            <CheckIcon className="size-4" />
+          </span>
+        )}
+      </CommandItem>
+    </ModelSelectorGroup>
   );
 }
 
