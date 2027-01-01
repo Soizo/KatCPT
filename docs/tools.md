@@ -677,7 +677,10 @@ does. `question.test.ts` pins the pause/answer/dismiss/abort paths.
 `tool-registry.ts` (`TOOL_DEFINITIONS`) is the single catalogue behind both
 Preferences → Agent Edit (grouped text-button grid of agent defaults under
 `TOOL_GROUPS` headers with group icons from `src/app/tool-icons.ts`) and the
-Upload & Tools `Tools` submenu (same group headers, session overrides). New agents seed `DEFAULT_AGENT_TOOLS` (`= DEFAULT_TOOLS`) from the
+Upload & Tools `Tools` submenu (nested group submenus, session overrides).
+A group's switch only pauses the group via `applyToolGroupMask` at run time
+(stored on `agent.disabledToolGroups` or session `custom.disabledToolGroups`),
+leaving each tool's own boolean untouched so unpausing restores them. New agents seed `DEFAULT_AGENT_TOOLS` (`= DEFAULT_TOOLS`) from the
 safe defaults below, not from the legacy all-on set. `seed()` also writes
 `DEFAULT_AGENT_TOOLS` explicitly onto fresh-install agents so the legacy
 fallback for an absent `tools` block never applies to a fresh install.

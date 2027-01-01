@@ -7,6 +7,7 @@ import { parse, stringify } from "yaml";
 import { DEFAULT_REMINDER, type PromptDelimiters } from "./prompt-template";
 import {
   normalizeAgentTools as cleanAgentTools,
+  normalizeDisabledToolGroups,
   type AgentTools,
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
@@ -35,6 +36,7 @@ type AgentDoc = {
   defaultModel?: ModelSelection;
   lastModel?: ModelSelection;
   tools?: AgentTools;
+  disabledToolGroups?: string[];
   connectors?: AgentConnectors;
   activeSessionId?: string;
 };
@@ -134,6 +136,8 @@ const agentDoc = (agent: Agent): AgentDoc => {
   if (agent.defaultModel) doc.defaultModel = agent.defaultModel;
   if (agent.lastModel) doc.lastModel = agent.lastModel;
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
+  const disabledGroups = normalizeDisabledToolGroups(agent.disabledToolGroups);
+  if (disabledGroups.length) doc.disabledToolGroups = disabledGroups;
   return doc;
 };
 
@@ -438,6 +442,8 @@ const readAgentDoc = (
   if (lastModel) next.lastModel = lastModel;
   if (typeof doc.activeSessionId === "string" && doc.activeSessionId)
     next.activeSessionId = doc.activeSessionId;
+  const disabledGroups = normalizeDisabledToolGroups(doc.disabledToolGroups);
+  if (disabledGroups.length) next.disabledToolGroups = disabledGroups;
   const migrated =
     doc.template !== undefined ||
     (doc.delimiters !== undefined &&
@@ -530,6 +536,8 @@ export const hydrateAgents = async (
           if (doc?.tools) agent.tools = doc.tools;
           if (doc?.connectors) agent.connectors = doc.connectors;
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
+          if (doc?.disabledToolGroups)
+            agent.disabledToolGroups = [...doc.disabledToolGroups];
           if (prompt) agent.systemPrompt = prompt;
           if (promptExtra) agent.systemPromptExtra = promptExtra;
           let migratedReminder = false;

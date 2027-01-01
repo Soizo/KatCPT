@@ -3,6 +3,7 @@
  * choice is also mirrored in memory until the stored session catches up. */
 
 import {
+  normalizeDisabledToolGroups,
   normalizeToolOverrides,
   normalizeToolOverridesV2,
   type ToolOverrides,
@@ -11,6 +12,7 @@ import { readSessionMeta } from "./user-data";
 
 /** V2 sparse overrides keyed by session id, bridged across async sidecar writes. */
 const pending = new Map<string, ToolOverrides>();
+const pendingGroups = new Map<string, string[]>();
 
 export const readSessionToolOverrides = (
   sessionId: string | undefined,
@@ -31,6 +33,30 @@ export const rememberSessionToolOverrides = (
   pending.set(sessionId, normalizeToolOverridesV2(overrides));
 };
 
+/** Paused tool groups for a session; falls back to the agent's own paused set
+ * until the session sets its own. */
+export const readSessionDisabledGroups = (
+  sessionId: string | undefined,
+  agentDefault: readonly string[] = [],
+): string[] => {
+  const stored = (): string[] | undefined => {
+    if (!sessionId) return undefined;
+    const raw = readSessionMeta(sessionId)?.custom?.disabledToolGroups;
+    return Array.isArray(raw) ? normalizeDisabledToolGroups(raw) : undefined;
+  };
+  if (sessionId && pendingGroups.has(sessionId))
+    return pendingGroups.get(sessionId) ?? [];
+  return stored() ?? [...agentDefault];
+};
+
+export const rememberSessionDisabledGroups = (
+  sessionId: string,
+  groups: readonly string[],
+): void => {
+  pendingGroups.set(sessionId, normalizeDisabledToolGroups(groups));
+};
+
 export const clearSessionToolOverrides = (sessionId: string): void => {
   pending.delete(sessionId);
+  pendingGroups.delete(sessionId);
 };

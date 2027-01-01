@@ -17,6 +17,7 @@ import {
 } from "./connect-accounts";
 import {
   normalizeAgentTools as cleanAgentTools,
+  normalizeDisabledToolGroups,
   type AgentTools,
 } from "./tool-registry";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_PREFS, DEV_BUILD } from "./defaults";
@@ -230,6 +231,8 @@ export type Agent = {
   lastModel?: ModelSelection;
   /** Which web tools this agent may use. */
   tools?: AgentTools;
+  /** Tool groups paused as a whole; per-tool switches stay intact. */
+  disabledToolGroups?: string[];
   /** Which connected CLIs this agent may use. */
   connectors?: AgentConnectors;
   /** Reopened on launch; cleared when the user starts a fresh session. */
@@ -761,6 +764,9 @@ const normalizeAgentEntry = (a: Agent): Agent => {
   if (lastModel) next.lastModel = lastModel;
   else delete next.lastModel;
   next.tools = cleanAgentTools(next.tools);
+  const disabledGroups = normalizeDisabledToolGroups(next.disabledToolGroups);
+  if (disabledGroups.length) next.disabledToolGroups = disabledGroups;
+  else delete next.disabledToolGroups;
   next.connectors = normalizeAgentConnectors(next.connectors);
   return next;
 };

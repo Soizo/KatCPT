@@ -20,11 +20,14 @@ import {
 } from "./model-capabilities";
 import {
   clearSessionToolOverrides,
+  rememberSessionDisabledGroups,
   rememberSessionToolOverrides,
 } from "./session-tools";
 import {
+  applyToolGroupMask,
   DEFAULT_TOOLS,
   effectiveTools,
+  normalizeDisabledToolGroups,
   normalizeToolOverrides,
   normalizeToolOverridesV2,
   TOOL_DEFINITIONS,
@@ -57,8 +60,10 @@ export function ComposerToolsMenu() {
   // The write to the thread list is asynchronous; keep the switch's choice
   // visible until the stored custom object catches up.
   const [local, setLocal] = useState<ToolOverrides | null>(null);
+  const [localGroups, setLocalGroups] = useState<string[] | null>(null);
   useEffect(() => {
     setLocal(null);
+    setLocalGroups(null);
     if (threadId) clearSessionToolOverrides(threadId);
   }, [custom, threadId]);
 
@@ -68,10 +73,40 @@ export function ComposerToolsMenu() {
       ? normalizeToolOverridesV2(custom.toolOverridesV2)
       : normalizeToolOverrides(custom?.tools);
   const overrides = local ?? stored;
-  const effective = effectiveTools(defaults, overrides);
+  const individual = effectiveTools(defaults, overrides);
+  const storedGroups = Array.isArray(custom?.disabledToolGroups)
+    ? normalizeDisabledToolGroups(custom.disabledToolGroups)
+    : (agent?.disabledToolGroups ?? []);
+  const disabledGroups = localGroups ?? storedGroups;
+  const effective = applyToolGroupMask(individual, disabledGroups);
   const disabled = !toolCall;
 
-  const setTools = (ids: readonly ToolId[], value: boolean) => {
+  const persist = (
+    next: ToolOverrides,
+    nextDisabledGroups: string[],
+    nextGroup?: { id: string; active: boolean },
+  ) => {
+    setLocal(next);
+    if (nextGroup) {
+      setLocalGroups(nextDisabledGroups);
+      if (threadId) {
+        rememberSessionDisabledGroups(threadId, nextDisabledGroups);
+      }
+    }
+    if (!threadId) return;
+
+    rememberSessionToolOverrides(threadId, next);
+    const nextCustom: Record<string, unknown> = { ...(custom ?? {}) };
+    delete nextCustom.tools;
+    if (Object.keys(next).length) nextCustom.toolOverridesV2 = next;
+    else delete nextCustom.toolOverridesV2;
+    if (nextGroup) nextCustom.disabledToolGroups = nextDisabledGroups;
+    // The client wrapper handles a failed write; the custom effect above
+    // drops the in-memory bridge once the stored value catches up.
+    aui.threads.item("main").updateCustom(nextCustom);
+  };
+
+  const setTool = (id: ToolId, value: boolean) => {
     // Re-base legacy-expanded or stored entries on current agent defaults so
     // the V2 map only carries real differences and never loses overrides.
     const next: ToolOverrides = {};
@@ -80,21 +115,16 @@ export function ComposerToolsMenu() {
       if (typeof entry === "boolean" && entry !== defaults[toolId])
         next[toolId] = entry;
     }
-    for (const id of ids) {
-      if (value === defaults[id]) delete next[id];
-      else next[id] = value;
-    }
-    setLocal(next);
-    if (!threadId) return;
+    if (value === defaults[id]) delete next[id];
+    else next[id] = value;
+    persist(next, disabledGroups);
+  };
 
-    rememberSessionToolOverrides(threadId, next);
-    const nextCustom: Record<string, unknown> = { ...(custom ?? {}) };
-    delete nextCustom.tools;
-    if (Object.keys(next).length) nextCustom.toolOverridesV2 = next;
-    else delete nextCustom.toolOverridesV2;
-    // The client wrapper handles a failed write; the custom effect above
-    // drops the in-memory bridge once the stored value catches up.
-    aui.threads.item("main").updateCustom(nextCustom);
+  const setGroupActive = (groupId: string, active: boolean) => {
+    const nextGroups = active
+      ? disabledGroups.filter((id) => id !== groupId)
+      : [...new Set([...disabledGroups, groupId])];
+    persist(overrides, nextGroups, { id: groupId, active });
   };
 
   const enabledCount = TOOL_DEFINITIONS.filter(
@@ -117,7 +147,8 @@ export function ComposerToolsMenu() {
         <DropdownMenuSubContent>
           {TOOL_GROUPS.map((group) => {
             const GroupIcon = TOOL_GROUP_ICONS[group.id];
-            const groupOn = group.tools.filter((id) => effective[id]).length;
+            const groupActive = !disabledGroups.includes(group.id);
+            const groupOn = group.tools.filter((id) => individual[id]).length;
             return (
               <DropdownMenuSub key={group.id}>
                 <DropdownMenuSubTrigger
@@ -131,9 +162,9 @@ export function ComposerToolsMenu() {
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuCheckboxItem
-                    checked={groupOn === group.tools.length}
+                    checked={groupActive}
                     onCheckedChange={(value) =>
-                      setTools(group.tools, value === true)
+                      setGroupActive(group.id, value === true)
                     }
                     closeOnClick={false}
                     disabled={disabled}
@@ -143,7 +174,7 @@ export function ComposerToolsMenu() {
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuSeparator />
                   {group.tools.map((id) => {
-                    const checked = effective[id];
+                    const checked = individual[id];
                     const labelKey = TOOL_DEFINITIONS.find(
                       (item) => item.id === id,
                     )!.labelKey;
@@ -151,7 +182,7 @@ export function ComposerToolsMenu() {
                       <DropdownMenuCheckboxItem
                         key={id}
                         checked={checked}
-                        onCheckedChange={(value) => setTools([id], value)}
+                        onCheckedChange={(value) => setTool(id, value === true)}
                         closeOnClick={false}
                         disabled={disabled}
                         data-slot={`aui_composer-tool-${id}`}

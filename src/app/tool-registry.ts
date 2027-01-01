@@ -58,6 +58,35 @@ export const TOOL_GROUPS: readonly {
     tools: ["recall", "media", "question"],
   },
 ];
+/** Group master switches only pause tools at run time; per-tool flags stay
+ * untouched so re-enabling a group restores each tool's own state. */
+export const normalizeDisabledToolGroups = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+  const valid = new Set(TOOL_GROUPS.map((group) => group.id));
+  return [
+    ...new Set(
+      value.filter(
+        (id): id is string => typeof id === "string" && valid.has(id),
+      ),
+    ),
+  ];
+};
+
+export const applyToolGroupMask = (
+  tools: AgentTools,
+  disabledGroups?: readonly string[],
+): AgentTools => {
+  if (!disabledGroups?.length) return tools;
+  const paused = new Set(disabledGroups);
+  const next = { ...tools };
+  for (const group of TOOL_GROUPS) {
+    if (paused.has(group.id)) {
+      for (const id of group.tools) next[id] = false;
+    }
+  }
+  return next;
+};
+
 export type AgentTools = Record<ToolId, boolean>;
 /** A session only stores the tools it changed away from the agent default. */
 export type ToolOverrides = Partial<AgentTools>;

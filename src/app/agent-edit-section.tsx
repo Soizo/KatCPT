@@ -420,7 +420,8 @@ export function AgentEditSection({
         <div className="flex flex-col gap-3">
           {TOOL_GROUPS.map((group) => {
             const GroupIcon = TOOL_GROUP_ICONS[group.id];
-            const allOn = group.tools.every((id) => tools[id]);
+            const disabledGroups = current.disabledToolGroups ?? [];
+            const groupActive = !disabledGroups.includes(group.id);
             return (
               <div key={group.labelKey} className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between pr-1">
@@ -431,11 +432,12 @@ export function AgentEditSection({
                   <Switch
                     size="sm"
                     aria-label={t(group.labelKey)}
-                    checked={allOn}
+                    checked={groupActive}
                     onCheckedChange={(value) => {
-                      const next = { ...tools };
-                      for (const id of group.tools) next[id] = value;
-                      updateAgent(current.id, { tools: next });
+                      const next = value
+                        ? disabledGroups.filter((id) => id !== group.id)
+                        : [...new Set([...disabledGroups, group.id])];
+                      updateAgent(current.id, { disabledToolGroups: next });
                     }}
                     data-slot={`aui_agent-tool-group-${group.id}`}
                   />

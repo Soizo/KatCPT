@@ -6,6 +6,7 @@ import {
   rememberSessionToolOverrides,
 } from "./session-tools";
 import {
+  applyToolGroupMask,
   DEFAULT_TOOLS,
   effectiveTools,
   enabledConnectors,
@@ -343,6 +344,20 @@ describe("tool registry", () => {
       fetch: true,
       python: false,
     });
+  });
+
+  it("pauses whole groups without touching individual tool switches", () => {
+    const tools = normalizeAgentTools({
+      filesRead: true,
+      websearch: true,
+      fetch: false,
+    });
+    const masked = applyToolGroupMask(tools, ["web", "files"]);
+    expect(masked.websearch).toBe(false);
+    expect(masked.fetch).toBe(false);
+    expect(masked.filesRead).toBe(false);
+    expect(applyToolGroupMask(tools, [])).toEqual(tools);
+    expect(tools.websearch).toBe(true);
   });
 
   it("lists a connector only while the profile and the agent both allow it", () => {

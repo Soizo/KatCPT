@@ -67,11 +67,15 @@ import {
   readSessionMeta,
   type Provider,
 } from "./user-data";
-import { readSessionToolOverrides } from "./session-tools";
+import {
+  readSessionDisabledGroups,
+  readSessionToolOverrides,
+} from "./session-tools";
 import { readPinnedAttachmentIds } from "./pinned-attachments";
 import { createMediaTool } from "./media-tool";
 import { rasterizeSvgModelMessages } from "./svg-image";
 import {
+  applyToolGroupMask,
   effectiveTools,
   enabledConnectors,
   hasEnabledTools,
@@ -341,7 +345,10 @@ export const chatModel: ChatModelAdapter = {
     // feeds {{model}}, so they are settled before the prompts resolve.
     // One-shot omit-history runs never offer history recall.
     const tools = {
-      ...effectiveTools(agent?.tools, readSessionToolOverrides(sessionId)),
+      ...applyToolGroupMask(
+        effectiveTools(agent?.tools, readSessionToolOverrides(sessionId)),
+        readSessionDisabledGroups(sessionId, agent?.disabledToolGroups),
+      ),
       ...(omitHistory ? { recall: false } : {}),
     };
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
