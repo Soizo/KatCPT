@@ -717,8 +717,16 @@ code, raw XML and masked fields stay native textarea/input.
 
 ## Fonts
 
-`applyFonts` writes the four stack slots onto the root as `--font-*`, leading
-them with the emoji family per the mode (see Emoji). Keep
+`applyFonts` writes the four stack slots onto the root as `--font-*`. In
+twemoji mode it leads them with `"Twemoji Clean", ` and strips CSS system UI
+font keywords (`system-ui`, `-apple-system`, `BlinkMacSystemFont`,
+`ui-sans-serif`, `ui-serif`, `ui-monospace`, `ui-rounded`; fallback
+`sans-serif` if nothing remains) from the applied stack only — WebKit turns
+those keywords into `FontFamilyPlatformSpecification` ranges whose fallback
+cascade claims FE0F/ZWJ clusters for Apple Color Emoji (even `❤️` breaks in a
+`ui-monospace` stack). Generic families (`monospace`, `serif`, `sans-serif`)
+and named fonts stay. In `system` mode stacks are written verbatim; stored
+stacks are never mutated in either mode. Keep
 the font tokens in a non-inline `@theme` block: `@theme inline` bakes the
 seeded Geist stack into every `font-sans` utility, so the user's Sans slot
 never reaches chrome or prose. Code blocks follow the Mono slot through the `.aui-md pre` /
@@ -728,22 +736,40 @@ never reaches chrome or prose. Code blocks follow the Mono slot through the `.au
 
 The emoji mode lives in `prefs.fonts.emoji` (`twemoji` default, `system`);
 the retired feature's `{mode, stack}` and bare-string shapes migrate in
-normalize, where only an explicit `system` survives. `applyFonts` leads the
-four runtime stacks with `"Twemoji Clean", ` in twemoji mode; stored stacks
-stay untouched. Leading is required: WKWebView hands FE0F sequences to the
-platform emoji font unless an author emoji family comes first
-(webkit.org/b/258877), while single emoji and ZWJ/modifier/flag clusters
-reach a trailing family fine.
+normalize, where only an explicit `system` survives. Leading is required:
+WKWebView hands FE0F sequences to the platform emoji font unless an author
+emoji family comes first (webkit.org/b/258877).
 
 The font is the owner's Twemoji Clean build
 ([soizo/twemoji-fonts](https://github.com/soizo/twemoji-fonts), vendored
 woff2 in `public/twemoji/` with provenance and SHA-256; jdecked/twemoji
-v17.0.3 artwork, CC-BY-4.0). Its cmap removes — not blanks — the mappings for
-digits, `#`, `*`, space and the text-default symbols; those characters exist
-only as FE0F variation sequences (cmap format 14) and GSUB ligatures, so bare
-❤ stays in the text font while ❤️, keycaps and ZWJ chains render Twemoji. No
-unicode-range is needed or used: WKWebView bypasses range filtering on some
-emoji paths, so the cmap is the reliable gate.
+v17.0.3 artwork, CC-BY-4.0). WKWebView's `fontForCombiningCharacterSequence`
+picks the font for a multi-codepoint cluster by looking up the **base**
+character in cmap 4/12 (`fontRanges->fontForCharacter(base)`) and testing
+`canRenderCombiningCharacterSequence`, which on CoreText requires both `base`
+and `FE0F` in cmap 4/12 because `platformSupportsCodePoint(base, variation)`
+returns false. If Twemoji omits `base` from cmap 4/12, it is skipped in that
+loop; any later font that has `base` in cmap 4/12 (system UI keywords,
+explicit Apple Color Emoji) can claim the whole sequence. When no CSS font
+claims it, WebKit falls back to the first CSS font with platform fallback
+enabled and Twemoji's cmap 14 / GSUB shapes it — which works only when bare
+`base` itself falls back to a text font (such as `❤`, which CoreText maps to
+ZapfDingbats without FE0F). For supplementary text-default bases whose bare
+fallback is Apple Color Emoji (`🏳` U+1F3F3, `🕯` U+1F56F, etc.), CoreText maps
+bare `base` to Apple Color Emoji, which passes the cluster check and steals
+`🏳️`, `🏳️‍🌈`, `🏳️‍⚧️`, `🕯️`.
+
+Therefore the font's `patch()` removes from cmap 4/12 only `bare_text_bases`
+(BMP text-default symbols like `❤`/`↔` plus CJK enclosed `U+1F100`–`U+1F2FF`
+like `🅰`), leaving them selectable through cmap format 14 and GSUB ligatures
+so bare `❤` stays in the text font while `❤️`, keycaps and their ZWJ chains
+render Twemoji. Supplementary text-default bases outside `U+1F100`–`U+1F2FF`
+(those whose bare CoreText fallback is Apple Color Emoji) keep direct cmap
+4/12 mappings to their emoji glyph so Twemoji wins the
+cluster loop at index 0; their bare form renders the Twemoji emoji glyph
+instead of Apple's (both were already color emoji, never a text-font symbol).
+No `unicode-range` is needed or used: WKWebView bypasses range filtering on
+some emoji paths, so the cmap is the reliable gate.
 
 Color comes from an sbix bitmap strike, not COLRv0 layers: WebKit keeps the
 previous text color of runs that share a COLR glyph when the foreground
@@ -760,11 +786,13 @@ Coverage is whole-document: prose, chrome, native inputs, textareas and the
 Lexical composer all inherit the slots, so no render points, segmentation,
 Lexical plugin or clipboard serializer exists — selection copy stays the
 native plain text. KaTeX and mermaid internals keep platform emoji (the
-variables do not reach their inner spans). Legacy keycaps without FE0F
-(`1⃣`) fall back to platform rendering, since the font policy does not
-guarantee them. ©️ renders Twemoji's own dark artwork; it is not a fallback.
-`theme-init.js` therefore only applies the theme; keep the family literal in
-sync between `fonts.ts` and `overrides.css`.
+variables do not reach their inner spans). Sequences omitting FE0F after a
+text-font text-default base (legacy `1⃣`, or `✌🏻` without FE0F after `✌`)
+fall back to platform rendering; `✌️🏻` with FE0F works. `©️`/`®️` also depend
+on the following text stack (they split base + VS with the default Geist
+stack while a Helvetica stack renders Twemoji), so do not rely on them as
+emoji coverage checks. `theme-init.js` therefore only applies the theme; keep the
+family literal in sync between `fonts.ts` and `overrides.css`.
 
 ## Math
 
@@ -836,7 +864,11 @@ Profiles, Agents and Providers list sections share `FilterAddInput`
 filters rows live by case-insensitive substring over `name`/`id` (never
 creates), Enter does not create, Escape clears the input/filter, and only
 clicking `Add` calls `onAdd` (disabled while input is blank), clearing the
-input on success; zero matches show `filter.noMatches`. Slot pairs: Profiles
+input on success. Zero visible rows (filtered miss or empty list) render
+`FilterAddHint` (same file, `data-slot="aui_filter-add-hint"`): with a non-blank
+query a stock `ghost` `Button` reading `filter.clickToAdd` (`Click to add
+"{{name}}"`) invoking the same `onAdd`, and with a blank query a muted hint
+`filter.typeNameHint` — never a dead-end `No matches`. Slot pairs: Profiles
 `aui_profile-new-name`/`aui_profile-create` (`createProfile`), Agents
 `aui_agent-add-name`/`aui_agent-add-submit` (creates with the typed name,
 `DEFAULT_AGENT_TOOLS` and no preset `systemPrompt` — no template presets),

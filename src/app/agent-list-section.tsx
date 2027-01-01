@@ -49,7 +49,7 @@ import {
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_TOOLS } from "./defaults";
 import { errorMessage } from "./error-message";
-import { FilterAddInput } from "./filter-add-input";
+import { FilterAddHint, FilterAddInput } from "./filter-add-input";
 import { ChoicePicker } from "./choice-picker";
 import { PreferencesSection } from "./preferences-section";
 import { AgentAvatar } from "./agent-avatar-view";
@@ -337,9 +337,7 @@ export function AgentsSection({
           addSlot="aui_agent-add-submit"
         />
         {visibleAgents.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("filter.noMatches")}
-          </p>
+          <FilterAddHint query={newName} onAdd={add} />
         ) : (
           <DndContext
             sensors={sensors}

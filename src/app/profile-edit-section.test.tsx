@@ -186,14 +186,26 @@ describe("Profiles list and Profile Edit subpage", () => {
         host.querySelector("[data-slot='aui_profile-row-p1']"),
       ).not.toBeNull();
 
+      // Non-matching filter offers a clickable "Click to add" hint.
+      await type("zzz-no-match");
+      const hint = host.querySelector<HTMLButtonElement>(
+        "[data-slot='aui_filter-add-hint']",
+      )!;
+      expect(hint.textContent).toBe('Click to add "zzz-no-match"');
+      expect(createProfileMock).not.toHaveBeenCalled();
+      await fireClick(hint);
+      expect(createProfileMock).toHaveBeenCalledTimes(1);
+      expect(createProfileMock).toHaveBeenCalledWith("zzz-no-match");
+      expect(input.value).toBe("");
+
       await type("Research");
       expect(addButton.disabled).toBe(false);
       await fireClick(addButton);
-      expect(createProfileMock).toHaveBeenCalledTimes(1);
-      expect(createProfileMock).toHaveBeenCalledWith("Research");
+      expect(createProfileMock).toHaveBeenCalledTimes(2);
+      expect(createProfileMock).toHaveBeenLastCalledWith("Research");
       expect(input.value).toBe("");
       expect(
-        host.querySelector("[data-slot='aui_profile-row-p3']"),
+        host.querySelector("[data-slot='aui_profile-row-p4']"),
       ).not.toBeNull();
     } finally {
       await unmount();

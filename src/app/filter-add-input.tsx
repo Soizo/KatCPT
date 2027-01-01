@@ -4,6 +4,7 @@
  *  never creates; Escape clears the input (clearing the filter). */
 
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -53,5 +54,44 @@ export function FilterAddInput({
         </InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
+  );
+}
+
+/** Empty-filter affordance: instead of a dead-end "No matches", offer a
+ *  clickable stock ghost button that creates from the typed text via the same
+ *  onAdd path (or a short prompt to type a name when the query is blank). */
+export function FilterAddHint({
+  query,
+  onAdd,
+  disabled = false,
+}: {
+  query: string;
+  onAdd: () => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return (
+      <p
+        className="text-muted-foreground text-sm"
+        data-slot="aui_filter-add-hint"
+      >
+        {t("filter.typeNameHint")}
+      </p>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="self-start"
+      disabled={disabled}
+      onClick={onAdd}
+      data-slot="aui_filter-add-hint"
+    >
+      {t("filter.clickToAdd", { name: trimmed })}
+    </Button>
   );
 }

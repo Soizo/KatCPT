@@ -41,7 +41,7 @@ import {
   type CatalogProvider,
 } from "./model-catalog";
 import { EnabledSwitch, PreferencesSection } from "./preferences-section";
-import { FilterAddInput } from "./filter-add-input";
+import { FilterAddHint, FilterAddInput } from "./filter-add-input";
 import { ProviderIcon } from "./provider-icon";
 import {
   providerKeyRef,
@@ -252,12 +252,8 @@ export function ModelsSection({
             </div>
           </div>
         )}
-        {providers.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("models.empty")}</p>
-        ) : visibleProviders.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("filter.noMatches")}
-          </p>
+        {visibleProviders.length === 0 ? (
+          <FilterAddHint query={query} onAdd={addFromInput} />
         ) : (
           <ItemGroup>
             {visibleProviders.map((provider) => (

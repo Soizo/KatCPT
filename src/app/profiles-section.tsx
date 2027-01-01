@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/item";
 import { AgentAvatar } from "./agent-avatar-view";
 import { errorMessage } from "./error-message";
-import { FilterAddInput } from "./filter-add-input";
+import { FilterAddHint, FilterAddInput } from "./filter-add-input";
 import { PreferencesSection } from "./preferences-section";
 import {
   createProfile,
@@ -159,9 +159,7 @@ export function ProfilesSection({
           addSlot="aui_profile-create"
         />
         {visibleProfiles.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("filter.noMatches")}
-          </p>
+          <FilterAddHint query={newName} onAdd={add} disabled={busy} />
         ) : (
           <ItemGroup>
             {visibleProfiles.map((profile) => (
