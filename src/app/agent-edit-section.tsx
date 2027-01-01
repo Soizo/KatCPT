@@ -368,23 +368,22 @@ export function AgentEditSection({
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal" className="items-center gap-2">
-            <button
+            <AgentAvatar
+              avatar={current.avatar}
+              name={current.name}
+              className="size-8 text-sm"
+            />
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               title={t("agent.avatarUpload")}
               aria-label={t("agent.avatarUpload")}
               onClick={() => avatarFileRef.current?.click()}
-              className="group relative size-8 shrink-0 rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring"
               data-slot="aui_agent-avatar-upload"
             >
-              <AgentAvatar
-                avatar={current.avatar}
-                name={current.name}
-                className="size-8 text-sm"
-              />
-              <span className="bg-background/80 pointer-events-none absolute inset-0 flex items-center justify-center rounded-md opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                <Upload className="size-3.5" />
-              </span>
-            </button>
+              <Upload />
+            </Button>
             {current.avatar && (
               <Button
                 type="button"
