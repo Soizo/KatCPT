@@ -59,6 +59,20 @@ enumerated choices, `InputGroup` when a button sits inside an input. The stock
 lists grow the page. One page, no routes. Dialogs only as destructive
 confirmations. Tauri-only: no browser target or fallback.
 
+Global preferences rules: a single setting is always a horizontal `Field` row
+(never wrapped alone in a bordered `ItemGroup` card; cards are for repeatable
+entity lists only). Section master switches sit in `PreferencesSection` legend
+`action` (`Switch size="sm"`), not a duplicate body row. Buttons rank by
+emphasis — primary `default`, secondary `outline`, text/help `ghost` — and never
+repeat the row label. Paired short inputs share one row under one label
+(e.g. `Symbol` left/right inputs with `aria-label`s); a button belonging to an
+input sits inside its `InputGroup`. Copyable metadata uses `CopyTextButton`
+(click text, brief `✓` on success, no tooltip bubble). List row actions order
+`EnabledSwitch` (`preferences-section.tsx`, explicit label) → Edit → Remove (or
+`⋯`), always at full icon contrast (never opacity-dimmed). Followed appearance
+locks only `APPEARANCE_FIELDS` and explains itself with the approved
+`appearanceFollow` `SettingHelp`.
+
 ## Vanilla controls
 
 Every interactive element is a stock registry component with stock variants and

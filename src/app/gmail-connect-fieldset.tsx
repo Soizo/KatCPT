@@ -36,13 +36,9 @@ import {
 import { cn } from "@/lib/utils";
 import { GmailIcon } from "./gmail-icon";
 import { errorMessage } from "./error-message";
-import { PreferencesSection } from "./preferences-section";
+import { EnabledSwitch, PreferencesSection } from "./preferences-section";
 import { accountCustomLabel, nextAccountId } from "./connect-accounts";
-import {
-  CliStatusRow,
-  DisconnectConfirmDialog,
-  EnabledSwitch,
-} from "./connect-shared";
+import { CliStatusRow, DisconnectConfirmDialog } from "./connect-shared";
 import {
   currentProfileId,
   gmailAccountRefFor,
@@ -146,6 +142,7 @@ function SortableGmailRow({
       </ItemContent>
       <ItemActions>
         <EnabledSwitch
+          label={t("connect.enabled")}
           checked={account.enabled}
           onCheckedChange={(value) =>
             writeGmailAccounts(

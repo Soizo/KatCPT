@@ -48,7 +48,7 @@ import {
   readCatalog,
   subscribeCatalog,
 } from "./model-catalog";
-import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { PreferencesSection } from "./preferences-section";
 import { GiftCredentialMenu } from "./gift-credential-menu";
 import {
   currentProfileId,
@@ -413,7 +413,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.delete")}
-                    className={cn(rowActionReveal, "hover:text-destructive")}
+                    className="text-muted-foreground hover:text-destructive"
                     onClick={() => setRemovingModel(model.id)}
                     data-slot="aui_models-model-remove"
                   >

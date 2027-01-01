@@ -49,10 +49,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
-import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { EnabledSwitch, PreferencesSection } from "./preferences-section";
 import { SearchProviderIcon } from "./search-provider-icon";
 import { sourceLabel } from "./search-provider";
 import {
@@ -130,11 +129,23 @@ function SortableSourceRow({
         </ItemTitle>
       </ItemContent>
       <ItemActions>
+        <EnabledSwitch
+          label={t("search.enabled")}
+          checked={source.enabled}
+          onCheckedChange={(value) =>
+            writeSearchSources(
+              readSearchSources().map((s) =>
+                s.id === source.id ? { ...s, enabled: value } : s,
+              ),
+            )
+          }
+          dataSlot="aui_search-enabled"
+        />
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={t("search.edit")}
-          className={rowActionReveal}
+          className="text-muted-foreground hover:text-foreground"
           onClick={() => onEdit(source)}
           data-slot="aui_search-edit"
         >
@@ -144,24 +155,12 @@ function SortableSourceRow({
           variant="ghost"
           size="icon-sm"
           aria-label={t("search.remove")}
-          className={cn(rowActionReveal, "hover:text-destructive")}
+          className="text-muted-foreground hover:text-destructive"
           onClick={() => onRemove(source)}
           data-slot="aui_search-remove"
         >
           <Trash2 />
         </Button>
-        <Switch
-          checked={source.enabled}
-          onCheckedChange={(value) =>
-            writeSearchSources(
-              readSearchSources().map((s) =>
-                s.id === source.id ? { ...s, enabled: value } : s,
-              ),
-            )
-          }
-          aria-label={t("search.enabled")}
-          data-slot="aui_search-enabled"
-        />
       </ItemActions>
     </Item>
   );

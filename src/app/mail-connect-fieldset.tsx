@@ -35,13 +35,9 @@ import {
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "./error-message";
-import { PreferencesSection } from "./preferences-section";
+import { EnabledSwitch, PreferencesSection } from "./preferences-section";
 import { nextAccountId } from "./connect-accounts";
-import {
-  CliStatusRow,
-  DisconnectConfirmDialog,
-  EnabledSwitch,
-} from "./connect-shared";
+import { CliStatusRow, DisconnectConfirmDialog } from "./connect-shared";
 import {
   currentProfileId,
   mailAccountRefFor,
@@ -154,6 +150,7 @@ function SortableMailRow({
       </ItemContent>
       <ItemActions>
         <EnabledSwitch
+          label={t("connect.enabled")}
           checked={account.enabled}
           onCheckedChange={(value) =>
             writeMailAccounts(

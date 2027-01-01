@@ -351,7 +351,8 @@ one aggregated `{ error }` only when no selected account has that id.
 Preferences → Connect shares one information hierarchy across GitHub, Mail and
 Gmail (`connect-shared.tsx`, `PreferencesSection`): the legend carries brand
 icon + name + an `outline size="sm"` header action (`Create Token` on GitHub
-while disconnected, `+ Add Account` on Mail/Gmail). Accounts/credential fields
+while disconnected, `+ Add Account` on Mail/Gmail). `EnabledSwitch` lives in
+`preferences-section.tsx` and is shared with Models and Search list rows. Accounts/credential fields
 are the primary body; CLI dependency status is a quiet 12px footer
 (`CliStatusRow`) rendering just the binary status string (e.g.
 `gwscli 1.0.24…`) in faint `text-muted-foreground/70` as a `CopyTextButton`

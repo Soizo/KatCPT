@@ -62,7 +62,7 @@ import { useFieldHistory } from "./field-history";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { ChoicePicker } from "./choice-picker";
-import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { PreferencesSection } from "./preferences-section";
 import {
   copyAgentToProfile,
   currentProfileId,
@@ -147,7 +147,7 @@ function SortableAgentRow({
           variant="ghost"
           size="icon-sm"
           aria-label={t("agent.edit")}
-          className={rowActionReveal}
+          className="text-muted-foreground hover:text-foreground"
           onClick={() => onEdit(agent)}
           data-slot="aui_agent-edit"
         >
@@ -160,7 +160,7 @@ function SortableAgentRow({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t("action.more")}
-                className={rowActionReveal}
+                className="text-muted-foreground hover:text-foreground"
                 data-slot="aui_agent-more"
               >
                 <MoreHorizontal />
@@ -188,7 +188,7 @@ function SortableAgentRow({
           size="icon-sm"
           aria-label={t("agent.remove")}
           disabled={lastOne}
-          className={cn(rowActionReveal, "hover:text-destructive")}
+          className="text-muted-foreground hover:text-destructive"
           onClick={() => onRemove(agent)}
           data-slot="aui_agent-remove"
         >

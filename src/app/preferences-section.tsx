@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-/** Trailing row actions sit quiet until the row itself is engaged: every
- * edit/remove button in a list row reveals together on hover or focus, while
- * state controls (Switch) stay always visible. */
-export const rowActionReveal =
-  "opacity-60 transition-opacity duration-150 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100";
-
 /** One preferences section: the registry fieldset with its legend, plus an
- * optional control that belongs to the legend row. */
+ * optional control (typically a master Switch valve) in the legend row. */
 export function PreferencesSection({
   title,
   action,
@@ -31,5 +26,31 @@ export function PreferencesSection({
       </FieldLegend>
       {children}
     </FieldSet>
+  );
+}
+
+/** Explicitly labeled list-row enable switch, placed before Edit/Remove icon
+ *  buttons so toggles never sit directly against destructive actions. */
+export function EnabledSwitch({
+  checked,
+  onCheckedChange,
+  label,
+  dataSlot,
+}: {
+  checked: boolean;
+  onCheckedChange: (value: boolean) => void;
+  label: string;
+  dataSlot: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5" data-slot={`${dataSlot}-group`}>
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <Switch
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        aria-label={label}
+        data-slot={dataSlot}
+      />
+    </div>
   );
 }

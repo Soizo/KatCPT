@@ -31,7 +31,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import {
@@ -41,7 +40,7 @@ import {
   subscribeCatalog,
   type CatalogProvider,
 } from "./model-catalog";
-import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { EnabledSwitch, PreferencesSection } from "./preferences-section";
 import { ProviderIcon } from "./provider-icon";
 import {
   providerKeyRef,
@@ -235,11 +234,19 @@ export function ModelsSection({
                   <ItemTitle>{provider.name}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
+                  <EnabledSwitch
+                    label={t("models.enabled")}
+                    checked={provider.enabled}
+                    onCheckedChange={(value) =>
+                      update(provider.id, { enabled: value })
+                    }
+                    dataSlot="aui_models-enabled"
+                  />
                   <Button
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.editProvider")}
-                    className={rowActionReveal}
+                    className="text-muted-foreground hover:text-foreground"
                     onClick={() => onEdit?.(provider.id)}
                     data-slot="aui_models-edit"
                   >
@@ -249,20 +256,12 @@ export function ModelsSection({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("models.delete")}
-                    className={cn(rowActionReveal, "hover:text-destructive")}
+                    className="text-muted-foreground hover:text-destructive"
                     onClick={() => setRemoving(provider)}
                     data-slot="aui_models-remove"
                   >
                     <Trash2 />
                   </Button>
-                  <Switch
-                    checked={provider.enabled}
-                    onCheckedChange={(value) =>
-                      update(provider.id, { enabled: value })
-                    }
-                    aria-label={t("models.enabled")}
-                    data-slot="aui_models-enabled"
-                  />
                 </ItemActions>
               </Item>
             ))}

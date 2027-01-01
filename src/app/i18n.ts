@@ -220,7 +220,7 @@ const en = {
   "preferences.data.title": "User Data",
   "preferences.data.reveal": "Reveal",
   "preferences.data.reload": "Reload",
-  "preferences.data.export": "Export",
+  "preferences.data.export": "Export…",
   "preferences.data.exportLabel": "Export User Data",
   "preferences.data.invalid":
     "Couldn't read the data file; it was left untouched.",

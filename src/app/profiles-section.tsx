@@ -19,6 +19,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
   Item,
   ItemActions,
   ItemContent,
@@ -144,32 +150,30 @@ export function ProfilesSection() {
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_profiles-section">
-      <PreferencesSection
-        title={t("preferences.item.profiles")}
-        action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => void add()}
-            disabled={!newName.trim() || busy}
-            data-slot="aui_profile-create"
-          >
-            {t("profile.add")}
-          </Button>
-        }
-      >
-        <div className="flex items-center gap-2">
-          <Input
-            value={newName}
-            placeholder={t("profile.namePlaceholder")}
-            aria-label={t("profile.namePlaceholder")}
-            onChange={(event) => setNewName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !isImeComposing(event)) add();
-            }}
-            className="max-w-xs"
-            data-slot="aui_profile-new-name"
-          />
+      <PreferencesSection title={t("preferences.item.profiles")}>
+        <div>
+          <InputGroup className="w-full max-w-md">
+            <InputGroupInput
+              value={newName}
+              placeholder={t("profile.namePlaceholder")}
+              aria-label={t("profile.namePlaceholder")}
+              onChange={(event) => setNewName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !isImeComposing(event)) add();
+              }}
+              data-slot="aui_profile-new-name"
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="sm"
+                onClick={() => void add()}
+                disabled={!newName.trim() || busy}
+                data-slot="aui_profile-create"
+              >
+                {t("profile.add")}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
         </div>
         <ItemGroup>
           {profiles.map((profile) => (

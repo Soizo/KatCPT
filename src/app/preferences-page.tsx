@@ -22,21 +22,18 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemGroup,
-  ItemSeparator,
-  ItemTitle,
-} from "@/components/ui/item";
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
-import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { CopyTextButton } from "./copy-text-button";
 import { ChoicePicker } from "./choice-picker";
 import { SettingHelp } from "./setting-help";
 import { AgentsSection } from "./agent-list-section";
@@ -463,45 +460,50 @@ export function PreferencesPage({
             {section === "data" && (
               <>
                 <PreferencesSection title={t("preferences.section.location")}>
-                  <ItemGroup>
-                    <Item
-                      variant="outline"
-                      size="sm"
-                      data-slot="aui_preferences-data-row"
-                    >
-                      <ItemContent className="min-w-0">
-                        <ItemTitle
-                          className={cn(
-                            mono,
-                            "w-full truncate text-xs font-normal",
-                          )}
+                  <Field orientation="horizontal" className="justify-between">
+                    <FieldLabel>{t("preferences.data.title")}</FieldLabel>
+                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                      <InputGroup className="w-auto min-w-0 max-w-md flex-1">
+                        <InputGroupInput
+                          readOnly
+                          value={path || t("preferences.data.title")}
+                          aria-label={t("preferences.data.title")}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="font-mono text-xs"
                           data-slot="aui_preferences-data-path"
+                        />
+                        <InputGroupAddon
+                          align="inline-end"
+                          className="py-0 pr-1.5"
                         >
-                          {path || t("preferences.data.title")}
-                        </ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void revealUserData()}
-                          data-slot="aui_preferences-reveal"
-                        >
-                          {t("preferences.data.reveal")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleReload()}
-                          data-slot="aui_preferences-reload"
-                        >
-                          {t("preferences.data.reload")}
-                        </Button>
-                      </ItemActions>
-                    </Item>
-                  </ItemGroup>
+                          <CopyTextButton
+                            text={path}
+                            dataSlot="aui_preferences-data-copy"
+                          />
+                        </InputGroupAddon>
+                      </InputGroup>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void revealUserData()}
+                        data-slot="aui_preferences-reveal"
+                      >
+                        {t("preferences.data.reveal")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleReload()}
+                        data-slot="aui_preferences-reload"
+                      >
+                        {t("preferences.data.reload")}
+                      </Button>
+                    </div>
+                  </Field>
                   {dataError && (
-                    <p className="text-destructive text-sm">
+                    <p role="alert" className="text-destructive text-xs">
                       {t(
                         dataError === "invalid"
                           ? "preferences.data.invalid"
@@ -511,28 +513,23 @@ export function PreferencesPage({
                   )}
                 </PreferencesSection>
                 <PreferencesSection title={t("preferences.section.backup")}>
-                  <ItemGroup>
-                    <Item variant="outline" size="sm">
-                      <ItemContent>
-                        <ItemTitle>
-                          {t("preferences.data.exportLabel")}
-                        </ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleExport()}
-                          data-slot="aui_preferences-export"
-                        >
-                          {t("preferences.data.export")}
-                        </Button>
-                      </ItemActions>
-                    </Item>
-                  </ItemGroup>
+                  <Field orientation="horizontal" className="justify-between">
+                    <FieldLabel>{t("preferences.data.exportLabel")}</FieldLabel>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleExport()}
+                      data-slot="aui_preferences-export"
+                    >
+                      {t("preferences.data.export")}
+                    </Button>
+                  </Field>
                   <SettingHelp helpKey="backupScope" />
                   {exportError && (
-                    <p className="text-destructive text-sm">{exportError}</p>
+                    <p role="alert" className="text-destructive text-xs">
+                      {exportError}
+                    </p>
                   )}
                 </PreferencesSection>
               </>
@@ -542,52 +539,38 @@ export function PreferencesPage({
                 <PreferencesSection
                   title={t("preferences.section.application")}
                 >
-                  <ItemGroup className="gap-0 rounded-2xl border border-border has-data-[size=sm]:gap-0">
-                    <Item size="sm" className="rounded-none">
-                      <ItemContent>
-                        <ItemTitle>KatCPT</ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <span className={cn(mono, "text-muted-foreground")}>
-                          {version ? `v${version}` : null}
-                        </span>
-                      </ItemActions>
-                    </Item>
-                    <ItemSeparator className="my-0" />
-                    <Item size="sm" className="rounded-none">
-                      <ItemContent>
-                        <ItemTitle>{t("preferences.about.github")}</ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <a
-                          href={KATCPT_REPO_URL}
-                          className={cn(
-                            mono,
-                            "text-muted-foreground hover:text-foreground max-w-full truncate text-xs hover:underline",
-                          )}
-                          data-slot="aui_preferences-github"
-                        >
-                          {KATCPT_REPO_URL}
-                        </a>
-                      </ItemActions>
-                    </Item>
-                    <ItemSeparator className="my-0" />
-                    <Item size="sm" className="rounded-none">
-                      <ItemContent>
-                        <ItemTitle>{t("preferences.item.licenses")}</ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => visit("licenses")}
-                          data-slot="aui_preferences-licenses"
-                        >
-                          {t("preferences.licenses.view")}
-                        </Button>
-                      </ItemActions>
-                    </Item>
-                  </ItemGroup>
+                  <div className="flex flex-col gap-3">
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel>KatCPT</FieldLabel>
+                      <CopyTextButton
+                        text={version}
+                        label={version ? `v${version}` : ""}
+                        dataSlot="aui_preferences-version"
+                      />
+                    </Field>
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel>{t("preferences.about.github")}</FieldLabel>
+                      <a
+                        href={KATCPT_REPO_URL}
+                        className="text-muted-foreground hover:text-foreground truncate font-mono text-xs hover:underline"
+                        data-slot="aui_preferences-github"
+                      >
+                        {KATCPT_REPO_URL}
+                      </a>
+                    </Field>
+                    <Field orientation="horizontal" className="justify-between">
+                      <FieldLabel>{t("preferences.item.licenses")}</FieldLabel>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => visit("licenses")}
+                        data-slot="aui_preferences-licenses"
+                      >
+                        {t("preferences.licenses.view")}
+                      </Button>
+                    </Field>
+                  </div>
                 </PreferencesSection>
                 <FieldSet className="gap-3">
                   <FieldLegend>

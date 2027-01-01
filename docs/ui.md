@@ -455,13 +455,13 @@ upgrade:
   and Read Aloud. Session menus offer Duplicate Session beside Rename and
   Regenerate Title. Read Aloud (`ReadAloudMenuItem`, `src/app/speech.ts`) speaks
   the message's text through the user's OpenAI-compatible `/audio/speech`
-  endpoint (`prefs.services.tts`, configured in Service Agents; key in the
+  endpoint (`prefs.services.tts`, configured on the Services page; key in the
   keychain) and becomes Stop while playing; one shared player means a new
   message stops the previous one. The item is hidden until read-aloud is enabled
   and pointed at a base URL. The requested `response_format` is configurable
   (`tts.format`, default `wav` — the common denominator of OpenAI and Groq
   Orpheus, which accepts only wav); the blob takes the response's content-type,
-  and a failed call surfaces the provider's reason. Service Agents offers a Test
+  and a failed call surfaces the provider's reason. The Services TTS section offers a Test
   Voice button (`runSpeechTest`) that plays a short sample and reports success or
   the error in a separate full-width card. Error messages (`p.text-destructive`)
   stay text-selectable so the detail can be copied. Before synthesis,
@@ -778,6 +778,24 @@ before React root, Lexical or bubble window shortcut handlers see it, and never
 stay unedited because this runtime guard covers them. Every project input
 `Enter` handler also checks `isImeComposing`; new Enter handlers must do the
 same and never rely on `preventDefault` to cancel IME commit.
+
+## Preferences row & list grammar
+
+Mechanics for DESIGN.md's global preferences rules: `PreferencesSection` and
+`EnabledSwitch` live in `src/app/preferences-section.tsx` (`EnabledSwitch`
+takes an explicit `label` prop and renders `EnabledSwitch` text + Switch). All
+entity lists (Agents, Models, Model Edit models, Search, Connect accounts) put
+`EnabledSwitch` before full-contrast ghost icon buttons (`Switch → Edit →
+Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
+`ProfilesSection` puts its name `InputGroup` with inline `New Profile`
+`InputGroupButton` directly above the list (no legend-header create button).
+Data and About use plain horizontal `Field` rows: Data Location is a read-only
+mono `InputGroup` (focus selects full path, inline `CopyTextButton` copies via
+`aui_preferences-data-copy`) with `outline` Reveal and quiet `ghost` Reload;
+Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
+About Application rows are `KatCPT` + version `CopyTextButton`
+(`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),
+`GitHub` + repo `<a>`, and `Open Source Licenses` + `outline` View button.
 
 ## Copy text value primitive
 
