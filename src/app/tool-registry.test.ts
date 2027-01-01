@@ -16,6 +16,7 @@ import {
   normalizeToolOverrides,
   normalizeToolOverridesV2,
   TOOL_DEFINITIONS,
+  TOOL_GROUPS,
   type AgentTools,
   type ToolId,
 } from "./tool-registry";
@@ -80,6 +81,9 @@ afterEach(() => {
 describe("tool registry", () => {
   it("defines the ten-tool catalogue with safe defaults for new agents", () => {
     expect(TOOL_DEFINITIONS.map((tool) => tool.id)).toEqual(ALL_TOOL_IDS);
+    expect(TOOL_GROUPS.flatMap((group) => [...group.tools]).sort()).toEqual(
+      [...ALL_TOOL_IDS].sort(),
+    );
     expect(DEFAULT_TOOLS).toEqual({
       websearch: true,
       fetch: true,

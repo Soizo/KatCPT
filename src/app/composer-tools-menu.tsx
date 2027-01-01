@@ -8,6 +8,7 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -29,6 +30,7 @@ import {
   normalizeToolOverrides,
   normalizeToolOverridesV2,
   TOOL_DEFINITIONS,
+  TOOL_GROUPS,
   type ToolId,
   type ToolOverrides,
 } from "./tool-registry";
@@ -113,26 +115,33 @@ export function ComposerToolsMenu() {
           </span>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuGroup>
-            {TOOL_DEFINITIONS.map((tool) => {
-              const id = tool.id;
-              const checked = effective[id];
-              const Icon = TOOL_ICONS[id];
-              return (
-                <DropdownMenuCheckboxItem
-                  key={id}
-                  checked={checked}
-                  onCheckedChange={(value) => setTool(id, value)}
-                  closeOnClick={false}
-                  disabled={disabled}
-                  data-slot={`aui_composer-tool-${id}`}
-                >
-                  <Icon className="text-muted-foreground" />
-                  {t(tool.labelKey)}
-                </DropdownMenuCheckboxItem>
-              );
-            })}
-          </DropdownMenuGroup>
+          {TOOL_GROUPS.map((group) => (
+            <DropdownMenuGroup key={group.labelKey}>
+              <DropdownMenuLabel className="text-muted-foreground text-xs">
+                {t(group.labelKey)}
+              </DropdownMenuLabel>
+              {group.tools.map((id) => {
+                const checked = effective[id];
+                const Icon = TOOL_ICONS[id];
+                const labelKey = TOOL_DEFINITIONS.find(
+                  (item) => item.id === id,
+                )!.labelKey;
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={id}
+                    checked={checked}
+                    onCheckedChange={(value) => setTool(id, value)}
+                    closeOnClick={false}
+                    disabled={disabled}
+                    data-slot={`aui_composer-tool-${id}`}
+                  >
+                    <Icon className="text-muted-foreground" />
+                    {t(labelKey)}
+                  </DropdownMenuCheckboxItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>

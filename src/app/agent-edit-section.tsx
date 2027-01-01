@@ -58,7 +58,7 @@ import {
   enabledConnectors,
   modelToolNames,
   TOOL_DEFINITIONS,
-  type ToolId,
+  TOOL_GROUPS,
 } from "./tool-registry";
 import { TOOL_ICONS } from "./tool-icons";
 import {
@@ -417,34 +417,45 @@ export function AgentEditSection({
 
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
-        <div className="grid grid-cols-2 gap-2">
-          {TOOL_DEFINITIONS.map((tool) => {
-            const id = tool.id as ToolId;
-            const enabled = tools[id];
-            const Icon = TOOL_ICONS[id];
-            return (
-              <Button
-                key={id}
-                type="button"
-                size="sm"
-                variant={enabled ? "secondary" : "ghost"}
-                aria-pressed={enabled}
-                onClick={() =>
-                  updateAgent(current.id, {
-                    tools: { ...tools, [id]: !enabled },
-                  })
-                }
-                className={cn(
-                  "justify-start",
-                  !enabled && "text-muted-foreground opacity-70",
-                )}
-                data-slot={`aui_agent-tool-${id}`}
-              >
-                <Icon />
-                {t(tool.labelKey)}
-              </Button>
-            );
-          })}
+        <div className="flex flex-col gap-3">
+          {TOOL_GROUPS.map((group) => (
+            <div key={group.labelKey} className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                {t(group.labelKey)}
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {group.tools.map((id) => {
+                  const enabled = tools[id];
+                  const Icon = TOOL_ICONS[id];
+                  const labelKey = TOOL_DEFINITIONS.find(
+                    (item) => item.id === id,
+                  )!.labelKey;
+                  return (
+                    <Button
+                      key={id}
+                      type="button"
+                      size="sm"
+                      variant={enabled ? "secondary" : "ghost"}
+                      aria-pressed={enabled}
+                      onClick={() =>
+                        updateAgent(current.id, {
+                          tools: { ...tools, [id]: !enabled },
+                        })
+                      }
+                      className={cn(
+                        "justify-start",
+                        !enabled && "text-muted-foreground opacity-70",
+                      )}
+                      data-slot={`aui_agent-tool-${id}`}
+                    >
+                      <Icon />
+                      {t(labelKey)}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </FieldSet>
 

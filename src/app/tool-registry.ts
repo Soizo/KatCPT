@@ -32,6 +32,21 @@ export const TOOL_DEFINITIONS = [
 ] as const satisfies readonly ToolDefinition[];
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];
+export const TOOL_GROUPS: readonly {
+  labelKey: string;
+  tools: readonly ToolId[];
+}[] = [
+  { labelKey: "agent.toolGroup.web", tools: ["websearch", "fetch"] },
+  {
+    labelKey: "agent.toolGroup.files",
+    tools: ["filesRead", "filesWrite", "filesDelete"],
+  },
+  { labelKey: "agent.toolGroup.dev", tools: ["python", "git"] },
+  {
+    labelKey: "agent.toolGroup.assistant",
+    tools: ["recall", "media", "question"],
+  },
+];
 export type AgentTools = Record<ToolId, boolean>;
 /** A session only stores the tools it changed away from the agent default. */
 export type ToolOverrides = Partial<AgentTools>;
