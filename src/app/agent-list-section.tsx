@@ -63,6 +63,7 @@ import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { ChoicePicker } from "./choice-picker";
 import { PreferencesSection } from "./preferences-section";
+import { AgentAvatar } from "./agent-avatar-view";
 import {
   copyAgentToProfile,
   currentProfileId,
@@ -137,6 +138,7 @@ function SortableAgentRow({
           <GripVertical />
         </Button>
       </ItemMedia>
+      <AgentAvatar avatar={agent.avatar} name={agent.name} />
       <ItemContent>
         <ItemTitle>
           <span className="truncate">{agent.name}</span>
