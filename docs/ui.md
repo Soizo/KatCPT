@@ -770,13 +770,17 @@ same and never rely on `preventDefault` to cancel IME commit.
 ## Copy text value primitive
 
 `CopyTextButton` (`src/app/copy-text-button.tsx`) is the settings primitive for
-copyable values such as CLI versions: a stock ghost `Button` (`size="xs"`) with
-no icon that renders `label ?? text` as plain text, underlines subtly on hover,
-writes `text` via `navigator.clipboard.writeText` on click, and shows `Copy` /
-`Copied` in its `Tooltip` plus a `role="status"` live region. Because buttons
-are non-selectable under the text whitelist, clicking never selects adjacent
-chrome text. Use it for version strings and similar copy-worthy values; do not
-add custom copy handlers per row.
+copyable values such as CLI versions: a stock ghost `Button` (`size="xs"`) that
+renders `label ?? text` as icon-free text and underlines on hover. There is
+never a Tooltip bubble: on click it writes `text` via
+`navigator.clipboard.writeText` and briefly shows a `Check` icon
+(`-right-4` absolute slot, zero layout shift, 1.6s) plus a `role="status"`
+live region; a failed write leaves `copied` false and logs the cause. When
+`text` is blank or `navigator.clipboard` is unavailable (`!canCopy`) it renders
+plain non-interactive `<span>` text with no button and no bubble. Because
+buttons are non-selectable under the text whitelist, clicking never selects
+adjacent chrome text. Use it for version strings and similar copy-worthy
+values; do not add custom copy handlers per row.
 
 ## Text selection whitelist
 

@@ -39,6 +39,26 @@ describe("CopyTextButton", () => {
       "gwscli 1.0.24.1047115588",
     );
     expect(host.querySelector('[role="status"]')?.textContent).toBe("Copied");
+    expect(
+      host.querySelector('[data-slot="aui_copy-text-button-check"]'),
+    ).not.toBeNull();
+    expect(host.querySelector('[data-slot="tooltip"]')).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("renders plain non-interactive text without a button when nothing is copyable", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<CopyTextButton text="   " />);
+    });
+
+    expect(host.querySelector("button")).toBeNull();
+    expect(host.textContent).toBe("   ");
 
     await act(async () => {
       root.unmount();
