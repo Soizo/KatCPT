@@ -38,7 +38,7 @@ import { ChoicePicker } from "./choice-picker";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { AgentAvatar } from "./agent-avatar-view";
-import { TWEMOJI_AVATAR_CODES, twemojiAvatarValue } from "./agent-avatar";
+import { emojiToTwemojiValue } from "./agent-avatar";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
@@ -165,6 +165,10 @@ export function AgentEditSection({
 
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
   const [avatarError, setAvatarError] = useState(false);
+  const [emojiInput, setEmojiInput] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
   const [avatarUrlState, setAvatarUrlState] = useState<{
     id: string;
     value: string;
@@ -462,34 +466,21 @@ export function AgentEditSection({
                 {t("agent.avatarTooLarge")}
               </p>
             )}
-            <div className="grid grid-cols-10 gap-1.5">
-              {TWEMOJI_AVATAR_CODES.map((code) => {
-                const value = twemojiAvatarValue(code);
-                const selected = current.avatar === value;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-label={code}
-                    onClick={() => updateAgent(current.id, { avatar: value })}
-                    className={cn(
-                      "flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-foreground/[0.06]",
-                      selected &&
-                        "bg-foreground/[0.08] ring-1 ring-foreground/20",
-                    )}
-                    data-slot={`aui_agent-avatar-twemoji-${code}`}
-                  >
-                    <img
-                      src={`/avatars/twemoji/${code}.svg`}
-                      alt=""
-                      className="size-6"
-                      draggable={false}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <Input
+              value={emojiInput?.id === current.id ? emojiInput.text : ""}
+              onChange={(e) => {
+                const text = e.target.value;
+                setEmojiInput({ id: current.id, text });
+                const value = emojiToTwemojiValue(text);
+                if (value) {
+                  setAvatarError(false);
+                  updateAgent(current.id, { avatar: value });
+                }
+              }}
+              placeholder={t("agent.avatarEmojiPlaceholder")}
+              className="w-full text-base"
+              data-slot="aui_agent-avatar-emoji"
+            />
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>

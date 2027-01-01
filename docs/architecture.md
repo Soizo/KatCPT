@@ -34,9 +34,10 @@ removes the id from the active list and clears its head; a later explicit
 id not currently present is ignored.
 
 `agent.yaml` also carries optional `disabledToolGroups` (group master pause)
-and `avatar` (`twemoji:<code>` served from bundled `public/avatars/twemoji/`,
-an `https:` URL, or a PNG/SVG `data:` URL; `normalizeAgentAvatar` in
-`agent-avatar.ts` filters values and `agent-avatar-view.tsx` renders them).
+and `avatar` (`twemoji:<code>` mapped to the `@twemoji/api` jsDelivr SVG URL via
+`emojiToTwemojiValue` input conversion, an `https:` URL, or a PNG/SVG `data:`
+URL; `normalizeAgentAvatar` in `agent-avatar.ts` filters values and
+`agent-avatar-view.tsx` renders them; Kat seeds `KAT_DEFAULT_AVATAR` 🐈).
 `agent.yaml` carries the per-agent 10-switch `tools` block. New agents and
 fresh seeds get the safe defaults (`websearch`, `fetch`, `filesRead`, `recall`,
 `media`, `question` on; `python`, `git`, `filesWrite`, `filesDelete` off, see

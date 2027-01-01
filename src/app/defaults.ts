@@ -2,6 +2,7 @@
  * stored copy is the user's own and lives in user-data.ts, not here. */
 
 import type { CatalogProvider } from "./model-catalog";
+import { KAT_DEFAULT_AVATAR } from "./agent-avatar";
 import { DEFAULT_PERSONA } from "./prompt-template";
 import { DEFAULT_SHORTCUTS } from "./shortcuts";
 import { DEFAULT_TOOLS } from "./tool-registry";
@@ -77,7 +78,12 @@ export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
 /** Fresh installs seed only Kat with the default persona. Scholar and Coder
  * are creation templates in Agent settings, never pre-seeded agents. */
 export const DEFAULT_AGENTS = [
-  { id: "kat", name: "Kat", systemPrompt: DEFAULT_PERSONA },
+  {
+    id: "kat",
+    name: "Kat",
+    systemPrompt: DEFAULT_PERSONA,
+    avatar: KAT_DEFAULT_AVATAR,
+  },
 ];
 
 export type AgentTemplate = {

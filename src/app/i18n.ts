@@ -607,6 +607,7 @@ const en = {
   "agent.avatar": "Avatar",
   "agent.avatarUpload": "Upload PNG/SVG",
   "agent.avatarUrlPlaceholder": "Image URL (https://…)",
+  "agent.avatarEmojiPlaceholder": "Type or paste an emoji for Twemoji SVG",
   "agent.avatarClear": "Remove",
   "agent.avatarTooLarge": "Choose a PNG or SVG image smaller than 2 MB.",
   "agent.defaultModel": "Default Model",

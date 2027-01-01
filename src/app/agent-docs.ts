@@ -321,6 +321,8 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.defaultModel ?? null,
     agent.lastModel ?? null,
     agent.tools ?? null,
+    agent.disabledToolGroups ?? null,
+    agent.avatar ?? null,
     agent.connectors ?? null,
     agent.activeSessionId ?? null,
   ]);
