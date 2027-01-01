@@ -121,7 +121,7 @@ describe("demo provider", () => {
       .map((part) => (part as { delta: string }).delta)
       .join("");
 
-    expect(text).toContain("山河风物志");
+    expect(text).toContain("Field Almanac");
     expect(text).toContain("```mermaid");
     expect(text).toContain("$$");
   });

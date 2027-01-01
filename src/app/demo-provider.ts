@@ -20,39 +20,39 @@ const OUTRO =
   "Each source above points to a different piece of the puzzle — draft autosave, persistence patterns and streaming updates.";
 
 const REPLIES = [
-  `## 山脊笔记
+  `## Ridge notes
 
-清晨走到垭口时，雾气把**远处的林线**擦成了*淡墨色*。鞋底的旧泥 ~~还没干透~~，口袋里揣着一小段写满 \`ridge-07\` 的纸条。
+At dawn the fog softened **the distant tree line** into a *pale wash of ink*. The mud on my boots ~~still hadn't dried~~, and a scrap of paper in my pocket read \`ridge-07\`.
 
-### 沿途
+### Along the trail
 
-- 背风坡的苔藓比向阳坡厚一倍
-- 溪水的声音在转弯处忽然变大
-  - 桥下有一截被冲白的杉木
+- Moss on the leeward slope twice as thick as on the sunny side
+- The creek growing noticeably louder past the bend
+  - A bleached cedar trunk wedged beneath the footbridge
 
-1. 在茶摊补满水壶
-2. 沿旧栈道向北
-3. 日落前下到村子
+1. Refill the bottle at the tea stall
+2. Follow the old boardwalk north
+3. Reach the village before dusk
 
-> 山路不会记住任何人的名字，但草叶记得昨夜停过谁的雨。
+> A trail remembers no one's name, though the grass remembers whose boots passed in the rain.
 
 ---
 
-下午的太阳把云影推得很低，像翻过一页[地理杂志](https://www.assistant-ui.com)。`,
+By afternoon the cloud shadows ran low across the valley, like pages from a [field atlas](https://www.assistant-ui.com).`,
 
-  `## 三种咖啡豆的杯测记录
+  `## Cupping three coffees
 
-| 产地 | 烘焙度 | 风味笔记 |
+| Origin | Roast | Tasting notes |
 | --- | :---: | --- |
-| 耶加雪菲 | 浅烘 ✅ | 茉莉花香、柑橘尾韵 |
-| 哥伦比亚瑰夏 | 浅中烘 ✅ | 水蜜桃、佛手柑 |
-| 曼特宁 | 深烘 | 黑巧克力、雪松 |
+| Yirgacheffe | Light ✅ | Jasmine, bergamot finish |
+| Colombian Geisha | Medium-light ✅ | White peach, citrus zest |
+| Mandheling | Dark | Dark chocolate, cedar |
 
-> 水温降到 92°C 左右时，酸质会变得柔和许多。`,
+> Around 92°C the acidity softens and the sweetness comes forward.`,
 
-  `## 写一个简单的时间分片器
+  `## A small stream helper
 
-把一批零碎的待办轮流排进时间片，思路很像传接球：
+Passing fragments from one queue to another feels a lot like a relay race:
 
 \`\`\`ts
 type Stream = AsyncGenerator<string>;
@@ -64,80 +64,80 @@ async function* roundRobin(source: Stream): Stream {
 }
 \`\`\`
 
-平时直接调用 \`roundRobin(source)\` 就能拿到一个接一个的片段。`,
+Call \`roundRobin(source)\` whenever a pipeline needs tidy pieces of text.`,
 
-  `## 热量在铁棒里怎么走
+  `## How heat travels along an iron bar
 
-如果把一根铁棒的一端放进热水，温度变化大致服从热传导方程。平方和关系 $a^2 + b^2 = c^2$ 负责几何，而偏微分方程负责时间：
+Dip one end of a rod into boiling water and temperature spreads by conduction. Geometry gives us $a^2 + b^2 = c^2$, while time belongs to partial differential equations:
 
 $$
 \\frac{\\partial u}{\\partial t} = \\alpha \\nabla^2 u
 $$
 
-最简单的一步扩散可以用 $\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$ 这样的矩阵写成离散形式。`,
+A single discrete diffusion step can be written with a simple matrix like $\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$.`,
 
-  `## 一封明信片的路
+  `## The journey of a postcard
 
 \`\`\`mermaid
 sequenceDiagram
-  participant U as 写信人
-  participant A as 街角邮筒
-  participant M as 分拣中心
-  U->>A: 投进贴着邮票的信
-  A->>M: 夜间班车转运
-  M-->>A: 清晨派件
-  A-->>U: 落在门垫上的问候
+  participant U as Sender
+  participant A as Corner postbox
+  participant M as Sorting depot
+  U->>A: Drop a stamped card
+  A->>M: Overnight van transfer
+  M-->>A: Morning delivery round
+  A-->>U: Lands on the doormat
 \`\`\`
 
-从投递到拆开，一封平信通常要在路上跨过两三个夜晚。`,
+Between the postbox and the doormat, an ordinary letter usually spends two nights on the road.`,
 
-  `## 搬家前的最后一个周末
+  `## The last weekend before moving
 
-- [x] 把冬天的被子抽真空收好
-- [x] 给绿植换一批新土
-- [ ] 退掉不再用的宽带
-- [ ] 和老邻居吃顿饭
+- [x] Vacuum-bag the winter quilts
+- [x] Repot the balcony plants
+- [ ] Cancel the old broadband line
+- [ ] Have dinner with the neighbors
 
-***最舍不得的***其实是从窗缝里吹进来的那阵风。`,
+***The hardest thing to leave*** is the breeze that slips through the kitchen window at six in the evening.`,
 
-  `## 老街修理铺价目表
+  `## The cobbler's price board
 
-铜锁配钥匙收 \\| 竖线分隔（例：甲\\|乙），\`x \\| y\` 里的符号也要照抄：
+Brass keys priced in pairs with \\| marks (for example, A\\|B) and \`x \\| y\` notation kept verbatim:
 
-| 项目 | 参考报价 | A | B | C | D | E | F |
+| Service | Price | A | B | C | D | E | F |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 配铜钥 a\\|b | 15 | 1 | 2 | 3 | 4 | 5 | 6 |
-| 修伞骨 | 20 | 9 | 8 | 7 | 6 | 5 | 4 |`,
+| Brass key a\\|b | 15 | 1 | 2 | 3 | 4 | 5 | 6 |
+| Umbrella rib | 20 | 9 | 8 | 7 | 6 | 5 | 4 |`,
 
-  `## 街角的字与声
+  `## Signs and voices on the corner
 
-门口贴着新年贴纸：👨‍👩‍👧‍👦 🏮 🫖 👍🏽，小女孩一笔一画写着 é 和 é。
+Stickers by the door read like small celebrations: 👨‍👩‍👧‍👦 🏮 🫖 👍🏽, beside a child's careful letters é and é.
 
-招牌上混着好几种字形：中文、English、١٢٣٤٥٦٧٨٩，还有一串老电话号码 x7f9a2b4c8d1e6f0a3b5c7d9e2f4a6b8c0d2e4f6a8b0c2e4f6a8b0c2e4f6a8b0c2e4。
+Shopfronts mix scripts without fuss: 漢字 alongside English and ١٢٣٤٥٦٧٨٩, plus an old phone string x7f9a2b4c8d1e6f0a3b5c7d9e2f4a6b8c0d2e4f6a8b0c2e4f6a8b0c2e4f6a8b0c2e4.
 
-> مرحبا بالعالم — 老板用阿拉伯语打招呼，又在旁边写上 **欢迎光临** 和 \`OPEN\`。
-> > 里屋的便签条上画着两张清单：
-> > - 明早进货
-> >   - 红茶与 ~~咖啡豆~~ 茉莉花茶（附 [收据样式](https://example.com)）`,
+> مرحبا بالعالم — a greeting in Arabic next to **welcome in** and \`OPEN\`.
+> > Inside the shop, two small notes are pinned side by side:
+> > - Order tea leaves before nine
+> >   - Black tea, jasmine, and ~~coffee beans~~ cardamom (see [receipt](https://example.com))`,
 
-  `## 一封旧备份里翻出的片段
+  `## Scraps from an old notebook
 
-笔记本里夹着一张用四反引号包起来的说明书：
+A folded sheet inside the cover wraps an example inside four backticks:
 
 \`\`\`\`md
-子文档里的示例写法：
+The inner sample reads:
 \`\`\`ts
 const ready = true;
 \`\`\`
 \`\`\`\`
 
-还有一段当年导出的一整行压缩记录：
+On the next page, a single compact line copied straight from a log export:
 
 \`\`\`
 {"id":"01JXYZ","payload":[1,2,3,4,5,6,7,8,9,10],"data":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 \`\`\`
 
-以及随手记的草稿格式和一次小改动：
+And in the margin, raw spacing and a tiny patch:
 
 \`\`\`
 plain text with  leading   spaces
@@ -149,11 +149,11 @@ plain text with  leading   spaces
 + const draft = await userData.readDraft();
 \`\`\``,
 
-  `## 日常账本里的两个数字
+  `## Two kinds of numbers on a receipt
 
-口袋里剩 $5 和 $10 纸币时只是普通的零钱，而课本里的 $x_1 + x_2 = 10$ 讲的却是未知数。
+Having $5 and $10 notes in a coat pocket is pocket change; $x_1 + x_2 = 10$ in an algebra book is a puzzle.
 
-书页边角写着转义的 \\$100 和一行求和 $\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}$：
+The margin of the notebook carries an escaped \\$100 and a familiar sum $\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}$:
 
 $$
 \\begin{bmatrix} 1 & 2 & 3 \\\\ 4 & 5 & 6 \\\\ 7 & 8 & 9 \\end{bmatrix}
@@ -162,27 +162,27 @@ $$
 \\begin{pmatrix} x + 2y + 3z \\\\ 4x + 5y + 6z \\\\ 7x + 8y + 9z \\end{pmatrix}
 $$`,
 
-  `## 从旧书签抄下来的地址
+  `## Addresses copied from a bookmark
 
-当年书签里存着 [assistant-ui][aui]，还有一张印在明信片背面的 https://example.com。
+The bookmark folder kept [assistant-ui][aui] and a printed https://example.com on the back of a postcard.
 
 [aui]: https://www.assistant-ui.com
 
-相册里还夹着两张照片——一张色彩鲜亮，另一张的底片早已遗失：
+Two photographs slipped out of the album — one still bright, the other negative long since lost:
 
-![春日的色卡](https://placehold.co/320x120/png)
+![Spring color swatch](https://placehold.co/320x120/png)
 
-![失落的旧底片](https://invalid.example/does-not-exist.png)
+![Missing negative](https://invalid.example/does-not-exist.png)
 
-信封末尾有人用铅笔淡淡划了一道 <u>手写的下划线</u>，像怕惊动谁似的。`,
+At the bottom of the envelope someone had drawn a <u>pencil underline</u>, light enough to miss at first glance.`,
 ];
 
 const REASONING_TEXT =
-  "窗外刚下过雨，我在想那家老面馆是不是还开着。上次路过时老板说要搬到河对岸去，不知道这会儿新店的灶台热起来没有。";
+  "The rain has just stopped and I'm wondering whether the noodle shop is still open. The owner mentioned moving across the river last month — is the new stove already fired up?";
 
-const REASONING_REPLY = `## 雨后的河岸
+const REASONING_REPLY = `## After the rain
 
-转了两条街，远远就闻见面汤和葱花的香气。新店比原来宽敞些，老板娘还认得常客，隔着蒸汽挥手让人先进门躲雨。`;
+Two streets over, the smell of broth and scallions gave it away. The new room is wider, and the owner still waves regulars inside through the steam.`;
 /** Small enough to feel streamed, big enough not to wait forever. */
 const CHUNK_CHARS = 12;
 const CHUNK_DELAY_MS = 10;
@@ -300,66 +300,66 @@ const remoteImageUrls = (): string[] => {
 
 const imageReplyBody = (): string => {
   const remote = remoteImageUrls();
-  return `## 沿途的色与光
+  return `## Light and color along the way
 
-从几个不同地方收来的图：有些来自网络，有些是直接画好的矢量卡片。
+A small gallery gathered from a few places: remote photographs, vector cards and flat color swatches.
 
-### 远方的风景
+### From far away
 
 ![Seeded photo ${Math.random().toString(36).slice(2, 6)}](${remote[0]})
 
 ![HTTPS placeholder](${remote[1]})
 
-### 矢量小卡片
+### Vector cards
 
-![Vector badge](${svgCardUri(pick(["Vector SVG", "几何色卡", "Inline Card"]), "#111827", "#f9fafb")})
+![Vector badge](${svgCardUri(pick(["Vector SVG", "Color badge", "Inline Card"]), "#111827", "#f9fafb")})
 
-### 色块随记
+### Color swatches
 
 ![Coral PNG](data:image/png;base64,${SAMPLE_PNGS[0]})
 
 ![Blue PNG](data:image/png;base64,${SAMPLE_PNGS[1]})`;
 };
 
-const SLOW_REPLY = `## 煮一壶老茶的工夫
+const SLOW_REPLY = `## Time enough for a pot of tea
 
-水刚开始冒蟹眼似的小泡时，厨房里只有**水壶轻响**。把陈年普洱掰下一角，*茶梗* 混着深褐色的叶片落进温过的盖碗，再沿杯壁细细注一道热水。
+When the first tiny bubbles rise in the kettle, the kitchen fills with the **soft murmur of water**. Break a corner of aged leaves into the warmed cup, rinse them briefly with hot water, and pour a slow stream along the rim.
 
-- 第一泡只醒茶，约莫十几秒便倒掉
-- 第二泡开始，汤色从浅琥珀转成温润的深红
-- 不必追求昂贵的茶器，一只干净的粗陶杯也很好
+- The first infusion wakes the leaves; ten seconds is plenty
+- By the second pour the liquor turns from pale amber to deep garnet
+- A plain stoneware mug works just as well as fine porcelain
 
-> 喝茶最要紧的不是名贵，而是肯坐下来，把一杯热茶从头到尾喝完。
+> Good tea rewards patience more than expensive vessels. Sit down and finish the cup while it is still warm.
 
-或者顺手记一行小公式：$e^{i\\pi} + 1 = 0$，像一枚永远合得上的圆印章。
+On a scrap of paper beside the tray: $e^{i\\pi} + 1 = 0$, a circle that always closes neatly.
 
 \`\`\`ts
 export const steepSeconds = { first: 12, second: 20, third: 30 };
 \`\`\`
 
-窗外的雨停了。把空杯倒扣在竹垫上，残余的香气还会慢慢往上散，像一段没说完的话，终于也不必急着说完。`;
+Outside, the rain has stopped. Setting the empty cup upside down on the bamboo mat, the last warmth rises slowly, like a sentence no one is in a hurry to finish.`;
 
-const FAST_REPLY = `## 一分钟快报
+const FAST_REPLY = `## Morning bulletin
 
-- 早高峰地铁 3 号线间隔已缩短至 3 分钟
-- 城南花市的春梅提前一周上市
-- 午后局部有短时阵雨，出门记得带伞
+- Line 3 trains running every 3 minutes during the commute
+- Spring blossoms arriving a week early at the south market
+- Brief showers expected after lunch; pack a light umbrella
 
 ${REPLIES[1]}`;
 
-const MARKDOWN_MEGA = `# 山河风物志 · 杂录
+const MARKDOWN_MEGA = `# Field Almanac · Miscellany
 
-## 卷一 · 路上所见
+## Part I · On the Road
 
-### 字句之间
+### Notes in the Margin
 
-在渡口喝茶时随手写下 **粗重的墨迹**、*轻一点的批注*、***并排的感慨***，以及划去的 ~~旧日期~~ 和 \`kettle-07\` 的编号。手边放着一本 [旅行指南](https://www.assistant-ui.com "title")，封底印着 https://example.com。
+Scribbled over tea at the ferry landing: **heavy ink**, *lighter marginalia*, ***both at once***, and a crossed-out ~~old date~~ beside \`kettle-07\`. A worn [field guide](https://www.assistant-ui.com "title") sits nearby, with https://example.com on its back cover.
 
-#### 行程单
+#### Itinerary
 
-##### 北岸小站
+##### North Bank Halt
 
-###### 渡口茶棚
+###### Ferry Tea Shed
 
 Plain paragraph with **bold**, *italic*, ***both***, ~~strike~~, \`inline()\` code, H~2~O-ish escapes, a [link](https://www.assistant-ui.com "title"), and an autolink https://example.com.
 
@@ -381,12 +381,12 @@ Plain paragraph with **bold**, *italic*, ***both***, ~~strike~~, \`inline()\` co
 
 ---
 
-| 地名 | 里程 | 花费 |
+| Place | Milepost | Fare |
 | :--- | :---: | ---: |
-| 青石镇 | \`a\\|b\` 岔路口 | 123 |
-| 中文长句换行内容 | [link](https://example.com) | 4.5 |
+| Stonebridge | \`a\\|b\` junction | 123 |
+| A narrow cell wrapping neatly across two lines | [link](https://example.com) | 4.5 |
 
-行内写 $a^2+b^2=c^2$，另起一行推导如下：
+Inline $a^2+b^2=c^2$ sits in a sentence, while the display integral gets a line of its own:
 
 $$
 \\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}
@@ -399,9 +399,9 @@ def fib(n: int) -> int:
 
 \`\`\`mermaid
 flowchart LR
-  A[渡口] --> B{涨水了吗?}
-  B -- 是 --> C[绕走山路]
-  B -- 否 --> D[搭船过河]
+  A[Landing] --> B{High water?}
+  B -- yes --> C[Take ridge path]
+  B -- no --> D[Cross by ferry]
 \`\`\``;
 
 const imageStreamPlan = (): StreamPlan => {
@@ -534,7 +534,7 @@ const toolFollowUp = (
     return `### \`${part.toolName}\` result\n\n\`\`\`text\n${clipped || "(empty result)"}\n\`\`\``;
   });
   const imageBlocks = [...images].map((path) => `![Workspace output](${path})`);
-  return `## 结果整理\n\n刚跑完的几件事都回话了，把有用的部分摘录在下面：\n\n${sections.join("\n\n")}${imageBlocks.length ? `\n\n### 顺手生成的图片\n\n${imageBlocks.join("\n\n")}` : ""}`;
+  return `## Results\n\nThe tasks just finished came back with results; here is the useful part:\n\n${sections.join("\n\n")}${imageBlocks.length ? `\n\n### Generated images\n\n${imageBlocks.join("\n\n")}` : ""}`;
 };
 
 /** JSON view of everything passed to doStream. Binary parts and huge base64
@@ -634,7 +634,7 @@ const environmentDump = (): string => {
   };
   return `## Environment snapshot
 
-What the browser/webview context running the demo model can observe (the model itself only sees the dump above, not this machine state — 这份记录直接从当前窗口的浏览器环境读取):
+What the browser/webview context running the demo model can observe (the model itself only sees the dump above, not this machine state — Read directly from this window's browser context):
 
 \`\`\`json
 ${JSON.stringify(snapshot, null, 2)}
@@ -697,21 +697,29 @@ const searchCall = (): LanguageModelV4StreamPart[] => [
 ];
 
 const TOPICS = [
-  "深夜便利店的灯光",
-  "潮汐池里的微型生态",
-  "TypeScript 编译器原理",
-  "火星沙尘暴与太阳能板",
-  "宋代点茶与泡沫科学",
-  "城市地下的菌丝网络",
-  "猫为什么喜欢纸箱",
-  "Rust 的所有权模型",
-  "蒙特卡洛方法",
-  "雨后柏油路的气味",
-  "分布式共识与时钟漂移",
-  "老式机械键盘的段落感",
+  "late-night diner neon",
+  "micro-ecosystems in tidal pools",
+  "how a TypeScript compiler checks types",
+  "Martian dust storms and solar panels",
+  "the foam science of whipped tea",
+  "mycelium networks beneath city sidewalks",
+  "why cats prefer cardboard boxes",
+  "ownership and borrowing in Rust",
+  "Monte Carlo estimation",
+  "the smell of rain on hot asphalt",
+  "clock drift in distributed systems",
+  "tactile switches in mechanical keyboards",
 ];
 
-const SUBJECTS = ["探测器", "样本", "节点", "批次", "信号", "菌群", "编译器"];
+const SUBJECTS = [
+  "probe",
+  "sample",
+  "node",
+  "batch",
+  "signal",
+  "colony",
+  "compiler",
+];
 
 const CODE_SNIPPETS = [
   () => `\`\`\`ts
@@ -754,12 +762,12 @@ const FORMULAS = [
 ];
 
 const TONES = [
-  "像深夜电台主持人一样，语气松弛、带一点冷幽默",
-  "写成一则博物馆展签，克制、精确、带学术腔",
-  "用武侠小说的笔法描写一件日常小事",
-  "写成一份异常简洁的实验记录，带数据与结论",
-  "用科幻短篇的开头来观察这个现象",
-  "以宋代笔记小品文的语感写几句短章",
+  "Keep the tone loose, like a late-night radio host with a dry sense of humor.",
+  "Write it like a museum placard: restrained, precise and quietly scholarly.",
+  "Describe it as a small mystery unfolding in an ordinary kitchen.",
+  "Frame it as a crisp field report with numbers and a clear takeaway.",
+  "Give it the opening cadence of a quiet science-fiction story.",
+  "Let it read like a notebook entry made on a long train journey.",
 ];
 
 /** Native-script passages across major, minority and historical languages. */
@@ -1245,11 +1253,11 @@ const polyglotSection = (): string => {
     const [sample] = pool.splice(Math.floor(Math.random() * pool.length), 1);
     lines.push(`> ${rtlLine(sample!)}`);
   }
-  return `### 🌐 四方之声 · Polyglot\n\n${lines.join("\n>\n")}`;
+  return `### 🌐 Voices from elsewhere\n\n${lines.join("\n>\n")}`;
 };
 
 const rtlStressSection = (): string =>
-  `### ⇄ 反向书写的河流\n\n${pick(LOCALES.filter((l) => l.rtl)).text}\n\n- ${pick(RTL_SNIPPETS)}\n- ${pick(RTL_SNIPPETS)}\n- \`const dir = "rtl";\` 夹在英文 LTR 与 **${pick(["مرحبا", "שלום", "سلام"])}** 之间\n\n| زبان | مقدار | کد |\n| --- | ---: | --- |\n| فارسی | ۱۲۳ | \`x = 1\` |\n| العربية | ٤٥٦ | \`y = 2\` |`;
+  `### ⇄ Written against the current\n\n${pick(LOCALES.filter((l) => l.rtl)).text}\n\n- ${pick(RTL_SNIPPETS)}\n- ${pick(RTL_SNIPPETS)}\n- \`const dir = "rtl";\` sits between Latin text and **${pick(["مرحبا", "שלום", "سلام"])}**\n\n| زبان | مقدار | کد |\n| --- | ---: | --- |\n| فارسی | ۱۲۳ | \`x = 1\` |\n| العربية | ٤٥٦ | \`y = 2\` |`;
 
 const rareScriptsSection = (): string => {
   const pool = [...RARE_SCRIPTS];
@@ -1257,11 +1265,11 @@ const rareScriptsSection = (): string => {
     const idx = Math.floor(Math.random() * pool.length);
     return pool.splice(idx, 1)[0]!;
   });
-  return `### 远字集与古老的字形\n\n${items.map(([label, sample]) => `- **${label}**：${sample}`).join("\n")}\n\n> 组合附加符与包围符号：\`a\u0301\` ${pick(["a\u0301", "x\u20e3", "q\u0308", "n\u0303"])} · 标签旗序列 🏴󠁧󠁢󠁥󠁮󠁧󠁿 · 盲文点阵：${randomSymbols(10)}`;
+  return `### Scripts at the far edges of Unicode\n\n${items.map(([label, sample]) => `- **${label}**：${sample}`).join("\n")}\n\n> Combining marks and enclosures:\`a\u0301\` ${pick(["a\u0301", "x\u20e3", "q\u0308", "n\u0303"])} · Tag-flag sequence 🏴󠁧󠁢󠁥󠁮󠁧󠁿 · Braille patterns:${randomSymbols(10)}`;
 };
 
 const symbolStressSection = (): string =>
-  `### ✦ 符号图谱 · Glyph atlas\n\n${randomSymbols(18)}\n\n\`\`\`text\n╔══════════════╦══════════╗\n║  ↺ ⟹ ◈ ⬡ ⚙  ║ ${randomSymbols(3).padEnd(9)} ║\n╠══════════════╬══════════╣\n║  ${randomSymbols(6)}   ║ ∞ ≠ ∇ ≈  ║\n╚══════════════╩══════════╝\n\`\`\`\n\n数学/货币/炼金术混排：$\\forall \\varepsilon > 0,\\ \\exists \\delta$ · ${randomSymbols(12)}`;
+  `### ✦ Glyph atlas\n\n${randomSymbols(18)}\n\n\`\`\`text\n╔══════════════╦══════════╗\n║  ↺ ⟹ ◈ ⬡ ⚙  ║ ${randomSymbols(3).padEnd(9)} ║\n╠══════════════╬══════════╣\n║  ${randomSymbols(6)}   ║ ∞ ≠ ∇ ≈  ║\n╚══════════════╩══════════╝\n\`\`\`\n\nMath, currency and alchemical glyphs: $\\forall \\varepsilon > 0,\\ \\exists \\delta$ · ${randomSymbols(12)}`;
 
 const polyglotArticle = (): string => {
   const sample = pick(LOCALES);
@@ -1273,8 +1281,8 @@ const polyglotArticle = (): string => {
 
 const SECTION_GENERATORS: ((topic: string) => string)[] = [
   (topic) =>
-    `### ${topic}\n\n${pick(TONES)}地聊两句「${topic}」。` +
-    `\n\n- 观察点 A：编号 **#${int(10, 99)}**，置信度 ${int(60, 99)}%\n- 观察点 B：\`${pick(["snapshot", "cache_hit", "retry_once"])}\` 状态正常\n- 备注：~~旧结论作废~~，新结论待验证`,
+    `### ${topic}\n\n${pick(TONES)} A closer look at ${topic}.` +
+    `\n\n- Observation A: ref **#${int(10, 99)}**, confidence ${int(60, 99)}%\n- Observation B: \`${pick(["snapshot", "cache_hit", "retry_once"])}\` reported healthy\n- Note: ~~the old assumption~~ the newer reading fits better`,
   () => {
     const cols = Array.from(
       { length: int(3, 6) },
@@ -1285,24 +1293,24 @@ const SECTION_GENERATORS: ((topic: string) => string)[] = [
       (_, r) =>
         `| ${r + 1} | ${cols.map(() => `${(Math.random() * 100).toFixed(1)}`).join(" | ")} |`,
     );
-    return `### 随机采样矩阵\n\n| # | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---:").join(" | ")} |\n${rows.join("\n")}`;
+    return `### Sample matrix\n\n| # | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---:").join(" | ")} |\n${rows.join("\n")}`;
   },
   () => pick(CODE_SNIPPETS)(),
   () =>
-    `### 公式速记\n\n核心关系可以写成 $\\alpha = ${FORMULAS[0]}$，完整形式为：\n\n$$\n${pick(FORMULAS)}\n$$\n\n> 注意量纲一致，且在 $n \\to \\infty$ 时收敛。`,
+    `### A note on formulas\n\nOne compact way to write it is $\\alpha = ${FORMULAS[0]}$; expanded out:\n\n$$\n${pick(FORMULAS)}\n$$\n\n> Keep the units consistent; it converges as $n \\to \\infty$.`,
   () => {
-    const a = pick(["用户", "CLI", "客户端", "Worker"]);
-    const b = pick(["调度器", "运行时", "存储层", "推理引擎"]);
-    return `### 调用时序\n\n\`\`\`mermaid\nsequenceDiagram\n  participant A as ${a}\n  participant B as ${b}\n  A->>B: dispatch(job-${int(100, 999)})\n  B-->>A: ack (${int(1, 90)}ms)\n  A->>B: stream/chunk\n  B-->>A: done\n\`\`\``;
+    const a = pick(["Sender", "CLI", "Client", "Worker"]);
+    const b = pick(["Scheduler", "Runtime", "Storage", "Engine"]);
+    return `### Message sequence\n\n\`\`\`mermaid\nsequenceDiagram\n  participant A as ${a}\n  participant B as ${b}\n  A->>B: dispatch(job-${int(100, 999)})\n  B-->>A: ack (${int(1, 90)}ms)\n  A->>B: stream/chunk\n  B-->>A: done\n\`\`\``;
   },
   () =>
-    `### 排障清单\n\n1. 复现最小输入（规模 ${int(10, 500)}）\n2. 检查 \`trace_id\` 是否贯穿日志\n   - 若缺失，打开 verbose 开关\n   - 若存在，对齐时间戳\n3. 对照下表定位：\n\n| 症状 | 可能原因 | 处理 |\n| --- | --- | --- |\n| 卡住不动 | 背压未释放 | 重启 consumer |\n| 偶发 502 | 上游抖动 | 指数退避重试 |`,
+    `### Troubleshooting checklist\n\n1. Narrow it down to a minimal input (around ${int(10, 500)} rows)\n2. Confirm \`trace_id\` appears end to end in the logs\n   - If missing, turn on verbose logging\n   - If present, align the timestamps\n3. Match the symptom below:\n\n| Symptom | Likely cause | Next step |\n| --- | --- | --- |\n| Stalls midway | Consumer lag | Restart worker |\n| Intermittent 502 | Flaky upstream | Retry with backoff |`,
   () =>
-    `### 字与形\n\n混合样本：「${pick(TOPICS)}」与 **${pick(["fuchsia", "cobalt", "vermilion", "ochre"])}** 并排。\n\n> 组合音符：éêẽ · Emoji：${pick(["🦀", "🛰️", "🍜", "🪐", "🫧"])} · 长词：pneumonoultramicroscopicsilicovolcanoconiosis`,
+    `### Letterforms\n\nSide by side: ${pick(TOPICS)} in **${pick(["fuchsia", "cobalt", "vermilion", "ochre"])}**.\n\n> Combining marks: éêẽ · Emoji: ${pick(["🦀", "🛰️", "🍜", "🪐", "🫧"])} · Long word: pneumonoultramicroscopicsilicovolcanoconiosis`,
   (topic) =>
-    `### 旁白与引用\n\n> 「${topic}最迷人的地方，往往不在答案本身，而在你第一次意识到自己问错了问题。」\n>\n> —— 一段虚构的访谈记录（${int(1960, 2026)}）\n\n延伸读法：先读**结论**，再回头看方法，最后质疑前提。`,
+    `### A marginal quote\n\n> "The best part of ${topic} is rarely the answer itself — it is the moment you realize you were asking the wrong question."\n>\n> — from a fictional interview (${int(1960, 2026)})\n\nRead for the **conclusion** first, then trace the method backward.`,
   () =>
-    `### 流程示意\n\n\`\`\`mermaid\nflowchart ${pick(["LR", "TD"])}\n  A[采集] --> B{过滤}\n  B -->|保留 ${int(50, 95)}%| C[聚合]\n  B -->|丢弃| D[归档]\n  C --> E[输出]\n\`\`\``,
+    `### Flow sketch\n\n\`\`\`mermaid\nflowchart ${pick(["LR", "TD"])}\n  A[Collect] --> B{Filter}\n  B -->|keep ${int(50, 95)}%| C[Aggregate]\n  B -->|drop| D[Archive]\n  C --> E[Publish]\n\`\`\``,
   () => polyglotSection(),
   () => rtlStressSection(),
   () => rareScriptsSection(),
@@ -1318,10 +1326,10 @@ const generatedGallery = (): string => {
   ];
   const count = int(2, 4);
   return (
-    `## 混合画廊（${count} 张 · https / svg / png）\n\n` +
+    `## Mixed gallery (${count} pieces · https / svg / png)\n\n` +
     Array.from(
       { length: count },
-      (_, i) => `![混合图 ${i + 1}](${sources[i % sources.length]})`,
+      (_, i) => `![Gallery piece ${i + 1}](${sources[i % sources.length]})`,
     ).join("\n\n")
   );
 };
@@ -1337,10 +1345,10 @@ const composeReply = (input: string): string => {
     chosen.push(section!(topic));
   }
   const header = chance(0.5)
-    ? `## ${pick(["即兴观察", "片刻观察", "样本报告", "随手拆解"])} · ${topic}`
+    ? `## ${pick(["Field notes", "Small observations", "Quick breakdown", "Loose thoughts"])} · ${topic}`
     : `## ${pick(TOPICS)}`;
   const tail = chance(0.35)
-    ? `\n\n---\n\n**TL;DR** — ${pick(["细节比直觉诚实。", "先跑起来，再谈优雅。", "边界情况才是主战场。"])}`
+    ? `\n\n---\n\n**TL;DR** — ${pick(["Details outlast hunches.", "Make it run, then make it elegant.", "The edges are where things get interesting."])}`
     : "";
   return `${header}\n\n${chosen.join("\n\n")}${tail}`;
 };
