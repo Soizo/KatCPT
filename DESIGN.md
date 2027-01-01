@@ -29,12 +29,18 @@ runtime variables. Row text 14px; sidebar group labels 12px.
 ## Emoji
 
 Emoji render in the bundled Twemoji Clean color font by default; Preferences
-→ Fonts switches to the platform font. The family leads the four runtime
-stacks, so prose, chrome and every input field share one rendering, while
-the font's cmap omits digits and text-default symbols: plain text and bare
-text-default symbols (❤, ↔) stay in the text font. An sbix bitmap strike
-keeps theme and selection repaints clean on WebKit, where COLR layers leave
-stale text colors. Mechanics and landmines in [docs/ui.md](docs/ui.md).
+→ Fonts switches to the platform font. In twemoji mode the family leads the
+four runtime stacks and system UI font keywords (`ui-monospace`, `system-ui`,
+etc.) are dropped from the applied stacks (stored prefs and `system` mode
+untouched, generic families kept), so prose, chrome and every input field
+share one rendering. The font's cmap omits digits and text-font-default
+symbols (bare ❤, ↔ stay in the text font, while their FE0F forms render
+Twemoji); supplementary text-default emoji that macOS renders as color emoji
+even when bare (like 🏳, 🕯) stay directly mapped so their FE0F/ZWJ forms
+(`🏳️‍🌈`, `🏳️‍⚧️`, `🕯️`) also render Twemoji rather than Apple Color Emoji. An
+sbix bitmap strike keeps theme and selection repaints clean on WebKit, where
+COLR layers leave stale text colors. Mechanics and landmines in
+[docs/ui.md](docs/ui.md).
 
 ## Theme
 

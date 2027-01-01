@@ -103,14 +103,39 @@ describe("generateLicenseNotices", () => {
     expect(result.text).toContain("FAKE PYODIDE MPL LICENSE BODY");
     expect(result.text).toContain("FAKE EXTRA MANUAL NOTICE BODY");
     expect(result.text).toContain(
-      "f5e7137e92eefb74816c2f9d1606edbe64effc3f05517fddbcb64315d71c629e",
+      "6d18029b4912af42d5e09a762c67d88f645adbfc6eb8555ab2580bb05689d80e",
     );
     expect(result.text).toContain(
-      "https://github.com/soizo/twemoji-fonts/releases/tag/v17.0.3-b6b55fef1e86-font-6884049785f7",
+      "https://github.com/soizo/twemoji-fonts/commit/4ffdcd035dca44547159548f91e3471924a6ac6a",
     );
     expect(result.missing).toContain("no-license-pkg@0.1.0");
     expect(result.missing).toEqual(
       expect.arrayContaining(["dir-license-pkg@0.2.0", "no-license-pkg@0.1.0"]),
+    );
+  });
+
+  it("prefers SHA-256 and source URL from PROVENANCE.md over fallbacks", async () => {
+    const { rootDir, manualLicenseDir } = await makeTempRoot();
+    await mkdir(join(rootDir, "public", "twemoji"), { recursive: true });
+    const sha = "a".repeat(64);
+    const url =
+      "https://github.com/soizo/twemoji-fonts/commit/0123456789abcdef0123456789abcdef01234567";
+    await writeFile(
+      join(rootDir, "public", "twemoji", "PROVENANCE.md"),
+      `Source (<${url}>)\nSHA-256:\n  \`${sha}\`\n`,
+      "utf8",
+    );
+
+    const result = await generateLicenseNotices({
+      rootDir,
+      manualLicenseDir,
+      packageLock: { packages: {} },
+    });
+
+    expect(result.text).toContain(`Source build: ${url}`);
+    expect(result.text).toContain(sha);
+    expect(result.text).not.toContain(
+      "6d18029b4912af42d5e09a762c67d88f645adbfc6eb8555ab2580bb05689d80e",
     );
   });
 

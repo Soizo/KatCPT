@@ -18,10 +18,10 @@ const LICENSE_CANDIDATES = [
   "copying.md",
 ];
 
-const TWEMOJI_RELEASE_URL =
-  "https://github.com/soizo/twemoji-fonts/releases/tag/v17.0.3-b6b55fef1e86-font-6884049785f7";
+const TWEMOJI_SOURCE_URL_FALLBACK =
+  "https://github.com/soizo/twemoji-fonts/commit/4ffdcd035dca44547159548f91e3471924a6ac6a";
 const TWEMOJI_SHA256_FALLBACK =
-  "f5e7137e92eefb74816c2f9d1606edbe64effc3f05517fddbcb64315d71c629e";
+  "6d18029b4912af42d5e09a762c67d88f645adbfc6eb8555ab2580bb05689d80e";
 const TWEMOJI_COMMIT = "b6b55fef1e8636b540a6d016a4729ca8cdf2e60b";
 
 const RULE = "=".repeat(76);
@@ -83,18 +83,18 @@ function formatBlock(title, body) {
   return `${RULE}\n${title}\n${RULE}\n\n${body.trim()}\n`;
 }
 
-/** Read Twemoji SHA-256 from public/twemoji/PROVENANCE.md when available. */
+/** Read Twemoji SHA-256 and source URL from public/twemoji/PROVENANCE.md when available. */
 async function readTwemojiProvenance(rootDir) {
   const provenance = await readTextIfFile(
     join(rootDir, "public", "twemoji", "PROVENANCE.md"),
   );
   const shaMatch = provenance?.match(/SHA-256:\s*\n?\s*`([0-9a-f]{64})`/i);
-  const releaseMatch = provenance?.match(
-    /<(https:\/\/github\.com\/[^>]+\/releases\/tag\/[^>]+)>/,
+  const sourceMatch = provenance?.match(
+    /<(https:\/\/github\.com\/soizo\/twemoji-fonts\/(?:releases\/tag|commit)\/[^>]+)>/,
   );
   return {
     sha256: shaMatch?.[1] ?? TWEMOJI_SHA256_FALLBACK,
-    releaseUrl: releaseMatch?.[1] ?? TWEMOJI_RELEASE_URL,
+    sourceUrl: sourceMatch?.[1] ?? TWEMOJI_SOURCE_URL_FALLBACK,
   };
 }
 
@@ -202,7 +202,7 @@ export async function generateLicenseNotices({
     `   upstream Twemoji code remains under MIT, and the binary wrapper is redistributed`,
     `   here with the project owner's explicit permission.`,
     ``,
-    `Source release: ${twemoji.releaseUrl}`,
+    `Source build: ${twemoji.sourceUrl}`,
     `Upstream source: https://github.com/jdecked/twemoji (v17.0.3, commit ${TWEMOJI_COMMIT})`,
     `TwemojiClean.woff2 SHA-256: ${twemoji.sha256}`,
   ].join("\n");

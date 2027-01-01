@@ -2,8 +2,9 @@
 
 /** The user's font slots must reach the root as live CSS variables: the
  *  non-inline @theme tokens resolve through them, so a settings change
- *  repaints chrome and prose without a reload. The emoji mode leads every
- *  stack with the bundled family at apply time, never in the stored prefs. */
+ *  repaints chrome and prose without a reload. Twemoji mode leads with the
+ *  bundled family and drops system UI keywords that hijack FE0F clusters at
+ *  apply time, never in the stored prefs; system mode keeps stacks verbatim. */
 
 import { describe, expect, it } from "vitest";
 import { applyFonts } from "./fonts";
@@ -25,15 +26,38 @@ describe("applyFonts", () => {
       expect(style.getPropertyValue(`--font-${slot}`)).toBe(STACKS[slot]);
   });
 
-  it("leads every stack with the emoji family without mutating the prefs", () => {
-    const fonts = { ...STACKS, emoji: "twemoji" as const };
+  it("leads with Twemoji and strips system UI keywords without mutating prefs", () => {
+    const fonts = {
+      ...STACKS,
+      mono: '"Maple Mono NF CN", ui-monospace, SFMono-Regular, monospace',
+      sans: "system-ui, 'ui-sans-serif', sans-serif",
+      emoji: "twemoji" as const,
+    };
     applyFonts(fonts);
     const style = document.documentElement.style;
-    for (const slot of SLOTS)
-      expect(style.getPropertyValue(`--font-${slot}`)).toBe(
-        `"Twemoji Clean", ${STACKS[slot]}`,
-      );
-    expect(fonts.sans).toBe(STACKS.sans);
+    expect(style.getPropertyValue("--font-sans")).toBe(
+      '"Twemoji Clean", sans-serif',
+    );
+    expect(style.getPropertyValue("--font-mono")).toBe(
+      '"Twemoji Clean", "Maple Mono NF CN", SFMono-Regular, monospace',
+    );
+    expect(style.getPropertyValue("--font-serif")).toBe(
+      '"Twemoji Clean", serif',
+    );
+    expect(style.getPropertyValue("--font-latex")).toBe(
+      '"Twemoji Clean", KaTeX_Main, serif',
+    );
+    expect(fonts.mono).toBe(
+      '"Maple Mono NF CN", ui-monospace, SFMono-Regular, monospace',
+    );
+    expect(fonts.sans).toBe("system-ui, 'ui-sans-serif', sans-serif");
     expect(fonts.emoji).toBe("twemoji");
+  });
+
+  it("falls back to a generic family if a stack holds only system UI keywords", () => {
+    applyFonts({ ...STACKS, mono: "system-ui", emoji: "twemoji" });
+    expect(document.documentElement.style.getPropertyValue("--font-mono")).toBe(
+      '"Twemoji Clean", sans-serif',
+    );
   });
 });
