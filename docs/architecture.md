@@ -98,9 +98,10 @@ baselines, runs `mergeUserDataThreeWay(base, local, disk)`
 (`user-data-merge.ts`, recursive per-key/per-`id` merge where edits win over
 stale deletes and unchanged-side local default `activeProfileId` yields to
 disk) and retries under the fresh `expectedYaml` (bounded 8 attempts; sets
-`saveFailed` on exhaustion). `syncUserDataFromDisk` skips unchanged raw YAML
-and updates `persistedYaml`/`persistedData` baselines when applying external
-writes.
+`saveFailed` on exhaustion). `syncUserDataFromDisk()` skips unchanged raw YAML
+while `syncUserDataFromDisk(true)` (used by the cross-window event listener)
+re-hydrates `agent.yaml` folders even when the id-only root YAML is identical,
+and updates `persistedYaml`/`persistedData` baselines.
 `remove_session` inserts the tombstone under the lock before `remove_dir_all`
 and keeps it even if removal fails (returning a descriptive `Err`); missing
 folders count as deleted. Tombstoned sessions refuse every append/save/CAS
@@ -184,8 +185,9 @@ session folders (sidecar last, after messages and formatted) before
 Existing valid sidecars win; migration failure rejects and leaves the YAML
 untouched. Because the chat and
 Preferences webviews keep separate caches, each write broadcasts
-`katcpt:user-data-changed`; the other window re-reads the document without
-touching session message caches or in-flight flushes. Catalog refreshes
+`katcpt:user-data-changed`; the other window re-reads the document with
+`syncUserDataFromDisk(true)` (so name/avatar changes stored only in `agent.yaml`
+land live) without touching session message caches or in-flight flushes. Catalog refreshes
 broadcast `katcpt:catalog-changed` so the model picker in the chat window
 picks up new names and capabilities.
 

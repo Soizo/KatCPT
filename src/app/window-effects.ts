@@ -161,7 +161,7 @@ export const useWindowEffects = (prefs: Prefs) => {
         if (disposed) unlisten();
         else unlisteners.push(unlisten);
       });
-    track(onOtherWindowUserDataChange(() => void syncUserDataFromDisk()));
+    track(onOtherWindowUserDataChange(() => void syncUserDataFromDisk(true)));
     track(onOtherWindowSessionMetaChange(() => void refreshSessionIndex()));
     track(onOtherWindowCatalogChange(() => void loadCatalog().catch(() => {})));
     void syncUserDataFromDisk();

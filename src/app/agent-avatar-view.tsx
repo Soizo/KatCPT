@@ -10,24 +10,35 @@ export function AgentAvatar({
   name: string;
   className?: string;
 }) {
-  return (
-    <span
-      data-slot="aui_agent-avatar"
-      className={cn(
-        "bg-muted flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-medium select-none",
-        className,
-      )}
-    >
-      {avatar ? (
+  // Images render with object-contain and no overflow clipping, so a custom
+  // PNG or SVG is never masked into a circle or cropped at its edges.
+  if (avatar) {
+    return (
+      <span
+        data-slot="aui_agent-avatar"
+        className={cn(
+          "flex size-6 shrink-0 items-center justify-center select-none",
+          className,
+        )}
+      >
         <img
           src={agentAvatarSrc(avatar)}
           alt=""
           className="size-full object-contain"
           draggable={false}
         />
-      ) : (
-        <span className="leading-none">{Array.from(name)[0] ?? "?"}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      data-slot="aui_agent-avatar"
+      className={cn(
+        "bg-muted flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium select-none",
+        className,
       )}
+    >
+      <span className="leading-none">{Array.from(name)[0] ?? "?"}</span>
     </span>
   );
 }

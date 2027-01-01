@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -393,94 +393,94 @@ export function AgentEditSection({
               data-slot="aui_agent-name"
             />
           </Field>
-          <Field className="gap-2.5">
-            <div className="flex items-center justify-between">
-              <FieldLabel>{t("agent.avatar")}</FieldLabel>
+          <Field className="gap-1">
+            <div className="flex items-center gap-2">
+              <FieldLabel className="shrink-0">{t("agent.avatar")}</FieldLabel>
+              <AgentAvatar
+                avatar={current.avatar}
+                name={current.name}
+                className="size-8 text-sm"
+              />
+              <Input
+                aria-label={t("agent.avatarEmojiPlaceholder")}
+                value={emojiInput?.id === current.id ? emojiInput.text : ""}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  setEmojiInput({ id: current.id, text });
+                  const value = emojiToTwemojiValue(text);
+                  if (value) {
+                    setAvatarError(false);
+                    updateAgent(current.id, { avatar: value });
+                  }
+                }}
+                placeholder={t("agent.avatarEmojiPlaceholder")}
+                className="w-20 shrink-0"
+                data-slot="aui_agent-avatar-emoji"
+              />
+              <Input
+                aria-label={t("agent.avatarUrlPlaceholder")}
+                value={avatarUrl}
+                onChange={(e) =>
+                  setAvatarUrlState({ id: current.id, value: e.target.value })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeComposing(e))
+                    commitAvatarUrl();
+                  if (e.key === "Escape") {
+                    setAvatarUrlState({
+                      id: current.id,
+                      value: currentExternalUrl,
+                    });
+                  }
+                }}
+                onBlur={commitAvatarUrl}
+                placeholder={t("agent.avatarUrlPlaceholder")}
+                className="min-w-0 flex-1"
+                data-slot="aui_agent-avatar-url"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                title={t("agent.avatarUpload")}
+                aria-label={t("agent.avatarUpload")}
+                onClick={() => avatarFileRef.current?.click()}
+                data-slot="aui_agent-avatar-upload"
+              >
+                <Upload />
+              </Button>
               {current.avatar && (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="xs"
-                  onClick={() => updateAgent(current.id, { avatar: undefined })}
+                  size="icon-xs"
+                  title={t("agent.avatarClear")}
+                  aria-label={t("agent.avatarClear")}
+                  onClick={() => {
+                    setEmojiInput({ id: current.id, text: "" });
+                    updateAgent(current.id, { avatar: undefined });
+                  }}
                   data-slot="aui_agent-avatar-clear"
                 >
-                  {t("agent.avatarClear")}
+                  <X />
                 </Button>
               )}
             </div>
-            <div className="flex items-center gap-3">
-              <AgentAvatar
-                avatar={current.avatar}
-                name={current.name}
-                className="size-12 border text-lg"
-              />
-              <div className="flex flex-1 flex-col gap-2">
-                <Input
-                  value={avatarUrl}
-                  onChange={(e) =>
-                    setAvatarUrlState({
-                      id: current.id,
-                      value: e.target.value,
-                    })
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !isImeComposing(e))
-                      commitAvatarUrl();
-                    if (e.key === "Escape") {
-                      setAvatarUrlState({
-                        id: current.id,
-                        value: currentExternalUrl,
-                      });
-                    }
-                  }}
-                  onBlur={commitAvatarUrl}
-                  placeholder={t("agent.avatarUrlPlaceholder")}
-                  className="w-full"
-                  data-slot="aui_agent-avatar-url"
-                />
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => avatarFileRef.current?.click()}
-                    data-slot="aui_agent-avatar-upload"
-                  >
-                    {t("agent.avatarUpload")}
-                  </Button>
-                  <input
-                    ref={avatarFileRef}
-                    type="file"
-                    accept="image/png,image/svg+xml,.png,.svg"
-                    className="hidden"
-                    onChange={(e) => {
-                      onAvatarFile(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
+            <input
+              ref={avatarFileRef}
+              type="file"
+              accept="image/png,image/svg+xml,.png,.svg"
+              className="hidden"
+              onChange={(e) => {
+                onAvatarFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             {avatarError && (
               <p role="alert" className="text-destructive text-xs">
                 {t("agent.avatarTooLarge")}
               </p>
             )}
-            <Input
-              value={emojiInput?.id === current.id ? emojiInput.text : ""}
-              onChange={(e) => {
-                const text = e.target.value;
-                setEmojiInput({ id: current.id, text });
-                const value = emojiToTwemojiValue(text);
-                if (value) {
-                  setAvatarError(false);
-                  updateAgent(current.id, { avatar: value });
-                }
-              }}
-              placeholder={t("agent.avatarEmojiPlaceholder")}
-              className="w-full text-base"
-              data-slot="aui_agent-avatar-emoji"
-            />
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>

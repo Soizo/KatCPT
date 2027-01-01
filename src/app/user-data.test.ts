@@ -284,6 +284,21 @@ describe("user-data write path", () => {
     expect(readPrefs().theme).toBe("light");
   });
 
+  it("force-syncs agent-only file edits even when root YAML is unchanged", async () => {
+    await initUserData();
+    const yamlBefore = yamlDoc;
+    const rawDoc = agentFiles.get("kat/agent.yaml")!;
+    agentFiles.set(
+      "kat/agent.yaml",
+      rawDoc.replace(/^name:.*$/m, "name: Renamed Cat"),
+    );
+    await syncUserDataFromDisk();
+    expect(readAgents().agents[0]?.name).not.toBe("Renamed Cat");
+    await syncUserDataFromDisk(true);
+    expect(readAgents().agents[0]?.name).toBe("Renamed Cat");
+    expect(yamlDoc).toBe(yamlBefore);
+  });
+
   it("persists the active session id in the agent's own file", async () => {
     const baseline = saves().length;
     writeActiveSessionId("kat", "s1");

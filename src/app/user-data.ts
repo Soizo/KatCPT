@@ -449,11 +449,14 @@ export const reloadUserData = async (): Promise<void> => {
  * message caches and in-flight flushes intact: the chat window may be
  * streaming while Settings saves. It joins the write queue so a local
  * write is never overwritten by a read that started before it. */
-export const syncUserDataFromDisk = (): Promise<void> => {
+export const syncUserDataFromDisk = (force = false): Promise<void> => {
   const task = saving
     .then(async () => {
       const raw = await invoke<string | null>("load_user_data");
-      if (raw === null || raw === persistedYaml) return;
+      // Agent edits (name, avatar, tools) write agent.yaml files without
+      // changing the id-only root YAML; cross-window pushes pass force so
+      // unchanged YAML never skips re-hydrating the agent folders.
+      if (raw === null || (!force && raw === persistedYaml)) return;
       let parsed: RawUserData | null = null;
       try {
         parsed = parse(raw) as RawUserData;
