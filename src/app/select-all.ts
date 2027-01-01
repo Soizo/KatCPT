@@ -85,6 +85,7 @@ const conversationRootOf = (doc: Document): Element | null =>
 
 const isUnselectableElement = (el: Element): boolean => {
   if (el.matches(NON_TEXT_TAGS)) return true;
+  if (el.matches(NATIVE_FIELD_SELECTOR)) return true;
   if (el.matches(COMPOSER_SELECTOR)) return true;
   if (
     el.hasAttribute("contenteditable") &&
@@ -101,20 +102,23 @@ const isUnselectableElement = (el: Element): boolean => {
 };
 
 /** Selectable Text nodes under `root` in document order, pruning whole
- *  user-select: none / hidden / editable subtrees so chrome never enters. */
+ *  user-select: none / native-field / hidden / editable descendant subtrees so
+ *  chrome never enters. `root` itself is the explicitly chosen conversation
+ *  container: it inherits `user-select: none` from `body` in the whitelist CSS
+ *  and must never prune itself. */
 export const collectSelectableTextNodes = (root: Element): Text[] => {
   const out: Text[] = [];
-  const visit = (el: Element) => {
-    if (isUnselectableElement(el)) return;
-    for (const child of Array.from(el.childNodes)) {
+  const visitChildren = (parent: Element) => {
+    for (const child of Array.from(parent.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
         if (child.textContent) out.push(child as Text);
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        visit(child as Element);
+        const el = child as Element;
+        if (!isUnselectableElement(el)) visitChildren(el);
       }
     }
   };
-  visit(root);
+  if (!root.matches(NON_TEXT_TAGS)) visitChildren(root);
   return out;
 };
 

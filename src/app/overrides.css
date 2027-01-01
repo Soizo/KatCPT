@@ -115,49 +115,50 @@ html[data-selection-menu-open] [data-slot="aui_app-selection-toolbar"] {
   color: var(--background);
 }
 
-/* Chrome, chips and record bubbles are not selectable; prose stays
-   selectable. Select-all therefore copies the conversation, never the
-   sidebar, toolbar or navigation around it. */
-.aui-md-ol li::marker,
-.aui-md-ul li::marker,
-.katex,
-::marker,
-.aui-branch-picker-root,
-.aui-code-header-root,
-[data-slot="aui_app-connection-banner"],
-[data-slot="aui_app-toolbar"],
-[data-slot="aui_app-toolbar-title"],
-[data-slot="aui_command-chip"],
-[data-slot="aui_command-directive"],
-[data-slot="aui_command-message"],
-[data-slot="aui_command-receipt"],
-[data-slot="aui_command-run"],
-[data-slot="aui_composer-queue"],
-[data-slot="aui_preferences-path"],
-[data-slot="aui_preferences-header"],
-[data-slot="command"],
-[data-slot="composer-attachment"],
-[data-slot="conversation-map-rail"],
-[data-slot="conversation-map-rail"] *,
-[data-slot="field"],
-[data-slot="sidebar"],
-[data-slot="sidebar"] *,
-[data-slot="sidebar-group-label"],
-[data-slot="thinking-indicator"],
-[data-slot="web-search"] > [data-slot="collapsible-content"],
-[role="list"],
-[role="radio"],
-button,
-img,
-input,
-legend,
-textarea {
+/* Whitelist text selection: UI chrome inherits `user-select: none` from body,
+   so new buttons, rows, labels and cards are unselectable without per-item
+   `select-none` or blacklist selectors. Only conversation prose, editable
+   fields, explicit `select-text` opt-ins and error details allow selection;
+   `select-all.ts` reads computed `user-select` to prune chrome. */
+body {
   user-select: none;
   -webkit-user-select: none;
 }
 
-/* Error messages stay selectable so the person can copy the full detail, even
-   inside a field or chrome that otherwise guards selection. */
+[data-slot="aui_assistant-message-content"] .aui-md,
+.aui-user-message-content,
+.aui-spoken-message-text,
+input,
+textarea,
+[contenteditable="true"],
+[contenteditable=""],
+.select-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Non-prose islands inside or around whitelisted containers stay unselectable
+   so manual drag selections and select-all never pick them up. */
+button,
+img,
+::marker,
+.aui-md-ol li::marker,
+.aui-md-ul li::marker,
+.katex,
+.aui-branch-picker-root,
+.aui-branch-picker-root *,
+.aui-code-header-root,
+.aui-code-header-root *,
+[data-slot="reasoning-text"],
+[data-slot="reasoning-text"] *,
+[data-slot="aui_command-chip"],
+[data-slot="aui_command-directive"],
+[data-aui-quote-selectable="false"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Error messages stay selectable so the person can copy the full detail. */
 p.text-destructive,
 [data-slot="aui_app-error"] {
   user-select: text;

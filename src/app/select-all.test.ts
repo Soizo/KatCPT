@@ -94,6 +94,26 @@ describe("conversationRange and select-all integration", () => {
     expect(window.getSelection()?.rangeCount).toBe(1);
   });
 
+  it("does not prune the conversation root that inherits user-select: none from body, and skips native fields", () => {
+    // Inline styles stand in for WebKit's inherited computed user-select under
+    // the whitelist CSS (`body { user-select: none }`).
+    document.body.innerHTML = `
+      <div data-slot="aui_thread-viewport" style="user-select: none">
+        <div data-slot="aui_message-group" style="user-select: none">
+          <div class="aui-md" style="user-select: text">
+            <p id="prose" style="user-select: text">Prose stays selectable.</p>
+            <span id="chrome" style="user-select: none">Toolbar label</span>
+            <textarea id="inline-input" style="user-select: text">typed value</textarea>
+          </div>
+        </div>
+      </div>
+    `;
+    const text = selectConversationText(document);
+    expect(text).toBe("Prose stays selectable.");
+    expect(text).not.toContain("Toolbar label");
+    expect(text).not.toContain("typed value");
+  });
+
   it("capture ⌘A outside fields selects conversation for real and prevents default", () => {
     mountChat();
     const uninstall = installSelectAllGuard(window);

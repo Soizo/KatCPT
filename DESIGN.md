@@ -98,8 +98,12 @@ text everywhere except the composer's image/attachment paste. Inside the
 Lexical composer the editor's own critical-priority copy/cut handler writes
 node-based plain text (command tokens included) and the document interceptor
 stands down on the prevented event. A select-all copy carries the conversation,
-never the chrome around it: chrome, chips and record bubbles are
-non-selectable (`user-select: none` in `overrides.css`).
+never the chrome around it. Text selection is a whitelist: `body` sets
+`user-select: none` so UI chrome is unselectable by default; message `.aui-md`,
+user bubble text, spoken text, `input`/`textarea`/`contenteditable`, error
+details and explicit `.select-text` opt in, with carve-outs for buttons, code
+headers, markers, KaTeX, reasoning and quote cards in `overrides.css`. Add
+`select-text` to new copy-worthy content rather than blacklist selectors.
 
 ## Markdown
 

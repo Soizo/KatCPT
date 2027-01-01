@@ -767,6 +767,29 @@ stay unedited because this runtime guard covers them. Every project input
 `Enter` handler also checks `isImeComposing`; new Enter handlers must do the
 same and never rely on `preventDefault` to cancel IME commit.
 
+## Text selection whitelist
+
+Text selection uses a whitelist in `src/app/overrides.css`, never a chrome
+blacklist: `body` sets `user-select: none; -webkit-user-select: none`, which
+descendants inherit so new buttons, labels, settings rows, menus and cards are
+unselectable by default (registry `select-none` classes still apply). Whitelist
+(`user-select: text`):
+`[data-slot="aui_assistant-message-content"] .aui-md` (assistant Markdown prose
+and code blocks), `.aui-user-message-content`, `.aui-spoken-message-text`,
+`input`, `textarea`, `[contenteditable="true"]`, `[contenteditable=""]`,
+`.select-text` and `p.text-destructive` / `[data-slot="aui_app-error"]`.
+
+Carve-outs after the whitelist (`user-select: none`) keep non-prose islands
+inside or around those containers unselectable: `button`, `img`, list `::marker`,
+`.katex`, branch/code headers (`.aui-branch-picker-root` subtree,
+`.aui-code-header-root` subtree), `[data-slot="reasoning-text"]` subtree
+(reasoning also renders `.aui-md` via `MarkdownText`), command chips/directives
+and `[data-aui-quote-selectable="false"]`. Reasoning and tool-card bodies are
+intentionally not whitelisted. New copy-worthy content adds the `select-text`
+class (or joins the whitelist); never add blacklists. Settings `Field` rows stay
+unselectable except their error lines. `body.aui-sidebar-resizing *` keeps
+`user-select: none !important` so dragging never selects content.
+
 ## Select All guard
 
 `src/app/select-all.ts` (`installSelectAllGuard`, mounted from `useWindowEffects`
@@ -787,8 +810,11 @@ collapsed ranges. The capture-phase window `keydown` guard runs before Lexical's
 
 For conversation selection: compute `buildConversationPlan` over the first
 `[data-slot="aui_message-group"]` (fallback `aui_thread-viewport`) by pruning
-`user-select: none` (`userSelect`/`webkitUserSelect` computed style), hidden,
-`contenteditable` and script/style subtrees (`collectSelectableTextNodes`).
+descendant `user-select: none` (`userSelect`/`webkitUserSelect` computed style),
+native `input`/`textarea`/`select`, hidden, `contenteditable` and script/style
+subtrees (`collectSelectableTextNodes`). The root container itself is never
+pruned by its own `user-select` — it inherits `body`'s `user-select: none` from
+the whitelist CSS and pruning it would empty the whole conversation.
 Build **one `Range`** from the first non-whitespace `Text` node (leading spaces
 trimmed) to the last (`endOffset` before trailing spaces) — never multi-range
 `addRange` (Blink/WebKit ignore ranges after the first). Group text by nearest
