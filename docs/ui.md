@@ -367,16 +367,15 @@ preventScroll: true })` on `[data-slot="aui_composer-input"]` inside rAF —
 - `MarkdownText`'s remark/rehype plugin lists live in
   `src/app/markdown-plugins.ts`; the copy imports them so tests run the exact
   pipeline and a registry upgrade keeps the lists.
-- `CodeInput` (`src/app/code-input.tsx`) renders settings code fields such as
-  Agent Edit's System Prompt and Additional System Prompt (both Markdown):
+- `CodeInput` (`src/app/code-input.tsx`) renders remaining settings code fields:
   a native textarea/input over a Shiki mirror that shares `defaultCodeTheme`
-  with markdown code blocks. The native control owns selection, IME and undo;
-  the mirror only paints tokens (hidden during IME composition). The System
-  Prompt section's action opens `system.txt` in the OS default editor as a
-  temp file under `katcpt-external-edit` and applies the result when the
+  with markdown code blocks. Agent Edit's System Prompt and Additional System
+  Prompt use plain stock `Textarea` (no Shiki mirror, normal sans font). The
+  System Prompt section's action opens `system.txt` in the OS default editor as
+  a temp file under `katcpt-external-edit` and applies the result when the
   editor is closed (terminal-style: `open -W -n` opens a new editor instance
   and waits for it to exit, then reads the file back); while it is open the
-  prompt `CodeInput`s are read-only, and Done cancels and removes the temp
+  prompt `Textarea`s are read-only, and Done cancels and removes the temp
   file. The section carries `SettingHelp helpKey="externalEditor"`.
 
 `file.tsx` also adds `File.Reveal`, the folder-button action that selects a
