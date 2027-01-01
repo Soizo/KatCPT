@@ -20,21 +20,33 @@ import {
 } from "./model-capabilities";
 import {
   clearSessionToolOverrides,
+  rememberSessionConnectorOverrides,
   rememberSessionDisabledGroups,
   rememberSessionToolOverrides,
 } from "./session-tools";
 import {
   applyToolGroupMask,
   DEFAULT_TOOLS,
+  effectiveAgentConnectors,
   effectiveTools,
+  normalizeConnectorOverrides,
   normalizeDisabledToolGroups,
   normalizeToolOverrides,
   normalizeToolOverridesV2,
   TOOL_DEFINITIONS,
   TOOL_GROUPS,
+  type ConnectorOverrides,
   type ToolId,
   type ToolOverrides,
 } from "./tool-registry";
+import { DEFAULT_AGENT_CONNECTORS } from "./defaults";
+import type { AgentConnectors } from "./user-data-schema";
+
+const CONNECTOR_ITEMS = [
+  { id: "github", labelKey: "agent.connector.github" },
+  { id: "mail", labelKey: "agent.connector.mail" },
+  { id: "gmail", labelKey: "agent.connector.gmail" },
+] as const;
 import { readAgents, readSessionMeta, subscribeUserData } from "./user-data";
 
 export function ComposerToolsMenu() {
@@ -60,9 +72,12 @@ export function ComposerToolsMenu() {
   // visible until the stored custom object catches up.
   const [local, setLocal] = useState<ToolOverrides | null>(null);
   const [localGroups, setLocalGroups] = useState<string[] | null>(null);
+  const [localConnectors, setLocalConnectors] =
+    useState<ConnectorOverrides | null>(null);
   useEffect(() => {
     setLocal(null);
     setLocalGroups(null);
+    setLocalConnectors(null);
     if (threadId) clearSessionToolOverrides(threadId);
   }, [custom, threadId]);
 
@@ -129,6 +144,35 @@ export function ComposerToolsMenu() {
   const enabledCount = TOOL_DEFINITIONS.filter(
     (tool) => effective[tool.id],
   ).length;
+  const connectorDefaults = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
+  const connectorOverrides =
+    localConnectors ?? normalizeConnectorOverrides(custom?.connectorOverrides);
+  const mergedConnectors = effectiveAgentConnectors(
+    connectorDefaults,
+    connectorOverrides,
+  );
+  const connectorEnabledCount = CONNECTOR_ITEMS.filter(
+    (item) => mergedConnectors[item.id],
+  ).length;
+
+  const setConnector = (id: keyof AgentConnectors, value: boolean) => {
+    const next: ConnectorOverrides = {};
+    for (const [key, entry] of Object.entries(connectorOverrides)) {
+      const keyId = key as keyof AgentConnectors;
+      if (typeof entry === "boolean" && entry !== connectorDefaults[keyId]) {
+        next[keyId] = entry;
+      }
+    }
+    if (value === connectorDefaults[id]) delete next[id];
+    else next[id] = value;
+    setLocalConnectors(next);
+    if (!threadId) return;
+    rememberSessionConnectorOverrides(threadId, next);
+    const nextCustom: Record<string, unknown> = { ...(custom ?? {}) };
+    if (Object.keys(next).length) nextCustom.connectorOverrides = next;
+    else delete nextCustom.connectorOverrides;
+    aui.threads.item("main").updateCustom(nextCustom);
+  };
 
   return (
     <>
@@ -192,6 +236,31 @@ export function ComposerToolsMenu() {
               </DropdownMenuSub>
             );
           })}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger
+          disabled={disabled}
+          data-slot="aui_composer-connectors-subtrigger"
+        >
+          {t("preferences.section.connectors")}
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {connectorEnabledCount}/{CONNECTOR_ITEMS.length}
+          </span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          {CONNECTOR_ITEMS.map((item) => (
+            <DropdownMenuCheckboxItem
+              key={item.id}
+              checked={mergedConnectors[item.id]}
+              onCheckedChange={(value) => setConnector(item.id, value === true)}
+              closeOnClick={false}
+              disabled={disabled}
+              data-slot={`aui_composer-connector-${item.id}`}
+            >
+              {t(item.labelKey)}
+            </DropdownMenuCheckboxItem>
+          ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>

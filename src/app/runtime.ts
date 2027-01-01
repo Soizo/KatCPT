@@ -68,6 +68,7 @@ import {
   type Provider,
 } from "./user-data";
 import {
+  readSessionConnectorOverrides,
   readSessionDisabledGroups,
   readSessionToolOverrides,
 } from "./session-tools";
@@ -77,6 +78,7 @@ import { rasterizeSvgModelMessages } from "./svg-image";
 import {
   applyToolsValve,
   applyToolGroupMask,
+  effectiveAgentConnectors,
   effectiveTools,
   enabledConnectors,
   hasEnabledTools,
@@ -355,7 +357,10 @@ export const chatModel: ChatModelAdapter = {
       ),
       ...(omitHistory ? { recall: false } : {}),
     };
-    const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
+    const connectors = effectiveAgentConnectors(
+      agent?.connectors ?? DEFAULT_AGENT_CONNECTORS,
+      readSessionConnectorOverrides(sessionId),
+    );
     const connectPrefs = readPrefs().connect;
     const connects =
       agent?.connectorsEnabled === false

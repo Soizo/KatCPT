@@ -6,6 +6,8 @@ import {
   rememberSessionToolOverrides,
 } from "./session-tools";
 import {
+  effectiveAgentConnectors,
+  normalizeConnectorOverrides,
   applyToolsValve,
   applyToolGroupMask,
   DEFAULT_TOOLS,
@@ -361,6 +363,20 @@ describe("tool registry", () => {
     expect(tools.websearch).toBe(true);
     expect(applyToolsValve(tools, false)).toEqual(allTools(false));
     expect(applyToolsValve(tools, true)).toBe(tools);
+  });
+
+  it("merges sparse session connector overrides without mutating defaults", () => {
+    const defaults = { github: true, mail: false, gmail: true };
+    const overrides = normalizeConnectorOverrides({
+      mail: true,
+      github: "no",
+    });
+    expect(effectiveAgentConnectors(defaults, overrides)).toEqual({
+      github: true,
+      mail: true,
+      gmail: true,
+    });
+    expect(defaults).toEqual({ github: true, mail: false, gmail: true });
   });
 
   it("lists a connector only while the profile and the agent both allow it", () => {

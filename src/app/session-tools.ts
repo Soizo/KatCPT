@@ -3,9 +3,11 @@
  * choice is also mirrored in memory until the stored session catches up. */
 
 import {
+  normalizeConnectorOverrides,
   normalizeDisabledToolGroups,
   normalizeToolOverrides,
   normalizeToolOverridesV2,
+  type ConnectorOverrides,
   type ToolOverrides,
 } from "./tool-registry";
 import { readSessionMeta } from "./user-data";
@@ -56,7 +58,28 @@ export const rememberSessionDisabledGroups = (
   pendingGroups.set(sessionId, normalizeDisabledToolGroups(groups));
 };
 
+const pendingConnectors = new Map<string, ConnectorOverrides>();
+
+export const readSessionConnectorOverrides = (
+  sessionId: string | undefined,
+): ConnectorOverrides => {
+  if (!sessionId) return {};
+  const live = pendingConnectors.get(sessionId);
+  if (live) return live;
+  return normalizeConnectorOverrides(
+    readSessionMeta(sessionId)?.custom?.connectorOverrides,
+  );
+};
+
+export const rememberSessionConnectorOverrides = (
+  sessionId: string,
+  overrides: ConnectorOverrides,
+): void => {
+  pendingConnectors.set(sessionId, normalizeConnectorOverrides(overrides));
+};
+
 export const clearSessionToolOverrides = (sessionId: string): void => {
   pending.delete(sessionId);
   pendingGroups.delete(sessionId);
+  pendingConnectors.delete(sessionId);
 };

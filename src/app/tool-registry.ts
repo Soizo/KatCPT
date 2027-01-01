@@ -231,6 +231,25 @@ export const effectiveTools = (
   ...(overrides ?? {}),
 });
 
+export type ConnectorOverrides = Partial<AgentConnectors>;
+
+export const normalizeConnectorOverrides = (
+  value: unknown,
+): ConnectorOverrides => {
+  const source = recordOf(value);
+  if (!source) return {};
+  const next: ConnectorOverrides = {};
+  for (const id of ["github", "mail", "gmail"] as const) {
+    if (typeof source[id] === "boolean") next[id] = source[id];
+  }
+  return next;
+};
+
+export const effectiveAgentConnectors = (
+  defaults: AgentConnectors,
+  overrides?: ConnectorOverrides,
+): AgentConnectors => ({ ...defaults, ...(overrides ?? {}) });
+
 /** True while at least one catalogue switch is on. The runtime omits the whole
  * tool block only when every switch and every connector is off
  * (`hasEnabledTools(tools) || connects.length > 0`). */
