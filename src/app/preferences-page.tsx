@@ -16,12 +16,6 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Check, Copy } from "lucide-react";
 import {
   SidebarInset,
@@ -508,37 +502,32 @@ export function PreferencesPage({
                         </Button>
                       </div>
                     </div>
-                    <InputGroup className="w-full">
-                      <InputGroupInput
-                        readOnly
-                        value={path || t("preferences.data.title")}
-                        aria-label={t("preferences.data.title")}
-                        onFocus={(event) => event.currentTarget.select()}
-                        className="font-mono text-xs"
+                    <div className="bg-input/40 flex w-full items-start gap-2 rounded-xl px-3 py-2">
+                      <span
+                        className="select-text text-foreground/80 min-w-0 flex-1 font-mono text-xs leading-relaxed break-all"
+                        title={path}
                         data-slot="aui_preferences-data-path"
-                      />
-                      <InputGroupAddon
-                        align="inline-end"
-                        className="py-0 pr-1.5"
                       >
-                        <InputGroupButton
-                          size="icon-xs"
-                          variant="ghost"
-                          type="button"
-                          disabled={!path}
-                          aria-label={
-                            pathCopied ? t("action.copied") : t("action.copy")
-                          }
-                          title={
-                            pathCopied ? t("action.copied") : t("action.copy")
-                          }
-                          onClick={() => void copyDataPath()}
-                          data-slot="aui_preferences-data-copy"
-                        >
-                          {pathCopied ? <Check /> : <Copy />}
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    </InputGroup>
+                        {path || t("preferences.data.title")}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={!path}
+                        aria-label={
+                          pathCopied ? t("action.copied") : t("action.copy")
+                        }
+                        title={
+                          pathCopied ? t("action.copied") : t("action.copy")
+                        }
+                        onClick={() => void copyDataPath()}
+                        className="text-muted-foreground hover:text-foreground shrink-0"
+                        data-slot="aui_preferences-data-copy"
+                      >
+                        {pathCopied ? <Check /> : <Copy />}
+                      </Button>
+                    </div>
                   </div>
                   {dataError && (
                     <p role="alert" className="text-destructive text-xs">

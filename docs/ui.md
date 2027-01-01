@@ -801,11 +801,12 @@ Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `InputGroupButton` directly above the list (no legend-header create button).
 Data and About wrap standard `Field` rows in `card` group cards: Data Location
 stacks a label/actions row (`User Data` left, `outline` Reveal and quiet `ghost`
-Reload right) above a full-width read-only mono `InputGroup` (`w-full`, focus
-selects full path, addon `InputGroupButton` `size="icon-xs"` with `Copy`→`Check`
-icon copies full path via `aui_preferences-data-copy` — never put `CopyTextButton`
-inside an `InputGroupAddon`, and never share the path row with Reveal/Reload
-buttons, which starve the input down to a few characters);
+Reload right) above a full-width soft path strip (`bg-input/40 rounded-xl px-3
+py-2`) rendering the whole path wrapped in mono `text-xs break-all` with
+`select-text` (`aui_preferences-data-path` is a wrapping `<span>`, never a
+single-line `<input>` which cuts long paths behind horizontal scrolling) plus a
+stock ghost `Button` `size="icon-xs"` `Copy`→`Check` action
+(`aui_preferences-data-copy`);
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
 (`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),
