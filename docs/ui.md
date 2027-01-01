@@ -776,8 +776,11 @@ never a Tooltip bubble: on click it writes `text` via
 `navigator.clipboard.writeText` and briefly shows a `Check` icon
 (`-right-4` absolute slot, zero layout shift, 1.6s) plus a `role="status"`
 live region; a failed write leaves `copied` false and logs the cause. When
-`text` is blank or `navigator.clipboard` is unavailable (`!canCopy`) it renders
-plain non-interactive `<span>` text with no button and no bubble. Because
+`disabled`, when `text` is blank or when `navigator.clipboard` is unavailable
+(`!canCopy`) it renders plain non-interactive `<span>` text
+(`pointer-events-none`, no hover classes, no button) — `CliStatusRow` passes
+`disabled={missing || checking}` so transient `Checking…` and error text are
+never interactive. Because
 buttons are non-selectable under the text whitelist, clicking never selects
 adjacent chrome text. Use it for version strings and similar copy-worthy
 values; do not add custom copy handlers per row.

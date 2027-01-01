@@ -49,14 +49,23 @@ describe("CopyTextButton", () => {
     });
   });
 
-  it("renders plain non-interactive text without a button when nothing is copyable", async () => {
+  it("renders plain non-interactive text without a button when disabled or blank", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<CopyTextButton text="   " />);
+      root.render(<CopyTextButton text="Checking…" disabled />);
     });
 
+    expect(host.querySelector("button")).toBeNull();
+    const span = host.querySelector("span")!;
+    expect(span.textContent).toBe("Checking…");
+    expect(span.className).not.toContain("hover:");
+    expect(span.className).toContain("pointer-events-none");
+
+    await act(async () => {
+      root.render(<CopyTextButton text="   " />);
+    });
     expect(host.querySelector("button")).toBeNull();
     expect(host.textContent).toBe("   ");
 

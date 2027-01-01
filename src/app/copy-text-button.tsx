@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 export function CopyTextButton({
   text,
   label,
+  disabled = false,
   className,
   dataSlot = "aui_copy-text-button",
 }: {
@@ -20,6 +21,8 @@ export function CopyTextButton({
   text: string;
   /** Displayed text; defaults to `text`. */
   label?: string;
+  /** Render plain non-interactive text (no button, hover or underline). */
+  disabled?: boolean;
   className?: string;
   dataSlot?: string;
 }) {
@@ -34,6 +37,7 @@ export function CopyTextButton({
   );
 
   const canCopy =
+    !disabled &&
     text.trim().length > 0 &&
     typeof navigator !== "undefined" &&
     Boolean(navigator.clipboard?.writeText);
@@ -54,7 +58,10 @@ export function CopyTextButton({
   if (!canCopy) {
     return (
       <span
-        className={cn("text-muted-foreground min-w-0 truncate", className)}
+        className={cn(
+          "text-muted-foreground pointer-events-none min-w-0 truncate",
+          className,
+        )}
         data-slot={dataSlot}
       >
         {label ?? text}

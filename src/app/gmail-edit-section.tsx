@@ -410,6 +410,7 @@ function GmailAccountEditor({
           <CliStatusRow
             status={cliStatus}
             missing={cliMissing}
+            checking={checking}
             installLabel={t("connect.gmail.install")}
             installUrl={GWSCLI_URL}
           />

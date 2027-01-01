@@ -32,15 +32,18 @@ export function ReadOnlyPill() {
 
 /** Quiet footer for a connector's CLI dependency: just the binary status
  *  string (e.g. `gwscli 1.0.24…`) as a faint click-to-copy value when healthy,
- *  and plain muted text plus an Install action when missing. */
+ *  and plain non-interactive text while checking or missing (with an Install
+ *  action only when missing). */
 export function CliStatusRow({
   status,
   missing,
+  checking = false,
   installLabel,
   installUrl,
 }: {
   status: string;
   missing: boolean;
+  checking?: boolean;
   installLabel: string;
   installUrl: string;
 }) {
@@ -49,17 +52,12 @@ export function CliStatusRow({
       className="flex items-center justify-between gap-3 px-1 text-xs"
       data-slot="aui_connect-cli-status"
     >
-      {missing ? (
-        <span className="text-muted-foreground/70 min-w-0 truncate">
-          {status}
-        </span>
-      ) : (
-        <CopyTextButton
-          text={status}
-          className="text-muted-foreground/70 -ml-1.5 min-w-0 hover:text-foreground"
-          dataSlot="aui_connect-cli-version"
-        />
-      )}
+      <CopyTextButton
+        text={status}
+        disabled={missing || checking}
+        className="text-muted-foreground/70 -ml-1.5 min-w-0"
+        dataSlot="aui_connect-cli-version"
+      />
       {missing && (
         <Button
           type="button"

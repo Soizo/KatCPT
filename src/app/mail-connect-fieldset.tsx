@@ -379,6 +379,7 @@ export function MailConnectFieldset({
           <CliStatusRow
             status={cliStatus}
             missing={cliMissing}
+            checking={checking}
             installLabel={t("connect.mail.install")}
             installUrl={HIMALAYA_URL}
           />
