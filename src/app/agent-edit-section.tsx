@@ -375,7 +375,7 @@ export function AgentEditSection({
             />
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               title={t("agent.avatarUpload")}
               aria-label={t("agent.avatarUpload")}
