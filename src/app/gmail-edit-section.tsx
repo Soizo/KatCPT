@@ -1,5 +1,5 @@
 /** Preferences → Gmail Edit: one bound Gmail account's label, sign-in,
- * connection status, Disconnect and Credential Gift. Opened from a row on
+ * connection status, Disconnect and Copy to Profile menu. Opened from a row on
  * Preferences → Connect → Gmail. Shows the real Gmail address read back from
  * Google's read-only profile endpoint. */
 
@@ -27,7 +27,7 @@ import { GmailIcon } from "./gmail-icon";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
-import { GiftCredentialRow } from "./gift-credential-row";
+import { GiftCredentialMenu } from "./gift-credential-menu";
 import { DisconnectConfirmDialog, ReadOnlyPill } from "./connect-shared";
 import {
   currentProfileId,
@@ -336,6 +336,16 @@ function GmailAccountEditor({
                   {t("connect.gmail.disconnect")}
                 </Button>
               )}
+              <GiftCredentialMenu
+                source={{
+                  kind: "gmail",
+                  sourceProfileId: profileId,
+                  accountId: account.id,
+                }}
+                refreshKey={hasSecret}
+                dataSlot={`aui_gmail-gift-token-${account.id}`}
+                onError={setError}
+              />
             </div>
           </Field>
 
@@ -390,15 +400,6 @@ function GmailAccountEditor({
             )}
           </Field>
 
-          <GiftCredentialRow
-            source={{
-              kind: "gmail",
-              sourceProfileId: profileId,
-              accountId: account.id,
-            }}
-            refreshKey={hasSecret}
-            dataSlot={`aui_gmail-gift-token-${account.id}`}
-          />
           {duplicateEmail && (
             <p className="text-muted-foreground text-xs">
               {t("connect.gmail.alreadyBound")}

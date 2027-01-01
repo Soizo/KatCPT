@@ -333,8 +333,8 @@ shows a masked prefix and last two characters, never the full key. On macOS
 the single master item keeps the Security-framework access list that trusts
 this app; the keyring crate holds it elsewhere.
 
-Credential Gift (`credential-gift.ts`, `gift-credential-row.tsx`, native
-`copy_secret` in `secrets.rs`): Gift copies a secret from one live Profile to
+Credential Gift (`credential-gift.ts`, `gift-credential-menu.tsx`, native
+`copy_secret` in `secrets.rs`; UI label `Copy to Profile`): copies a secret from one live Profile to
 another and keeps the source key. `copy_secret(fromRef, toRef)` runs inside
 `with_store`'s single lock, clones the map, persists the encrypted file before
 swapping memory (same durability order as `set_secret`), returns `false`
@@ -388,14 +388,21 @@ gmailAccountRefFor(target.id, match.id)` (so gifting never leaves two
   the matched account's current `keyRef` and its target canonical ref.
 
 `inspectCredentialGift` checks `has_secret` on the source and target candidate
-refs live; an empty `confirmReasons` runs immediately, otherwise
-`GiftCredentialRow` opens one `AlertDialog` naming the target key and/or TTS
-endpoint changes. `executeCredentialGift` re-runs `inspectCredentialGift`
-(enforcing `confirmOverwrite` against current data/secrets, never just UI
-state), copies secret first, then `applyAndPersist` target YAML; on YAML commit
-failure it reloads disk and rejects so target's old `keyRef` keeps its old key
-if it pointed elsewhere. `GiftCredentialRow` disables Gift when `has_secret` on
-the source ref is false and excludes the source Profile from its target picker.
+refs live. `GiftCredentialMenu` renders a trailing `Copy` icon trigger (inside
+`InputGroupAddon` via `inInputGroup`, else `Button size="icon-sm"` in an action
+row) and hides it when `has_secret` on the source ref is false or no other
+Profile exists (source Profile excluded from targets). Opening the menu runs
+`inspectCredentialGift` per target to show `New` / `Replace` / `Incompatible`
+(incompatible items disabled). Picking a target closes the menu: empty
+`confirmReasons` runs immediately, otherwise `GiftCredentialMenu` opens one
+`AlertDialog` pinned to that clicked `targetProfileId` naming the target key
+and/or TTS endpoint changes. `executeCredentialGift` re-runs
+`inspectCredentialGift` (enforcing `confirmOverwrite` against current
+data/secrets, never just UI state), copies secret first, then `applyAndPersist`
+target YAML; on YAML commit failure it reloads disk and rejects so target's old
+`keyRef` keeps its old key if it pointed elsewhere. Action errors go to the
+parent section's existing error line via `onError`; success swaps the icon to a
+brief `Check` with a `role="status"` announcement.
 
 The first release run adopts the old per-item keychain store: it enumerates
 the old `katcpt` items, writes them all into `secrets.enc`, and only then

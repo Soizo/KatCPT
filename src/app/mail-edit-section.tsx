@@ -1,6 +1,6 @@
 /** Preferences → Mail Edit: one bound IMAP/JMAP account's label, server,
- * username, app password/token, connection test, Disconnect and Credential
- * Gift. Opened from a row on Preferences → Connect → Mail. */
+ * username, app password/token, connection test, Disconnect and Copy to
+ * Profile menu. Opened from a row on Preferences → Connect → Mail. */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
-import { GiftCredentialRow } from "./gift-credential-row";
+import { GiftCredentialMenu } from "./gift-credential-menu";
 import { ChoicePicker } from "./choice-picker";
 import { DisconnectConfirmDialog, ReadOnlyPill } from "./connect-shared";
 import {
@@ -425,6 +425,16 @@ function MailAccountEditor({
                     ? t("connect.reconnect")
                     : t("connect.mail.connect")}
               </Button>
+              <GiftCredentialMenu
+                source={{
+                  kind: "mail",
+                  sourceProfileId: profileId,
+                  accountId: account.id,
+                }}
+                refreshKey={hasSecret}
+                dataSlot={`aui_mail-gift-token-${account.id}`}
+                onError={setError}
+              />
             </div>
           </Field>
 
@@ -442,15 +452,6 @@ function MailAccountEditor({
             )}
           </Field>
 
-          <GiftCredentialRow
-            source={{
-              kind: "mail",
-              sourceProfileId: profileId,
-              accountId: account.id,
-            }}
-            refreshKey={hasSecret}
-            dataSlot={`aui_mail-gift-token-${account.id}`}
-          />
           {error && <p className="text-destructive text-sm">{error}</p>}
         </FieldGroup>
       </FieldSet>

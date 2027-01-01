@@ -32,7 +32,7 @@ import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { useFieldHistory } from "./field-history";
 import { sourceLabel } from "./search-provider";
-import { GiftCredentialRow } from "./gift-credential-row";
+import { GiftCredentialMenu } from "./gift-credential-menu";
 import {
   currentProfileId,
   providerKeyHint,
@@ -363,19 +363,21 @@ function SourceEditor({ source }: { source: SearchSource }) {
                       {t("search.removeKey")}
                     </InputGroupButton>
                   )}
+                  <GiftCredentialMenu
+                    source={{
+                      kind: "search",
+                      sourceProfileId: currentProfileId(),
+                      sourceId: source.id,
+                    }}
+                    refreshKey={keyHint}
+                    dataSlot="aui_search-gift-key"
+                    inInputGroup
+                    onError={setError}
+                  />
                 </InputGroupAddon>
               </InputGroup>
               {error && <p className="text-destructive text-sm">{error}</p>}
             </Field>
-            <GiftCredentialRow
-              source={{
-                kind: "search",
-                sourceProfileId: currentProfileId(),
-                sourceId: source.id,
-              }}
-              refreshKey={keyHint}
-              dataSlot="aui_search-gift-key"
-            />
           </FieldGroup>
         </FieldSet>
       )}

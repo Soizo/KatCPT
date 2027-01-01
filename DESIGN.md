@@ -150,9 +150,11 @@ is rasterized only for the request. Session delete is immediate. Storage
 mechanics in [docs/architecture.md](docs/architecture.md).
 Agents → More menu moves an agent (whole folder and chats, original id, source
 keeps one agent) or copies it (fresh id, no sessions, inline target
-`ChoicePicker`, no dialog). Model/Search/TTS/Connect credential rows carry a
-`Gift to Profile` `ChoicePicker` + button that keeps the source key and uses
-`AlertDialog` only to confirm replacing a target key/endpoint. Profile rows
+`ChoicePicker`, no dialog). Model/Search/TTS/Connect credential rows carry a quiet trailing `Copy to
+Profile` icon menu (`GiftCredentialMenu`) inside the existing key InputGroup
+addon or action row — hidden when no source secret or no other Profile — listing
+other Profiles with `New`/`Replace`/`Incompatible` hints and keeping the source
+key; `AlertDialog` only to confirm replacing a target key/endpoint. Profile rows
 `Set as Default` for cold start only. Composing IME Enter never submits rows.
 
 ## Landmines (rule + reason)

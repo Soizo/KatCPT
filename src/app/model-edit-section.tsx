@@ -49,7 +49,7 @@ import {
   subscribeCatalog,
 } from "./model-catalog";
 import { PreferencesSection, rowActionReveal } from "./preferences-section";
-import { GiftCredentialRow } from "./gift-credential-row";
+import { GiftCredentialMenu } from "./gift-credential-menu";
 import {
   currentProfileId,
   getProviderKey,
@@ -319,19 +319,21 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                     {t("models.removeKey")}
                   </InputGroupButton>
                 )}
+                <GiftCredentialMenu
+                  source={{
+                    kind: "provider",
+                    sourceProfileId: currentProfileId(),
+                    providerId: provider.id,
+                  }}
+                  refreshKey={keyHint}
+                  dataSlot="aui_models-gift-key"
+                  inInputGroup
+                  onError={setError}
+                />
               </InputGroupAddon>
             </InputGroup>
             {error && <p className="text-destructive text-sm">{error}</p>}
           </Field>
-          <GiftCredentialRow
-            source={{
-              kind: "provider",
-              sourceProfileId: currentProfileId(),
-              providerId: provider.id,
-            }}
-            refreshKey={keyHint}
-            dataSlot="aui_models-gift-key"
-          />
         </FieldGroup>
       </FieldSet>
 

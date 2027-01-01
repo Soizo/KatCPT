@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
-import { GiftCredentialRow } from "./gift-credential-row";
+import { GiftCredentialMenu } from "./gift-credential-menu";
 import {
   currentProfileId,
   githubConnectRef,
@@ -187,6 +187,12 @@ export function GithubConnectFieldset() {
               >
                 {t("connect.github.disconnect")}
               </Button>
+              <GiftCredentialMenu
+                source={{ kind: "github", sourceProfileId: currentProfileId() }}
+                refreshKey={status?.connected ?? false}
+                dataSlot="aui_github-gift-token"
+                onError={setError}
+              />
             </div>
           </Field>
         ) : (
@@ -215,24 +221,29 @@ export function GithubConnectFieldset() {
               >
                 {t("connect.github.createToken")}
               </Button>
-              <Button
-                size="sm"
-                disabled={busy || checking || cliMissing || !token.trim()}
-                onClick={() => void handleConnect()}
-              >
-                {busy
-                  ? t("connect.github.connecting")
-                  : t("connect.github.connect")}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy || checking || cliMissing || !token.trim()}
+                  onClick={() => void handleConnect()}
+                >
+                  {busy
+                    ? t("connect.github.connecting")
+                    : t("connect.github.connect")}
+                </Button>
+                <GiftCredentialMenu
+                  source={{
+                    kind: "github",
+                    sourceProfileId: currentProfileId(),
+                  }}
+                  refreshKey={status?.connected ?? false}
+                  dataSlot="aui_github-gift-token"
+                  onError={setError}
+                />
+              </div>
             </div>
           </>
         )}
-
-        <GiftCredentialRow
-          source={{ kind: "github", sourceProfileId: currentProfileId() }}
-          refreshKey={status?.connected ?? false}
-          dataSlot="aui_github-gift-token"
-        />
         {message && <p className="text-destructive text-sm">{message}</p>}
       </FieldGroup>
 

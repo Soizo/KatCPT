@@ -519,7 +519,8 @@ dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
 entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding
 Name, Account address/status + Disconnect, OAuth sign-in (Create OAuth Client /
 Choose OAuth Client JSON…, Cancel while waiting, cancelling on unmount for the
-active reference), CLI status and per-account `GiftCredentialRow`.
+active reference), CLI status and per-account `GiftCredentialMenu` (Copy icon
+in the Account row).
 
 ### Gmail tool surface (all 7 official read-only tools)
 

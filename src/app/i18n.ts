@@ -691,14 +691,18 @@ const en = {
   "agent.moveConflict":
     "Another window changed Profiles while moving; try again",
   "agent.copyFailed": "Could not copy agent",
-  "credentialGift.label": "Gift to Profile",
-  "credentialGift.action": "Gift",
-  "credentialGift.gifted": "Gifted",
-  "credentialGift.noSourceKey": "There is no stored key to gift",
+  "credentialGift.copyToProfile": "Copy to Profile",
+  "credentialGift.copyAction": "Copy",
+  "credentialGift.replaceAction": "Replace and Copy",
+  "credentialGift.hintNew": "New",
+  "credentialGift.hintReplace": "Replace",
+  "credentialGift.hintMismatch": "Incompatible",
+  "credentialGift.copiedStatus": "Copied to {{target}}",
+  "credentialGift.noSourceKey": "There is no stored key to copy",
   "credentialGift.notFound": "Source item was not found",
   "credentialGift.selfTarget": "Choose a different target Profile",
   "credentialGift.endpointMismatch":
-    "The target provider has a different Base URL or format; align it before gifting this key",
+    "The target provider has a different Base URL or format; align it before copying this key",
   "credentialGift.searchMismatch":
     "The target Profile already has a different search source with this ID",
   "credentialGift.unsupportedSearch":
@@ -708,10 +712,11 @@ const en = {
   "credentialGift.saveFailed":
     "Could not save the target Profile settings for this gift",
   "credentialGift.confirmTitle": "Replace key on {{target}}?",
+  "credentialGift.confirmCopyTitle": "Copy to {{target}}?",
   "credentialGift.confirmKeyBody":
-    "{{item}} on {{target}} already has a key. Gifting replaces that key; the source Profile keeps its key.",
+    "{{item}} on {{target}} already has a key. Copying replaces that key; this Profile keeps its key.",
   "credentialGift.confirmTtsBody":
-    "{{target}}'s Read Aloud uses a different Base URL. Gifting also sets its Base URL and model to match the source Profile.",
+    "{{target}}'s Read Aloud uses a different Base URL. Copying also sets its Base URL and model to match this Profile.",
   "models.empty": "No providers yet.",
   "models.add": "Add Provider",
   "models.searchProviders": "Search providers...",
