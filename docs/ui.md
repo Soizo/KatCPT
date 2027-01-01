@@ -838,9 +838,9 @@ creates), Enter does not create, Escape clears the input/filter, and only
 clicking `Add` calls `onAdd` (disabled while input is blank), clearing the
 input on success; zero matches show `filter.noMatches`. Slot pairs: Profiles
 `aui_profile-new-name`/`aui_profile-create` (`createProfile`), Agents
-`aui_agent-add-name`/`aui_agent-add-submit` (with an always-visible
-`AGENT_TEMPLATES` `xs` preset button row above that selects `templateId`
-without overwriting input text), Providers
+`aui_agent-add-name`/`aui_agent-add-submit` (creates with the typed name,
+`DEFAULT_AGENT_TOOLS` and no preset `systemPrompt` — no template presets),
+Providers
 `aui_models-filter`/`aui_models-add-submit` (exact un-added catalog `id`/`name`
 match → `addFromCatalog`, else `addCustom` named by input, then `onEdit` to
 Model Edit; catalog browser + Refresh Catalog stay behind the header ghost

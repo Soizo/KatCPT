@@ -47,11 +47,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
-import {
-  DEFAULT_AGENT_TOOLS,
-  AGENT_TEMPLATES,
-  type AgentTemplate,
-} from "./defaults";
+import { DEFAULT_AGENT_TOOLS } from "./defaults";
 import { errorMessage } from "./error-message";
 import { FilterAddInput } from "./filter-add-input";
 import { ChoicePicker } from "./choice-picker";
@@ -205,7 +201,6 @@ export function AgentsSection({
     () => readAgents().agents,
   );
   const [newName, setNewName] = useState("");
-  const [templateId, setTemplateId] = useState<AgentTemplate["id"]>("default");
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [loss, setLoss] = useState({ count: 0, size: 0 });
   const profiles = useSyncExternalStore(subscribeUserData, listProfiles);
@@ -229,7 +224,6 @@ export function AgentsSection({
   const add = () => {
     const name = newName.trim();
     if (!name) return;
-    const template = AGENT_TEMPLATES.find((tpl) => tpl.id === templateId);
     const state = readAgents();
     let n = 1;
     while (state.agents.some((a) => a.id === `agent-${n}`)) n++;
@@ -240,15 +234,11 @@ export function AgentsSection({
         {
           id: `agent-${n}`,
           name,
-          ...(template?.systemPrompt
-            ? { systemPrompt: template.systemPrompt }
-            : {}),
-          tools: { ...(template?.tools ?? DEFAULT_AGENT_TOOLS) },
+          tools: { ...DEFAULT_AGENT_TOOLS },
         },
       ],
     });
     setNewName("");
-    setTemplateId("default");
   };
 
   const query = newName.trim().toLowerCase();
@@ -338,23 +328,6 @@ export function AgentsSection({
   return (
     <div className="flex flex-col gap-5" data-slot="aui_agents-section">
       <PreferencesSection title={t("preferences.section.agents")}>
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          data-slot="aui_agent-template-picker"
-        >
-          {AGENT_TEMPLATES.map((tpl) => (
-            <Button
-              key={tpl.id}
-              type="button"
-              variant={templateId === tpl.id ? "default" : "outline"}
-              size="xs"
-              onClick={() => setTemplateId(tpl.id)}
-              data-slot={`aui_agent-template-${tpl.id}`}
-            >
-              {t(tpl.labelKey)}
-            </Button>
-          ))}
-        </div>
         <FilterAddInput
           value={newName}
           onChange={setNewName}

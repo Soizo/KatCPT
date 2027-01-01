@@ -158,10 +158,10 @@ of Agent Edit. Runtime never reads or executes them.
 
 A fresh install seeds only Kat with the default persona (`DEFAULT_PERSONA`,
 the text of `src/app/default-persona.md` inlined via Vite `?raw`); the Persona
-reset restores it. Scholar and Coder are creation templates in Agent settings
-(`AGENT_TEMPLATES` in `defaults.ts`), each with its own model-facing prompt and
-tool set (Scholar adds `python` for calculations; Coder enables `python`,
-`git` and `filesWrite`, leaving `filesDelete` off). Agent Edit section order is
+reset restores it. There are no persona creation presets: an Agent added in
+Agent settings (`AgentsSection` `FilterAddInput` `Add`) gets the typed name,
+safe `DEFAULT_AGENT_TOOLS` and no preset `systemPrompt` (persona left blank
+until set in Agent Edit). Agent Edit section order is
 Agent (avatar/name/id, avatar inputs, single Model row) → System Prompt (with
 labeled Additional prompt) → Reminder → Placeholders → Tools → Connectors →
 archived script. Placeholders has one `Symbol` row with side-by-side left/right

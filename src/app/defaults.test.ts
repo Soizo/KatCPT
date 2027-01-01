@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  AGENT_TEMPLATES,
   DEFAULT_AGENT_TOOLS,
   DEFAULT_AGENTS,
   DEFAULT_PREFS,
@@ -8,7 +7,7 @@ import {
 } from "./defaults";
 import { DEFAULT_PERSONA } from "./prompt-template";
 
-describe("fresh install seeds and agent templates", () => {
+describe("fresh install seeds", () => {
   it("seeds only Kat with the default persona and safe tool defaults", () => {
     expect(DEFAULT_AGENTS).toHaveLength(1);
     const data = seed();
@@ -26,26 +25,6 @@ describe("fresh install seeds and agent templates", () => {
       python: false,
       git: false,
       filesWrite: false,
-      filesDelete: false,
-    });
-  });
-
-  it("gives Scholar and Coder genuinely distinct prompts and tool configs", () => {
-    const scholar = AGENT_TEMPLATES.find((tpl) => tpl.id === "scholar");
-    const coder = AGENT_TEMPLATES.find((tpl) => tpl.id === "coder");
-    expect(scholar?.systemPrompt?.trim()).toBeTruthy();
-    expect(coder?.systemPrompt?.trim()).toBeTruthy();
-    expect(scholar?.systemPrompt).not.toBe(coder?.systemPrompt);
-    expect(scholar?.tools).not.toEqual(coder?.tools);
-    expect(scholar?.tools).toMatchObject({
-      python: true,
-      filesWrite: false,
-      git: false,
-    });
-    expect(coder?.tools).toMatchObject({
-      python: true,
-      git: true,
-      filesWrite: true,
       filesDelete: false,
     });
     expect(DEFAULT_PREFS.devMode).toBeTypeOf("boolean");

@@ -688,9 +688,6 @@ const en = {
   "agent.removeDescription":
     "Deletes the agent and its {{count}} sessions ({{size}}). Cannot be undone.",
   "agent.add": "Add Agent",
-  "agent.template.default": "General",
-  "agent.template.scholar": "Scholar",
-  "agent.template.coder": "Coder",
   "agent.addPlaceholder": "Filter or new agent name",
   "agent.moveTo": "Move to…",
   "agent.copyTo": "Copy to…",

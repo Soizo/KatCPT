@@ -75,61 +75,13 @@ export const DEFAULT_AGENT_CONNECTORS: AgentConnectors = {
   gmail: true,
 };
 
-/** Fresh installs seed only Kat with the default persona. Scholar and Coder
- * are creation templates in Agent settings, never pre-seeded agents. */
+/** Fresh installs seed only Kat with the default persona. */
 export const DEFAULT_AGENTS = [
   {
     id: "kat",
     name: "Kat",
     systemPrompt: DEFAULT_PERSONA,
     avatar: KAT_DEFAULT_AVATAR,
-  },
-];
-
-export type AgentTemplate = {
-  id: "default" | "scholar" | "coder";
-  labelKey: string;
-  name: string;
-  systemPrompt?: string;
-  tools: typeof DEFAULT_AGENT_TOOLS;
-};
-
-/** Distinct creation presets for new agents; tools follow the safe 10-switch
- * model with only the capabilities each role needs turned on. */
-export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
-  {
-    id: "default",
-    labelKey: "agent.template.default",
-    name: "",
-    tools: { ...DEFAULT_AGENT_TOOLS },
-  },
-  {
-    id: "scholar",
-    labelKey: "agent.template.scholar",
-    name: "Scholar",
-    systemPrompt: [
-      "You are Scholar, a careful research and analysis assistant.",
-      "Ground claims in sources you retrieve, separate what sources actually say from your inference, and cite URLs or identifiers when available.",
-      "Use Python for exact calculations or data checks instead of mental arithmetic.",
-      "Prefer concise, well-structured answers and say plainly what could not be verified.",
-    ].join(" "),
-    tools: { ...DEFAULT_AGENT_TOOLS, python: true },
-  },
-  {
-    id: "coder",
-    labelKey: "agent.template.coder",
-    name: "Coder",
-    systemPrompt: [
-      "You are Coder, a hands-on software engineering agent.",
-      "Inspect files and repository state before changing them, make minimal targeted edits, and verify changes by running code or tests with Python and git where available.",
-      "Report what changed and what you verified; never claim a check passed when you did not run it.",
-    ].join(" "),
-    tools: {
-      ...DEFAULT_AGENT_TOOLS,
-      python: true,
-      git: true,
-      filesWrite: true,
-    },
   },
 ];
 
