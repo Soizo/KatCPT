@@ -348,13 +348,28 @@ lookup: it checks all targets in parallel and returns the single matching
 account's `{ output, account }` (or `accounts` if several match), returning
 one aggregated `{ error }` only when no selected account has that id.
 
+Preferences → Connect shares one information hierarchy across GitHub, Mail and
+Gmail (`connect-shared.tsx`, `PreferencesSection`): the legend carries brand
+icon + name + an `outline size="sm"` header action (`Create Token` on GitHub
+while disconnected, `+ Add Account` on Mail/Gmail). Accounts/credential fields
+are the primary body; CLI dependency status is a quiet 12px muted footer
+(`CliStatusRow`) only elevated to an `Install` `outline` button when missing.
+GitHub renders one horizontal Token `InputGroup` row with inline `Connect` in
+`InputGroupAddon` (connected state: right-aligned `Connected as` + `ReadOnlyPill`
+
+- `outline` `Disconnect` + `GiftCredentialMenu`). Account cards omit duplicate
+  service icons and per-card dimmed actions: grip, title, then a subtitle pairing
+  connection status with custom label/server (`Not connected · …`), then an
+  explicitly labeled `EnabledSwitch` (`Enabled` text + `enabled` Switch) separate
+  from connection status, plus full-contrast Edit and Remove ghost icon buttons.
+
 Preferences → Connect → Mail renders the account `ItemGroup`/`Item` list
 (`mail-connect-fieldset.tsx`): dnd-kit drag order (controls roster and card
-order only, with no Default pill), a user-owned `enabled` `Switch` that alone
-controls model visibility, Edit and Remove buttons and an `Add Account`
-legend action that appends a disabled
-`imap` draft (`nextAccountId`: `"default"`, then `account-2`, `account-3`, …)
-and opens the `mail-edit` subpage (`mail-edit-section.tsx`, child of
+order only, with no Default pill), the labeled `EnabledSwitch` (`enabled`)
+that alone controls model visibility, Edit and Remove buttons and an `Add
+Account` header action that appends a disabled `imap` draft
+(`nextAccountId`: `"default"`, then `account-2`, `account-3`, …) and opens the
+`mail-edit` subpage (`mail-edit-section.tsx`, child of
 `connect`, `SectionId` `"mail-edit"`). Remove confirms in an `AlertDialog`,
 calls `remove_secret` on the account's ref and drops the entry (keeping YAML
 and secret removal in sync: YAML drops the entry only after secret removal
@@ -513,15 +528,17 @@ partial per-account errors never hide successful accounts. Multi-target ID
 actions (`get_thread`, `get_message`, `get_draft`) check all selected
 mailboxes and return the single matching account's `{ data, account }` (or
 `accounts` on multiple matches), returning one aggregated `{ error }` only
-when no selected account has that id. The Connect Gmail list uses the same
-dnd-kit sortable rows, `Switch`, Edit and Remove (`AlertDialog`,
-`gmail_disconnect` then YAML removal) as Mail; `Add Account` appends a disabled
-entry and opens the `gmail-edit` child page (`gmail-edit-section.tsx`) holding the inline Name input
-in the legend (`aria-label` Name, placeholder = email), Account address
-(`flex-none` label so the full email shows) + status + Disconnect +
-`GiftCredentialMenu` icon, OAuth sign-in (Create OAuth Client / Choose OAuth
-Client JSON…, Cancel while waiting, cancelling on unmount for the active
-reference) and CLI status.
+when no selected account has that id. The Connect Gmail list uses the same dnd-kit sortable rows, `EnabledSwitch`,
+Edit and Remove (`AlertDialog`, `gmail_disconnect` then YAML removal) and
+`CliStatusRow` footer as Mail; `Add Account` appends a disabled entry and opens
+the `gmail-edit` child page (`gmail-edit-section.tsx`). That page stacks:
+legend with Gmail icon + `InputGroup` nickname field (`Name` `InputGroupText`
+prefix, placeholder example `connect.gmail.namePlaceholder`, never the email);
+`Account` row with right-aligned status (`Connected as …` or email) +
+`ReadOnlyPill` + `outline` `Disconnect`; a `Credentials` row holding side-by-side
+`outline` `Create OAuth Client` and primary `Choose OAuth Client JSON…` buttons
+with `GiftCredentialMenu` at the end (or `Connecting…` + `outline` `Cancel` while
+busy, cancelling on unmount for the active reference); and `CliStatusRow`.
 
 ### Gmail tool surface (all 7 official read-only tools)
 

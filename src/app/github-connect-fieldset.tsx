@@ -9,11 +9,14 @@ import {
   Field,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
@@ -27,7 +30,12 @@ import {
   subscribeUserData,
   writePrefs,
 } from "./user-data";
-import { DisconnectConfirmDialog, ReadOnlyPill } from "./connect-shared";
+import {
+  CliStatusRow,
+  DisconnectConfirmDialog,
+  ReadOnlyPill,
+} from "./connect-shared";
+import { PreferencesSection } from "./preferences-section";
 
 type GithubStatus = {
   cli: boolean;
@@ -150,86 +158,52 @@ export function GithubConnectFieldset() {
         : t("connect.github.cliMissing");
 
   return (
-    <FieldSet className="gap-3" data-slot="aui_github-connect-fieldset">
-      <FieldLegend className="flex items-center gap-2">
-        <GitHubIcon className="size-4" />
-        {t("connect.github")}
-      </FieldLegend>
-      <FieldGroup className="gap-3">
-        <Field orientation="horizontal">
-          <FieldTitle>{t("connect.github.cli")}</FieldTitle>
-          <span className="text-muted-foreground text-sm">{cliStatus}</span>
-          {cliMissing && (
+    <div
+      className="flex flex-col gap-5"
+      data-slot="aui_github-connect-fieldset"
+    >
+      <PreferencesSection
+        title={
+          <span className="flex items-center gap-2">
+            <GitHubIcon className="size-4" />
+            {t("connect.github")}
+          </span>
+        }
+        action={
+          status?.connected ? undefined : (
             <Button
-              variant="ghost"
+              type="button"
+              variant="outline"
               size="sm"
-              onClick={() => openExternal("https://cli.github.com")}
+              onClick={() => openExternal(TOKEN_URL)}
+              data-slot="aui_github-create-token"
             >
-              {t("connect.github.install")}
+              {t("connect.github.createToken")}
             </Button>
-          )}
-        </Field>
-
-        {status?.connected ? (
-          <Field orientation="horizontal">
-            <FieldTitle>{t("connect.github.account")}</FieldTitle>
-            <span className="text-muted-foreground text-sm">
-              {t("connect.github.connected", { login: status.login ?? "" })}
-            </span>
-            <div className="flex items-center gap-2">
-              <ReadOnlyPill />
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                className="hover:text-destructive"
-                onClick={() => setConfirmDisconnect(true)}
-              >
-                {t("connect.github.disconnect")}
-              </Button>
-              <GiftCredentialMenu
-                source={{ kind: "github", sourceProfileId: currentProfileId() }}
-                refreshKey={status?.connected ?? false}
-                dataSlot="aui_github-gift-token"
-                onError={setError}
-              />
-            </div>
-          </Field>
-        ) : (
-          <>
-            <Field orientation="vertical">
-              <FieldLabel htmlFor="aui-connect-github-token">
-                {t("connect.github.token")}
-              </FieldLabel>
-              <Input
-                id="aui-connect-github-token"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={token}
-                {...tokenHistory}
-                placeholder={t("connect.github.tokenPlaceholder")}
-                disabled={busy || checking || cliMissing}
-                data-slot="aui_connect-github-token"
-              />
-            </Field>
-            <div className="flex items-center justify-between gap-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openExternal(TOKEN_URL)}
-              >
-                {t("connect.github.createToken")}
-              </Button>
-              <div className="flex items-center gap-2">
+          )
+        }
+      >
+        <FieldGroup className="gap-3">
+          {status?.connected ? (
+            <Field orientation="horizontal">
+              <FieldTitle>{t("connect.github.account")}</FieldTitle>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground text-sm">
+                    {t("connect.connectedAs", { account: status.login ?? "" })}
+                  </span>
+                  <ReadOnlyPill />
+                </div>
                 <Button
+                  type="button"
+                  variant="outline"
                   size="sm"
-                  disabled={busy || checking || cliMissing || !token.trim()}
-                  onClick={() => void handleConnect()}
+                  disabled={busy}
+                  className="hover:text-destructive"
+                  onClick={() => setConfirmDisconnect(true)}
+                  data-slot="aui_github-disconnect"
                 >
-                  {busy
-                    ? t("connect.github.connecting")
-                    : t("connect.github.connect")}
+                  {t("connect.github.disconnect")}
                 </Button>
                 <GiftCredentialMenu
                   source={{
@@ -241,11 +215,63 @@ export function GithubConnectFieldset() {
                   onError={setError}
                 />
               </div>
-            </div>
-          </>
-        )}
-        {message && <p className="text-destructive text-sm">{message}</p>}
-      </FieldGroup>
+            </Field>
+          ) : (
+            <Field orientation="horizontal">
+              <FieldLabel htmlFor="aui-connect-github-token">
+                {t("connect.github.token")}
+              </FieldLabel>
+              <InputGroup className="w-full max-w-md">
+                <InputGroupInput
+                  id="aui-connect-github-token"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={token}
+                  {...tokenHistory}
+                  placeholder={t("connect.github.tokenPlaceholder")}
+                  disabled={busy || checking || cliMissing}
+                  data-slot="aui_connect-github-token"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="sm"
+                    disabled={busy || checking || cliMissing || !token.trim()}
+                    onClick={() => void handleConnect()}
+                    data-slot="aui_connect-github-connect"
+                  >
+                    {busy
+                      ? t("connect.github.connecting")
+                      : t("connect.github.connect")}
+                  </InputGroupButton>
+                  <GiftCredentialMenu
+                    source={{
+                      kind: "github",
+                      sourceProfileId: currentProfileId(),
+                    }}
+                    refreshKey={status?.connected ?? false}
+                    dataSlot="aui_github-gift-token"
+                    onError={setError}
+                    inInputGroup
+                  />
+                </InputGroupAddon>
+              </InputGroup>
+            </Field>
+          )}
+          <CliStatusRow
+            label={t("connect.github.cli")}
+            status={cliStatus}
+            missing={cliMissing}
+            installLabel={t("connect.github.install")}
+            installUrl="https://cli.github.com"
+          />
+          {message && (
+            <p role="alert" className="text-destructive text-xs">
+              {message}
+            </p>
+          )}
+        </FieldGroup>
+      </PreferencesSection>
 
       <DisconnectConfirmDialog
         open={confirmDisconnect}
@@ -255,6 +281,6 @@ export function GithubConnectFieldset() {
         confirmLabel={t("connect.github.disconnect")}
         onConfirm={() => void handleDisconnect()}
       />
-    </FieldSet>
+    </div>
   );
 }

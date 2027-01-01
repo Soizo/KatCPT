@@ -1,7 +1,7 @@
 /** Preferences → Connect → Gmail: bound Gmail accounts list. Each account
  * keeps its own OAuth bundle under its own secret ref; rows show the real
  * Gmail address learned from Google so the user always knows which mailbox
- * is bound. A row opens Gmail Edit for that account. */
+ * is bound. A row's Edit button opens Gmail Edit for that account. */
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,26 +23,26 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Pencil, Trash2 } from "lucide-react";
+import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldTitle } from "@/components/ui/field";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { GmailIcon } from "./gmail-icon";
 import { errorMessage } from "./error-message";
-import { openExternal } from "./external-link";
-import { PreferencesSection, rowActionReveal } from "./preferences-section";
+import { PreferencesSection } from "./preferences-section";
 import { accountCustomLabel, nextAccountId } from "./connect-accounts";
-import { DisconnectConfirmDialog } from "./connect-shared";
+import {
+  CliStatusRow,
+  DisconnectConfirmDialog,
+  EnabledSwitch,
+} from "./connect-shared";
 import {
   currentProfileId,
   gmailAccountRefFor,
@@ -102,7 +102,8 @@ function SortableGmailRow({
     isDragging,
   } = useSortable({ id: account.id });
 
-  const titleText = account.email || account.name || t("connect.gmail");
+  const titleText =
+    account.email || account.name || t("connect.unnamedAccount");
   const customName = accountCustomLabel(account);
   const statusText = !status
     ? checking
@@ -121,40 +122,30 @@ function SortableGmailRow({
       className={cn(isDragging && "opacity-50")}
       data-slot="aui_gmail-account"
     >
-      <ItemMedia>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground cursor-grab"
-          aria-label={t("connect.reorderAccount")}
-          {...attributes}
-          {...listeners}
-          data-slot="aui_gmail-grip"
-        >
-          <GripVertical />
-        </Button>
-      </ItemMedia>
-      <ItemMedia variant="icon" className="text-muted-foreground">
-        <GmailIcon className="size-4" />
-      </ItemMedia>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="text-muted-foreground -ml-1 shrink-0 cursor-grab"
+        aria-label={t("connect.reorderAccount")}
+        {...attributes}
+        {...listeners}
+        data-slot="aui_gmail-grip"
+      >
+        <GripVertical />
+      </Button>
       <ItemContent className="min-w-0">
         <ItemTitle>
           <span className="truncate">{titleText}</span>
         </ItemTitle>
-        {customName && (
-          <ItemDescription className="line-clamp-1 text-xs">
-            {customName}
-          </ItemDescription>
-        )}
-      </ItemContent>
-      <ItemActions>
-        <span
-          className="text-muted-foreground shrink-0 text-xs"
+        <ItemDescription
+          className="line-clamp-1 text-xs"
           title={status?.error ?? undefined}
         >
-          {statusText}
-        </span>
-        <Switch
+          {customName ? `${statusText} · ${customName}` : statusText}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <EnabledSwitch
           checked={account.enabled}
           onCheckedChange={(value) =>
             writeGmailAccounts(
@@ -163,14 +154,13 @@ function SortableGmailRow({
               ),
             )
           }
-          aria-label={t("connect.enabled")}
-          data-slot="aui_gmail-account-enabled"
+          dataSlot="aui_gmail-account-enabled"
         />
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={t("connect.editAccount")}
-          className={rowActionReveal}
+          className="text-muted-foreground hover:text-foreground"
           onClick={() => onEdit(account.id)}
           data-slot="aui_gmail-account-edit"
         >
@@ -180,7 +170,7 @@ function SortableGmailRow({
           variant="ghost"
           size="icon-sm"
           aria-label={t("connect.removeAccount")}
-          className={cn(rowActionReveal, "hover:text-destructive")}
+          className="text-muted-foreground hover:text-destructive"
           onClick={() => onRemove(account)}
           data-slot="aui_gmail-account-remove"
         >
@@ -327,60 +317,61 @@ export function GmailConnectFieldset({
         }
         action={
           <Button
-            variant="ghost"
-            size="xs"
+            type="button"
+            variant="outline"
+            size="sm"
             disabled={cliMissing}
             onClick={addAccount}
             data-slot="aui_gmail-add"
           >
+            <Plus />
             {t("connect.addAccount")}
           </Button>
         }
       >
-        <Field orientation="horizontal" className="px-1">
-          <FieldTitle>{t("connect.gmail.cli")}</FieldTitle>
-          <span className="text-muted-foreground text-sm">{cliStatus}</span>
-          {cliMissing && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => openExternal(GWSCLI_URL)}
+        <div className="flex flex-col gap-3">
+          {accounts.length === 0 ? (
+            <p className="text-muted-foreground px-1 text-sm">
+              {t("connect.gmail.empty")}
+            </p>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={onDragEnd}
             >
-              {t("connect.gmail.install")}
-            </Button>
+              <SortableContext
+                items={accounts.map((a) => a.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <ItemGroup data-slot="aui_gmail-account-list">
+                  {accounts.map((account) => (
+                    <SortableGmailRow
+                      key={account.id}
+                      account={account}
+                      status={statusByRef[accountRef(profileId, account)]}
+                      checking={checking}
+                      onEdit={(id) => onEdit?.(id)}
+                      onRemove={setRemoving}
+                    />
+                  ))}
+                </ItemGroup>
+              </SortableContext>
+            </DndContext>
           )}
-        </Field>
-
-        {accounts.length === 0 ? (
-          <p className="text-muted-foreground px-1 text-sm">
-            {t("connect.gmail.empty")}
-          </p>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onDragEnd}
-          >
-            <SortableContext
-              items={accounts.map((a) => a.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ItemGroup data-slot="aui_gmail-account-list">
-                {accounts.map((account) => (
-                  <SortableGmailRow
-                    key={account.id}
-                    account={account}
-                    status={statusByRef[accountRef(profileId, account)]}
-                    checking={checking}
-                    onEdit={(id) => onEdit?.(id)}
-                    onRemove={setRemoving}
-                  />
-                ))}
-              </ItemGroup>
-            </SortableContext>
-          </DndContext>
-        )}
-        {error && <p className="text-destructive text-sm">{error}</p>}
+          <CliStatusRow
+            label={t("connect.gmail.cli")}
+            status={cliStatus}
+            missing={cliMissing}
+            installLabel={t("connect.gmail.install")}
+            installUrl={GWSCLI_URL}
+          />
+          {error && (
+            <p role="alert" className="text-destructive text-xs">
+              {error}
+            </p>
+          )}
+        </div>
       </PreferencesSection>
 
       <DisconnectConfirmDialog

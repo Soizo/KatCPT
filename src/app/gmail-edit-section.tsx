@@ -21,13 +21,22 @@ import {
   FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import { GmailIcon } from "./gmail-icon";
 import { errorMessage } from "./error-message";
 import { openExternal } from "./external-link";
 import { useFieldHistory } from "./field-history";
 import { GiftCredentialMenu } from "./gift-credential-menu";
-import { DisconnectConfirmDialog, ReadOnlyPill } from "./connect-shared";
+import {
+  CliStatusRow,
+  DisconnectConfirmDialog,
+  ReadOnlyPill,
+} from "./connect-shared";
 import {
   currentProfileId,
   gmailAccountRefFor,
@@ -289,37 +298,48 @@ function GmailAccountEditor({
   return (
     <div className="flex flex-col gap-5" data-slot="aui_gmail-edit-section">
       <FieldSet className="gap-3" data-slot="aui_gmail-account-fieldset">
-        <FieldLegend className="flex w-full items-center gap-2.5">
+        <FieldLegend className="mb-0 flex w-full items-center gap-2.5">
           <GmailIcon className="size-4 shrink-0" />
-          <Input
-            id={`aui-gmail-name-${account.id}`}
-            aria-label={t("connect.name")}
-            value={account.name ?? ""}
-            {...nameHistory}
-            placeholder={email ?? t("connect.gmail.namePlaceholder")}
-            className="h-8 max-w-sm font-medium"
-            spellCheck={false}
-            data-slot="aui_gmail-edit-name"
-          />
+          <InputGroup
+            className="h-8 w-64 max-w-full"
+            data-slot="aui_gmail-name-group"
+          >
+            <InputGroupAddon align="inline-start" className="py-0 pr-1 pl-2.5">
+              <InputGroupText className="text-xs">
+                {t("connect.name")}
+              </InputGroupText>
+            </InputGroupAddon>
+            <InputGroupInput
+              id={`aui-gmail-name-${account.id}`}
+              aria-label={t("connect.name")}
+              value={account.name ?? ""}
+              {...nameHistory}
+              placeholder={t("connect.gmail.namePlaceholder")}
+              className="text-sm font-medium"
+              spellCheck={false}
+              data-slot="aui_gmail-edit-name"
+            />
+          </InputGroup>
         </FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal" data-slot="aui_gmail-account-row">
+          <Field orientation="horizontal">
             <FieldTitle>{t("connect.gmail.account")}</FieldTitle>
-            <span
-              title={email}
-              className={
-                email
-                  ? "text-foreground min-w-0 flex-1 truncate text-sm"
-                  : "text-muted-foreground min-w-0 flex-1 truncate text-sm"
-              }
-            >
-              {email ?? t("connect.notConnected")}
-            </span>
-            <div className="flex shrink-0 items-center gap-2">
-              {connected && <ReadOnlyPill />}
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  title={email}
+                  className="text-muted-foreground truncate text-sm"
+                >
+                  {connected && email
+                    ? t("connect.connectedAs", { account: email })
+                    : (email ?? t("connect.notConnected"))}
+                </span>
+                {connected && <ReadOnlyPill />}
+              </div>
               {hasSecret && (
                 <Button
-                  variant="ghost"
+                  type="button"
+                  variant="outline"
                   size="sm"
                   disabled={busy}
                   className="hover:text-destructive"
@@ -329,24 +349,19 @@ function GmailAccountEditor({
                   {t("connect.gmail.disconnect")}
                 </Button>
               )}
-              <GiftCredentialMenu
-                source={{
-                  kind: "gmail",
-                  sourceProfileId: profileId,
-                  accountId: account.id,
-                }}
-                refreshKey={hasSecret}
-                dataSlot={`aui_gmail-gift-token-${account.id}`}
-                onError={setError}
-              />
             </div>
           </Field>
 
-          {busy ? (
-            <Field orientation="horizontal" className="justify-between">
-              <FieldTitle>{t("connect.gmail.connecting")}</FieldTitle>
+          <Field orientation="horizontal">
+            <FieldTitle>
+              {busy
+                ? t("connect.gmail.connecting")
+                : t("preferences.section.credentials")}
+            </FieldTitle>
+            {busy ? (
               <Button
-                variant="ghost"
+                type="button"
+                variant="outline"
                 size="sm"
                 onClick={() => {
                   void invoke("gmail_oauth_cancel", { reference }).catch(
@@ -357,48 +372,55 @@ function GmailAccountEditor({
               >
                 {t("action.cancel")}
               </Button>
-            </Field>
-          ) : (
-            <Field orientation="horizontal" className="justify-between">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy || checking || cliMissing}
-                onClick={() => openExternal(PERSONAL_OAUTH_SETUP_URL)}
-              >
-                {t("connect.gmail.createOAuth")}
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy || checking || cliMissing}
-                onClick={() => void handleChooseOAuth()}
-                data-slot="aui_connect-gmail-oauth"
-              >
-                {t("connect.gmail.chooseOAuth")}
-              </Button>
-            </Field>
-          )}
-
-          <Field orientation="horizontal">
-            <FieldTitle>{t("connect.gmail.cli")}</FieldTitle>
-            <span className="text-muted-foreground text-sm">{cliStatus}</span>
-            {cliMissing && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openExternal(GWSCLI_URL)}
-              >
-                {t("connect.gmail.install")}
-              </Button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={checking || cliMissing}
+                  onClick={() => openExternal(PERSONAL_OAUTH_SETUP_URL)}
+                  data-slot="aui_gmail-create-oauth"
+                >
+                  {t("connect.gmail.createOAuth")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={checking || cliMissing}
+                  onClick={() => void handleChooseOAuth()}
+                  data-slot="aui_connect-gmail-oauth"
+                >
+                  {t("connect.gmail.chooseOAuth")}
+                </Button>
+                <GiftCredentialMenu
+                  source={{
+                    kind: "gmail",
+                    sourceProfileId: profileId,
+                    accountId: account.id,
+                  }}
+                  refreshKey={hasSecret}
+                  dataSlot={`aui_gmail-gift-token-${account.id}`}
+                  onError={setError}
+                />
+              </div>
             )}
           </Field>
+
+          <CliStatusRow
+            label={t("connect.gmail.cli")}
+            status={cliStatus}
+            missing={cliMissing}
+            installLabel={t("connect.gmail.install")}
+            installUrl={GWSCLI_URL}
+          />
 
           {duplicateEmail && (
             <p className="text-muted-foreground text-xs">
               {t("connect.gmail.alreadyBound")}
             </p>
           )}
-          {message && <p className="text-destructive text-sm">{message}</p>}
+          {message && <p className="text-destructive text-xs">{message}</p>}
         </FieldGroup>
       </FieldSet>
 

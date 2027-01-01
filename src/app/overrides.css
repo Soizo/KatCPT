@@ -185,14 +185,6 @@ p.text-destructive,
   --aui-sidebar-search-rest: 80%;
 }
 
-/* Gmail Edit's horizontal Field adds `flex: auto` to every direct
-   `[data-slot=field-label]` child with (0,2,0) specificity inside the utilities
-   layer; override unlayered so Account's label stays natural width and the
-   email span takes all remaining middle space. */
-[data-slot="aui_gmail-account-row"] > [data-slot="field-label"] {
-  flex: none;
-}
-
 /* ---- Lexical composer ---- */
 
 /* The engine owns the editable surface; the project owns its look. The
