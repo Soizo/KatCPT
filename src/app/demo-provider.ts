@@ -780,6 +780,38 @@ type LocaleSample = {
 
 const LOCALES: LocaleSample[] = [
   {
+    name: "中文",
+    text: "雨停以后，老街上的梧桐叶被风一吹，路面上便亮起一片片碎金似的光。",
+    list: [
+      "清晨去巷口吃一碗热面",
+      "沿着河岸慢慢走回家",
+      "在窗边读完那本旧小说",
+    ],
+  },
+  {
+    name: "漢文",
+    text: "天朗氣清，惠風和暢。仰觀宇宙之大，俯察品類之盛，所以遊目騁懷，足以極視聽之娛，信可樂也。",
+    list: ["惠風和暢，天朗氣清", "曲水流觴，列坐其次", "羣賢畢至，少長咸集"],
+  },
+  {
+    name: "粵語",
+    text: "而家啱啱停雨，街市嗰邊嘅燈光映喺濕漉漉嘅石板上，成條街都暖笠笠咁。",
+    list: [
+      "朝早去茶樓飲杯普洱、食件燒賣",
+      "夜晚收工搭電車慢慢返屋企",
+      "同街坊喺樓下傾兩句家常",
+    ],
+  },
+  {
+    name: "Bahasa Melayu",
+    text: "Selepas hujan turun, jalan di kampung menjadi licin dan udara dipenuhi bau tanah yang basah.",
+    list: [
+      "Pergi ke pasar pagi membeli buah",
+      "Bersiar-siar di tepi pantai petang hari",
+      "Minum teh tarik bersama rakan lama",
+    ],
+  },
+  {
     name: "日本語",
     text: "夜明け前の港は静かで、水面に灯台の光がゆらゆらと揺れている。",
     list: [
