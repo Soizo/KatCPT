@@ -36,7 +36,6 @@ import {
   type ToolOverrides,
 } from "./tool-registry";
 import { readAgents, readSessionMeta, subscribeUserData } from "./user-data";
-import { TOOL_GROUP_ICONS } from "./tool-icons";
 
 export function ComposerToolsMenu() {
   const { t } = useTranslation();
@@ -146,7 +145,6 @@ export function ComposerToolsMenu() {
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           {TOOL_GROUPS.map((group) => {
-            const GroupIcon = TOOL_GROUP_ICONS[group.id];
             const groupActive = !disabledGroups.includes(group.id);
             const groupOn = group.tools.filter((id) => individual[id]).length;
             return (
@@ -154,7 +152,6 @@ export function ComposerToolsMenu() {
                 <DropdownMenuSubTrigger
                   data-slot={`aui_composer-tool-group-${group.id}`}
                 >
-                  <GroupIcon className="text-muted-foreground" />
                   {t(group.labelKey)}
                   <span className="text-muted-foreground text-xs tabular-nums">
                     {groupOn}/{group.tools.length}

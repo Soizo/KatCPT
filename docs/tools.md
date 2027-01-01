@@ -676,7 +676,7 @@ does. `question.test.ts` pins the pause/answer/dismiss/abort paths.
 
 `tool-registry.ts` (`TOOL_DEFINITIONS`) is the single catalogue behind both
 Preferences → Agent Edit (grouped text-button grid of agent defaults under
-`TOOL_GROUPS` headers with group icons from `src/app/tool-icons.ts`) and the
+`TOOL_GROUPS` text headers without icons) and the
 Upload & Tools `Tools` submenu (nested group submenus, session overrides).
 A group's switch only pauses the group via `applyToolGroupMask` at run time
 (stored on `agent.disabledToolGroups` or session `custom.disabledToolGroups`),

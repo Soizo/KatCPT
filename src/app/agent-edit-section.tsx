@@ -62,7 +62,6 @@ import {
   TOOL_DEFINITIONS,
   TOOL_GROUPS,
 } from "./tool-registry";
-import { TOOL_GROUP_ICONS } from "./tool-icons";
 import {
   readAgents,
   readPrefs,
@@ -539,14 +538,12 @@ export function AgentEditSection({
         <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
         <div className="flex flex-col gap-3">
           {TOOL_GROUPS.map((group) => {
-            const GroupIcon = TOOL_GROUP_ICONS[group.id];
             const disabledGroups = current.disabledToolGroups ?? [];
             const groupActive = !disabledGroups.includes(group.id);
             return (
               <div key={group.labelKey} className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between pr-1">
-                  <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <GroupIcon className="size-3.5" />
+                  <span className="text-muted-foreground text-xs">
                     {t(group.labelKey)}
                   </span>
                   <Switch
