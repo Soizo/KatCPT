@@ -22,25 +22,63 @@ const webSearchTool = {
 };
 
 describe("demo provider", () => {
-  it("streams text deltas for a plain prompt", async () => {
+  it("echoes a short prompt verbatim", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.1);
-    const parts = await collect({ prompt: prompt("Hello") });
+    const source = "**bold** `code` $x$ 👨‍👩‍👧‍👦";
+    const parts = await collect({ prompt: prompt(source) });
     const text = parts
       .filter((part) => part.type === "text-delta")
       .map((part) => (part as { delta: string }).delta)
       .join("");
 
-    expect(text.length).toBeGreaterThan(0);
+    expect(text).toBe(source);
     expect(parts.at(-1)).toMatchObject({
       type: "finish",
       finishReason: { unified: "stop" },
     });
   });
 
+  it("streams reasoning parts before text for the reasoning trigger", async () => {
+    const parts = await collect({ prompt: prompt("reasoning") });
+    const types = parts.map((part) => part.type);
+
+    expect(types.indexOf("reasoning-start")).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf("reasoning-end")).toBeLessThan(
+      types.indexOf("text-start"),
+    );
+  });
+
+  it("dumps the received model input for the prompt trigger", async () => {
+    const parts = await collect({
+      prompt: [{ role: "system", content: "Be terse." }, ...prompt("prompt")],
+      tools: [webSearchTool],
+    });
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(text).toContain("## Model input dump");
+    expect(text).toContain("Be terse.");
+    expect(text).toContain('"web_search"');
+  });
+
+  it("reports observable environment fields for the env trigger", async () => {
+    const parts = await collect({ prompt: prompt("env") });
+    const text = parts
+      .filter((part) => part.type === "text-delta")
+      .map((part) => (part as { delta: string }).delta)
+      .join("");
+
+    expect(text).toContain("## Environment snapshot");
+    expect(text).toContain('"userAgent"');
+    expect(text).toContain('"timeZone"');
+  });
+
   it("calls web_search when the last random slot comes up", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.99);
     const parts = await collect({
-      prompt: prompt("Search for something"),
+      prompt: prompt("Search for something\nand summarize the results"),
       tools: [webSearchTool],
     });
     const call = parts.find((part) => part.type === "tool-call");

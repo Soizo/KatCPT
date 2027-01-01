@@ -496,7 +496,11 @@ pending-deletions bookkeeping. The Demo is a normal provider shown only while
 Preferences → About → **Developer Tools** is on **in a dev build**; `readProviders`
 gates the Demo provider on `DEV_BUILD && prefs.devMode`, so release never surfaces
 the mock whatever the stored flag. Its canned replies live in `demo-provider.ts`,
-with no runtime branch.
+with no runtime branch: short single-line prompts echo verbatim, prompts starting
+with `prompt`/`messages`/`上下文` dump the full `doStream` options (long strings and
+binary parts summarized), `env`/`环境` dumps observable webview environment fields,
+`reasoning` streams a reasoning block first, and longer or multi-line prompts
+rotate through markdown edge-case fixtures (plus mock `web_search` when enabled).
 
 **Developer Tools** (`prefs.devMode`) is a diagnostic switch in every build:
 `DEFAULT_PREFS` seeds it from `DEV_BUILD` (on in dev builds, off in release) and
