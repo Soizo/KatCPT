@@ -396,11 +396,23 @@ export function AgentEditSection({
           <Field className="gap-1">
             <div className="flex items-center gap-2">
               <FieldLabel className="shrink-0">{t("agent.avatar")}</FieldLabel>
-              <AgentAvatar
-                avatar={current.avatar}
-                name={current.name}
-                className="size-8 text-sm"
-              />
+              <button
+                type="button"
+                title={t("agent.avatarUpload")}
+                aria-label={t("agent.avatarUpload")}
+                onClick={() => avatarFileRef.current?.click()}
+                className="group relative size-8 shrink-0 rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                data-slot="aui_agent-avatar-upload"
+              >
+                <AgentAvatar
+                  avatar={current.avatar}
+                  name={current.name}
+                  className="size-8 text-sm"
+                />
+                <span className="bg-background/80 pointer-events-none absolute inset-0 flex items-center justify-center rounded-md opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <Upload className="size-3.5" />
+                </span>
+              </button>
               <Input
                 aria-label={t("agent.avatarEmojiPlaceholder")}
                 value={emojiInput?.id === current.id ? emojiInput.text : ""}
@@ -438,22 +450,11 @@ export function AgentEditSection({
                 className="min-w-0 flex-1"
                 data-slot="aui_agent-avatar-url"
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                title={t("agent.avatarUpload")}
-                aria-label={t("agent.avatarUpload")}
-                onClick={() => avatarFileRef.current?.click()}
-                data-slot="aui_agent-avatar-upload"
-              >
-                <Upload />
-              </Button>
               {current.avatar && (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   title={t("agent.avatarClear")}
                   aria-label={t("agent.avatarClear")}
                   onClick={() => {
