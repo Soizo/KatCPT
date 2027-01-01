@@ -2,7 +2,8 @@
 
 /** Regression: inline `data:image/...` markdown images vanished entirely because
  *  react-markdown's defaultUrlTransform blanks `data:` URLs before the custom
- *  image renderer sees them. */
+ *  image renderer sees them. Message images also render at natural pixel size
+ *  (`w-auto` inside a `w-fit` frame), never stretched to the column width. */
 
 import { describe, expect, it } from "vitest";
 import { act } from "react";
@@ -45,7 +46,11 @@ const Harness = () => {
       {
         id: "a1",
         role: "assistant",
-        content: [{ type: "text", text: REPLY }],
+        content: [
+          { type: "text", text: REPLY },
+          { type: "image", image: PNG_A },
+          { type: "file", data: PNG_B, mimeType: "image/png" },
+        ],
         status: { type: "complete", reason: "stop" },
       },
     ],
@@ -91,6 +96,40 @@ describe("markdown image URLs", () => {
       expect(hrefs["Js link"] || null).toBeNull();
       expect(hrefs["Data link"] || null).toBeNull();
       expect(hrefs["Safe link"]).toBe("https://example.com/docs");
+    } finally {
+      await act(async () => root?.unmount());
+      host.remove();
+    }
+  });
+
+  it("renders markdown, native image and image file parts at natural pixel size", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(host);
+      root.render(<Harness />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    try {
+      const targets: (HTMLImageElement | null)[] = [
+        host.querySelector('img[alt="Coral swatch"]'),
+        host.querySelector("[data-slot='aui_assistant-message-image'] img"),
+        host.querySelector("[data-slot='aui_assistant-message-file'] img"),
+      ];
+      expect(targets.every((img) => img !== null)).toBe(true);
+
+      for (const img of targets) {
+        expect(img?.classList.contains("w-auto")).toBe(true);
+        expect(img?.classList.contains("w-full")).toBe(false);
+        const frame = img?.closest("[data-slot='image-root']");
+        expect(frame?.classList.contains("w-fit")).toBe(true);
+        expect(frame?.classList.contains("w-full")).toBe(false);
+        const preview = img?.closest("[data-slot='image-preview']");
+        expect(preview?.classList.contains("min-h-0")).toBe(true);
+        expect(preview?.classList.contains("min-h-32")).toBe(false);
+      }
     } finally {
       await act(async () => root?.unmount());
       host.remove();

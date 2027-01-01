@@ -378,8 +378,18 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   model accepts no files, reading that from `src/app/model-capabilities.ts`;
   the trigger stays open when the app supplies menu extras, so Tools remain
   reachable.
-- `MarkdownText`'s image renderer resolves `/workspace/<path>` sources through
-  the open session's workspace.
+- `MarkdownText`'s image renderer (`WorkspaceImage`) resolves `/workspace/<path>`
+  sources through `useWorkspaceBlob` and renders both workspace and external
+  sources through `PixelImage`.
+- `thread.aui.tsx` imports `MessageImage` from `src/app/message-image.tsx` (in
+  place of the registry `Image as MessageImage`; re-apply on registry install)
+  for assistant `image`/`file` parts and user content `Image`/`File` parts.
+  `MessageImage` delegates running and content-filter states to stock `Image`,
+  and renders loaded images via `PixelImage` plus `Image.Filename`. `PixelImage`
+  is shared with `WorkspaceImage` for DESIGN.md's natural-pixel sizing rule
+  (`w-fit max-w-full` root, `min-h-0 w-fit max-w-full` preview container,
+  `w-auto max-w-full` `<img>` overriding `size="full"`/`w-full`/`min-h-32` via
+  `cn`; pinned by `src/app/markdown-image.test.tsx`).
 - `MarkdownText`'s remark/rehype plugin lists and `urlTransform` live in
   `src/app/markdown-plugins.ts`; the copy imports them and passes
   `urlTransform={markdownUrlTransform}` to `MarkdownTextPrimitive` (re-apply

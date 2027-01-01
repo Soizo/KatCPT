@@ -59,7 +59,7 @@ import {
 import { ConversationMapAui } from "@/components/assistant-ui/elements/conversation-map.aui";
 import { File, getFileHref } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
-import { Image as MessageImage } from "@/components/assistant-ui/elements/image";
+import { MessageImage } from "@/app/message-image";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import {
   Reasoning,

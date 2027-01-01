@@ -1,16 +1,16 @@
-/** Markdown images rendered with the assistant-ui Image element.
+/** Markdown images rendered at natural pixel size through PixelImage.
  *
  * A model that saves `quadratic.png` can write
  * `![description](/workspace/quadratic.png)` in its reply; the renderer reads
  * the file through the same Tauri command the Python card uses and swaps in a
- * blob URL. Other image sources stay ordinary URLs. Both go through Image's
+ * blob URL. Other image sources stay ordinary URLs. Both share PixelImage's
  * preview and zoom, with no filename or source description underneath. */
 
 import { useTranslation } from "react-i18next";
 import { useAuiState } from "@assistant-ui/react";
-import { Image } from "@/components/assistant-ui/elements/image";
 import { floating } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
+import { PixelImage } from "./message-image";
 import { readAgents } from "./user-data";
 import { useWorkspaceBlob } from "./workspace-blob";
 import { mimeFor, workspacePathFromSrc } from "./workspace";
@@ -20,8 +20,8 @@ const frame = "my-3";
 export function WorkspaceImage({
   src,
   alt,
+  title,
   className,
-  ...props
 }: React.ComponentProps<"img">) {
   const { t } = useTranslation();
   const session = useAuiState(
@@ -40,22 +40,17 @@ export function WorkspaceImage({
 
   if (!path) {
     return (
-      <Image.Root size="full" className={cn(frame, className)}>
-        <Image.Zoom src={src ?? ""} alt={alt}>
-          <Image.Preview src={src} alt={alt} {...props} />
-        </Image.Zoom>
-      </Image.Root>
+      <PixelImage
+        src={src ?? ""}
+        alt={alt}
+        title={title}
+        className={cn(frame, className)}
+      />
     );
   }
 
   if (url) {
-    return (
-      <Image.Root size="full" className={cn(frame, className)}>
-        <Image.Zoom src={url} alt={alt}>
-          <Image.Preview src={url} alt={alt} />
-        </Image.Zoom>
-      </Image.Root>
-    );
+    return <PixelImage src={url} alt={alt} className={cn(frame, className)} />;
   }
 
   return (

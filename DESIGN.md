@@ -171,7 +171,10 @@ turn's normal Edit is plain text + quote chip (selection/context-menu Quote
 writes into the open edit composer, not the bottom composer) + attachment
 tiles + at most one command chip; raw source lives in More → Edit as raw XML. Text attachments ride as text on
 every chat model; images follow vision capability; SVG previews as an image and
-is rasterized only for the request. Session delete is immediate. Storage
+is rasterized only for the request. Message images (native image/file parts and
+markdown images) render at natural pixel size capped to the column width, never
+upscaled; attachment tiles stay thumbnails and click zooms to full size.
+Session delete is immediate. Storage
 mechanics in [docs/architecture.md](docs/architecture.md).
 Agents → More menu moves an agent (whole folder and chats, original id, source
 keeps one agent) or copies it (fresh id, no sessions, inline target
