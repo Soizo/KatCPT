@@ -6,6 +6,7 @@ import {
   rememberSessionToolOverrides,
 } from "./session-tools";
 import {
+  applyToolsValve,
   applyToolGroupMask,
   DEFAULT_TOOLS,
   effectiveTools,
@@ -358,6 +359,8 @@ describe("tool registry", () => {
     expect(masked.filesRead).toBe(false);
     expect(applyToolGroupMask(tools, [])).toEqual(tools);
     expect(tools.websearch).toBe(true);
+    expect(applyToolsValve(tools, false)).toEqual(allTools(false));
+    expect(applyToolsValve(tools, true)).toBe(tools);
   });
 
   it("lists a connector only while the profile and the agent both allow it", () => {

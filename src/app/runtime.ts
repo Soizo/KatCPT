@@ -75,6 +75,7 @@ import { readPinnedAttachmentIds } from "./pinned-attachments";
 import { createMediaTool } from "./media-tool";
 import { rasterizeSvgModelMessages } from "./svg-image";
 import {
+  applyToolsValve,
   applyToolGroupMask,
   effectiveTools,
   enabledConnectors,
@@ -345,15 +346,21 @@ export const chatModel: ChatModelAdapter = {
     // feeds {{model}}, so they are settled before the prompts resolve.
     // One-shot omit-history runs never offer history recall.
     const tools = {
-      ...applyToolGroupMask(
-        effectiveTools(agent?.tools, readSessionToolOverrides(sessionId)),
-        readSessionDisabledGroups(sessionId, agent?.disabledToolGroups),
+      ...applyToolsValve(
+        applyToolGroupMask(
+          effectiveTools(agent?.tools, readSessionToolOverrides(sessionId)),
+          readSessionDisabledGroups(sessionId, agent?.disabledToolGroups),
+        ),
+        agent?.toolsEnabled !== false,
       ),
       ...(omitHistory ? { recall: false } : {}),
     };
     const connectors = agent?.connectors ?? DEFAULT_AGENT_CONNECTORS;
     const connectPrefs = readPrefs().connect;
-    const connects = enabledConnectors(connectors, connectPrefs);
+    const connects =
+      agent?.connectorsEnabled === false
+        ? []
+        : enabledConnectors(connectors, connectPrefs);
     const profileId = currentProfileId();
     const mailAccounts = connectPrefs.mail.accounts
       .filter((a) => a.enabled && a.server.trim() && a.username.trim())

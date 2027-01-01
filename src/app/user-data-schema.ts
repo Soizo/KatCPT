@@ -236,6 +236,9 @@ export type Agent = {
   disabledToolGroups?: string[];
   /** Bundled Twemoji key (`twemoji:1f408`), https URL or image data URL. */
   avatar?: string;
+  /** Master valves; absent/true means enabled, false pauses the category. */
+  toolsEnabled?: boolean;
+  connectorsEnabled?: boolean;
   /** Which connected CLIs this agent may use. */
   connectors?: AgentConnectors;
   /** Reopened on launch; cleared when the user starts a fresh session. */
@@ -773,6 +776,8 @@ const normalizeAgentEntry = (a: Agent): Agent => {
   const avatar = normalizeAgentAvatar(next.avatar);
   if (avatar) next.avatar = avatar;
   else delete next.avatar;
+  if (next.toolsEnabled !== false) delete next.toolsEnabled;
+  if (next.connectorsEnabled !== false) delete next.connectorsEnabled;
   next.connectors = normalizeAgentConnectors(next.connectors);
   return next;
 };

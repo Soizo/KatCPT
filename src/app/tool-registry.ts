@@ -87,6 +87,16 @@ export const applyToolGroupMask = (
   return next;
 };
 
+/** Master Tools valve: disables all tools at run time while keeping each
+ * tool's stored boolean untouched. */
+export const applyToolsValve = (
+  tools: AgentTools,
+  enabled: boolean,
+): AgentTools => {
+  if (enabled) return tools;
+  return Object.fromEntries(toolIds.map((id) => [id, false])) as AgentTools;
+};
+
 export type AgentTools = Record<ToolId, boolean>;
 /** A session only stores the tools it changed away from the agent default. */
 export type ToolOverrides = Partial<AgentTools>;

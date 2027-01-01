@@ -534,8 +534,20 @@ export function AgentEditSection({
         </FieldGroup>
       </FieldSet>
 
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.tools")}</FieldLegend>
+      <PreferencesSection
+        title={t("preferences.section.tools")}
+        action={
+          <Switch
+            size="sm"
+            aria-label={t("preferences.section.tools")}
+            checked={current.toolsEnabled !== false}
+            onCheckedChange={(value) =>
+              updateAgent(current.id, { toolsEnabled: value })
+            }
+            data-slot="aui_agent-tools-enabled"
+          />
+        }
+      >
         <div className="flex flex-col gap-3">
           {TOOL_GROUPS.map((group) => {
             const disabledGroups = current.disabledToolGroups ?? [];
@@ -592,10 +604,22 @@ export function AgentEditSection({
             );
           })}
         </div>
-      </FieldSet>
+      </PreferencesSection>
 
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.connectors")}</FieldLegend>
+      <PreferencesSection
+        title={t("preferences.section.connectors")}
+        action={
+          <Switch
+            size="sm"
+            aria-label={t("preferences.section.connectors")}
+            checked={current.connectorsEnabled !== false}
+            onCheckedChange={(value) =>
+              updateAgent(current.id, { connectorsEnabled: value })
+            }
+            data-slot="aui_agent-connectors-enabled"
+          />
+        }
+      >
         <div className="grid grid-cols-2 gap-2">
           <Button
             id="aui-agent-github"
@@ -658,7 +682,7 @@ export function AgentEditSection({
             {t("agent.connector.gmail")}
           </Button>
         </div>
-      </FieldSet>
+      </PreferencesSection>
 
       <PreferencesSection title={t("agent.delimiters")}>
         <FieldGroup className="gap-3">

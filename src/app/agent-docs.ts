@@ -39,6 +39,8 @@ type AgentDoc = {
   tools?: AgentTools;
   disabledToolGroups?: string[];
   avatar?: string;
+  toolsEnabled?: boolean;
+  connectorsEnabled?: boolean;
   connectors?: AgentConnectors;
   activeSessionId?: string;
 };
@@ -142,6 +144,8 @@ const agentDoc = (agent: Agent): AgentDoc => {
   if (disabledGroups.length) doc.disabledToolGroups = disabledGroups;
   const avatar = normalizeAgentAvatar(agent.avatar);
   if (avatar) doc.avatar = avatar;
+  if (agent.toolsEnabled === false) doc.toolsEnabled = false;
+  if (agent.connectorsEnabled === false) doc.connectorsEnabled = false;
   return doc;
 };
 
@@ -323,6 +327,8 @@ export const agentFingerprint = (agent: Agent): string =>
     agent.tools ?? null,
     agent.disabledToolGroups ?? null,
     agent.avatar ?? null,
+    agent.toolsEnabled === false,
+    agent.connectorsEnabled === false,
     agent.connectors ?? null,
     agent.activeSessionId ?? null,
   ]);
@@ -452,6 +458,8 @@ const readAgentDoc = (
   if (disabledGroups.length) next.disabledToolGroups = disabledGroups;
   const avatar = normalizeAgentAvatar(doc.avatar);
   if (avatar) next.avatar = avatar;
+  if (doc.toolsEnabled === false) next.toolsEnabled = false;
+  if (doc.connectorsEnabled === false) next.connectorsEnabled = false;
   const migrated =
     doc.template !== undefined ||
     (doc.delimiters !== undefined &&
@@ -547,6 +555,8 @@ export const hydrateAgents = async (
           if (doc?.disabledToolGroups)
             agent.disabledToolGroups = [...doc.disabledToolGroups];
           if (doc?.avatar) agent.avatar = doc.avatar;
+          if (doc?.toolsEnabled === false) agent.toolsEnabled = false;
+          if (doc?.connectorsEnabled === false) agent.connectorsEnabled = false;
           if (prompt) agent.systemPrompt = prompt;
           if (promptExtra) agent.systemPromptExtra = promptExtra;
           let migratedReminder = false;
