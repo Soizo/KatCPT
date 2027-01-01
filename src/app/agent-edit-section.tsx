@@ -34,7 +34,6 @@ import {
 import { cn } from "@/lib/utils";
 import { DEFAULT_AGENT_CONNECTORS, DEFAULT_AGENT_TOOLS } from "./defaults";
 import { CodeInput } from "./code-input";
-import { ChoicePicker } from "./choice-picker";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
 import { AgentAvatar } from "./agent-avatar-view";
@@ -368,51 +367,66 @@ export function AgentEditSection({
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-edit-target">
-              {t("agents.label")}
-            </FieldLabel>
-            <ChoicePicker
-              id="aui-agent-edit-target"
-              value={current.id}
-              items={agents.map((agent) => ({
-                value: agent.id,
-                label: agent.name,
-              }))}
-              onValueChange={onSelect}
-              dataSlot="aui_agent-edit-target"
-            />
-          </Field>
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-name">{t("agent.name")}</FieldLabel>
+          <Field orientation="horizontal" className="items-center gap-2">
+            <button
+              type="button"
+              title={t("agent.avatarUpload")}
+              aria-label={t("agent.avatarUpload")}
+              onClick={() => avatarFileRef.current?.click()}
+              className="group relative size-8 shrink-0 rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              data-slot="aui_agent-avatar-upload"
+            >
+              <AgentAvatar
+                avatar={current.avatar}
+                name={current.name}
+                className="size-8 text-sm"
+              />
+              <span className="bg-background/80 pointer-events-none absolute inset-0 flex items-center justify-center rounded-md opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Upload className="size-3.5" />
+              </span>
+            </button>
+            {current.avatar && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={t("agent.avatarClear")}
+                aria-label={t("agent.avatarClear")}
+                onClick={() => {
+                  setEmojiInput({ id: current.id, text: "" });
+                  updateAgent(current.id, { avatar: undefined });
+                }}
+                data-slot="aui_agent-avatar-clear"
+              >
+                <X />
+              </Button>
+            )}
             <Input
               id="aui-agent-name"
+              aria-label={t("agent.name")}
+              placeholder={t("agent.name")}
               value={current.name}
               {...nameHistory}
-              className="w-full max-w-sm"
+              className="min-w-0 flex-1"
               data-slot="aui_agent-name"
+            />
+            <Input
+              id="aui-agent-id"
+              aria-label={t("agent.id")}
+              placeholder={t("agent.id")}
+              value={idDraft}
+              onChange={(e) => setIdDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !isImeComposing(e)) void commitId();
+                if (e.key === "Escape") setIdDraft(current.id);
+              }}
+              onBlur={() => void commitId()}
+              className={cn(monoField, "w-32 shrink-0 text-xs")}
+              data-slot="aui_agent-id"
             />
           </Field>
           <Field className="gap-1">
             <div className="flex items-center gap-2">
-              <FieldLabel className="shrink-0">{t("agent.avatar")}</FieldLabel>
-              <button
-                type="button"
-                title={t("agent.avatarUpload")}
-                aria-label={t("agent.avatarUpload")}
-                onClick={() => avatarFileRef.current?.click()}
-                className="group relative size-8 shrink-0 rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                data-slot="aui_agent-avatar-upload"
-              >
-                <AgentAvatar
-                  avatar={current.avatar}
-                  name={current.name}
-                  className="size-8 text-sm"
-                />
-                <span className="bg-background/80 pointer-events-none absolute inset-0 flex items-center justify-center rounded-md opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                  <Upload className="size-3.5" />
-                </span>
-              </button>
               <Input
                 aria-label={t("agent.avatarEmojiPlaceholder")}
                 value={emojiInput?.id === current.id ? emojiInput.text : ""}
@@ -426,7 +440,7 @@ export function AgentEditSection({
                   }
                 }}
                 placeholder={t("agent.avatarEmojiPlaceholder")}
-                className="w-20 shrink-0"
+                className="w-24 shrink-0"
                 data-slot="aui_agent-avatar-emoji"
               />
               <Input
@@ -450,22 +464,6 @@ export function AgentEditSection({
                 className="min-w-0 flex-1"
                 data-slot="aui_agent-avatar-url"
               />
-              {current.avatar && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t("agent.avatarClear")}
-                  aria-label={t("agent.avatarClear")}
-                  onClick={() => {
-                    setEmojiInput({ id: current.id, text: "" });
-                    updateAgent(current.id, { avatar: undefined });
-                  }}
-                  data-slot="aui_agent-avatar-clear"
-                >
-                  <X />
-                </Button>
-              )}
             </div>
             <input
               ref={avatarFileRef}
@@ -482,21 +480,6 @@ export function AgentEditSection({
                 {t("agent.avatarTooLarge")}
               </p>
             )}
-          </Field>
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>
-            <Input
-              id="aui-agent-id"
-              value={idDraft}
-              onChange={(e) => setIdDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !isImeComposing(e)) void commitId();
-                if (e.key === "Escape") setIdDraft(current.id);
-              }}
-              onBlur={() => void commitId()}
-              className={cn(monoField, "w-full max-w-sm text-xs")}
-              data-slot="aui_agent-id"
-            />
           </Field>
           <Field orientation="horizontal" className="justify-between">
             <FieldLabel htmlFor="aui-agent-use-last-used">
