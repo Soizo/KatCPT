@@ -33,16 +33,27 @@ export const TOOL_DEFINITIONS = [
 
 export type ToolId = (typeof TOOL_DEFINITIONS)[number]["id"];
 export const TOOL_GROUPS: readonly {
+  id: string;
   labelKey: string;
   tools: readonly ToolId[];
 }[] = [
-  { labelKey: "agent.toolGroup.web", tools: ["websearch", "fetch"] },
   {
+    id: "web",
+    labelKey: "agent.toolGroup.web",
+    tools: ["websearch", "fetch"],
+  },
+  {
+    id: "files",
     labelKey: "agent.toolGroup.files",
     tools: ["filesRead", "filesWrite", "filesDelete"],
   },
-  { labelKey: "agent.toolGroup.dev", tools: ["python", "git"] },
   {
+    id: "dev",
+    labelKey: "agent.toolGroup.dev",
+    tools: ["python", "git"],
+  },
+  {
+    id: "assistant",
     labelKey: "agent.toolGroup.assistant",
     tools: ["recall", "media", "question"],
   },

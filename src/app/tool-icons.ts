@@ -1,27 +1,8 @@
-import {
-  Brain,
-  Code2,
-  FilePen,
-  FileText,
-  GitBranch,
-  Globe,
-  Image,
-  Link2,
-  MessageCircleQuestion,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
-import type { ToolId } from "./tool-registry";
+import { Code2, Folder, Globe, Sparkles, type LucideIcon } from "lucide-react";
 
-export const TOOL_ICONS: Record<ToolId, LucideIcon> = {
-  websearch: Globe,
-  fetch: Link2,
-  python: Code2,
-  git: GitBranch,
-  filesRead: FileText,
-  filesWrite: FilePen,
-  filesDelete: Trash2,
-  recall: Brain,
-  media: Image,
-  question: MessageCircleQuestion,
+export const TOOL_GROUP_ICONS: Record<string, LucideIcon> = {
+  web: Globe,
+  files: Folder,
+  dev: Code2,
+  assistant: Sparkles,
 };
