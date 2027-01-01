@@ -5,7 +5,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -67,7 +66,6 @@ export function AgentSelector({
                 if (value !== agentId) onSelect(value);
               }}
             >
-              <DropdownMenuLabel>{t("agents.label")}</DropdownMenuLabel>
               {agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
                   {a.name}

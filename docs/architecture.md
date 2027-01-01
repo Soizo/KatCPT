@@ -219,7 +219,8 @@ while `thread.isRunning`, a session command run (compaction) is active, or
 
 Settings binds its own `localProfileId` to its target Profile (defaults to the
 opening chat window's Profile passed via `?profile=` in `openPreferencesWindow`
-URL, or `katcpt:preferences-open` Tauri event with `{ profileId, section }` when
+URL, or `katcpt:preferences-open` Tauri event with
+`{ profileId, section, agentId? }` (`agentId` preselects an Agent Edit target) when
 reusing an already-open Preferences window). The header `ChoicePicker`
 ("Target Profile") calls `switchLocalProfile` and resets child editor ids, so
 Models/Agents/Search/Services/Appearance edit only that target Profile; because
