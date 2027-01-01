@@ -57,8 +57,8 @@ export const NAV: {
     groupKey: "preferences.group.application",
     icon: AppWindowIcon,
     items: [
-      { id: "profiles", labelKey: "preferences.item.profiles" },
       { id: "general", labelKey: "preferences.item.general" },
+      { id: "profiles", labelKey: "preferences.item.profiles" },
       { id: "fonts", labelKey: "preferences.item.fonts" },
       { id: "shortcuts", labelKey: "preferences.item.shortcuts" },
       { id: "data", labelKey: "preferences.item.data" },
@@ -68,11 +68,11 @@ export const NAV: {
     groupKey: "preferences.group.assistant",
     icon: BotIcon,
     items: [
-      { id: "agents", labelKey: "preferences.item.agents" },
       { id: "models", labelKey: "preferences.item.models" },
+      { id: "agents", labelKey: "preferences.item.agents" },
       { id: "search", labelKey: "preferences.item.search" },
-      { id: "services", labelKey: "preferences.item.services" },
       { id: "connect", labelKey: "preferences.item.connect" },
+      { id: "services", labelKey: "preferences.item.services" },
     ],
   },
   {

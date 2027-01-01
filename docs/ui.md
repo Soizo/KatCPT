@@ -218,7 +218,10 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   import from `@filled-lucide/react` (filled/solid Lucide silhouettes, ISC
   license; never alias `lucide-react` to it globally — outline `lucide-react`
   stays the default everywhere else). Nav item rows and page headers stay
-  icon-free.
+  icon-free. Item order follows task flow: application is `general`, `profiles`,
+  `fonts`, `shortcuts`, `data`; assistant is `models`, `agents`, `search`,
+  `connect`, `services` (label `Services`, not `Service Agents`); about is
+  `about`.
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
 - Structured quote uses assistant-ui's official quote channel, never composer

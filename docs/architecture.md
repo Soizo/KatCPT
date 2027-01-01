@@ -282,8 +282,14 @@ appearance values are never overwritten by resolved source values. Cycles,
 self-links and dangling targets are refused on write and sanitized on
 `normalize`; unlinking copies current resolved values; deleting a source
 (`detachFollowersOf`) detaches followers while retaining their current
-resolved appearance. Settings General shows the Appearance Follow
-`ChoicePicker` (cyclic options excluded) and disables linked appearance controls.
+resolved appearance. Settings General (`general-section.tsx` `GeneralSection`)
+shows the Appearance Follow `ChoicePicker` (cyclic options excluded) as the
+last `Interface` row and renders `SettingHelp helpKey="appearanceFollow"` when
+linked (Fonts and Shortcuts pages also show that help line above their disabled
+fieldsets). Only `APPEARANCE_FIELDS` lock on follow: `theme` and `language`
+rows sit inside the disabled fieldset, while `sidebarCollapsed` (`Interface`)
+and `autoCompact` (separate `Conversation` section) stay outside it and remain
+editable on linked Profiles.
 
 Agent move, copy and default (`user-data.ts`, UI in `agent-list-section.tsx` and
 `profiles-section.tsx`): `ProfilesSection` non-default rows offer `Set as

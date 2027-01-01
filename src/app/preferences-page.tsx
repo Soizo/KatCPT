@@ -20,7 +20,6 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-  FieldTitle,
 } from "@/components/ui/field";
 import {
   Item,
@@ -36,13 +35,12 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mono } from "@/components/assistant-ui/elements/surfaces";
 import { cn } from "@/lib/utils";
 import { ChoicePicker } from "./choice-picker";
 import { SettingHelp } from "./setting-help";
-import { LOCALES } from "./i18n";
 import { AgentsSection } from "./agent-list-section";
+import { GeneralSection } from "./general-section";
 import { ProfilesSection } from "./profiles-section";
 import {
   currentProfileId,
@@ -50,7 +48,6 @@ import {
   setAppearanceFollow,
   switchLocalProfile,
 } from "./user-data";
-import { wouldFollowCycle } from "./profile-appearance";
 import { ConnectSection } from "./connect-section";
 import { FontsSection } from "./fonts-section";
 import { ModelsSection } from "./model-list-section";
@@ -119,8 +116,6 @@ const CHILD_PAGE_KEYS: Partial<Record<SectionId, string>> = {
   "mail-edit": "preferences.item.mailEdit",
   licenses: "preferences.item.licenses",
 };
-
-const INDEPENDENT_APPEARANCE = "__independent__";
 
 /** The project's public repository, linked from About. */
 const KATCPT_REPO_URL = "https://github.com/Soizo/KatCPT";
@@ -352,149 +347,51 @@ export function PreferencesPage({
             className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-4 pb-6"
           >
             {section === "general" && (
-              <FieldSet className="gap-3">
-                <FieldLegend>{t("preferences.section.interface")}</FieldLegend>
-                <FieldGroup className="gap-3">
-                  <Field orientation="horizontal" className="justify-between">
-                    <FieldLabel htmlFor="aui-preferences-appearance-follow">
-                      {t("profile.appearanceLabel")}
-                    </FieldLabel>
-                    <ChoicePicker
-                      id="aui-preferences-appearance-follow"
-                      label={t("profile.appearanceLabel")}
-                      dataSlot="aui_preferences-appearance-follow"
-                      value={prefs.appearanceSourceId ?? INDEPENDENT_APPEARANCE}
-                      items={[
-                        {
-                          value: INDEPENDENT_APPEARANCE,
-                          label: t("profile.appearanceIndependent"),
-                        },
-                        ...profiles
-                          .filter(
-                            (p) =>
-                              p.id !== targetProfileId &&
-                              !wouldFollowCycle(
-                                profiles,
-                                targetProfileId,
-                                p.id,
-                              ),
-                          )
-                          .map((p) => ({ value: p.id, label: p.name })),
-                      ]}
-                      onValueChange={(value) => {
-                        setAppearanceFollow(
-                          targetProfileId,
-                          value === INDEPENDENT_APPEARANCE ? null : value,
-                        );
-                      }}
-                    />
-                  </Field>
-                  <fieldset
-                    disabled={isFollowingAppearance}
-                    className={cn(
-                      "contents",
-                      isFollowingAppearance && "pointer-events-none opacity-60",
-                    )}
-                  >
-                    <Field orientation="horizontal">
-                      <FieldTitle>{t("preferences.theme")}</FieldTitle>
-                      <Tabs
-                        value={prefs.theme}
-                        aria-label={t("preferences.theme")}
-                        onValueChange={(value) => {
-                          if (isFollowingAppearance) return;
-                          onPrefsChange({
-                            ...prefs,
-                            theme: value as Prefs["theme"],
-                          });
-                        }}
-                        data-slot="aui_preferences-theme"
-                      >
-                        <TabsList>
-                          <TabsTrigger value="system">
-                            {t("preferences.theme.system")}
-                          </TabsTrigger>
-                          <TabsTrigger value="light">
-                            {t("preferences.theme.light")}
-                          </TabsTrigger>
-                          <TabsTrigger value="dark">
-                            {t("preferences.theme.dark")}
-                          </TabsTrigger>
-                        </TabsList>
-                      </Tabs>
-                    </Field>
-                    <Field orientation="horizontal" className="justify-between">
-                      <FieldLabel htmlFor="aui-preferences-sidebar-collapsed">
-                        {t("preferences.startCollapsed")}
-                      </FieldLabel>
-                      <Switch
-                        id="aui-preferences-sidebar-collapsed"
-                        checked={prefs.sidebarCollapsed}
-                        onCheckedChange={(value) =>
-                          onPrefsChange({ ...prefs, sidebarCollapsed: value })
-                        }
-                        data-slot="aui_preferences-switch"
-                      />
-                    </Field>
-                    <Field orientation="horizontal" className="justify-between">
-                      <FieldLabel htmlFor="aui-preferences-auto-compact">
-                        {t("preferences.autoCompact")}
-                      </FieldLabel>
-                      <Switch
-                        id="aui-preferences-auto-compact"
-                        checked={prefs.autoCompact}
-                        onCheckedChange={(value) =>
-                          onPrefsChange({ ...prefs, autoCompact: value })
-                        }
-                        data-slot="aui_preferences-switch"
-                      />
-                    </Field>
-                    <Field orientation="horizontal">
-                      <FieldLabel htmlFor="aui-preferences-language">
-                        {t("preferences.language")}
-                      </FieldLabel>
-                      <ChoicePicker
-                        id="aui-preferences-language"
-                        value={prefs.language}
-                        items={LOCALES.map((locale) => ({
-                          value: locale.id,
-                          label: locale.name,
-                        }))}
-                        onValueChange={(value) => {
-                          if (isFollowingAppearance) return;
-                          onPrefsChange({
-                            ...prefs,
-                            language: value as Prefs["language"],
-                          });
-                        }}
-                      />
-                    </Field>
-                  </fieldset>
-                </FieldGroup>
-              </FieldSet>
+              <GeneralSection
+                prefs={prefs}
+                profiles={profiles}
+                targetProfileId={targetProfileId}
+                onPrefsChange={onPrefsChange}
+                onAppearanceFollowChange={(sourceId) =>
+                  setAppearanceFollow(targetProfileId, sourceId)
+                }
+              />
             )}
             {section === "profiles" && <ProfilesSection />}
             {section === "fonts" && (
-              <fieldset
-                disabled={isFollowingAppearance}
-                className={cn(
-                  "m-0 flex flex-col gap-5 border-0 p-0",
-                  isFollowingAppearance && "opacity-60",
+              <>
+                {isFollowingAppearance && (
+                  <SettingHelp helpKey="appearanceFollow" />
                 )}
-              >
-                <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
-              </fieldset>
+                <fieldset
+                  disabled={isFollowingAppearance}
+                  className={cn(
+                    "m-0 flex flex-col gap-5 border-0 p-0",
+                    isFollowingAppearance && "opacity-60",
+                  )}
+                >
+                  <FontsSection prefs={prefs} onPrefsChange={onPrefsChange} />
+                </fieldset>
+              </>
             )}
             {section === "shortcuts" && (
-              <fieldset
-                disabled={isFollowingAppearance}
-                className={cn(
-                  "m-0 flex flex-col gap-5 border-0 p-0",
-                  isFollowingAppearance && "opacity-60",
+              <>
+                {isFollowingAppearance && (
+                  <SettingHelp helpKey="appearanceFollow" />
                 )}
-              >
-                <ShortcutsSection prefs={prefs} onPrefsChange={onPrefsChange} />
-              </fieldset>
+                <fieldset
+                  disabled={isFollowingAppearance}
+                  className={cn(
+                    "m-0 flex flex-col gap-5 border-0 p-0",
+                    isFollowingAppearance && "opacity-60",
+                  )}
+                >
+                  <ShortcutsSection
+                    prefs={prefs}
+                    onPrefsChange={onPrefsChange}
+                  />
+                </fieldset>
+              </>
             )}
             {section === "agent-edit" && (
               <AgentEditSection
