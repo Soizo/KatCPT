@@ -239,6 +239,7 @@ const DetachedDialCard = ({
   children: ReactNode;
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
+  const left = originRect.right + 8;
   const [top, setTop] = useState(originRect.top);
 
   useLayoutEffect(() => {
@@ -281,7 +282,7 @@ const DetachedDialCard = ({
       role="dialog"
       aria-label={ariaLabel}
       className="bg-popover text-popover-foreground fixed z-50 flex w-56 flex-col gap-2 rounded-2xl p-2 shadow-lg ring-1 ring-foreground/10"
-      style={{ left: originRect.left, top }}
+      style={{ left, top }}
       data-slot="aui_thread-time-dial-popover"
     >
       {children}

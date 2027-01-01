@@ -820,8 +820,10 @@ each group stamp in `ThreadListItemGroups` renders as a plain `<button>`
 hover/focus/open only darken text via `text-foreground`, never a bg class).
 Click snapshots `trigger.getBoundingClientRect()` once into state and mounts
 `DetachedDialCard` via `createPortal` to `document.body` at `position: fixed;
-left/top: rect.left/rect.top` (clamped inside viewport in `useLayoutEffect`
-before paint). The card is **detached** from the anchor after opening: it never
+left: rect.right + 8` (staggered to the right of the clicked stamp so it never
+covers it; `left` derived from immutable origin snapshot — fixed for the card's
+whole lifetime) with `top: rect.top` (only `top` clamped inside viewport in
+`useLayoutEffect` before paint). The card is **detached** from the anchor after opening: it never
 re-reads trigger rect on scroll (sidebar scrolls freely underneath without
 dragging the card), never closes when the trigger scrolls off-screen, and never
 restores focus to the trigger on close. It closes only on outside `pointerdown`
