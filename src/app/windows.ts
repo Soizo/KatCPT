@@ -183,12 +183,14 @@ let opening = false;
 export const openPreferencesWindow = (options?: {
   profileId?: string;
   section?: string;
+  agentId?: string;
 }) => {
   if (opening) return;
   opening = true;
   const profileId = options?.profileId ?? currentProfileId();
   const params = new URLSearchParams({ profile: profileId });
   if (options?.section) params.set("section", options.section);
+  if (options?.agentId) params.set("agent", options.agentId);
   void (async () => {
     const windows = await getAllWebviewWindows().catch(
       () => [] as WebviewWindow[],
@@ -207,6 +209,7 @@ export const openPreferencesWindow = (options?: {
       await emit("katcpt:preferences-open", {
         profileId,
         ...(options?.section ? { section: options.section } : {}),
+        ...(options?.agentId ? { agentId: options.agentId } : {}),
       }).catch(() => {});
     }
   })()

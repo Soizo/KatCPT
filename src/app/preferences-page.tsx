@@ -136,10 +136,12 @@ export function PreferencesPage({
   prefs,
   onPrefsChange,
   initialSection,
+  initialAgentEditId,
 }: {
   prefs: Prefs;
   onPrefsChange: (prefs: Prefs) => void;
   initialSection?: SectionId;
+  initialAgentEditId?: string;
 }) {
   const { t } = useTranslation();
   const [nav, setNav] = useState(() =>
@@ -152,7 +154,9 @@ export function PreferencesPage({
     setNav((current) => visitSection(current, id));
   const select = (id: SectionId) =>
     setNav((current) => selectNavItem(current, id));
-  const [agentEditId, setAgentEditId] = useState<string | null>(null);
+  const [agentEditId, setAgentEditId] = useState<string | null>(
+    initialAgentEditId ?? null,
+  );
   const [modelEditId, setModelEditId] = useState<string | null>(null);
   const [searchEditId, setSearchEditId] = useState<string | null>(null);
   const [gmailEditId, setGmailEditId] = useState<string | null>(null);
@@ -201,24 +205,26 @@ export function PreferencesPage({
   };
 
   useEffect(() => {
-    const unlisten = listen<{ profileId?: string; section?: string }>(
-      "katcpt:preferences-open",
-      (event) => {
-        const payload = event.payload;
-        if (!payload) return;
-        if (payload.profileId && switchLocalProfile(payload.profileId)) {
-          setAgentEditId(null);
-          setModelEditId(null);
-          setSearchEditId(null);
-          setGmailEditId(null);
-          setMailEditId(null);
-        }
-        const nextSection = payload.section as SectionId | undefined;
-        if (nextSection) {
-          setNav((current) => visitSection(current, nextSection));
-        }
-      },
-    ).catch(() => () => {});
+    const unlisten = listen<{
+      profileId?: string;
+      section?: string;
+      agentId?: string;
+    }>("katcpt:preferences-open", (event) => {
+      const payload = event.payload;
+      if (!payload) return;
+      if (payload.profileId && switchLocalProfile(payload.profileId)) {
+        setAgentEditId(null);
+        setModelEditId(null);
+        setSearchEditId(null);
+        setGmailEditId(null);
+        setMailEditId(null);
+      }
+      if (payload.agentId) setAgentEditId(payload.agentId);
+      const nextSection = payload.section as SectionId | undefined;
+      if (nextSection) {
+        setNav((current) => visitSection(current, nextSection));
+      }
+    }).catch(() => () => {});
     return () => {
       void unlisten.then((fn) => fn()).catch(() => {});
     };

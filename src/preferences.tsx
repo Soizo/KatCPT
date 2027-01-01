@@ -36,7 +36,10 @@ async function bootstrap() {
     <StrictMode>
       <WindowReady>
         <ErrorBoundary>
-          <PreferencesApp initialSection={sectionParam} />
+          <PreferencesApp
+            initialSection={sectionParam}
+            initialAgentEditId={params.get("agent")}
+          />
         </ErrorBoundary>
       </WindowReady>
     </StrictMode>,

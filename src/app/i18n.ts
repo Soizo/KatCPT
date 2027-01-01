@@ -603,6 +603,7 @@ const en = {
   "attachment.fileTooLarge":
     "This file is too large; maximum size is {{mb}} MB.",
   "agent.id": "ID",
+  "agent.editThis": "Edit This Agent",
   "agent.defaultModel": "Default Model",
   "agent.defaultModel.lastUsed": "Last Used",
   "agent.defaultModel.useLastUsed": "Use Last Used Model",

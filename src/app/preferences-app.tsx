@@ -9,8 +9,10 @@ import { readPrefs, subscribeUserData, writePrefs } from "./user-data";
 
 export function PreferencesApp({
   initialSection,
+  initialAgentEditId,
 }: {
   initialSection?: SectionId | null;
+  initialAgentEditId?: string | null;
 }) {
   const prefs = useSyncExternalStore(subscribeUserData, readPrefs);
   useWindowEffects(prefs);
@@ -20,6 +22,7 @@ export function PreferencesApp({
       prefs={prefs}
       onPrefsChange={writePrefs}
       initialSection={initialSection ?? undefined}
+      initialAgentEditId={initialAgentEditId ?? undefined}
     />
   );
 }

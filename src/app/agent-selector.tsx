@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { SquarePenIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -14,6 +17,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { readAgents, subscribeUserData } from "./user-data";
+import { openPreferencesWindow } from "./windows";
 
 /** Sidebar header agent picker: changes the agent in this window. */
 export function AgentSelector({
@@ -70,6 +74,17 @@ export function AgentSelector({
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              closeOnClick
+              onClick={() =>
+                openPreferencesWindow({ section: "agent-edit", agentId })
+              }
+              data-slot="aui_agent-selector-edit"
+            >
+              <SquarePenIcon />
+              {t("agent.editThis")}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
