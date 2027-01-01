@@ -812,6 +812,43 @@ About Application rows are `KatCPT` + version `CopyTextButton`
 (`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),
 `GitHub` + repo `<a>`, and `Open Source Licenses` + `outline` View button.
 
+## Session sidebar grouping & rename
+
+Both live partly in allowlisted `thread-list.aui.tsx` (re-apply after a registry
+install alongside the copy-only diff):
+
+- Grouping: `useThreadListGroups` sorts non-search items by modification time
+  from `readSessionMeta(sessionId)` (`updatedAt ?? createdAt`, fallback
+  `lastMessageAt`), re-read on `subscribeUserData` via a primitive string
+  signature, and calls pure `src/app/session-groups.ts`
+  (`groupByTimestampStamps` + `formatSessionTimestamp`, pinned by
+  `session-groups.test.ts`). Days with `>= 4` threads stand alone; sparse days
+  merge until adding a run would exceed 5 threads or span over 7 calendar days
+  (pending sparse runs flush before a dense day). Group `labelTime` is the
+  group's newest modification time — a timestamp stamp, not a calendar bucket.
+  Labels come from i18n `session.today` (`today`), `session.yesterday`,
+  `session.daysAgo` (2–6d), `session.lastWeek` (7–13d), `session.weeksAgo`
+  (14–20d = 2, 21–27d = 3), `session.lastMonth` (28–44d), then
+  `Intl` `en-US` short month + `ordinalDay` (11–13 → `th`) for same year
+  (`Nov 1st`) and with year otherwise (`Nov 1st, 2025`). Fragments key on
+  `threadIds[group.indices[0]]`, never `label` (labels can repeat). Search mode
+  still renders flat ranked results with no group labels.
+- Rename no-flicker rules: `ThreadListItems` renders `ThreadListSkeleton` only
+  when `isLoading && threadIds.length === 0`, so `threads.reload()` never
+  unmounts live rows or an open rename input. `App.tsx` `SessionOrderSync` skips
+  `aui.threads.reload()` when runtime `threadItems` already carry
+  `readSessions` titles/count (local optimistic rename/auto-title already
+  applied) or while a rename input is in the DOM. Menu-initiated rename sets
+  `menuRenameRef` and passes `onCloseAutoFocus` (`event.preventDefault()` once)
+  on both More and ContextMenu Content so Radix never refocuses the menu trigger
+  and blurs the new input. `ThreadListItemRename` commits materialized sessions
+  by calling `aui.threadListItem.rename(next)` first (optimistic title applied
+  synchronously inside the call) and then `onDone(false)` in the same
+  synchronous turn — input and new title swap in one render. Only Escape cancel
+  passes `restoreFocus = true` to refocus the row trigger; blur/no-op and Enter
+  pass `false` so rows never flash a `focus-visible` ring. Uninitialized
+  sessions (no `remoteId`) still `initialize()` before `rename`.
+
 ## Copy text value primitive
 
 `CopyTextButton` (`src/app/copy-text-button.tsx`) is the settings primitive for

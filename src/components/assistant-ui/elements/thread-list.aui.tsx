@@ -18,9 +18,14 @@ import { autoRenameSession } from "@/app/session-title";
 import {
   readPrefs,
   readSessionMessages,
+  readSessionMeta,
   revealSessionFolder,
   subscribeUserData,
 } from "@/app/user-data";
+import {
+  formatSessionTimestamp,
+  groupByTimestampStamps,
+} from "@/app/session-groups";
 import { errorMessage } from "@/app/error-message";
 import {
   AlertDialog,
@@ -170,10 +175,18 @@ export const ThreadListItems: FC<
       className={cn("flex flex-col gap-0.5", className)}
       {...props}
     >
-      <AuiIf condition={(s) => s.threads.isLoading}>
+      <AuiIf
+        condition={(s) =>
+          s.threads.isLoading && s.threads.threadIds.length === 0
+        }
+      >
         <ThreadListSkeleton />
       </AuiIf>
-      <AuiIf condition={(s) => !s.threads.isLoading}>
+      <AuiIf
+        condition={(s) =>
+          !s.threads.isLoading || s.threads.threadIds.length > 0
+        }
+      >
         <ThreadListItemGroups
           searchQuery={searchQuery}
           onIndexingChange={onIndexingChange}
@@ -181,17 +194,6 @@ export const ThreadListItems: FC<
       </AuiIf>
     </div>
   );
-};
-
-const dateGroupLabel = (
-  date: Date | undefined,
-  startOfToday: number,
-  startOfYesterday: number,
-  t: (key: string) => string,
-): string => {
-  if (!date || date.getTime() >= startOfToday) return t("session.today");
-  if (date.getTime() >= startOfYesterday) return t("session.yesterday");
-  return t("session.earlier");
 };
 
 const startOfLocalDay = (date: Date) =>
@@ -231,10 +233,10 @@ const useStartOfToday = () =>
 export type ThreadListGroup = { label: string; indices: number[] };
 
 /**
- * Filters the thread list by title and buckets the matches by last activity
- * (Today, Yesterday, Earlier). `groups` is null when no thread carries a date
- * or while the local day start is unknown during server render and hydration,
- * in which case `filteredIndices` keeps the runtime order.
+ * Filters the thread list by title and groups by modification time
+ * (`updatedAt ?? createdAt` in `session.json`, sorted newest first) into
+ * adaptive date-stamp headers (busy days standalone, sparse days merged).
+ * `groups` is null when no timestamp exists or before the client day start.
  */
 export const useThreadListGroups = (searchQuery = "") => {
   const { t } = useTranslation();
@@ -243,10 +245,33 @@ export const useThreadListGroups = (searchQuery = "") => {
 
   const query = searchQuery.trim().toLowerCase();
   const startOfToday = useStartOfToday();
+  const sessionTimeSignature = useSyncExternalStore(
+    subscribeUserData,
+    () => {
+      const itemsById = new Map(threadItems.map((item) => [item.id, item]));
+      return threadIds
+        .map((id) => {
+          const item = itemsById.get(id);
+          const meta = readSessionMeta(item?.remoteId ?? id);
+          return `${meta?.updatedAt ?? meta?.createdAt ?? 0}`;
+        })
+        .join(",");
+    },
+  );
 
   return useMemo(() => {
+    void sessionTimeSignature;
     const itemsById = new Map(threadItems.map((item) => [item.id, item]));
-    const dates = threadIds.map((id) => itemsById.get(id)?.lastMessageAt);
+    const times = threadIds.map((id) => {
+      const item = itemsById.get(id);
+      const meta = readSessionMeta(item?.remoteId ?? id);
+      return (
+        meta?.updatedAt ??
+        meta?.createdAt ??
+        item?.lastMessageAt?.getTime() ??
+        0
+      );
+    });
     const filteredIndices = threadIds
       .map((id, index) => ({ id, index }))
       .filter(
@@ -259,35 +284,26 @@ export const useThreadListGroups = (searchQuery = "") => {
       .map(({ index }) => index);
     if (
       startOfToday === undefined ||
-      !filteredIndices.some((index) => dates[index])
+      filteredIndices.length === 0 ||
+      filteredIndices.every((index) => times[index] === 0)
     ) {
       return { threadIds, filteredIndices, groups: null };
     }
 
-    const yesterday = new Date(startOfToday);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const startOfYesterday = yesterday.getTime();
-    const time = (index: number) =>
-      dates[index]?.getTime() ?? Number.MAX_SAFE_INTEGER;
-    const sorted = [...filteredIndices].sort((a, b) => time(b) - time(a));
-
-    const result: ThreadListGroup[] = [];
-    for (const index of sorted) {
-      const label = dateGroupLabel(
-        dates[index],
-        startOfToday,
-        startOfYesterday,
-        t,
-      );
-      const lastGroup = result[result.length - 1];
-      if (lastGroup?.label === label) {
-        lastGroup.indices.push(index);
-      } else {
-        result.push({ label, indices: [index] });
-      }
-    }
-    return { threadIds, filteredIndices, groups: result };
-  }, [threadIds, threadItems, query, startOfToday, t]);
+    const stamps = groupByTimestampStamps(
+      filteredIndices.map((index) => ({
+        index,
+        time: times[index]!,
+      })),
+    );
+    const groups: ThreadListGroup[] = stamps.map((stamp) => ({
+      label: formatSessionTimestamp(stamp.labelTime, startOfToday, (key, opts) =>
+        opts === undefined ? String(t(key)) : String(t(key, opts)),
+      ),
+      indices: stamp.indices,
+    }));
+    return { threadIds, filteredIndices, groups };
+  }, [threadIds, threadItems, query, startOfToday, sessionTimeSignature, t]);
 };
 
 type ThreadListSearchMatch = { snippet?: string; messageId?: string };
@@ -583,7 +599,9 @@ const ThreadListItemGroups: FC<{
             />
           ))
         : groups.map((group) => (
-            <Fragment key={group.label}>
+            <Fragment
+              key={threadIds[group.indices[0] ?? -1] ?? group.label}
+            >
               <div
                 data-slot="aui_thread-list-group-label"
                 className="text-muted-foreground px-2.5 pt-3 pb-1 font-mono text-xs font-medium"
@@ -685,6 +703,20 @@ export const ThreadListItem: FC = () => {
   const [isRenaming, setIsRenaming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);
+  const menuRenameRef = useRef(false);
+
+  // Starting rename from a dropdown/context menu must beat the menu's
+  // onCloseAutoFocus so it never steals focus back onto the menu trigger and
+  // blurs (commits) the brand-new rename input immediately.
+  const startRenameFromMenu = () => {
+    menuRenameRef.current = true;
+    setIsRenaming(true);
+  };
+  const handleMenuCloseAutoFocus = (event: Event) => {
+    if (!menuRenameRef.current) return;
+    menuRenameRef.current = false;
+    event.preventDefault();
+  };
 
   useEffect(() => {
     if (isRenaming || !restoreFocusRef.current) return;
@@ -816,13 +848,15 @@ export const ThreadListItem: FC = () => {
             </ThreadListItemPrimitive.Trigger>
           )}
             <ThreadListItemMore
-              onRename={() => setIsRenaming(true)}
+              onRename={startRenameFromMenu}
+              onCloseAutoFocus={handleMenuCloseAutoFocus}
               onRequestRemove={() => void askRemove()}
             />
           </ThreadListItemPrimitive.Root>
         </ContextMenuPrimitive.Trigger>
       <ThreadListItemContextMenu
-        onRename={() => setIsRenaming(true)}
+        onRename={startRenameFromMenu}
+        onCloseAutoFocus={handleMenuCloseAutoFocus}
         onRequestRemove={() => void askRemove()}
       />
     </ContextMenuPrimitive.Root>
@@ -880,27 +914,45 @@ export const ThreadListItemRename: FC<{
   const selectedRef = useRef(false);
 
   // Handlers read the input from their event because React 18 drops a `ref` passed to the function component `Input`.
-  const commit = (input: HTMLInputElement | null) => {
+  const commit = () => {
     if (settledRef.current) return;
     settledRef.current = true;
 
     const next = value.trim();
     if (!next || next === title) {
-      onDone(input !== null);
+      // Never yank focus back to the row trigger on blur or unchanged Enter.
+      onDone(false);
       return;
     }
 
-    // Deferred so a synchronous throw lands on the rejection path too.
-    Promise.resolve()
-      // Renaming materializes the session even before its first message:
-      // the runtime refuses to rename a thread that is still uninitialized.
-      .then(() => aui.threadListItem.initialize())
+    // Already materialized sessions apply `rename`'s optimistic title update
+    // synchronously before returning its promise, so closing the input in the
+    // same synchronous turn swaps input -> new title in a single render.
+    if (aui.threadListItem.getState().remoteId) {
+      try {
+        const task = aui.threadListItem.rename(next);
+        onDone(false);
+        void Promise.resolve(task).catch((cause: unknown) => {
+          console.error("[thread-list] rename failed", cause);
+        });
+      } catch (cause) {
+        console.error("[thread-list] rename failed", cause);
+        settledRef.current = false;
+      }
+      return;
+    }
+
+    // Uninitialized session: materialize first; the runtime refuses to rename
+    // a thread whose status is still "new".
+    void aui.threadListItem
+      .initialize()
       .then(() => aui.threadListItem.rename(next))
       .then(
         () => {
-          onDone(input?.matches(":focus") === true);
+          onDone(false);
         },
-        () => {
+        (cause: unknown) => {
+          console.error("[thread-list] rename failed", cause);
           settledRef.current = false;
         },
       );
@@ -926,13 +978,13 @@ export const ThreadListItemRename: FC<{
         selectedRef.current = true;
         event.currentTarget.select();
       }}
-      onBlur={() => commit(null)}
+      onBlur={() => commit()}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
           return;
         if (event.key === "Enter") {
           event.preventDefault();
-          commit(event.currentTarget);
+          commit();
         } else if (event.key === "Escape") {
           event.preventDefault();
           cancel();
@@ -1051,8 +1103,9 @@ const useSessionMenuActions = () => {
 
 const ThreadListItemMore: FC<{
   onRename: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onRequestRemove: () => void;
-}> = ({ onRename, onRequestRemove }) => {
+}> = ({ onRename, onCloseAutoFocus, onRequestRemove }) => {
   const { t } = useTranslation();
   const {
     sessionId,
@@ -1074,6 +1127,7 @@ const ThreadListItemMore: FC<{
       <ThreadListItemMorePrimitive.Trigger {...threadScopeProps} render={<Button variant="ghost" size="icon" data-slot="aui_thread-list-item-more" className="data-[state=open]:bg-accent absolute end-1.5 top-1/2 size-6 -translate-y-1/2 p-0 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-active:opacity-100 data-[state=open]:opacity-100" />}><MoreHorizontalIcon className="size-3.5" /><span className="sr-only">{t("session.more")}</span></ThreadListItemMorePrimitive.Trigger>
       <ThreadListItemMorePrimitive.Content
         {...threadScopeProps}
+        onCloseAutoFocus={onCloseAutoFocus}
         side="right"
         align="start"
         sideOffset={6}
@@ -1154,8 +1208,9 @@ const ThreadListItemMore: FC<{
 
 const ThreadListItemContextMenu: FC<{
   onRename: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   onRequestRemove: () => void;
-}> = ({ onRename, onRequestRemove }) => {
+}> = ({ onRename, onCloseAutoFocus, onRequestRemove }) => {
   const { t } = useTranslation();
   const {
     sessionId,
@@ -1169,6 +1224,7 @@ const ThreadListItemContextMenu: FC<{
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
+        onCloseAutoFocus={onCloseAutoFocus}
         data-slot="aui_thread-list-item-context-menu"
         className={THREAD_MENU_CONTENT_CLASS}
       >

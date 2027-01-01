@@ -140,6 +140,23 @@ const SessionOrderSync = ({ agentId }: { agentId: string }) => {
     previous.current = { agentId, signature };
     // The runtime already reloads when the adapter's agent changes.
     if (last.agentId !== agentId || last.signature === signature) return;
+    // Local rename/auto-title already wrote the title into runtime items
+    // optimistically; never reload the whole list (and interrupt the rename
+    // input) for a change the runtime has already applied.
+    if (document.querySelector('[data-slot="aui_thread-list-item-rename"]'))
+      return;
+    const sessions = readSessions(agentId);
+    const runtime = aui.threads.getState();
+    const itemsByRemote = new Map(
+      runtime.threadItems.map((item) => [item.remoteId ?? item.id, item]),
+    );
+    const alreadyInSync =
+      runtime.threadIds.length === sessions.length &&
+      sessions.every((s) => {
+        const item = itemsByRemote.get(s.id);
+        return item !== undefined && (item.title ?? "") === (s.title ?? "");
+      });
+    if (alreadyInSync) return;
     void aui.threads.reload().catch(() => {});
   }, [agentId, aui, signature]);
 
