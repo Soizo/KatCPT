@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { execSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -147,8 +148,22 @@ const licenseNotices = (): Plugin => {
   };
 };
 
+const commitSha = (): string => {
+  try {
+    return execSync("git rev-parse --short HEAD", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return process.env.GITHUB_SHA?.slice(0, 7) ?? "";
+  }
+};
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), pyodideAssets(), licenseNotices()],
+  define: {
+    __KATCPT_COMMIT_SHA__: JSON.stringify(commitSha()),
+  },
   // Tauri expects a fixed dev port and owns the terminal while it runs.
   clearScreen: false,
   server: { port: 5173, strictPort: true },

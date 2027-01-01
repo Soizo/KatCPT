@@ -283,8 +283,9 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   - `focusComposerSoon` (exported from `quote.ts`, `("thread" | "edit") = "thread"`)
     calls `.focus({ preventScroll: true })` inside rAF on
     `[data-slot="aui_composer-input"]` (`"thread"`) or
-    `[data-slot="aui_edit-composer-input"] [contenteditable="true"]` (`"edit"`,
-    falling back to the wrapper); never `setText`, so draft and caret are
+    `[data-slot="aui_edit-composer-input"]` (`"edit"`) wrapper's inner
+    `[contenteditable="true"]` (falling back to the wrapper — the wrapper
+    itself is not focusable); never `setText`, so draft and caret are
     untouched.
 - `SelectionQuote` (`src/app/selection-quote.tsx`) wraps `<Thread />` in
   `src/app/App.tsx` (fragment + body portal context menu only; pure helpers in
@@ -905,7 +906,8 @@ stock ghost `Button` `size="icon-xs"` `Copy`→`Check` action
 (`aui_preferences-data-copy`);
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
-(`data-slot="aui_preferences-version"`, `label` `vX.Y.Z` copying bare semver),
+(`data-slot="aui_preferences-version"`, `label` `vX.Y.Z (sha)` from Vite
+`__KATCPT_COMMIT_SHA__` `git rev-parse --short HEAD` define, copying bare semver),
 `GitHub` + repo `<a>`, and `Open Source Licenses` + `outline` View button.
 
 ## Session sidebar grouping & rename
@@ -992,8 +994,8 @@ install alongside the copy-only diff):
 copyable values such as CLI versions: a stock ghost `Button` (`size="xs"`) that
 renders `label ?? text` as icon-free text and underlines on hover. There is
 never a Tooltip bubble: on click it writes `text` via
-`navigator.clipboard.writeText` and briefly shows a `Check` icon
-(`-right-4` absolute slot, zero layout shift, 1.6s) plus a `role="status"`
+`navigator.clipboard.writeText` and briefly shows an inline `Check` icon
+right after the label text inside the button flow, `size-3`, 0.8s) plus a `role="status"`
 live region; a failed write leaves `copied` false and logs the cause. When
 `disabled`, when `text` is blank or when `navigator.clipboard` is unavailable
 (`!canCopy`) it renders plain non-interactive `<span>` text
@@ -1002,7 +1004,7 @@ live region; a failed write leaves `copied` false and logs the cause. When
 never interactive. Because
 buttons are non-selectable under the text whitelist, clicking never selects
 adjacent chrome text. Use it for standalone copyable text values such as the
-About version number (its `-right-4` Check sits outside text flow); never use
+About version number; never use
 `CopyTextButton` inside an `InputGroupAddon` — use stock `InputGroupButton`
 with a `Copy`/`Check` icon there.
 

@@ -579,7 +579,11 @@ export function PreferencesPage({
                       <FieldLabel>KatCPT</FieldLabel>
                       <CopyTextButton
                         text={version}
-                        label={version ? `v${version}` : ""}
+                        label={
+                          version
+                            ? `v${version}${typeof __KATCPT_COMMIT_SHA__ === "string" && __KATCPT_COMMIT_SHA__ ? ` (${__KATCPT_COMMIT_SHA__})` : ""}`
+                            : ""
+                        }
                         dataSlot="aui_preferences-version"
                       />
                     </Field>

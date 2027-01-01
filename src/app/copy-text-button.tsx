@@ -1,7 +1,7 @@
 /** Settings copy-value primitive: click the text itself to copy `text` to the
  *  clipboard. Icon-free stock ghost Button (non-selectable per the text
  *  whitelist) with no Tooltip bubble: underlines on hover, and briefly shows a
- *  non-layout-shifting Check icon beside the text after a successful copy.
+ *  brief inline Check icon right after the text after a successful copy.
  *  When there is no copyable text (or no clipboard API), renders plain text. */
 
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +48,7 @@ export function CopyTextButton({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1600);
+      timer.current = setTimeout(() => setCopied(false), 800);
     } catch (cause) {
       setCopied(false);
       console.error("[copy-text-button] copy failed", cause);
@@ -80,7 +80,7 @@ export function CopyTextButton({
           copied ? t("action.copied") : `${t("action.copy")}: ${text}`
         }
         className={cn(
-          "text-muted-foreground hover:text-foreground relative h-auto rounded-md px-1.5 py-0.5 font-normal underline-offset-4 hover:underline",
+          "text-muted-foreground hover:text-foreground h-auto gap-1 rounded-md px-1.5 py-0.5 font-normal underline-offset-4 hover:underline",
           className,
         )}
         data-slot={dataSlot}
@@ -88,7 +88,7 @@ export function CopyTextButton({
         <span className="truncate">{label ?? text}</span>
         {copied && (
           <Check
-            className="text-foreground pointer-events-none absolute top-1/2 -right-4 size-3 -translate-y-1/2"
+            className="text-foreground pointer-events-none size-3 shrink-0"
             data-slot={`${dataSlot}-check`}
           />
         )}

@@ -217,8 +217,12 @@ export const focusComposerSoon = (
       input?.focus({ preventScroll: true });
       return;
     }
-    document
-      .querySelector<HTMLElement>('[data-slot="aui_composer-input"]')
-      ?.focus({ preventScroll: true });
+    const wrapper = document.querySelector<HTMLElement>(
+      '[data-slot="aui_composer-input"]',
+    );
+    const input =
+      wrapper?.querySelector<HTMLElement>('[contenteditable="true"]') ??
+      wrapper;
+    input?.focus({ preventScroll: true });
   });
 };
