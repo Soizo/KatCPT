@@ -388,7 +388,8 @@ gmailAccountRefFor(target.id, match.id)` (so gifting never leaves two
   the matched account's current `keyRef` and its target canonical ref.
 
 `inspectCredentialGift` checks `has_secret` on the source and target candidate
-refs live. `GiftCredentialMenu` renders a trailing `Copy` icon trigger (inside
+refs live. `GiftCredentialMenu` renders a trailing `SquareArrowUpRightExit`
+icon trigger (inside
 `InputGroupAddon` via `inInputGroup`, else `Button size="icon-sm"` in an action
 row) and hides it when `has_secret` on the source ref is false or no other
 Profile exists (source Profile excluded from targets). Opening the menu runs

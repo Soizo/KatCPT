@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Copy } from "lucide-react";
+import { Check, SquareArrowUpRightExit } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -245,7 +245,7 @@ export function GiftCredentialMenu({
       )}
       data-slot={dataSlot}
     >
-      {doneTarget !== null ? <Check /> : <Copy />}
+      {doneTarget !== null ? <Check /> : <SquareArrowUpRightExit />}
     </InputGroupButton>
   ) : (
     <Button
@@ -260,7 +260,7 @@ export function GiftCredentialMenu({
       )}
       data-slot={dataSlot}
     >
-      {doneTarget !== null ? <Check /> : <Copy />}
+      {doneTarget !== null ? <Check /> : <SquareArrowUpRightExit />}
     </Button>
   );
 
