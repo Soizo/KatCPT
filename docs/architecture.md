@@ -520,7 +520,9 @@ summarized; `env`/`环境` dumps webview environment fields; `reasoning`/`思考
 streams reasoning first). Inputs matching no trigger draw from a weighted random
 mix: procedural multi-section markdown mashups (random topics, tables, code
 languages, formulas, mermaid diagrams, tones and pacing, sometimes preceded by
-reasoning), classic fixtures, varied galleries, and single or parallel calls to
+reasoning), multilingual articles and polyglot/RTL/rare-script/glyph-atlas blocks
+(`polyglot`/`多语言` triggers a combined specimen of them), classic fixtures,
+varied galleries, and single or parallel calls to
 mounted tools. Only a trailing tool message is treated as a
 tool-continuation step so older tool results never hijack a new prompt.
 

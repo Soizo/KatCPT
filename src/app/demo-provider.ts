@@ -758,6 +758,515 @@ const TONES = [
   "以宋代笔记小品文的语感写几句短章",
 ];
 
+/** Native-script passages across major, minority and historical languages. */
+type LocaleSample = {
+  name: string;
+  text: string;
+  list: [string, string, string];
+  rtl?: boolean;
+};
+
+const LOCALES: LocaleSample[] = [
+  {
+    name: "日本語",
+    text: "夜明け前の港は静かで、水面に灯台の光がゆらゆらと揺れている。",
+    list: [
+      "朝の市場で魚を選ぶ",
+      "古い地図を広げて街を歩く",
+      "雨上がりのにおいを確かめる",
+    ],
+  },
+  {
+    name: "한국어",
+    text: "새벽 안개가 걷히면 산 능선이 한 겹씩 드러나고, 마을에는 불이 켜진다.",
+    list: [
+      "따뜻한 국물 끓이기",
+      "오래된 서점 구경하기",
+      "달빛 아래 천천히 걷기",
+    ],
+  },
+  {
+    name: "Français",
+    text: "Sous la pluie fine, les pavés de la vieille ville brillent comme des écailles.",
+    list: [
+      "Cueillir des châtaignes",
+      "Lire une carte annotée",
+      "Écouter la radio lointaine",
+    ],
+  },
+  {
+    name: "Español",
+    text: "El viento del sur trae olor a azahar y voces de los patios abiertos.",
+    list: [
+      "Trazar una ruta costera",
+      "Preparar café de olla",
+      "Mirar las nubes cambiar",
+    ],
+  },
+  {
+    name: "Português",
+    text: "A maré baixa descobre rochas cobertas de algas e pequenas poças de água clara.",
+    list: [
+      "Ouvir o rádio antigo",
+      "Anotar os pássaros vistos",
+      "Caminhar até o farol",
+    ],
+  },
+  {
+    name: "Deutsch",
+    text: "Im Morgennebel erscheint der Wald schrittweise, als würde jemand ein Bild aufrollen.",
+    list: [
+      "Brot im Ofen backen",
+      "Eine alte Karte falten",
+      "Den Regen beobachten",
+    ],
+  },
+  {
+    name: "Русский",
+    text: "За ночь снег припорошил тропинку, и первые следы оленей ведут к реке.",
+    list: [
+      "Растопить печь до рассвета",
+      "Записать наблюдения в тетрадь",
+      "Сварить горячий чай с травами",
+    ],
+  },
+  {
+    name: "Ελληνικά",
+    text: "Στο λιμάνι του νησιού, τα καΐκια ταλαντεύονται απαλά στο φως του απογεύματος.",
+    list: ["Ψάρεμα στην αυγή", "Περπάτημα στα στενά", "Παρατήρηση αστεριών"],
+  },
+  {
+    name: "Tiếng Việt",
+    text: "Sương sớm phủ trên bãi biển, tiếng mái chèo chạm vào mặt nước nghe rất khẽ.",
+    list: [
+      "Pha một ấm trà sen",
+      "Đi qua chợ quê lúc sáng",
+      "Nghe gió qua hàng tre",
+    ],
+  },
+  {
+    name: "ไทย",
+    text: "ยามเช้าตลาดลอยเต็มไปด้วยเรือไม้ กลิ่นกาแฟและดอกไม้ลอยมาตามสายน้ำ",
+    list: ["ตักบาตรยามเช้า", "เดินชมตลาดริมคลอง", "นั่งเรือดูพระอาทิตย์ตก"],
+  },
+  {
+    name: "हिन्दी",
+    text: "सुबह की धूप में नदी का पानी चाँदी की तरह चमकता है और नाविक अपनी डोरियाँ सँभालते हैं।",
+    list: ["बाज़ार से फूल खरीदना", "मिट्टी के दीपक जलाना", "पुराने किले की दीवारें देखना"],
+  },
+  {
+    name: "বাংলা",
+    text: "বর্ষার পরে পুকুরের ধারে সবুজ ঘাস জনে, বিকেলের আলোয় জল ফোঁটায় ঝিলিমিলি করে।",
+    list: [
+      "ভোরে নদীর ঘাটে যাওয়া",
+      "পুরোনো বইয়ের দোকান খুঁজে বের করা",
+      "বৃষ্টির দিনে চা খাওয়া",
+    ],
+  },
+  {
+    name: "தமிழ்",
+    text: "மழை நின்றதும் சாலையோர மரங்களின் இலைகளில் துளிகள் மின்னிக் கொண்டிருக்கின்றன.",
+    list: [
+      "காலையில் கோயில் கோபுரம் பார்த்தல்",
+      "பழைய புத்தகங்கள் வாங்குதல்",
+      "சூறாவளிக்குப் பிறகு வானம் பார்த்தல்",
+    ],
+  },
+  {
+    name: "తెలుగు",
+    text: "ఉదయం వెలుగులో పొలాలు పచ్చని నాణేర్లవలె మెరిసిపోతాయి, చీమలు వరుసలో నడుస్తాయి.",
+    list: ["మూగబోయిన పుస్తకాలు చదవడం", "చెట్ల నీడలో విశ్రమించడం", "పల్లెటూరు వీధులు చూడడం"],
+  },
+  {
+    name: "മലയാളം",
+    text: "മഴയത്ത് പാലത്തിന്റെ നിഴൽ വെള്ളത്തിൽ പതിയുന്നു. കാട്ടിൽ കാട്ടുവല്ലിയുടെ മണം പരത്തുന്നു.",
+    list: ["പുഴയുടെ തീരത്ത് നടക്കുക", "പഴമയുള്ള കടകൾ കാണുക", "മഴക്കാലത്ത് ചായ കുടിക്കുക"],
+  },
+  {
+    name: "Kiswahili",
+    text: "Baada ya mvua kubwa, njia za kijiji zinakuwa safi na harufu ya udongo unaganda.",
+    list: [
+      "Kupanda mti wa matunda",
+      "Kusoma barua za zamani",
+      "Kutazama ng'ombe baharini",
+    ],
+  },
+  {
+    name: "Yorùbá",
+    text: "Agbajo ọwọ́ la fi ń sọ̀ṣọ̀, àjọjọ ọwọ́ la fi ń sọ ayọ̀.",
+    list: [
+      "Kílọ Ọlọ́run ní ìrètí",
+      "Kí ẹ̀gbọ́n ẹ̀wùn kẹ́yìn",
+      "Ṣe ìwádìí ohun tuntun",
+    ],
+  },
+  {
+    name: "Cymraeg",
+    text: "Mae'r niwl yn codi o'r cwm ar fore oer, a daw lleisiau'r defaid i glustiau'r dre.",
+    list: [
+      "Cerdded ar hyd y bryn",
+      "Baker mesur o fara bara",
+      "Darllen hanes y pentref",
+    ],
+  },
+  {
+    name: "Gàidhlig",
+    text: "Tha an t-uisge a' tuiteam gu bog air na beinntean, agus tha na craobhan a' glasadh.",
+    list: [
+      "Dèan tì deas le lus",
+      "Coimhead air a' choille",
+      "Rach air chall san sgùrr",
+    ],
+  },
+  {
+    name: "Íslenska",
+    text: "Ísland er land elds og íss, þar sem jöklar og fjöll mætast undir loftinu.",
+    list: [
+      "Hitta gamla vin á kaffihúsi",
+      "Lesast skýljaljós á lofti",
+      "Fara með bók um nóttina",
+    ],
+  },
+  {
+    name: "Davvisámegiella ",
+    text: "Buorre beaivi! Mii leat Sámis, ja mii ovdánahttit min giella ja kultuvrra.",
+    list: [
+      "Viežžat bohccot vuođđun",
+      "Čállit dievi doibmi",
+      "Gulan buohccáiváldima",
+    ],
+  },
+  {
+    name: "Euskara ",
+    text: "Itsas labarrean olatuak harri beltzen aurka jotzen dira, eta itsasbeak urrutira duħutzen du.",
+    list: [
+      "Goizu argiztapena ikusi",
+      "Herriko liburu-dendan sartu",
+      "Mendi bidean mendi-hastoak topatu",
+    ],
+  },
+  {
+    name: "አማርኛ ",
+    text: "በሌሊቱ ዝናብ ከተማው ተጠርቶታል፤ በነጋው ጠዋት ቡና ወደ ቤቶች ይቀመሣል።",
+    list: ["በገበታ ላይ ለመቀመጥ", "የቆንጆ መንገድ ጉዳይ መናገር", "ለወንድሞች መልክት መላክ"],
+  },
+  {
+    name: "ქართული ",
+    text: "მთებში ღამის სიცივე ჯერ კიდევ იგრძნობა, ხოლო ვაზის ყურძენი უკვე მოუმწიფარია.",
+    list: [
+      "ახალი ღვინის დაგემოვნება",
+      "ძველი ეკლესიის ნახვა",
+      "მთის ფერხულზე გასვლა",
+    ],
+  },
+  {
+    name: "Հայերեն ",
+    text: "Արևամուտքին Արարատը մշուշի մեջ է կորչում, և քաղաքի ձայները խորանում են։",
+    list: [
+      "Կաթսա լավ հաց պատրաստել",
+      "Հին ձեռագրերը բծախնդրել",
+      "Լեռան ոտքով քայլել",
+    ],
+  },
+  {
+    name: "සිංහල ",
+    text: "මම උදෑසනට පොකුණ වෙත යනවා. ගමේ පාරේ පිරිමි සෙල්ලම් කරනවා.",
+    list: ["පොකුණ වෙත යාම", "පොකුණේ මල් නෙළීම", "කුඹුරෙන් නිවෙස්ට පැමිණීම"],
+  },
+  {
+    name: "မြန်မာဘာသာ ",
+    text: "နံနက်ခင်းတွင် မြစ်ကြီးပေါ်ကို နေရောင်ကျလာသည်။ ကျေးရွာသားများ လယ်ယာသို့ သွားကြသည်။",
+    list: ["မြန်မာသီချင်းနားထောင်ခြင်း", "ရေတွင်းဘေးတွင် သစ်ပင်စိုက်ခြင်း", "နံနက်စစ်ခရီးထွက်ခြင်း"],
+  },
+  {
+    name: "ភាសាខ្មែរ ",
+    text: "នៅព្រឹកព្រលឹម ការដើរតាមផ្លូវភូមិតែងតែមានអារម្មណ៍ថ្មីជានិច្ច។",
+    list: ["ដើរមើលប្រាសាទចាស់", "ញាំបាយជាមួយគ្រួសារ", "ស្តាប់សំឡេងចម្រៀងផ្ទះបាយ"],
+  },
+  {
+    name: "ພາສາລາວ ",
+    text: "ທຸກຄົນມາຮວມກັນຢູ່ບ້ານພວກເຮົາ ພ້ອມທັງຮຽນວັດທະນະທຳທ້ອງຖິ່ນ.",
+    list: ["ຕື່ນຂຶ້ນມາເຮັດວຽກກ່ອນເຊົ້າ", "ຍ່າງຕາມທາງບ້ານຊົມວິວພູຜາ", "ນັ່ງຮັບຟັງສຽງຂັນທີ່ພາກພື້ນ"],
+  },
+  {
+    name: "ᐃᓄᒃᑎᑐᑦ ",
+    text: "ᓄᓇᖓᑦ ᖁᕐᓂᖅᑐᖅ, ᓴᓂᐊᒧᑦ ᑕᑯᓂᖅᐸᓪᓗᐊᑎᒍᑦ.",
+    list: ["ᖃᕐᓂᖅ ᐊᕙᑎᓂᒃ ᓇᐃᓈᕐᓂᖅ", "ᐅᔾᔨᕐᓂᖅ ᖁᐊᕐᓂᖅ", "ᐊᓂᐊᑎᒍᑦ ᑎᑭᙵᓂᖅ"],
+  },
+  {
+    name: "ᏣᎳᎩ ",
+    text: "ᏙᎯᏄᎪ ᎤᏪᏍᏕ ᎦᏙᎯ ᎡᎶᎯ, ᏍᎩᏓ ᎤᏓᏢ ᎠᎴ ᎠᎹ ᎤᎾᏓᏩᏛ.",
+    list: ["ᎠᎵᏍᎩᏍᏗ ᎦᏃᏥᎢᏍᏕᎢ", "ᏚᎬᏚᏛᎢ ᎠᏓᎵᏙᏢᎢ", "ᎤᎦᏔᎦᏘᏗ ᎡᎲᎢ"],
+  },
+  {
+    name: "ꆈꌠ꒿ ",
+    text: "ꆈꌠꅇꂷ ꊨꏦꃅꄹꎆ, ꑿꆈꌠꁍꁠꎔꇁꃨꀕ.",
+    list: ["ꋍꑍꋒꃅꀕꇁꂘꅍ", "ꄔꆹꊖꆱꑍꋌꅐꇁ", "ꂘꆈꌠꅇꂷꌌꂘꊐ"],
+  },
+  {
+    name: "Рунарунја ",
+    text: "Монгол улс нутаг дэвсгэрээрээ уудам тал, хөх тэнгэртэй эх орон юм.",
+    list: [
+      "Сүү чанахад зөгий амсаад үлдээх",
+      "Хаднаас гарсан хайрсан хаврын үдэшийг тэмдэглэх",
+      "Нүүдэлчдийн дуунаар дараах дуунуудыг сонсох",
+    ],
+  },
+  {
+    name: "Монгол бичиг ",
+    text: "ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ ᠮᠥᠩᠭᠣᠯ ᠦᠨᠳᠦᠰᠦᠲᠡᠨ ᠦ ᠰᠤᠷᠪᠤᠯᠵᠢ ᠮᠥᠷᠲᠡᠭᠡ ᠪᠣᠯᠤᠨ᠎ᠠ᠃",
+    list: ["ᠲᠡᠯᠡᠭᠡ ᠶᠢᠨ ᠰᠠᠭᠤᠯᠭ᠎ᠠ", "ᠨᠤᠲᠤᠭ ᠤᠨ ᠲᠠᠯ᠎ᠠ", "ᠮᠥᠷᠢᠨ ᠤᠵᠠᠢ"],
+  },
+  {
+    name: "العربية ",
+    text: "بعد انقشاع الغبار، ظهرت القافلة على حافة الصحراء وقد خفّ صوت الأجراس.",
+    list: [
+      "شرب قهوة الهيل عند الفجر",
+      "تتبّع النجوم في مخيّم الواحة",
+      "ترتيب أوراق المخطوطات القديمة",
+    ],
+    rtl: true,
+  },
+  {
+    name: "فارسی ",
+    text: "بادِ کوهستانی بو‌ی یاس را از باغ‌های دِرَه به کوچه‌های تنگ می‌رساند.",
+    list: [
+      "چای با بهارنارنج نوشیدن",
+      "گفت‌وگو با کشاورزان روستا",
+      "خواندن حافظ در شب مهتابی",
+    ],
+    rtl: true,
+  },
+  {
+    name: "اردو ",
+    text: "بارش کے بعد پرانے لاہور کی گلیاں گلاب اور مٹی کی خوشبو سے مہک اُٹھتی ہیں۔",
+    list: [
+      "فجر کی سبزی منڈی جانا",
+      "دریا کے کنارے چائے پینا",
+      "پرانی کتابوں کی حویلی دیکھنا",
+    ],
+    rtl: true,
+  },
+  {
+    name: "עברית ",
+    text: "אור הערב נופל על אבני הכותל והעיר מתמלאת קולות של צעדים ושירה.",
+    list: [
+      "לשתות תה עם נענע בשוק",
+      "לקרוא פואמה של ביאליק",
+      "לצאת לטיול בערבה בשחר",
+    ],
+    rtl: true,
+  },
+  {
+    name: "ئۇيغۇرچە ",
+    text: "تاغ ئېتەكلىرىدە كېچىلىك سالماق ئەڭ سېلىقلىق كەيپىياتقا تولدى.",
+    list: [
+      "چايخانىدا نان بىلەن چاي ئىچىش",
+      "بازاردا قېزىل كېمەلەرنى كۆرۈش",
+      "يول بويى قۇرۇلما توغرىلىرىنى ئاڭلاش",
+    ],
+    rtl: true,
+  },
+  {
+    name: "پښتو ",
+    text: "د غرونو له بادونو وروسته، د كلي غلیانې ته د سندرو غږ رسېږي.",
+    list: [
+      "د چاي دکان ته زيارت",
+      "په دېوېارونو باندې د لمر سايې",
+      "د زړو کيسه گوتونکو شنيدنه",
+    ],
+    rtl: true,
+  },
+  {
+    name: "ދިވެހި ",
+    text: "މި ރާއްޖެގެ ފަލަސްތަމީއަށް ފައްޓަވާ ގިފުތުގެން ކުރިއަށް ދާނެ އެވެ.",
+    list: ["މިސްކިތަށް ދިއުން", "ކަނޑު ބުނިކޮތައް އެނގުން", "ރަނގަޅު ވަރަކަށް ހިފެހެއްޓުން"],
+    rtl: true,
+  },
+];
+
+/** Extra non-Latin historical / rare scripts without needing full prose. */
+const RARE_SCRIPTS: [string, string][] = [
+  ["Runic · Elder Futhark", "ᚠᚢᚦᚨᚱᚲ ᚷᚹᚺᚾᛁᛃ ᛇᛈᛉᛊ ᛏᛒᛖᛗᛚᛜ ᛞᛟ"],
+  ["Ogham", "ᚁᚂᚃᚄᚅ · ᚆᚇᚈᚉᚊ · ᚋᚌᚍᚎᚏ"],
+  ["Gothic", "𐌲𐌰𐍂𐌳𐌹𐌰 𐌰𐌽𐌰 𐍃𐍅𐌰𐌻𐌱𐌹𐌰"],
+  ["Cuneiform", "𒀭𒂗𒆠 𒇻𒀀𒉈 𒊺𒊑𒁹"],
+  ["Deseret", "𐐔𐐇𐐝𐐀𐐁𐐇𐐓 𐐚𐐀𐑌𐐘𐐓 𐐓𐐇𐐌𐐞"],
+  ["Syriac Estrangela", "ܣܘܪܝܝܐ ܫܠܡ ܥܠܝܟܘܢ"],
+  ["Balinese", "ᬕᬦ᭄ᬤᬶᬓᬦᬃ · ᬩᬮᬶ"],
+  ["Sundanese", "ᮞᮥᮔ᮪ᮓᮔ᮪ᮞᮥᮔ᮪ᮓᮒᮔ᮪"],
+  ["Tagalog (Baybayin)", "ᜊᜌ᜔ᜊᜌᜒᜈ᜔ · ᜏᜒᜎᜅ᜔ ᜉᜒᜎᜒᜉᜒᜈᜓ"],
+  ["Buginese Lontara", "ᨔᨒᨗᨄᨚᨔᨛᨙ · ᨀᨘᨄᨛᨔᨚᨒ"],
+  ["New Tai Lue", "ᦠᦱᧀᦂᦰ · ᦈᧁᦓᧁᦟᧄ"],
+  ["Canadian Syllabics", "ᑌᑊ̯ᐁ ᓂᗞᑊᓀᗞ ᐅᑎᕀ"],
+];
+
+const RTL_SNIPPETS: string[] = [
+  "السعر النهائي هو 250$ بعد خصم 15% — للاستعلام اتصل بالرقم +20 10 1234 5678.",
+  "בקובץ `config.ts` השתנה הערך מ-42 ל-100, והסדר החדש הוא: ג׳, ב׳, א׳!",
+  "تاریخ ارسال: ۱۴۰۴/۰۵/۱۲ — مسیر `/Users/admin/Desktop/فایل.pdf` آماده است.",
+  'إذا كتبت "(hello)" بالداخل فإن الأقواس (1 + 2) تنعكس بصريًا أحيانًا!',
+  "چای «سبز» و نان «سنگک» — جمع کل: 3,450 تومان (بدون مالیات 9%).",
+];
+
+const SYMBOL_BANKS: string[][] = [
+  [
+    "∀",
+    "∃",
+    "∈",
+    "∉",
+    "⊂",
+    "⊆",
+    "∪",
+    "∩",
+    "∧",
+    "∨",
+    "¬",
+    "⊕",
+    "⊗",
+    "⊥",
+    "⊤",
+    "⊢",
+    "⊨",
+  ],
+  ["⇄", "⇝", "⟶", "⟹", "↺", "↻", "↦", "↬", "↫", "⤴", "⤵", "⇋", "⇌", "⟿"],
+  [
+    "▲",
+    "△",
+    "▽",
+    "▼",
+    "◀",
+    "▶",
+    "◆",
+    "◇",
+    "◈",
+    "⬡",
+    "⬢",
+    "⬣",
+    "⬢",
+    "◬",
+    "⧊",
+    "⧉",
+  ],
+  [
+    "¤",
+    "€",
+    "£",
+    "¥",
+    "₹",
+    "₿",
+    "₩",
+    "₽",
+    "¢",
+    "№",
+    "™",
+    "©",
+    "®",
+    "℠",
+    "Ω",
+    "Å",
+    "μ",
+  ],
+  [
+    "✦",
+    "✧",
+    "✪",
+    "✯",
+    "✺",
+    "❂",
+    "❖",
+    "❦",
+    "❧",
+    "☙",
+    "⚘",
+    "⚙",
+    "⚖",
+    "⚗",
+    "☯",
+    "☮",
+    "☸",
+  ],
+  [
+    "♠",
+    "♣",
+    "♥",
+    "♦",
+    "♛",
+    "♜",
+    "♞",
+    "⚄",
+    "⚅",
+    "⚂",
+    "☿",
+    "♀",
+    "♃",
+    "♄",
+    "☌",
+    "☍",
+    "⚹",
+  ],
+  ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏", "⠟", "⠿", "⣿", "⡿", "⢿"],
+  ["𝄞", "𝄢", "𝄽", "𝄾", "𝄿", "♩", "♪", "♫", "♬", "𝅘𝅥", "𝅗𝅥"],
+  [
+    "°",
+    "±",
+    "×",
+    "÷",
+    "√",
+    "∛",
+    "∜",
+    "∞",
+    "≈",
+    "≠",
+    "≤",
+    "≥",
+    "≡",
+    "≢",
+    "∼",
+    "≅",
+    "∝",
+  ],
+];
+
+const randomSymbols = (count: number): string =>
+  Array.from({ length: count }, () => pick(pick(SYMBOL_BANKS))).join(" ");
+
+const rtlLine = (sample: LocaleSample): string =>
+  sample.rtl ? `\u200f${sample.text}` : sample.text;
+
+const polyglotSection = (): string => {
+  const pool = [...LOCALES];
+  const lines: string[] = [];
+  for (let i = 0; i < 4 && pool.length > 0; i++) {
+    const [sample] = pool.splice(Math.floor(Math.random() * pool.length), 1);
+    lines.push(`> ${rtlLine(sample!)}`);
+  }
+  return `### 🌐 多语言采样 · Polyglot\n\n${lines.join("\n>\n")}`;
+};
+
+const rtlStressSection = (): string =>
+  `### ⇄ RTL & Bidi 混排测试\n\n${pick(LOCALES.filter((l) => l.rtl)).text}\n\n- ${pick(RTL_SNIPPETS)}\n- ${pick(RTL_SNIPPETS)}\n- \`const dir = "rtl";\` 夹在英文 LTR 与 **${pick(["مرحبا", "שלום", "سلام"])}** 之间\n\n| زبان | مقدار | کد |\n| --- | ---: | --- |\n| فارسی | ۱۲۳ | \`x = 1\` |\n| العربية | ٤٥٦ | \`y = 2\` |`;
+
+const rareScriptsSection = (): string => {
+  const pool = [...RARE_SCRIPTS];
+  const items = Array.from({ length: 5 }, () => {
+    const idx = Math.floor(Math.random() * pool.length);
+    return pool.splice(idx, 1)[0]!;
+  });
+  return `### 稀有文字与 Unicode 平面测试\n\n${items.map(([label, sample]) => `- **${label}**：${sample}`).join("\n")}\n\n> 组合附加符与包围符号：\`a\u0301\` ${pick(["a\u0301", "x\u20e3", "q\u0308", "n\u0303"])} · 标签旗序列 🏴󠁧󠁢󠁥󠁮󠁧󠁿 · 盲文点阵：${randomSymbols(10)}`;
+};
+
+const symbolStressSection = (): string =>
+  `### ✦ 符号图谱 · Glyph atlas\n\n${randomSymbols(18)}\n\n\`\`\`text\n╔══════════════╦══════════╗\n║  ↺ ⟹ ◈ ⬡ ⚙  ║ ${randomSymbols(3).padEnd(9)} ║\n╠══════════════╬══════════╣\n║  ${randomSymbols(6)}   ║ ∞ ≠ ∇ ≈  ║\n╚══════════════╩══════════╝\n\`\`\`\n\n数学/货币/炼金术混排：$\\forall \\varepsilon > 0,\\ \\exists \\delta$ · ${randomSymbols(12)}`;
+
+const polyglotArticle = (): string => {
+  const sample = pick(LOCALES);
+  const items = sample.list
+    .map((item, i) => `${i + 1}. ${sample.rtl ? "\u200f" : ""}${item}`)
+    .join("\n");
+  return `## ${sample.name} · Polyglot specimen\n\n${rtlLine(sample)}\n\n${sample.rtl ? "\u200f" : ""}${sample.list[0]} — **${sample.list[1]}**\n\n${items}\n\n> ${rtlLine(sample)}\n\n\`\`\`text\ntags: [${sample.name.replace(/[^\p{L}\p{N}]+/gu, "-")}, showcase, polyglot]\n\`\`\``;
+};
+
 const SECTION_GENERATORS: ((topic: string) => string)[] = [
   (topic) =>
     `### ${topic}\n\n${pick(TONES)}地聊两句「${topic}」。` +
@@ -790,6 +1299,10 @@ const SECTION_GENERATORS: ((topic: string) => string)[] = [
     `### 旁白与引用\n\n> 「${topic}最迷人的地方，往往不在答案本身，而在你第一次意识到自己问错了问题。」\n>\n> —— 一段虚构的访谈记录（${int(1960, 2026)}）\n\n延伸读法：先读**结论**，再回头看方法，最后质疑前提。`,
   () =>
     `### 流程示意\n\n\`\`\`mermaid\nflowchart ${pick(["LR", "TD"])}\n  A[采集] --> B{过滤}\n  B -->|保留 ${int(50, 95)}%| C[聚合]\n  B -->|丢弃| D[归档]\n  C --> E[输出]\n\`\`\``,
+  () => polyglotSection(),
+  () => rtlStressSection(),
+  () => rareScriptsSection(),
+  () => symbolStressSection(),
 ];
 
 const generatedGallery = (): string => {
@@ -867,6 +1380,18 @@ const planStream = (options: DemoOptions): StreamPlan => {
       chunks: [...textParts(FAST_REPLY, 200), finishPart("stop")],
       chunkDelayInMs: 0,
     };
+  if (includesAny(["polyglot", "multilingual", "多语言", "多语", "语种"]))
+    return text(
+      composeReply("") +
+        "\n\n" +
+        polyglotArticle() +
+        "\n\n" +
+        rtlStressSection() +
+        "\n\n" +
+        rareScriptsSection() +
+        "\n\n" +
+        symbolStressSection(),
+    );
   if (includesAny(["markdown", "md测试", "排版"])) return text(MARKDOWN_MEGA);
   if (includesAny(["image", "图片", "图像", "出图"])) return imageStreamPlan();
   if (includesAny(["python"])) {
@@ -935,6 +1460,11 @@ const planStream = (options: DemoOptions): StreamPlan => {
   };
   const pool: (() => StreamPlan)[] = [
     ...Array.from({ length: 7 }, () => () => textPlan(composeReply(input))),
+    ...Array.from({ length: 4 }, () => () => textPlan(polyglotArticle())),
+    ...Array.from({ length: 2 }, () => () => textPlan(polyglotSection())),
+    ...Array.from({ length: 2 }, () => () => textPlan(rtlStressSection())),
+    () => textPlan(rareScriptsSection()),
+    () => textPlan(symbolStressSection()),
     ...REPLIES.map((reply) => () => textPlan(reply)),
     () => textPlan(MARKDOWN_MEGA),
     () => ({
