@@ -237,7 +237,7 @@ export function ThreadTimeDialLabel({
             size="xs"
             aria-label={`${label}: ${t("session.timeDialLabel")}`}
             data-slot="aui_thread-list-group-label"
-            className="h-auto w-full justify-start rounded-md px-2.5 pt-3 pb-1 font-mono text-xs font-medium text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+            className="h-auto w-full justify-start rounded-md px-2.5 pt-3 pb-1 font-mono text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
           />
         }
       >
