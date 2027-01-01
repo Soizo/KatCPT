@@ -578,8 +578,7 @@ export function PreferencesPage({
                     <Field orientation="horizontal" className="justify-between">
                       <FieldLabel>KatCPT</FieldLabel>
                       <CopyTextButton
-                        text={version}
-                        label={
+                        text={
                           version
                             ? `v${version}${typeof __KATCPT_COMMIT_SHA__ === "string" && __KATCPT_COMMIT_SHA__ ? ` (${__KATCPT_COMMIT_SHA__})` : ""}`
                             : ""

@@ -906,8 +906,8 @@ stock ghost `Button` `size="icon-xs"` `Copy`→`Check` action
 (`aui_preferences-data-copy`);
 Data Backup is label + `outline` `Export…` with `backupScope` `SettingHelp`;
 About Application rows are `KatCPT` + version `CopyTextButton`
-(`data-slot="aui_preferences-version"`, `label` `vX.Y.Z (sha)` from Vite
-`__KATCPT_COMMIT_SHA__` `git rev-parse --short HEAD` define, copying bare semver),
+(`data-slot="aui_preferences-version"`, displays and copies `vX.Y.Z (sha)` from
+Vite `__KATCPT_COMMIT_SHA__` `git rev-parse --short HEAD` define),
 `GitHub` + repo `<a>`, and `Open Source Licenses` + `outline` View button.
 
 ## Session sidebar grouping & rename
