@@ -7,8 +7,6 @@ import { useTranslation } from "react-i18next";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -73,7 +71,7 @@ export function ComposerToolsMenu() {
   const effective = effectiveTools(defaults, overrides);
   const disabled = !toolCall;
 
-  const setTool = (id: ToolId, value: boolean) => {
+  const setTools = (ids: readonly ToolId[], value: boolean) => {
     // Re-base legacy-expanded or stored entries on current agent defaults so
     // the V2 map only carries real differences and never loses overrides.
     const next: ToolOverrides = {};
@@ -82,8 +80,10 @@ export function ComposerToolsMenu() {
       if (typeof entry === "boolean" && entry !== defaults[toolId])
         next[toolId] = entry;
     }
-    if (value === defaults[id]) delete next[id];
-    else next[id] = value;
+    for (const id of ids) {
+      if (value === defaults[id]) delete next[id];
+      else next[id] = value;
+    }
     setLocal(next);
     if (!threadId) return;
 
@@ -117,31 +117,51 @@ export function ComposerToolsMenu() {
         <DropdownMenuSubContent>
           {TOOL_GROUPS.map((group) => {
             const GroupIcon = TOOL_GROUP_ICONS[group.id];
+            const groupOn = group.tools.filter((id) => effective[id]).length;
             return (
-              <DropdownMenuGroup key={group.labelKey}>
-                <DropdownMenuLabel className="text-muted-foreground flex items-center gap-1.5 text-xs [&_svg]:size-3.5">
-                  <GroupIcon />
+              <DropdownMenuSub key={group.id}>
+                <DropdownMenuSubTrigger
+                  data-slot={`aui_composer-tool-group-${group.id}`}
+                >
+                  <GroupIcon className="text-muted-foreground" />
                   {t(group.labelKey)}
-                </DropdownMenuLabel>
-                {group.tools.map((id) => {
-                  const checked = effective[id];
-                  const labelKey = TOOL_DEFINITIONS.find(
-                    (item) => item.id === id,
-                  )!.labelKey;
-                  return (
-                    <DropdownMenuCheckboxItem
-                      key={id}
-                      checked={checked}
-                      onCheckedChange={(value) => setTool(id, value)}
-                      closeOnClick={false}
-                      disabled={disabled}
-                      data-slot={`aui_composer-tool-${id}`}
-                    >
-                      {t(labelKey)}
-                    </DropdownMenuCheckboxItem>
-                  );
-                })}
-              </DropdownMenuGroup>
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {groupOn}/{group.tools.length}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuCheckboxItem
+                    checked={groupOn === group.tools.length}
+                    onCheckedChange={(value) =>
+                      setTools(group.tools, value === true)
+                    }
+                    closeOnClick={false}
+                    disabled={disabled}
+                    data-slot={`aui_composer-tool-group-all-${group.id}`}
+                  >
+                    {t("agent.toolGroupAll")}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                  {group.tools.map((id) => {
+                    const checked = effective[id];
+                    const labelKey = TOOL_DEFINITIONS.find(
+                      (item) => item.id === id,
+                    )!.labelKey;
+                    return (
+                      <DropdownMenuCheckboxItem
+                        key={id}
+                        checked={checked}
+                        onCheckedChange={(value) => setTools([id], value)}
+                        closeOnClick={false}
+                        disabled={disabled}
+                        data-slot={`aui_composer-tool-${id}`}
+                      >
+                        {t(labelKey)}
+                      </DropdownMenuCheckboxItem>
+                    );
+                  })}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             );
           })}
         </DropdownMenuSubContent>

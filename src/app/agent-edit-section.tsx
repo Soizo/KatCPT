@@ -420,12 +420,26 @@ export function AgentEditSection({
         <div className="flex flex-col gap-3">
           {TOOL_GROUPS.map((group) => {
             const GroupIcon = TOOL_GROUP_ICONS[group.id];
+            const allOn = group.tools.every((id) => tools[id]);
             return (
               <div key={group.labelKey} className="flex flex-col gap-1.5">
-                <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  <GroupIcon className="size-3.5" />
-                  {t(group.labelKey)}
-                </span>
+                <div className="flex items-center justify-between pr-1">
+                  <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                    <GroupIcon className="size-3.5" />
+                    {t(group.labelKey)}
+                  </span>
+                  <Switch
+                    size="sm"
+                    aria-label={t(group.labelKey)}
+                    checked={allOn}
+                    onCheckedChange={(value) => {
+                      const next = { ...tools };
+                      for (const id of group.tools) next[id] = value;
+                      updateAgent(current.id, { tools: next });
+                    }}
+                    data-slot={`aui_agent-tool-group-${group.id}`}
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {group.tools.map((id) => {
                     const enabled = tools[id];

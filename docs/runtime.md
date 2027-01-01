@@ -248,8 +248,9 @@ Models without tool calling get no tool block at all, and a run with every
 switch off and no connector sends none either.
 
 The composer's Upload & Tools menu keeps the same 10-tool catalogue as
-Preferences inside a `Tools` submenu (`composer-tools-menu.tsx`) showing an
-enabled/total count; Agent Edit renders the defaults as an icon-button grid. Session overrides are sparse in `custom.toolOverridesV2` (legacy
+Preferences inside a `Tools` submenu (`composer-tools-menu.tsx`) of per-group
+submenus (`TOOL_GROUPS`) with enabled/total counts and a group-wide `All`
+toggle; Agent Edit renders grouped icon-button defaults with a group Switch. Session overrides are sparse in `custom.toolOverridesV2` (legacy
 `custom.tools` is still read until the next write); the runtime merges them
 over the agent defaults for later runs, so a choice in one conversation never
 changes another. `modelFor` (`model-run.ts`) is async and dynamically imports
