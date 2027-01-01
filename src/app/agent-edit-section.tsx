@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Mail, Upload, X } from "lucide-react";
+import { ChevronDown, Eraser, Mail, Upload } from "lucide-react";
 import { GitHubIcon } from "@/components/icons/github";
 import { Button } from "@/components/ui/button";
 import {
@@ -458,7 +458,7 @@ export function AgentEditSection({
                   }}
                   data-slot="aui_agent-avatar-clear"
                 >
-                  <X />
+                  <Eraser />
                 </Button>
               )}
             </div>
