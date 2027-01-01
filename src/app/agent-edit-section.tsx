@@ -556,7 +556,7 @@ export function AgentEditSection({
                 })
               }
               readOnly={externalEditing}
-              className="min-h-96 resize-y"
+              className="field-sizing-fixed h-16 resize-y"
               data-slot="aui_agent-prompt"
             />
           </Field>
