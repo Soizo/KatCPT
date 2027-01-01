@@ -404,9 +404,10 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
   a native textarea/input over a Shiki mirror that shares `defaultCodeTheme`
   with markdown code blocks. Agent Edit's System Prompt and Additional System
   Prompt use plain stock `Textarea` (no Shiki mirror, normal sans font);
-  `aui_agent-prompt` passes `field-sizing-fixed h-16 resize-y` so it opens at
-  the stock minimum height (64px) with internal scroll and manual vertical
-  resize instead of auto-growing to fit the full persona. The
+  `aui_agent-prompt` passes `field-sizing-fixed min-h-32 resize-y` so it opens
+  at the 128px `min-h-32` height shared by the section's other editors, with
+  internal scroll and manual vertical resize instead of auto-growing to fit
+  the full persona. The
   System Prompt section's action opens `system.txt` in the OS default editor as
   a temp file under `katcpt-external-edit` and applies the result when the
   editor is closed (terminal-style: `open -W -n` opens a new editor instance
