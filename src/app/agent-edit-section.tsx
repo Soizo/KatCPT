@@ -368,40 +368,11 @@ export function AgentEditSection({
         <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal" className="items-center gap-3">
-            <div className="flex shrink-0 items-center gap-1">
-              <AgentAvatar
-                avatar={current.avatar}
-                name={current.name}
-                className="size-8 text-sm"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={t("agent.avatarUpload")}
-                aria-label={t("agent.avatarUpload")}
-                onClick={() => avatarFileRef.current?.click()}
-                data-slot="aui_agent-avatar-upload"
-              >
-                <Upload />
-              </Button>
-              {current.avatar && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t("agent.avatarClear")}
-                  aria-label={t("agent.avatarClear")}
-                  onClick={() => {
-                    setEmojiInput({ id: current.id, text: "" });
-                    updateAgent(current.id, { avatar: undefined });
-                  }}
-                  data-slot="aui_agent-avatar-clear"
-                >
-                  <X />
-                </Button>
-              )}
-            </div>
+            <AgentAvatar
+              avatar={current.avatar}
+              name={current.name}
+              className="size-8 text-sm"
+            />
             <Input
               id="aui-agent-name"
               aria-label={t("agent.name")}
@@ -465,6 +436,33 @@ export function AgentEditSection({
                 className="min-w-0 flex-1"
                 data-slot="aui_agent-avatar-url"
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={t("agent.avatarUpload")}
+                aria-label={t("agent.avatarUpload")}
+                onClick={() => avatarFileRef.current?.click()}
+                data-slot="aui_agent-avatar-upload"
+              >
+                <Upload />
+              </Button>
+              {current.avatar && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title={t("agent.avatarClear")}
+                  aria-label={t("agent.avatarClear")}
+                  onClick={() => {
+                    setEmojiInput({ id: current.id, text: "" });
+                    updateAgent(current.id, { avatar: undefined });
+                  }}
+                  data-slot="aui_agent-avatar-clear"
+                >
+                  <X />
+                </Button>
+              )}
             </div>
             <input
               ref={avatarFileRef}
