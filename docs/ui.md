@@ -478,7 +478,7 @@ upgrade:
   sets `allowDeselect`: a second click on the selected model clears the choice.
   Prepared text and synthesized audio are cached in memory (bounded maps keyed
   by raw text / endpoint settings) so re-reading a message spends no tokens
-  and no TTS call; Service Agents' Clear TTS Cache button (`clearSpeechCache`)
+  and no TTS call; the Services TTS Clear Cache button (`clearSpeechCache`)
   empties both. While a question awaits an answer, the running sidebar row shows
   the same breathing `HelpCircleIcon` as the thread indicator instead of the
   spinner.
@@ -650,10 +650,19 @@ upgrade:
   always available, then Send / Dismiss. While a question awaits an answer the
   thread indicator (`App.tsx`) swaps the thinking dot for a breathing
   (`animate-pulse`) `HelpCircleIcon` with the `thread.questionPending` label.
-- An agent's "Use Last Used Model" is a `Switch` outside the model picker
-  (`agent-edit-section.tsx`): on clears `defaultModel` (new sessions reopen on
-  `lastModel`), off shows the stock picker to choose a fixed default. The picker
-  itself stays unmodified.
+- An agent's default model is one `Model` row in Agent Edit
+  (`agent-edit-section.tsx`): `ModelPicker` (app wrapper `src/app/model-selector.tsx`,
+  registry untouched) passes `allowDeselect` and optional `placeholder` to
+  `ModelSelectorTrigger`'s `ModelSelectorValue`; empty value shows `Last Used`,
+  choosing a model sets `defaultModel` (and keeps effort), clearing or
+  deselecting sets `defaultModel` to `undefined` (new sessions reopen on
+  `lastModel`). The registry picker stays unmodified. Section master switches
+  also ride `PreferencesSection`'s legend `action` consistently: Agent Tools and
+  Connectors, Model Edit `Connection` (`Enabled`), Namer (`Auto Name`) and TTS
+  (`Enable Read Aloud`) — none takes a duplicate row inside the body. TTS body
+  rows run `Base URL → API Key → Model → Voice → Format → Test → Cache` with
+  non-repeating button labels (`Test Voice` under `Test`, `Clear Cache` under
+  `Cache`).
 
 `composer.tsx` is the official native-textarea composer element, kept
 registry-owned but no longer rendered: the Lexical composer above replaced it.

@@ -229,8 +229,19 @@ function ProviderEditor({ provider }: { provider: Provider }) {
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_models-editor">
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.connection")}</FieldLegend>
+      <PreferencesSection
+        title={t("preferences.section.connection")}
+        action={
+          <Switch
+            id="aui-models-enabled"
+            size="sm"
+            aria-label={t("models.enabled")}
+            checked={provider.enabled}
+            onCheckedChange={(value) => update({ enabled: value })}
+            data-slot="aui_models-enabled"
+          />
+        }
+      >
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-models-name">
@@ -242,16 +253,6 @@ function ProviderEditor({ provider }: { provider: Provider }) {
               {...nameHistory}
               className="w-full max-w-sm"
               data-slot="aui_models-name"
-            />
-          </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-models-enabled">
-              {t("models.enabled")}
-            </FieldLabel>
-            <Switch
-              id="aui-models-enabled"
-              checked={provider.enabled}
-              onCheckedChange={(value) => update({ enabled: value })}
             />
           </Field>
           <Field orientation="horizontal">
@@ -284,7 +285,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
             />
           </Field>
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
 
       <FieldSet className="gap-3">
         <FieldLegend>{t("preferences.section.credentials")}</FieldLegend>

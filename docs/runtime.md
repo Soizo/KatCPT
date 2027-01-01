@@ -150,7 +150,7 @@ or current `DEFAULT_REMINDER`) becomes unset and its file is removed by
 in `<system-reminder>` and marked. Legacy `template.pattern` in `agent.yaml`
 or inline YAML converts via `tryConvertLegacyDelimiters` when it is literal
 prefix/suffix around one capture group; an unconvertible pattern becomes
-inert `legacyPattern` (shown read-only in Agent Edit) and is never compiled.
+inert `legacyPattern` (shown inside Agent Edit's collapsed Preview panel) and is never compiled.
 `variables.ts` and `Agent.variables` are likewise an inert archive: preserved
 on disk (never removed except when `variables` itself is cleared), copied for
 inline agents and backups, and shown read-only with Copy Script at the bottom
@@ -161,11 +161,17 @@ the text of `src/app/default-persona.md` inlined via Vite `?raw`); the Persona
 reset restores it. Scholar and Coder are creation templates in Agent settings
 (`AGENT_TEMPLATES` in `defaults.ts`), each with its own model-facing prompt and
 tool set (Scholar adds `python` for calculations; Coder enables `python`,
-`git` and `filesWrite`, leaving `filesDelete` off). Agent Edit's Placeholders section
-derives the preview synchronously with `useMemo` over `resolveAgentPrompts` —
-a built-in variable table plus folded system/reminder previews underlined on
-substituted runs — from the agent's configuration; session tool overrides and
-the picker's model only apply on a real run.
+`git` and `filesWrite`, leaving `filesDelete` off). Agent Edit section order is
+Agent (avatar/name/id, avatar inputs, single Model row) → System Prompt (with
+labeled Additional prompt) → Reminder → Placeholders → Tools → Connectors →
+archived script. Placeholders has one `Symbol` row with side-by-side left/right
+inputs (`aria-label` Left Symbol / Right Symbol; visible labels only on the row)
+and one closed-by-default `Preview` collapsible (`PreviewCollapsible` around a
+single `PreviewBlock`) holding the built-in variable table, optional
+`legacyPattern` text and System/Reminder runs underlined on substituted runs;
+the preview derives synchronously with `useMemo` over `resolveAgentPrompts`
+from the agent's configuration; session tool overrides and the picker's model
+only apply on a real run.
 
 Dynamic values are the person's choice: `today` changes once a day, `now`
 changes every run, `tools`/`connects`/`model` change with the configuration,

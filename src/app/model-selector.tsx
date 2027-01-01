@@ -21,6 +21,7 @@ import {
   type ModelOption,
 } from "@/components/assistant-ui/elements/model-selector.aui";
 import {
+  ModelSelectorValue,
   useModelSelectorContext,
   type ModelSelectorRootProps,
 } from "@/components/assistant-ui/elements/model-selector";
@@ -89,6 +90,7 @@ export function ModelPicker({
   groups,
   children,
   allowDeselect,
+  placeholder,
   value,
   onValueChange,
   ...stateProps
@@ -96,6 +98,8 @@ export function ModelPicker({
   groups: ModelGroup[];
   children?: ReactNode;
   allowDeselect?: boolean;
+  /** Trigger label shown when no model is selected. */
+  placeholder?: string;
 } & Omit<ModelSelectorRootProps, "models" | "children">) {
   const { t } = useTranslation();
   const models = groups.flatMap((g) => g.models);
@@ -110,7 +114,9 @@ export function ModelPicker({
       {...stateProps}
     >
       {children}
-      <ModelSelectorTrigger variant="ghost" size="sm" />
+      <ModelSelectorTrigger variant="ghost" size="sm">
+        <ModelSelectorValue placeholder={placeholder} />
+      </ModelSelectorTrigger>
       <ModelSelectorContent searchable>
         <ModelSelectorSearch />
         <ModelSelectorList>

@@ -21,12 +21,11 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-  FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { mono, field } from "@/components/assistant-ui/elements/surfaces";
+import { mono } from "@/components/assistant-ui/elements/surfaces";
 import {
   CollapsibleContent,
   CollapsibleRoot,
@@ -481,58 +480,253 @@ export function AgentEditSection({
             )}
           </Field>
           <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-agent-use-last-used">
-              {t("agent.defaultModel.useLastUsed")}
-            </FieldLabel>
-            <Switch
-              id="aui-agent-use-last-used"
-              checked={!current.defaultModel}
-              onCheckedChange={(useLast) =>
+            <FieldLabel>{t("preferences.service.model")}</FieldLabel>
+            <ModelPicker
+              groups={groups}
+              allowDeselect
+              placeholder={t("agent.defaultModel.lastUsed")}
+              value={current.defaultModel?.value ?? ""}
+              effort={current.defaultModel?.effort ?? ""}
+              onValueChange={(value) =>
                 updateAgent(current.id, {
-                  defaultModel: useLast
-                    ? undefined
-                    : (current.lastModel ?? {
-                        value: groups.flatMap((g) => g.models)[0]?.id ?? "",
-                      }),
+                  defaultModel: value
+                    ? {
+                        value,
+                        ...(current.defaultModel?.effort
+                          ? { effort: current.defaultModel.effort }
+                          : {}),
+                      }
+                    : undefined,
                 })
               }
-              data-slot="aui_agent-use-last-used"
+              onEffortChange={(effort) => {
+                const modelValue = current.defaultModel?.value;
+                if (!modelValue) return;
+                updateAgent(current.id, {
+                  defaultModel: {
+                    value: modelValue,
+                    ...(effort ? { effort } : {}),
+                  },
+                });
+              }}
             />
           </Field>
-          {current.defaultModel && (
-            <Field orientation="horizontal">
-              <FieldTitle>{t("agent.defaultModel")}</FieldTitle>
-              <ModelPicker
-                groups={groups}
-                value={current.defaultModel.value}
-                effort={current.defaultModel.effort ?? ""}
-                onValueChange={(value) =>
-                  updateAgent(current.id, {
-                    defaultModel: {
-                      value,
-                      ...(current.defaultModel?.effort
-                        ? { effort: current.defaultModel.effort }
-                        : {}),
-                    },
-                  })
-                }
-                onEffortChange={(effort) =>
-                  updateAgent(current.id, {
-                    defaultModel: {
-                      value:
-                        current.defaultModel?.value ??
-                        groups.flatMap((g) => g.models)[0]?.id ??
-                        "",
-                      ...(effort ? { effort } : {}),
-                    },
-                  })
-                }
-              />
-            </Field>
-          )}
-          {error && <p className="text-destructive text-sm">{error}</p>}
+          {error && <p className="text-destructive text-xs">{error}</p>}
         </FieldGroup>
       </FieldSet>
+
+      <PreferencesSection
+        title={t("preferences.section.persona")}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={externalStarting}
+              onClick={() => void togglePromptExternal()}
+              data-slot="aui_agent-prompt-external"
+            >
+              {t(externalEditing ? "agent.doneEditing" : "agent.openInEditor")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                updateAgent(current.id, { systemPrompt: DEFAULT_PERSONA })
+              }
+              data-slot="aui_agent-prompt-reset"
+            >
+              {t("agent.reset")}
+            </Button>
+          </div>
+        }
+      >
+        <FieldGroup className="gap-4">
+          <Field className="gap-1.5">
+            <span className="text-muted-foreground text-xs">
+              {t("agent.prompt")}
+            </span>
+            <Textarea
+              id="aui-agent-prompt"
+              aria-label={t("agent.prompt")}
+              value={current.systemPrompt ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPrompt: e.target.value || undefined,
+                })
+              }
+              readOnly={externalEditing}
+              className="min-h-96 resize-y"
+              data-slot="aui_agent-prompt"
+            />
+          </Field>
+          <Field className="gap-1.5">
+            <span className="text-muted-foreground text-xs">
+              {t("agent.promptExtra")}
+            </span>
+            <Textarea
+              id="aui-agent-prompt-extra"
+              aria-label={t("agent.promptExtra")}
+              value={current.systemPromptExtra ?? ""}
+              onChange={(e) =>
+                updateAgent(current.id, {
+                  systemPromptExtra: e.target.value || undefined,
+                })
+              }
+              readOnly={externalEditing}
+              className="min-h-32 resize-y"
+              data-slot="aui_agent-prompt-extra"
+            />
+          </Field>
+          {externalError && (
+            <p role="alert" className="text-destructive text-xs">
+              {externalError}
+            </p>
+          )}
+          <SettingHelp helpKey="externalEditor" />
+        </FieldGroup>
+      </PreferencesSection>
+
+      <PreferencesSection
+        title={t("preferences.section.reminder")}
+        action={
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() =>
+              updateAgent(current.id, {
+                reminder: DEFAULT_REMINDER,
+              })
+            }
+            data-slot="aui_agent-reminder-reset"
+          >
+            {t("agent.reset")}
+          </Button>
+        }
+      >
+        <Textarea
+          id="aui-agent-reminder"
+          aria-label={t("agent.reminder")}
+          value={current.reminder ?? ""}
+          onChange={(e) =>
+            updateAgent(current.id, { reminder: e.target.value })
+          }
+          className="min-h-32 resize-y"
+          data-slot="aui_agent-reminder"
+        />
+      </PreferencesSection>
+
+      <PreferencesSection title={t("agent.delimiters")}>
+        <FieldGroup className="gap-3">
+          <Field orientation="horizontal" className="justify-between">
+            <FieldLabel htmlFor="aui-agent-delimiter-open">
+              {t("agent.symbol")}
+            </FieldLabel>
+            <div className="flex items-center gap-2">
+              <Input
+                id="aui-agent-delimiter-open"
+                aria-label={t("agent.delimiterOpen")}
+                value={draft.open}
+                onChange={(e) =>
+                  setStoredDraft({ ...draft, open: e.target.value })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeComposing(e))
+                    commitDelimiters();
+                  if (e.key === "Escape") {
+                    setStoredDraft({
+                      source: delimiterSource,
+                      open: delimiters.open,
+                      close: delimiters.close,
+                      invalid: false,
+                    });
+                  }
+                }}
+                onBlur={commitDelimiters}
+                className={cn(monoField, "w-24 text-xs")}
+                data-slot="aui_agent-delimiter-open"
+              />
+              <Input
+                id="aui-agent-delimiter-close"
+                aria-label={t("agent.delimiterClose")}
+                value={draft.close}
+                onChange={(e) =>
+                  setStoredDraft({ ...draft, close: e.target.value })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !isImeComposing(e))
+                    commitDelimiters();
+                  if (e.key === "Escape") {
+                    setStoredDraft({
+                      source: delimiterSource,
+                      open: delimiters.open,
+                      close: delimiters.close,
+                      invalid: false,
+                    });
+                  }
+                }}
+                onBlur={commitDelimiters}
+                className={cn(monoField, "w-24 text-xs")}
+                data-slot="aui_agent-delimiter-close"
+              />
+            </div>
+          </Field>
+          {draft.invalid && (
+            <p role="alert" className="text-destructive text-xs">
+              {t("agent.delimitersInvalid")}
+            </p>
+          )}
+          <PreviewCollapsible label={t("agent.preview")}>
+            <div className="flex flex-col gap-2">
+              {Object.entries(preview.vars).map(([name, value]) => (
+                <div key={name} className="flex items-baseline gap-3 text-xs">
+                  <span className={cn(mono, "text-muted-foreground shrink-0")}>
+                    {name}
+                  </span>
+                  <span className={cn(mono, "font-mono! break-all")}>
+                    {value || "—"}
+                  </span>
+                </div>
+              ))}
+              {preview.unknown.map((name) => (
+                <p key={name} className="text-destructive text-xs">
+                  {t("agent.unknownVariable", { name })}
+                </p>
+              ))}
+              {current.legacyPattern && (
+                <p
+                  className={cn(
+                    mono,
+                    "text-muted-foreground text-xs break-all",
+                  )}
+                >
+                  {current.legacyPattern}
+                </p>
+              )}
+            </div>
+            <div className="mt-3 flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                {t("agent.previewSystem")}
+              </span>
+              {preview.systemSegments.length ? (
+                <PromptSegments segments={preview.systemSegments} />
+              ) : (
+                "—"
+              )}
+            </div>
+            <div className="mt-2 flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                {t("agent.previewReminder")}
+              </span>
+              {preview.reminderSegments.length ? (
+                <PromptSegments segments={preview.reminderSegments} />
+              ) : (
+                "—"
+              )}
+            </div>
+          </PreviewCollapsible>
+        </FieldGroup>
+      </PreferencesSection>
 
       <PreferencesSection
         title={t("preferences.section.tools")}
@@ -684,222 +878,6 @@ export function AgentEditSection({
         </div>
       </PreferencesSection>
 
-      <PreferencesSection title={t("agent.delimiters")}>
-        <FieldGroup className="gap-3">
-          <Field orientation="horizontal" className="justify-between">
-            <div className="flex items-center gap-2">
-              <FieldLabel htmlFor="aui-agent-delimiter-open">
-                {t("agent.delimiterOpen")}
-              </FieldLabel>
-              <Input
-                id="aui-agent-delimiter-open"
-                value={draft.open}
-                onChange={(e) =>
-                  setStoredDraft({ ...draft, open: e.target.value })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !isImeComposing(e))
-                    commitDelimiters();
-                  if (e.key === "Escape") {
-                    setStoredDraft({
-                      source: delimiterSource,
-                      open: delimiters.open,
-                      close: delimiters.close,
-                      invalid: false,
-                    });
-                  }
-                }}
-                onBlur={commitDelimiters}
-                className={cn(monoField, "w-24 text-xs")}
-                data-slot="aui_agent-delimiter-open"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <FieldLabel htmlFor="aui-agent-delimiter-close">
-                {t("agent.delimiterClose")}
-              </FieldLabel>
-              <Input
-                id="aui-agent-delimiter-close"
-                value={draft.close}
-                onChange={(e) =>
-                  setStoredDraft({ ...draft, close: e.target.value })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !isImeComposing(e))
-                    commitDelimiters();
-                  if (e.key === "Escape") {
-                    setStoredDraft({
-                      source: delimiterSource,
-                      open: delimiters.open,
-                      close: delimiters.close,
-                      invalid: false,
-                    });
-                  }
-                }}
-                onBlur={commitDelimiters}
-                className={cn(monoField, "w-24 text-xs")}
-                data-slot="aui_agent-delimiter-close"
-              />
-            </div>
-          </Field>
-          {draft.invalid && (
-            <p role="alert" className="text-destructive text-sm">
-              {t("agent.delimitersInvalid")}
-            </p>
-          )}
-          {current.legacyPattern && (
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="aui-agent-legacy-pattern">
-                {t("agent.legacyPattern")}
-              </FieldLabel>
-              <Input
-                id="aui-agent-legacy-pattern"
-                value={current.legacyPattern}
-                readOnly
-                className={cn(monoField, "w-full max-w-sm text-xs")}
-                data-slot="aui_agent-legacy-pattern"
-              />
-            </Field>
-          )}
-          <div
-            className={cn(field, "flex flex-col gap-1 rounded-xl px-3 py-2")}
-            data-slot="aui_agent-variables-table"
-          >
-            {Object.entries(preview.vars).map(([name, value]) => (
-              <div key={name} className="flex items-baseline gap-3 text-xs">
-                <span className={cn(mono, "text-muted-foreground shrink-0")}>
-                  {name}
-                </span>
-                <span className={cn(mono, "font-mono! break-all")}>
-                  {value || "—"}
-                </span>
-              </div>
-            ))}
-            {preview.unknown.map((name) => (
-              <p key={name} className="text-destructive text-xs">
-                {t("agent.unknownVariable", { name })}
-              </p>
-            ))}
-          </div>
-          <PreviewCollapsible label={t("agent.previewSystem")}>
-            {preview.systemSegments.length ? (
-              <PromptSegments segments={preview.systemSegments} />
-            ) : (
-              "—"
-            )}
-          </PreviewCollapsible>
-          <PreviewCollapsible label={t("agent.previewReminder")}>
-            {preview.reminderSegments.length ? (
-              <PromptSegments segments={preview.reminderSegments} />
-            ) : (
-              "—"
-            )}
-          </PreviewCollapsible>
-        </FieldGroup>
-      </PreferencesSection>
-
-      <PreferencesSection
-        title={t("preferences.section.persona")}
-        action={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={externalStarting}
-              onClick={() => void togglePromptExternal()}
-              data-slot="aui_agent-prompt-external"
-            >
-              {t(externalEditing ? "agent.doneEditing" : "agent.openInEditor")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() =>
-                updateAgent(current.id, { systemPrompt: DEFAULT_PERSONA })
-              }
-              data-slot="aui_agent-prompt-reset"
-            >
-              {t("agent.reset")}
-            </Button>
-          </div>
-        }
-      >
-        <FieldGroup className="gap-3">
-          <Field>
-            <Textarea
-              id="aui-agent-prompt"
-              aria-label={t("agent.prompt")}
-              value={current.systemPrompt ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  systemPrompt: e.target.value || undefined,
-                })
-              }
-              readOnly={externalEditing}
-              className="min-h-96 resize-y"
-              data-slot="aui_agent-prompt"
-            />
-          </Field>
-          <Field>
-            {/* The user's own addition: appended to the persona verbatim at
-                send time, untouched by Reset, and empty without a placeholder. */}
-            <Textarea
-              id="aui-agent-prompt-extra"
-              aria-label={t("agent.promptExtra")}
-              value={current.systemPromptExtra ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, {
-                  systemPromptExtra: e.target.value || undefined,
-                })
-              }
-              readOnly={externalEditing}
-              className="min-h-32 resize-y"
-              data-slot="aui_agent-prompt-extra"
-            />
-          </Field>
-          {externalError && (
-            <p className="text-destructive text-sm">{externalError}</p>
-          )}
-          <SettingHelp helpKey="externalEditor" />
-        </FieldGroup>
-      </PreferencesSection>
-
-      <PreferencesSection
-        title={t("preferences.section.reminder")}
-        action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              updateAgent(current.id, {
-                reminder: DEFAULT_REMINDER,
-              })
-            }
-            data-slot="aui_agent-reminder-reset"
-          >
-            {t("agent.reset")}
-          </Button>
-        }
-      >
-        <FieldGroup className="gap-3">
-          <Field>
-            <Textarea
-              id="aui-agent-reminder"
-              aria-label={t("agent.reminder")}
-              value={current.reminder ?? ""}
-              onChange={(e) =>
-                updateAgent(current.id, { reminder: e.target.value })
-              }
-              className={cn(
-                monoField,
-                "field-sizing-fixed min-h-32 resize-y text-xs",
-              )}
-              data-slot="aui_agent-reminder"
-            />
-          </Field>
-        </FieldGroup>
-      </PreferencesSection>
-
       {current.variables?.trim() ? (
         <FieldSet className="gap-3">
           <FieldLegend className="flex items-center justify-between gap-2">
@@ -955,8 +933,8 @@ const PromptSegments: FC<{ segments: PromptSegment[] }> = ({ segments }) => (
   </>
 );
 
-/** A resolved preview folds under its label so the variable table stays the
- *  open summary; the motion mirrors the registry collapsible elsewhere. */
+/** All placeholder preview details fold together under one closed-by-default
+ *  collapsible; the motion mirrors the registry collapsible elsewhere. */
 const PreviewCollapsible: FC<{ label: string; children: ReactNode }> = ({
   label,
   children,

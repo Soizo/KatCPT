@@ -19,10 +19,9 @@ import {
   Field,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
+import { PreferencesSection } from "./preferences-section";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -77,8 +76,19 @@ export function ServiceAgentsSection() {
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_service-agents-section">
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.service.namer")}</FieldLegend>
+      <PreferencesSection
+        title={t("preferences.service.namer")}
+        action={
+          <Switch
+            id="aui-service-namer-auto"
+            size="sm"
+            aria-label={t("preferences.service.namer.auto")}
+            checked={namer.auto}
+            onCheckedChange={(auto) => updateNamer({ auto })}
+            data-slot="aui_service-namer-auto"
+          />
+        }
+      >
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldTitle>{t("preferences.service.model")}</FieldTitle>
@@ -113,19 +123,8 @@ export function ServiceAgentsSection() {
               }
             />
           </Field>
-          <Field orientation="horizontal" className="justify-between">
-            <FieldLabel htmlFor="aui-service-namer-auto">
-              {t("preferences.service.namer.auto")}
-            </FieldLabel>
-            <Switch
-              id="aui-service-namer-auto"
-              checked={namer.auto}
-              onCheckedChange={(auto) => updateNamer({ auto })}
-              data-slot="aui_service-namer-auto"
-            />
-          </Field>
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
       <ReadAloudSettings />
     </div>
   );
@@ -224,20 +223,20 @@ function ReadAloudSettings() {
   };
 
   return (
-    <FieldSet className="gap-3">
-      <FieldLegend>{t("preferences.service.tts")}</FieldLegend>
+    <PreferencesSection
+      title={t("preferences.service.tts")}
+      action={
+        <Switch
+          id="aui-service-tts-enabled"
+          size="sm"
+          aria-label={t("preferences.service.tts.enabled")}
+          checked={tts.enabled}
+          onCheckedChange={(enabled) => updateTts({ enabled })}
+          data-slot="aui_service-tts-enabled"
+        />
+      }
+    >
       <FieldGroup className="gap-3">
-        <Field orientation="horizontal" className="justify-between">
-          <FieldLabel htmlFor="aui-service-tts-enabled">
-            {t("preferences.service.tts.enabled")}
-          </FieldLabel>
-          <Switch
-            id="aui-service-tts-enabled"
-            checked={tts.enabled}
-            onCheckedChange={(enabled) => updateTts({ enabled })}
-            data-slot="aui_service-tts-enabled"
-          />
-        </Field>
         <Field orientation="horizontal">
           <FieldLabel htmlFor="aui-service-tts-url">
             {t("preferences.service.tts.baseUrl")}
@@ -249,47 +248,6 @@ function ReadAloudSettings() {
             placeholder="https://api.openai.com/v1"
             className="w-full max-w-md"
             data-slot="aui_service-tts-url"
-          />
-        </Field>
-        <Field orientation="horizontal">
-          <FieldLabel htmlFor="aui-service-tts-model">
-            {t("preferences.service.tts.model")}
-          </FieldLabel>
-          <Input
-            id="aui-service-tts-model"
-            value={tts.model}
-            {...modelHistory}
-            placeholder="tts-1"
-            className="w-full max-w-md"
-            data-slot="aui_service-tts-model"
-          />
-        </Field>
-        <Field orientation="horizontal">
-          <FieldLabel htmlFor="aui-service-tts-voice">
-            {t("preferences.service.tts.voice")}
-          </FieldLabel>
-          <Input
-            id="aui-service-tts-voice"
-            value={tts.voice}
-            {...voiceHistory}
-            placeholder="alloy"
-            className="w-full max-w-md"
-            data-slot="aui_service-tts-voice"
-          />
-        </Field>
-        <Field orientation="horizontal">
-          <FieldTitle>{t("preferences.service.tts.format")}</FieldTitle>
-          <ChoicePicker
-            value={tts.format}
-            items={["wav", "mp3", "flac", "ogg", "aac", "opus"].map(
-              (format) => ({
-                value: format,
-                label: format,
-              }),
-            )}
-            onValueChange={(format) => updateTts({ format })}
-            label={t("preferences.service.tts.format")}
-            dataSlot="aui_service-tts-format"
           />
         </Field>
         <Field orientation="horizontal">
@@ -335,7 +293,48 @@ function ReadAloudSettings() {
               />
             </InputGroupAddon>
           </InputGroup>
-          {error && <p className="text-destructive text-sm">{error}</p>}
+          {error && <p className="text-destructive text-xs">{error}</p>}
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-model">
+            {t("preferences.service.tts.model")}
+          </FieldLabel>
+          <Input
+            id="aui-service-tts-model"
+            value={tts.model}
+            {...modelHistory}
+            placeholder="tts-1"
+            className="w-full max-w-md"
+            data-slot="aui_service-tts-model"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="aui-service-tts-voice">
+            {t("preferences.service.tts.voice")}
+          </FieldLabel>
+          <Input
+            id="aui-service-tts-voice"
+            value={tts.voice}
+            {...voiceHistory}
+            placeholder="alloy"
+            className="w-full max-w-md"
+            data-slot="aui_service-tts-voice"
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <FieldTitle>{t("preferences.service.tts.format")}</FieldTitle>
+          <ChoicePicker
+            value={tts.format}
+            items={["wav", "mp3", "flac", "ogg", "aac", "opus"].map(
+              (format) => ({
+                value: format,
+                label: format,
+              }),
+            )}
+            onValueChange={(format) => updateTts({ format })}
+            label={t("preferences.service.tts.format")}
+            dataSlot="aui_service-tts-format"
+          />
         </Field>
         <Field orientation="horizontal">
           <FieldTitle>{t("preferences.service.tts.test")}</FieldTitle>
@@ -409,6 +408,6 @@ function ReadAloudSettings() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </FieldSet>
+    </PreferencesSection>
   );
 }
