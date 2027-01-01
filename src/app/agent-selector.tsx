@@ -16,6 +16,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { readAgents, subscribeUserData } from "./user-data";
+import { AgentAvatar } from "./agent-avatar-view";
 import { openPreferencesWindow } from "./windows";
 
 /** Sidebar header agent picker: changes the agent in this window. */
@@ -46,6 +47,11 @@ export function AgentSelector({
               />
             }
           >
+            <AgentAvatar
+              avatar={agent.avatar}
+              name={agent.name}
+              className="size-5 group-data-[collapsible=icon]:hidden"
+            />
             <span
               data-slot="aui_agent-selector-name"
               className="aui-sidebar-header-title font-semibold group-data-[collapsible=icon]:hidden"
@@ -54,9 +60,9 @@ export function AgentSelector({
             </span>
             <span
               data-slot="aui_agent-selector-initial"
-              className="hidden font-semibold group-data-[collapsible=icon]:block"
+              className="hidden font-semibold group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center"
             >
-              {Array.from(agent.name)[0] ?? ""}
+              <AgentAvatar avatar={agent.avatar} name={agent.name} />
             </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -68,6 +74,11 @@ export function AgentSelector({
             >
               {agents.map((a) => (
                 <DropdownMenuRadioItem key={a.id} value={a.id} closeOnClick>
+                  <AgentAvatar
+                    avatar={a.avatar}
+                    name={a.name}
+                    className="size-5"
+                  />
                   {a.name}
                 </DropdownMenuRadioItem>
               ))}

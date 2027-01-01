@@ -33,6 +33,10 @@ removes the id from the active list and clears its head; a later explicit
 `append` for the same id re-adds it (message restore), while `update` for an
 id not currently present is ignored.
 
+`agent.yaml` also carries optional `disabledToolGroups` (group master pause)
+and `avatar` (`twemoji:<code>` served from bundled `public/avatars/twemoji/`,
+an `https:` URL, or a PNG/SVG `data:` URL; `normalizeAgentAvatar` in
+`agent-avatar.ts` filters values and `agent-avatar-view.tsx` renders them).
 `agent.yaml` carries the per-agent 10-switch `tools` block. New agents and
 fresh seeds get the safe defaults (`websearch`, `fetch`, `filesRead`, `recall`,
 `media`, `question` on; `python`, `git`, `filesWrite`, `filesDelete` off, see

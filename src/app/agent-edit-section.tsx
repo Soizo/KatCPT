@@ -37,6 +37,8 @@ import { CodeInput } from "./code-input";
 import { ChoicePicker } from "./choice-picker";
 import { isImeComposing } from "./ime";
 import { errorMessage } from "./error-message";
+import { AgentAvatar } from "./agent-avatar-view";
+import { TWEMOJI_AVATAR_CODES, twemojiAvatarValue } from "./agent-avatar";
 import { useFieldHistory } from "./field-history";
 import { startExternalEdit, type ExternalEditHandle } from "./external-edit";
 import { modelName, readCatalog, subscribeCatalog } from "./model-catalog";
@@ -160,6 +162,47 @@ export function AgentEditSection({
     current.name,
     (v) => updateAgent(current.id, { name: v }),
   );
+
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
+  const [avatarError, setAvatarError] = useState(false);
+  const [avatarUrlState, setAvatarUrlState] = useState<{
+    id: string;
+    value: string;
+  } | null>(null);
+  const currentExternalUrl =
+    current.avatar &&
+    current.avatar.startsWith("http") &&
+    !current.avatar.startsWith("twemoji:")
+      ? current.avatar
+      : "";
+  const avatarUrl =
+    avatarUrlState?.id === current.id
+      ? avatarUrlState.value
+      : currentExternalUrl;
+  const commitAvatarUrl = () => {
+    const trimmed = avatarUrl.trim();
+    if (trimmed !== currentExternalUrl) {
+      updateAgent(current.id, { avatar: trimmed || undefined });
+    }
+  };
+  const onAvatarFile = (file: File | undefined) => {
+    if (!file) return;
+    const okType =
+      file.type === "image/png" ||
+      file.type === "image/svg+xml" ||
+      /\.(png|svg)$/i.test(file.name);
+    if (!okType || file.size > 2 * 1024 * 1024) {
+      setAvatarError(true);
+      return;
+    }
+    setAvatarError(false);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string")
+        updateAgent(current.id, { avatar: reader.result });
+    };
+    reader.readAsDataURL(file);
+  };
 
   // External editing of system.txt: one session per field, stopped when the
   // agent switches or the view unmounts. Closing the editor applies the result;
@@ -345,6 +388,108 @@ export function AgentEditSection({
               className="w-full max-w-sm"
               data-slot="aui_agent-name"
             />
+          </Field>
+          <Field className="gap-2.5">
+            <div className="flex items-center justify-between">
+              <FieldLabel>{t("agent.avatar")}</FieldLabel>
+              {current.avatar && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => updateAgent(current.id, { avatar: undefined })}
+                  data-slot="aui_agent-avatar-clear"
+                >
+                  {t("agent.avatarClear")}
+                </Button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <AgentAvatar
+                avatar={current.avatar}
+                name={current.name}
+                className="size-12 border text-lg"
+              />
+              <div className="flex flex-1 flex-col gap-2">
+                <Input
+                  value={avatarUrl}
+                  onChange={(e) =>
+                    setAvatarUrlState({
+                      id: current.id,
+                      value: e.target.value,
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !isImeComposing(e))
+                      commitAvatarUrl();
+                    if (e.key === "Escape") {
+                      setAvatarUrlState({
+                        id: current.id,
+                        value: currentExternalUrl,
+                      });
+                    }
+                  }}
+                  onBlur={commitAvatarUrl}
+                  placeholder={t("agent.avatarUrlPlaceholder")}
+                  className="w-full"
+                  data-slot="aui_agent-avatar-url"
+                />
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => avatarFileRef.current?.click()}
+                    data-slot="aui_agent-avatar-upload"
+                  >
+                    {t("agent.avatarUpload")}
+                  </Button>
+                  <input
+                    ref={avatarFileRef}
+                    type="file"
+                    accept="image/png,image/svg+xml,.png,.svg"
+                    className="hidden"
+                    onChange={(e) => {
+                      onAvatarFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            {avatarError && (
+              <p role="alert" className="text-destructive text-xs">
+                {t("agent.avatarTooLarge")}
+              </p>
+            )}
+            <div className="grid grid-cols-10 gap-1.5">
+              {TWEMOJI_AVATAR_CODES.map((code) => {
+                const value = twemojiAvatarValue(code);
+                const selected = current.avatar === value;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={code}
+                    onClick={() => updateAgent(current.id, { avatar: value })}
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-foreground/[0.06]",
+                      selected &&
+                        "bg-foreground/[0.08] ring-1 ring-foreground/20",
+                    )}
+                    data-slot={`aui_agent-avatar-twemoji-${code}`}
+                  >
+                    <img
+                      src={`/avatars/twemoji/${code}.svg`}
+                      alt=""
+                      className="size-6"
+                      draggable={false}
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </Field>
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-agent-id">{t("agent.id")}</FieldLabel>

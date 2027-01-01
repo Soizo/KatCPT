@@ -15,6 +15,7 @@ import {
   isValidAccountId,
   isValidSecretRef,
 } from "./connect-accounts";
+import { normalizeAgentAvatar } from "./agent-avatar";
 import {
   normalizeAgentTools as cleanAgentTools,
   normalizeDisabledToolGroups,
@@ -233,6 +234,8 @@ export type Agent = {
   tools?: AgentTools;
   /** Tool groups paused as a whole; per-tool switches stay intact. */
   disabledToolGroups?: string[];
+  /** Bundled Twemoji key (`twemoji:1f408`), https URL or image data URL. */
+  avatar?: string;
   /** Which connected CLIs this agent may use. */
   connectors?: AgentConnectors;
   /** Reopened on launch; cleared when the user starts a fresh session. */
@@ -767,6 +770,9 @@ const normalizeAgentEntry = (a: Agent): Agent => {
   const disabledGroups = normalizeDisabledToolGroups(next.disabledToolGroups);
   if (disabledGroups.length) next.disabledToolGroups = disabledGroups;
   else delete next.disabledToolGroups;
+  const avatar = normalizeAgentAvatar(next.avatar);
+  if (avatar) next.avatar = avatar;
+  else delete next.avatar;
   next.connectors = normalizeAgentConnectors(next.connectors);
   return next;
 };

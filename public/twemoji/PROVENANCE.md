@@ -19,3 +19,6 @@ Licenses: emoji artwork CC-BY-4.0 (Twitter, Inc. and contributors); upstream
 Twemoji code MIT; the font build code in soizo/twemoji-fonts is UNLICENSED.
 See the repository's `NOTICE.md` and `dist/LICENSE-GRAPHICS` for the full
 texts.
+
+The 30 Twemoji SVG files in `public/avatars/twemoji/` are vendored unchanged
+from the same jdecked/twemoji release (CC-BY-4.0 artwork) for agent avatars.

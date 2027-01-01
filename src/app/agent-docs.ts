@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { parse, stringify } from "yaml";
 import { DEFAULT_REMINDER, type PromptDelimiters } from "./prompt-template";
+import { normalizeAgentAvatar } from "./agent-avatar";
 import {
   normalizeAgentTools as cleanAgentTools,
   normalizeDisabledToolGroups,
@@ -37,6 +38,7 @@ type AgentDoc = {
   lastModel?: ModelSelection;
   tools?: AgentTools;
   disabledToolGroups?: string[];
+  avatar?: string;
   connectors?: AgentConnectors;
   activeSessionId?: string;
 };
@@ -138,6 +140,8 @@ const agentDoc = (agent: Agent): AgentDoc => {
   if (agent.activeSessionId) doc.activeSessionId = agent.activeSessionId;
   const disabledGroups = normalizeDisabledToolGroups(agent.disabledToolGroups);
   if (disabledGroups.length) doc.disabledToolGroups = disabledGroups;
+  const avatar = normalizeAgentAvatar(agent.avatar);
+  if (avatar) doc.avatar = avatar;
   return doc;
 };
 
@@ -444,6 +448,8 @@ const readAgentDoc = (
     next.activeSessionId = doc.activeSessionId;
   const disabledGroups = normalizeDisabledToolGroups(doc.disabledToolGroups);
   if (disabledGroups.length) next.disabledToolGroups = disabledGroups;
+  const avatar = normalizeAgentAvatar(doc.avatar);
+  if (avatar) next.avatar = avatar;
   const migrated =
     doc.template !== undefined ||
     (doc.delimiters !== undefined &&
@@ -538,6 +544,7 @@ export const hydrateAgents = async (
           if (doc?.activeSessionId) agent.activeSessionId = doc.activeSessionId;
           if (doc?.disabledToolGroups)
             agent.disabledToolGroups = [...doc.disabledToolGroups];
+          if (doc?.avatar) agent.avatar = doc.avatar;
           if (prompt) agent.systemPrompt = prompt;
           if (promptExtra) agent.systemPromptExtra = promptExtra;
           let migratedReminder = false;
