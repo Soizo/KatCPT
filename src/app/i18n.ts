@@ -619,7 +619,7 @@ const en = {
   "agent.toolGroup.web": "Web",
   "agent.toolGroup.files": "Files",
   "agent.toolGroup.dev": "Code & Git",
-  "agent.toolGroup.assistant": "Assistant",
+  "agent.toolGroup.general": "General",
   "agent.toolGroupAll": "All",
   "recall.search": "Conversation recall",
   "recall.timeline": "Conversation timeline",

@@ -4,5 +4,5 @@ export const TOOL_GROUP_ICONS: Record<string, LucideIcon> = {
   web: Globe,
   files: Folder,
   dev: Code2,
-  assistant: Sparkles,
+  general: Sparkles,
 };

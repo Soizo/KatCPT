@@ -53,8 +53,8 @@ export const TOOL_GROUPS: readonly {
     tools: ["python", "git"],
   },
   {
-    id: "assistant",
-    labelKey: "agent.toolGroup.assistant",
+    id: "general",
+    labelKey: "agent.toolGroup.general",
     tools: ["recall", "media", "question"],
   },
 ];
