@@ -3,42 +3,29 @@ import { agentAvatarSrc } from "./agent-avatar";
 
 export function AgentAvatar({
   avatar,
-  name,
   className,
 }: {
   avatar?: string;
-  name: string;
+  name?: string;
   className?: string;
 }) {
-  // Images render with object-contain and no overflow clipping, so a custom
-  // PNG or SVG is never masked into a circle or cropped at its edges.
-  if (avatar) {
-    return (
-      <span
-        data-slot="aui_agent-avatar"
-        className={cn(
-          "flex size-6 shrink-0 items-center justify-center select-none",
-          className,
-        )}
-      >
-        <img
-          src={agentAvatarSrc(avatar)}
-          alt=""
-          className="size-full object-contain"
-          draggable={false}
-        />
-      </span>
-    );
-  }
+  // Without an avatar nothing renders (no letter/placeholder stand-in), and
+  // images use object-contain without masking so they never get cropped.
+  if (!avatar) return null;
   return (
     <span
       data-slot="aui_agent-avatar"
       className={cn(
-        "bg-muted flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium select-none",
+        "flex size-6 shrink-0 items-center justify-center select-none",
         className,
       )}
     >
-      <span className="leading-none">{Array.from(name)[0] ?? "?"}</span>
+      <img
+        src={agentAvatarSrc(avatar)}
+        alt=""
+        className="size-full object-contain"
+        draggable={false}
+      />
     </span>
   );
 }
