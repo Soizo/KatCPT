@@ -388,6 +388,100 @@ const ThreadListItemGroups: FC<{
   const { threadIds, filteredIndices, groups } =
     useThreadListGroups(searchQuery);
   const threadItems = useAuiState((s) => s.threads.threadItems);
+  const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
+  const activeSearchQuery = searchQuery.trim();
+  const orderedIndices = useMemo(
+    () =>
+      groups
+        ? groups.flatMap((group) => group.indices)
+        : filteredIndices,
+    [groups, filteredIndices],
+  );
+  const openTrack = useMemo(() => {
+    const itemsById = new Map(threadItems.map((item) => [item.id, item]));
+    const mainItem = itemsById.get(mainThreadId);
+    const sessionId = mainItem
+      ? (mainItem.remoteId ?? mainItem.id)
+      : undefined;
+    const position = orderedIndices.findIndex((index) => {
+      const item = itemsById.get(threadIds[index]!);
+      return (item?.remoteId ?? threadIds[index]) === sessionId;
+    });
+    const groupIndex =
+      groups && position >= 0
+        ? groups.findIndex((group) =>
+            group.indices.includes(orderedIndices[position]!),
+          )
+        : -1;
+    const groupLabel =
+      groupIndex >= 0 ? groups![groupIndex]!.label : null;
+    return { sessionId, position, groupLabel };
+  }, [mainThreadId, threadIds, threadItems, groups, orderedIndices]);
+  const openTime = useSyncExternalStore(subscribeUserData, () => {
+    const meta = openTrack.sessionId
+      ? readSessionMeta(openTrack.sessionId)
+      : undefined;
+    return meta?.updatedAt ?? meta?.createdAt ?? 0;
+  });
+  const prevOpenTrack = useRef<{
+    id?: string;
+    groupLabel: string | null;
+    position: number;
+    time: number;
+  } | null>(null);
+  useEffect(() => {
+    const prev = prevOpenTrack.current;
+    prevOpenTrack.current = {
+      id: openTrack.sessionId,
+      groupLabel: openTrack.groupLabel,
+      position: openTrack.position,
+      time: openTime,
+    };
+    // Follow only activity on the open session itself (sending a message bumps
+    // updatedAt and moves it into `today`), never switching sessions or other
+    // threads reordering around it, and never while searching.
+    if (
+      activeSearchQuery ||
+      !prev ||
+      !openTrack.sessionId ||
+      prev.id !== openTrack.sessionId ||
+      prev.time === openTime ||
+      (prev.position === openTrack.position &&
+        prev.groupLabel === openTrack.groupLabel)
+    ) {
+      return;
+    }
+    const root = document.querySelector<HTMLElement>(
+      '[data-slot="aui_thread-list-items"]',
+    );
+    if (!root) return;
+    const activeRow = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        '[data-slot="aui_thread-list-item"]',
+      ),
+    ).find((el) => el.hasAttribute("data-active"));
+    const groupEl = activeRow?.closest<HTMLElement>(
+      '[data-slot="aui_thread-list-group"]',
+    );
+    const anchor =
+      groupEl?.querySelector<HTMLElement>(
+        '[data-slot="aui_thread-list-group-label"]',
+      ) ??
+      Array.from(
+        root.querySelectorAll<HTMLElement>(
+          '[data-slot="aui_thread-list-group-label"]',
+        ),
+      ).find((el) => el.textContent === openTrack.groupLabel) ??
+      activeRow;
+    if (!anchor) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    anchor.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [openTrack, openTime, activeSearchQuery]);
   const query = searchQuery.trim();
   const [ranked, setRanked] = useState<{
     query: string;

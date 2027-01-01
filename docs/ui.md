@@ -864,7 +864,16 @@ install alongside the copy-only diff):
   `Intl` `en-US` short month + `ordinalDay` (11–13 → `th`) for same year
   (`Nov 1st`) and with year otherwise (`Nov 1st, 2025`). Fragments key on
   `threadIds[group.indices[0]]`, never `label` (labels can repeat). Search mode
-  still renders flat ranked results with no group labels.
+  still renders flat ranked results with no group labels. Activity follow:
+  `ThreadListItemGroups` tracks `s.threads.mainThreadId`'s session
+  (`remoteId ?? id`), its flat sorted position, group label and live
+  `readSessionMeta` time (subscribed via `subscribeUserData`). When the open
+  session's OWN modification time changes (`prev.time !== openTime`) and its
+  position or group label changes (e.g. sending a message in an older session
+  bumps `updatedAt` into `today`), it smooth-scrolls that new group's label
+  into view (`block: "start"`, `auto` under reduced motion). Switching to a
+  different thread, other sessions reordering around it, or searching never
+  triggers this scroll.
 - Rename no-flicker rules: `ThreadListItems` renders `ThreadListSkeleton` only
   when `isLoading && threadIds.length === 0`, so `threads.reload()` never
   unmounts live rows or an open rename input. `App.tsx` `SessionOrderSync` skips
