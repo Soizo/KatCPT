@@ -16,13 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -231,6 +225,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
     <div className="flex flex-col gap-5" data-slot="aui_models-editor">
       <PreferencesSection
         title={t("preferences.section.connection")}
+        card
         action={
           <Switch
             id="aui-models-enabled"
@@ -287,8 +282,7 @@ function ProviderEditor({ provider }: { provider: Provider }) {
         </FieldGroup>
       </PreferencesSection>
 
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.credentials")}</FieldLegend>
+      <PreferencesSection title={t("preferences.section.credentials")} card>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <FieldLabel htmlFor="aui-models-key">{t("models.key")}</FieldLabel>
@@ -333,10 +327,10 @@ function ProviderEditor({ provider }: { provider: Provider }) {
                 />
               </InputGroupAddon>
             </InputGroup>
-            {error && <p className="text-destructive text-sm">{error}</p>}
+            {error && <p className="text-destructive text-xs">{error}</p>}
           </Field>
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
 
       <PreferencesSection
         title={t("preferences.section.models")}

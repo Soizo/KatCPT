@@ -14,13 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -459,7 +453,10 @@ export function PreferencesPage({
             {section === "services" && <ServiceAgentsSection />}
             {section === "data" && (
               <>
-                <PreferencesSection title={t("preferences.section.location")}>
+                <PreferencesSection
+                  title={t("preferences.section.location")}
+                  card
+                >
                   <Field orientation="horizontal" className="justify-between">
                     <FieldLabel>{t("preferences.data.title")}</FieldLabel>
                     <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
@@ -514,7 +511,10 @@ export function PreferencesPage({
                     </p>
                   )}
                 </PreferencesSection>
-                <PreferencesSection title={t("preferences.section.backup")}>
+                <PreferencesSection
+                  title={t("preferences.section.backup")}
+                  card
+                >
                   <Field orientation="horizontal" className="justify-between">
                     <FieldLabel>{t("preferences.data.exportLabel")}</FieldLabel>
                     <Button
@@ -540,6 +540,7 @@ export function PreferencesPage({
               <>
                 <PreferencesSection
                   title={t("preferences.section.application")}
+                  card
                 >
                   <div className="flex flex-col gap-3">
                     <Field orientation="horizontal" className="justify-between">
@@ -574,26 +575,24 @@ export function PreferencesPage({
                     </Field>
                   </div>
                 </PreferencesSection>
-                <FieldSet className="gap-3">
-                  <FieldLegend>
-                    {t("preferences.section.developer")}
-                  </FieldLegend>
-                  <FieldGroup className="gap-3">
-                    <Field orientation="horizontal" className="justify-between">
-                      <FieldLabel htmlFor="aui-preferences-dev-mode">
-                        {t("preferences.devMode")}
-                      </FieldLabel>
-                      <Switch
-                        id="aui-preferences-dev-mode"
-                        checked={prefs.devMode}
-                        onCheckedChange={(value) =>
-                          onPrefsChange({ ...prefs, devMode: value })
-                        }
-                        data-slot="aui_preferences-dev-mode"
-                      />
-                    </Field>
-                  </FieldGroup>
-                </FieldSet>
+                <PreferencesSection
+                  title={t("preferences.section.developer")}
+                  card
+                >
+                  <Field orientation="horizontal" className="justify-between">
+                    <FieldLabel htmlFor="aui-preferences-dev-mode">
+                      {t("preferences.devMode")}
+                    </FieldLabel>
+                    <Switch
+                      id="aui-preferences-dev-mode"
+                      checked={prefs.devMode}
+                      onCheckedChange={(value) =>
+                        onPrefsChange({ ...prefs, devMode: value })
+                      }
+                      data-slot="aui_preferences-dev-mode"
+                    />
+                  </Field>
+                </PreferencesSection>
               </>
             )}
             {section === "licenses" && <LicenseNotices />}

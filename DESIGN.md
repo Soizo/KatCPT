@@ -59,9 +59,12 @@ enumerated choices, `InputGroup` when a button sits inside an input. The stock
 lists grow the page. One page, no routes. Dialogs only as destructive
 confirmations. Tauri-only: no browser target or fallback.
 
-Global preferences rules: a single setting is always a horizontal `Field` row
-(never wrapped alone in a bordered `ItemGroup` card; cards are for repeatable
-entity lists only). Section master switches sit in `PreferencesSection` legend
+Global preferences rules: a single setting is always a horizontal `Field` row;
+form sections group their rows inside ONE section card (`PreferencesSection`
+with `card` — a single `rounded-2xl border-border/60 p-4` container per section,
+never a box per single row and never cards nested inside cards), while
+repeatable entity lists (`Item` cards) stay ungrouped outside it. Section master
+switches sit in `PreferencesSection` legend
 `action` (`Switch size="sm"`), not a duplicate body row. Buttons rank by
 emphasis — primary `default`, secondary `outline`, text/help `ghost` — and never
 repeat the row label. Paired short inputs share one row under one label

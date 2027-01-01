@@ -4,15 +4,19 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 /** One preferences section: the registry fieldset with its legend, plus an
- * optional control (typically a master Switch valve) in the legend row. */
+ * optional control (typically a master Switch valve) in the legend row.
+ * `card` groups form rows inside one soft outline card (never used around
+ * entity `Item` lists, which already carry their own cards). */
 export function PreferencesSection({
   title,
   action,
+  card = false,
   children,
   className,
 }: {
   title: ReactNode;
   action?: ReactNode;
+  card?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -24,7 +28,16 @@ export function PreferencesSection({
         {title}
         {action}
       </FieldLegend>
-      {children}
+      {card ? (
+        <div
+          className="flex flex-col gap-3 rounded-2xl border border-border/60 p-4"
+          data-slot="aui_preferences-section-card"
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </FieldSet>
   );
 }

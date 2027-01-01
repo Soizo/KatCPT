@@ -363,8 +363,7 @@ export function AgentEditSection({
 
   return (
     <div className="flex flex-col gap-5" data-slot="aui_agent-edit-section">
-      <FieldSet className="gap-3">
-        <FieldLegend>{t("preferences.section.agent")}</FieldLegend>
+      <PreferencesSection title={t("preferences.section.agent")} card>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal" className="items-center gap-3">
             <AgentAvatar
@@ -513,10 +512,11 @@ export function AgentEditSection({
           </Field>
           {error && <p className="text-destructive text-xs">{error}</p>}
         </FieldGroup>
-      </FieldSet>
+      </PreferencesSection>
 
       <PreferencesSection
         title={t("preferences.section.persona")}
+        card
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -589,6 +589,7 @@ export function AgentEditSection({
 
       <PreferencesSection
         title={t("preferences.section.reminder")}
+        card
         action={
           <Button
             variant="ghost"
@@ -616,7 +617,7 @@ export function AgentEditSection({
         />
       </PreferencesSection>
 
-      <PreferencesSection title={t("agent.delimiters")}>
+      <PreferencesSection title={t("agent.delimiters")} card>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal" className="justify-between">
             <FieldLabel htmlFor="aui-agent-delimiter-open">

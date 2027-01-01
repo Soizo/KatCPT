@@ -783,13 +783,23 @@ same and never rely on `preventDefault` to cancel IME commit.
 
 Mechanics for DESIGN.md's global preferences rules: `PreferencesSection` and
 `EnabledSwitch` live in `src/app/preferences-section.tsx` (`EnabledSwitch`
-takes an explicit `label` prop and renders `EnabledSwitch` text + Switch). All
+takes an explicit `label` prop and renders `EnabledSwitch` text + Switch).
+`PreferencesSection card` wraps children in one group card
+(`data-slot="aui_preferences-section-card"`, `flex flex-col gap-3 rounded-2xl
+border border-border/60 p-4`) below the legend row and its `action` valve/button.
+It is enabled on form sections only: General (`Interface`, `Conversation`),
+Data (`Location`, `Backup`), About (`Application`, `Developer`), Agent Edit
+(`Agent`, `System Prompt`, `Reminder`, `Placeholders`), Model Edit
+(`Connection`, `Credentials`) and Services (`Namer`, `Read Aloud`). Entity-list
+sections (Agents, Models, Search, Connect accounts, Profiles) and Tools /
+Connectors tile grids pass no `card` so `Item` cards never nest inside a card.
+All
 entity lists (Agents, Models, Model Edit models, Search, Connect accounts) put
 `EnabledSwitch` before full-contrast ghost icon buttons (`Switch → Edit →
 Remove`, never Switch beside Remove, never `rowActionReveal` opacity dimming).
 `ProfilesSection` puts its name `InputGroup` with inline `New Profile`
 `InputGroupButton` directly above the list (no legend-header create button).
-Data and About use plain horizontal `Field` rows: Data Location is a read-only
+Data and About wrap standard `Field` rows in `card` group cards: Data Location is a read-only
 mono `InputGroup` (focus selects full path, inline `CopyTextButton` with short
 `label={t("action.copy")}` — never default `text` label in a narrow addon, which
 would overflow the group — copies full path via `aui_preferences-data-copy`)

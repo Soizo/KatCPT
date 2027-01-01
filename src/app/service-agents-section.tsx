@@ -78,6 +78,7 @@ export function ServiceAgentsSection() {
     <div className="flex flex-col gap-5" data-slot="aui_service-agents-section">
       <PreferencesSection
         title={t("preferences.service.namer")}
+        card
         action={
           <Switch
             id="aui-service-namer-auto"
@@ -225,6 +226,7 @@ function ReadAloudSettings() {
   return (
     <PreferencesSection
       title={t("preferences.service.tts")}
+      card
       action={
         <Switch
           id="aui-service-tts-enabled"

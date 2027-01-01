@@ -44,6 +44,9 @@ describe("GeneralSection appearance follow", () => {
       '[data-slot="aui_preferences-theme"]',
     );
     const languageTrigger = host.querySelector("#aui-preferences-language");
+    expect(
+      host.querySelectorAll('[data-slot="aui_preferences-section-card"]'),
+    ).toHaveLength(2);
     expect(themeTrigger?.closest("fieldset[disabled]")).not.toBeNull();
     expect(languageTrigger?.closest("fieldset[disabled]")).not.toBeNull();
 

@@ -39,7 +39,7 @@ export function GeneralSection({
 
   return (
     <>
-      <PreferencesSection title={t("preferences.section.interface")}>
+      <PreferencesSection title={t("preferences.section.interface")} card>
         <FieldGroup className="gap-3">
           <fieldset
             disabled={isFollowingAppearance}
@@ -142,7 +142,7 @@ export function GeneralSection({
         </FieldGroup>
       </PreferencesSection>
 
-      <PreferencesSection title={t("preferences.section.conversation")}>
+      <PreferencesSection title={t("preferences.section.conversation")} card>
         <Field orientation="horizontal" className="justify-between">
           <FieldLabel htmlFor="aui-preferences-auto-compact">
             {t("preferences.autoCompact")}
