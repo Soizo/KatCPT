@@ -12,6 +12,7 @@ import {
   ComposerPrimitive,
   MessagePrimitive,
   SelectionToolbarPrimitive,
+  useAui,
   useAuiState,
 } from "@assistant-ui/react";
 import { useTranslation } from "react-i18next";
@@ -24,10 +25,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { requestRevealQuote } from "./reveal-message";
-import { focusComposerSoon, quoteDisplayText } from "./quote";
+import { focusComposerSoon, messageIdOfNode, quoteDisplayText } from "./quote";
+import { writeQuote } from "./quote-target";
 
 export const QuoteSelectionToolbar: FC = () => {
   const { t } = useTranslation();
+  const aui = useAui();
   return (
     <SelectionToolbarPrimitive.Root
       data-slot="aui_app-selection-toolbar"
@@ -42,7 +45,21 @@ export const QuoteSelectionToolbar: FC = () => {
             data-slot="aui_app-selection-quote"
           />
         }
-        onClick={focusComposerSoon}
+        onClick={(event) => {
+          // Root prevents mousedown default, so the DOM selection is intact;
+          // preventDefault stops upstream Quote's thread-composer-only write.
+          event.preventDefault();
+          const selection = window.getSelection();
+          const text = selection?.toString().trim() ?? "";
+          if (!text) return;
+          const target = writeQuote({
+            text,
+            messageId: messageIdOfNode(selection?.anchorNode ?? null),
+            setThreadQuote: (quote) => aui.thread.composer().setQuote(quote),
+          });
+          selection?.removeAllRanges();
+          focusComposerSoon(target);
+        }}
       >
         <QuoteIcon />
         {t("contextMenu.quote")}
@@ -51,12 +68,14 @@ export const QuoteSelectionToolbar: FC = () => {
   );
 };
 
-export const ComposerQuoteChip: FC = () => {
+export const ComposerQuoteChip: FC<{ dataSlot?: string }> = ({
+  dataSlot = "aui_composer-quote",
+}) => {
   const { t } = useTranslation();
   const rawText = useAuiState((s) => s.composer.quote?.text ?? "");
   return (
     <ComposerPrimitive.Quote
-      data-slot="aui_composer-quote"
+      data-slot={dataSlot}
       data-aui-quote-selectable="false"
       className="border-border/60 bg-background flex items-start gap-2 rounded-xl border px-3 py-2 text-xs shadow-xs select-none"
     >

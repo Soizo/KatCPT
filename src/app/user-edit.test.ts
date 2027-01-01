@@ -42,14 +42,35 @@ describe("user message editing", () => {
       text: "summarize",
       command: { name: "compact", args: "" },
       attachments: [fileAttachment, commandAttachment],
-      custom: { quote: "q", command: { name: "old" } },
+      custom: { quote: "legacy", command: { name: "old" } },
+      quote: { text: "q", messageId: "m1" },
     });
     expect(payload.content).toEqual([
       { type: "text", text: "summarize" },
       { type: "data", name: "command", data: { name: "compact" } },
     ]);
     expect(payload.attachments).toEqual([fileAttachment]);
-    expect(payload.custom).toEqual({ quote: "q" });
+    expect(payload.custom).toEqual({ quote: { text: "q", messageId: "m1" } });
+  });
+
+  it("writes a newly added quote and really removes a dismissed quote", () => {
+    const added = buildUserEditPayload({
+      text: "look at this",
+      command: null,
+      attachments: [],
+      custom: {},
+      quote: { text: "quoted", messageId: "m2" },
+    });
+    expect(added.custom.quote).toEqual({ text: "quoted", messageId: "m2" });
+
+    const removed = buildUserEditPayload({
+      text: "look at this",
+      command: null,
+      attachments: [],
+      custom: { quote: { text: "old quote", messageId: "m1" }, other: 1 },
+      quote: undefined,
+    });
+    expect(removed.custom).toEqual({ other: 1 });
   });
 
   it("removes the legacy command when the command slot is empty", () => {

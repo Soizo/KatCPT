@@ -8,6 +8,7 @@ import type {
   AttachmentAdapter,
   CompleteAttachment,
   PendingAttachment,
+  QuoteInfo,
   ThreadMessage,
 } from "@assistant-ui/react";
 import type { CommandRecord } from "./command-message";
@@ -54,17 +55,20 @@ export type UserEditPayload = {
 
 /** Rebuild one edited user turn. A legacy `custom.command` is dropped because
  * the data part is now the single source of truth, and removing the command
- * must really remove the turn's command. */
+ * must really remove the turn's command. `custom.quote` likewise follows the
+ * edit composer's live quote (set when added, deleted when dismissed). */
 export const buildUserEditPayload = ({
   text,
   command,
   attachments,
   custom,
+  quote,
 }: {
   text: string;
   command: CommandRecord | null;
   attachments: readonly CompleteAttachment[];
   custom: Record<string, unknown>;
+  quote?: QuoteInfo;
 }): UserEditPayload => {
   const content: UserPart[] = [];
   if (text) content.push({ type: "text", text });
@@ -76,6 +80,8 @@ export const buildUserEditPayload = ({
     });
   const nextCustom = { ...custom };
   delete nextCustom.command;
+  if (quote && quote.text.trim()) nextCustom.quote = quote;
+  else delete nextCustom.quote;
   return {
     content: content as UserContent,
     attachments: attachments.filter(

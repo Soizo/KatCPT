@@ -143,8 +143,9 @@ session flag. Renaming a session materializes it before
 its first message. The last active session of an agent reopens on launch; each
 chat window owns its agent. Picking an agent always switches the current
 window. Agent Edit targets an explicit agent selected in Preferences. A user
-turn's normal Edit is plain text + attachment tiles + at most one command chip;
-raw source lives in More → Edit as raw XML. Text attachments ride as text on
+turn's normal Edit is plain text + quote chip (selection/context-menu Quote
+writes into the open edit composer, not the bottom composer) + attachment
+tiles + at most one command chip; raw source lives in More → Edit as raw XML. Text attachments ride as text on
 every chat model; images follow vision capability; SVG previews as an image and
 is rasterized only for the request. Session delete is immediate. Storage
 mechanics in [docs/architecture.md](docs/architecture.md).

@@ -44,6 +44,7 @@ import {
   nextEnabledIndex,
   wordBoundsInText,
 } from "./quote";
+import { writeQuote } from "./quote-target";
 
 // Mirrors dropdown-menu.tsx's compact Luma menu family. Only opacity
 // transitions: position is written to transform before opacity reveals the
@@ -149,9 +150,13 @@ export const SelectionQuote = ({ children }: { children: ReactNode }) => {
   const quoteText = useCallback(
     (text: string, messageId: string) => {
       if (!text.trim()) return;
-      aui.thread.composer().setQuote({ text, messageId });
+      const target = writeQuote({
+        text,
+        messageId,
+        setThreadQuote: (quote) => aui.thread.composer().setQuote(quote),
+      });
       window.getSelection()?.removeAllRanges();
-      focusComposerSoon();
+      focusComposerSoon(target);
     },
     [aui],
   );

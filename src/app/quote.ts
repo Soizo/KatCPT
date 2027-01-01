@@ -199,10 +199,24 @@ export const nextEnabledIndex = (
   return null;
 };
 
-/** Focus the Lexical composer on the next frame (after quote state commits),
- *  leaving the draft text and its caret intact. */
-export const focusComposerSoon = (): void => {
+/** Focus the target Lexical composer on the next frame (after quote state
+ *  commits), leaving the draft text and its caret intact. LexicalComposerInput
+ *  puts `data-slot` on its outer wrapper, so the edit target focuses the inner
+ *  contenteditable. */
+export const focusComposerSoon = (
+  target: "thread" | "edit" = "thread",
+): void => {
   requestAnimationFrame(() => {
+    if (target === "edit") {
+      const wrapper = document.querySelector<HTMLElement>(
+        '[data-slot="aui_edit-composer-input"]',
+      );
+      const input =
+        wrapper?.querySelector<HTMLElement>('[contenteditable="true"]') ??
+        wrapper;
+      input?.focus({ preventScroll: true });
+      return;
+    }
     document
       .querySelector<HTMLElement>('[data-slot="aui_composer-input"]')
       ?.focus({ preventScroll: true });

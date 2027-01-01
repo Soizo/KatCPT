@@ -222,25 +222,35 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
 - `ThreadComponents.CommandProgress` renders a sent command's running row and
   receipt after the messages, outside the composer.
 - Structured quote uses assistant-ui's official quote channel, never composer
-  draft text: `aui.thread.composer().setQuote({ text, messageId })` writes
-  `composer.quote` (`QuoteInfo`), which `_dispatch` stores on send into
-  `message.metadata.custom.quote` (persisted in JSONL, mirrored via repo export,
-  round-tripped by `<katcpt:meta>` in raw XML edit, and preserved by normal user
-  edit because `buildUserEditPayload` passes `metadata.custom` through and
-  `DefaultEditComposerRuntimeCore` restores `setQuote` from it). Upstream
+  draft text: `setQuote({ text, messageId })` writes `composer.quote` (`QuoteInfo`),
+  which `_dispatch` stores on send into `message.metadata.custom.quote`
+  (persisted in JSONL, mirrored via repo export, and round-tripped by
+  `<katcpt:meta>` in raw XML edit). Upstream
   `canSend`/`send()` still requires non-blank body text or attachments (quote
-  alone does not send), and clears `quote` on send. Project surfaces composing
-  official primitives live in `src/app/quote-ui.tsx` and are mounted in
-  `thread.aui.tsx` (allowlisted maintained copy; re-apply on registry install):
+  alone does not send), and clears `quote` on send. Normal user edit seeds its
+  edit composer from `message.metadata.custom.quote` via upstream
+  `DefaultEditComposerRuntimeCore`, renders `ComposerQuoteChip`
+  (`dataSlot="aui_edit-composer-quote"`), and saves `state.quote` through
+  `buildUserEditPayload` so adding, replacing or dismissing a quote persists.
+  `src/app/quote-target.ts` (`registerEditQuoteTarget` / `writeQuote`) routes
+  Quote actions from `SelectionQuote` and `QuoteSelectionToolbar` into the
+  open `UserEditMessage` edit composer while one is mounted (token-guarded
+  cleanup on unmount), and into `aui.thread.composer()` otherwise. Project
+  surfaces composing official primitives live in `src/app/quote-ui.tsx` and are
+  mounted in `thread.aui.tsx` (allowlisted maintained copy; re-apply on registry
+  install):
   - `QuoteSelectionToolbar` (`SelectionToolbarPrimitive.Root` + `Quote` with
-    `render={<Button variant="ghost" size="xs" />}` and `onClick={focusComposerSoon}`)
-    sits inside `ThreadPrimitive.Root` in `ThreadRoot` (Root needs its thread
-    element context). Official Root scopes selection via `data-message-id` on
+    `render={<Button variant="ghost" size="xs" />}`) sits inside
+    `ThreadPrimitive.Root` in `ThreadRoot` (Root needs its thread element
+    context). Official Root scopes selection via `data-message-id` on
     `MessagePrimitive.Root` (so composer/sidebar selections never show it and a
     selection must stay inside one message), portals centered above selection
-    (`translate(-50%, -100%)`), and `preventDefault()`s mousedown. Official
-    `Quote` calls `setQuote` and clears selection; our `focusComposerSoon`
-    focuses `[data-slot="aui_composer-input"]` on next rAF with `preventScroll`.
+    (`translate(-50%, -100%)`), and `preventDefault()`s mousedown (so live
+    `window.getSelection()` stays intact on click). Our `onClick` calls
+    `event.preventDefault()` to skip upstream `Quote`'s thread-composer-only
+    handler (`composeEventHandlers` checks `defaultPrevented`), writes via
+    `writeQuote` (edit composer if editing, else thread composer), clears
+    selection and focuses the matching composer via `focusComposerSoon`.
   - `ComposerQuoteChip` (`ComposerPrimitive.Quote` + `QuoteText` + `QuoteDismiss`
     with `render={<TooltipIconButton .../>}`) sits inside `ComposerBody`'s
     `AttachmentDropzone` before `<ComposerAttachments />`. Official `Quote`
@@ -267,15 +277,18 @@ quoteText)` (from quote cards) instead locates the exact quoted text: after
     `TooltipIconButton` (`requestRevealQuote(sessionId, messageId, quote.text)`
     to highlight and scroll to the specific quoted text) only when
     `quote.messageId` is non-empty and that message is currently in the thread.
-  - `focusComposerSoon` (exported from `quote.ts`) only calls `.focus({
-preventScroll: true })` on `[data-slot="aui_composer-input"]` inside rAF —
-    never `setText`, so the user's draft and caret are untouched.
+  - `focusComposerSoon` (exported from `quote.ts`, `("thread" | "edit") = "thread"`)
+    calls `.focus({ preventScroll: true })` inside rAF on
+    `[data-slot="aui_composer-input"]` (`"thread"`) or
+    `[data-slot="aui_edit-composer-input"] [contenteditable="true"]` (`"edit"`,
+    falling back to the wrapper); never `setText`, so draft and caret are
+    untouched.
 - `SelectionQuote` (`src/app/selection-quote.tsx`) wraps `<Thread />` in
   `src/app/App.tsx` (fragment + body portal context menu only; pure helpers in
   `src/app/quote.ts` pinned by `quote.test.ts`). It provides Luma right-click
-  menus that call the same official `setQuote` via `quoteText` (`SelectionQuote`
-  `useCallback` calling `aui.thread.composer().setQuote({ text, messageId })`,
-  `removeAllRanges()` and `focusComposerSoon()`). While its menu is open it sets
+  menus whose Quote action calls `writeQuote` (`quote-target.ts`) through
+  `quoteText`, then `removeAllRanges()` and `focusComposerSoon(target)` (so
+  quoting during normal user edit updates the edit composer). While its menu is open it sets
   `document.documentElement.dataset.selectionMenuOpen`, and `overrides.css`
   (`html[data-selection-menu-open] [data-slot="aui_app-selection-toolbar"]`)
   hides the official floating toolbar without clearing its state (it returns
@@ -499,8 +512,10 @@ upgrade:
   controlled `open`/`onOpenChange` state so a result arriving after mount
   opens the fold.
 - A normal user edit is `edit-user-message.tsx`: the same Lexical composer as
-  the chat input (plain-text model), the message's attachment and image tiles
-  with replace/remove, and at most one command chip with replace/remove. The
+  the chat input (plain-text model), an editable quote chip
+  (`ComposerQuoteChip` on the edit composer scope, removable via `QuoteDismiss`),
+  the message's attachment and image tiles with replace/remove, and at most one
+  command chip with replace/remove. The
   editor never contains source markup; it submits on cmd/ctrl+enter through
   `EditSubmitPlugin` and cancels on Escape. The raw source editor is
   `EditComposer`, opened from More (or by Edit on an assistant message or

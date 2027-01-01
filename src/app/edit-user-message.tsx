@@ -46,6 +46,8 @@ import {
 } from "./commands";
 import { commandOf, type CommandRecord } from "./command-message";
 import { CommandChip } from "./command-chip";
+import { ComposerQuoteChip } from "./quote-ui";
+import { registerEditQuoteTarget } from "./quote-target";
 import {
   attachmentAccept,
   subscribeModelCapabilities,
@@ -143,6 +145,16 @@ export const UserEditMessage: FC = () => {
   const initializedFor = useRef<string | null>(null);
   const submitAbort = useRef<AbortController | null>(null);
 
+  // Route selection/context-menu Quote actions into this edit composer rather
+  // than the bottom thread composer while this editor is open.
+  useEffect(
+    () =>
+      registerEditQuoteTarget({
+        setQuote: (quote) => aui.composer.setQuote(quote),
+      }),
+    [aui],
+  );
+
   // A save can be waiting on attachments when the editor closes; abort it so
   // the edit cannot land after Cancel or a message switch.
   useEffect(() => () => submitAbort.current?.abort(), []);
@@ -199,6 +211,7 @@ export const UserEditMessage: FC = () => {
         command,
         attachments: prepared,
         custom: message.metadata.custom ?? {},
+        quote: state.quote,
       });
       const tail = startRun || at === -1 ? [] : messages.slice(at + 1);
       const landed = startRun ? null : waitForHeadChange(aui, previousHead);
@@ -253,6 +266,7 @@ export const UserEditMessage: FC = () => {
             <div data-slot="aui_edit-composer-shell" className={shellClass} />
           }
         >
+          <ComposerQuoteChip dataSlot="aui_edit-composer-quote" />
           <div className="flex w-full flex-wrap items-center gap-2 empty:hidden">
             {command && (
               <CommandChip
@@ -272,6 +286,7 @@ export const UserEditMessage: FC = () => {
           <LexicalComposerInput
             submitMode="none"
             autoFocus
+            data-slot="aui_edit-composer-input"
             aria-label={t("thread.input")}
             formatter={null}
             className="aui-edit-composer-input relative max-h-[72vh] min-h-14 w-full"

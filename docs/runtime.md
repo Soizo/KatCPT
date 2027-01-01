@@ -386,8 +386,12 @@ attachment's content keeps the data URL.
 
 ## Message source editing
 
-A normal user edit is plain text plus the message's attachments and its
-single command. `edit-user-message.tsx` owns that composer; attachments and
+A normal user edit is plain text plus the message's quote, its attachments and
+its single command. `edit-user-message.tsx` owns that composer; the quote renders
+as a dismissible `ComposerQuoteChip` on the edit composer scope (and new quotes
+from selection/context-menu `Quote` route into that edit composer via
+`quote-target.ts` `writeQuote` while the edit is open, then save into
+`metadata.custom.quote` — or are deleted when dismissed), attachments and
 images render as their normal tiles with replace and remove actions, the
 command is one chip with replace and remove, and `ComposerAddAttachment`
 adds either kind. The command becomes a `{ type: "data", name: "command" }`
