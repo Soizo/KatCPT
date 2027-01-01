@@ -231,13 +231,11 @@ export function ThreadTimeDialLabel({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="xs"
             aria-label={`${label}: ${t("session.timeDialLabel")}`}
             data-slot="aui_thread-list-group-label"
-            className="h-auto w-full justify-start rounded-md px-2.5 pt-3 pb-1 font-mono text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+            className="h-auto w-full cursor-pointer bg-transparent px-2.5 pt-3 pb-1 text-left font-mono text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground aria-expanded:text-foreground"
           />
         }
       >
